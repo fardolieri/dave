@@ -145,7 +145,7 @@ type Peer = {
    * here: muted, or, where friends' voices play from elements (`voiceElements`), playing their voice at its gain.
    */
   keepAlive: HTMLAudioElement;
-  /** Whether their voice plays from that element (`routeVoices`) rather than through the call's mix; undefined until it arrives. */
+  /** Whether their voice plays from that element (`voiceElements`) rather than through the call's mix; undefined until it arrives. */
   ownOutput?: boolean;
   /** How often their voice element was found stopped or failed and played again (playbackTimer), and its last error. */
   voiceRestarts: number;
@@ -332,18 +332,13 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
    * (`keepAlive`), rather than through the call's context: on desktop Chromium. Chrome plays every arriving track through
    * the one output WebRTC has (WebRtcAudioRenderer), so these cost no output of their own, and they skip the context's
    * input and output: some 30 ms sooner in the latency rig (report of 2026-11-29, ticket 96). Volumes stop at 100 %, an
-   * element's most. Android keeps the mix (#201): its few outputs were the trouble there, and nothing was measured on it.
-   * Only while the call has at most `voiceElementsMax` friends (`routeVoices`). Not on an iPhone or iPad either (an iPad
+   * element's most. That output mixes every arriving track, however many friends talk at once (the latency rig's
+   * many-voices; libwebrtc's mixer took only the three loudest until Chrome 117, report of 2026-11-30). Android keeps
+   * the mix (#201): its few outputs were the trouble there, and nothing was measured on it. Not on an iPhone or iPad (an iPad
    * says Macintosh, with touch), whose elements ignore their volume, should Safari ever let a context choose its speaker.
    */
   const voiceElements = contextPlays && typeof navigator !== 'undefined' && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
     && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  /**
-   * The most friends whose voices play from elements: WebRTC mixes only the three loudest arriving tracks into its one
-   * output (libwebrtc's AudioMixerImpl), so with a fourth friend, two laughing at once over two others would lose one. The
-   * call's context mixes them all. A dev hook lowers it, to try the mix with fewer browsers.
-   */
-  let voiceElementsMax = 3;
   const smallScreen = () => typeof matchMedia !== 'undefined' && matchMedia(SMALL_SCREEN_QUERY).matches;
 
   const peers = new Map<string, Peer>();
@@ -1158,23 +1153,6 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     return peer;
   }
 
-  /**
-   * Where each friend's voice plays: from its own element while `voiceElements` holds and the call has at most
-   * `voiceElementsMax` friends whose voices arrived, otherwise through the call's mix. Again whenever a voice arrives or a
-   * friend leaves, so a fourth friend moves every voice into the mix and the third's leaving moves them back.
-   */
-  function routeVoices(): void {
-    const voiced = [...peers.values()].filter((p) => p.voiceGain);
-    const own = voiceElements && voiced.length <= voiceElementsMax;
-    for (const p of voiced) {
-      if (p.ownOutput === own) continue;
-      const gain = p.voiceGain!;
-      if (own) { if (p.ownOutput === false && bus) { try { gain.disconnect(bus); } catch { /* not connected */ } } }
-      else gain.connect(mixIn(gain.context as AudioContext));
-      p.ownOutput = own;
-      p.keepAlive.muted = !own;
-    }
-  }
   /** How loud a friend's voice plays: its element's volume where that plays it, otherwise its gain into the mix. */
   const heardGain = (p: Peer): number | null => (p.ownOutput ? p.keepAlive.volume : p.voiceGain?.gain.value ?? null);
 
@@ -1183,7 +1161,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
    * call's mix, which the context plays on the chosen speaker, or one normal audio element where only an element's speaker
    * can be chosen (`mixIn`). The raw voice track also stays attached to an element, which Chrome requires before it feeds
    * remote audio into WebAudio at all; those cost no output of their own, Chrome plays every remote track through one
-   * (WebRtcAudioRenderer). Where voices play from elements (`routeVoices`) that element plays the voice, at the gain as
+   * (WebRtcAudioRenderer). Where voices play from elements (`voiceElements`) that element plays the voice, at the gain as
    * its volume, and the gain goes nowhere.
    */
   function wireRemoteAudio(peer: Peer, kind: 'voice' | 'share', stream: MediaStream): void {
@@ -1197,9 +1175,9 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     peer.audioNodes.push(source, gain);
     if (kind === 'voice') {
       peer.voiceGain = gain;
-      peer.ownOutput = undefined;
-      if (voiceElements) peer.keepAlive.volume = Math.min(1, gain.gain.value);
-      routeVoices();
+      peer.ownOutput = voiceElements;
+      if (voiceElements) { peer.keepAlive.volume = Math.min(1, gain.gain.value); peer.keepAlive.muted = false; }
+      else gain.connect(mixIn(ctx));
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       source.connect(an); // speaking detection measures the friend's real level, before your local gain
@@ -1891,7 +1869,6 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     sources.get(key)?.disconnect();
     sources.delete(key);
     peers.delete(key);
-    routeVoices();
     // The signal chain stays: it is keyed by identity, and a restart from inside a handler (a fresh offer) must keep
     // the candidates behind that offer queued until setRemoteDescription on the new connection has finished (ticket 22).
     lastLoud.delete(key);
@@ -2292,7 +2269,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       playback: () => untrack(() => ({ context: audioCtx?.state ?? null, clock: audioCtx?.currentTime ?? null, cues: cueState(), blocked: audioBlocked(), via: contextPlays ? 'context' : 'element', output: output.srcObject ? !output.paused : null, paused: [...peers.values()].map((p) => ({ name: p.name, keepAlive: p.keepAlive.paused })) })),
       /**
        * The loudest the call's mix has been since first asked, as what plays the call gets it (reports of 2026-11-26), and
-       * the voices that play from elements of their own (`routeVoices`) at their gains, which are their volumes: the louder
+       * the voices that play from elements of their own (`voiceElements`) at their gains, which are their volumes: the louder
        * of the two, or with 'mix' the mix alone; `fresh` starts both over.
        */
       loudestOutput: (part?: 'mix', fresh = false) => {
@@ -2323,8 +2300,6 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         el.pause();
         return 'paused';
       },
-      /** Lets at most `n` friends' voices play from elements of their own (`voiceElementsMax`), to try the mix with fewer browsers. */
-      voiceElementsMax: (n: number) => { voiceElementsMax = n; routeVoices(); return [...peers.values()].map((p) => p.ownOutput ?? null); },
       volumes: () => ({ master: untrack(audioSettings).masterVolume, peers: [...peers.values()].map((p) => ({ name: p.name, voiceGain: heardGain(p), shareGain: p.shareGain?.gain.value ?? null, view: p.view.volume, shareView: p.view.shareVolume, shareSoundChecks: p.shareSoundChecks })), sink: callSink() }),
       dropSocket: () => room.dropSocket(),
       /** Fails the call's AudioContext ('call') or the cues' ('cues') as Chromium does when the audio device errs; `stuck`, as after a start that failed again (hooks.ts). */

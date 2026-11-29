@@ -7,6 +7,7 @@
  * - webrtc-webaudio: the same, played the way dave plays it: through an AudioContext and a MediaStreamDestination into an element
  * - webrtc-destination: the same, played through an AudioContext straight to its destination
  * - dave, dave-no-noise-removal: dave itself, two friends in a call
+ * - many-voices: not a delay; five friends humming at once, every note listened for in the listener's speaker
  *
  * No scenario measures capture and output alone: one browser playing its own microphone straight to its speaker came out
  * right (about 120 ms) for some 10 s and then some 600 ms later for good, a Chromium quirk with nothing to learn from.

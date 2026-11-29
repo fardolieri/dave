@@ -115,9 +115,11 @@ Two changes, measured on the rig (median of 3 runs, ms):
 | and 10 ms Opus packets (run 46299650676) | **132** | **133** |
 | the same, noise removal off | 121 | 120 |
 
-- On desktop Chromium the element that plays each arriving track anyway now plays the voice, at the friend's volume,
-  while the call has at most three friends: WebRTC's one output mixes only the three loudest arriving tracks. From a
-  fourth friend on, voices go through the context as before. Volumes stop at 100 %, an element's most.
+- On desktop Chromium the element that plays each arriving track anyway now plays the voice, at the friend's volume.
+  Volumes stop at 100 %, an element's most. Until the report of 2026-11-30 only while the call had at most three
+  friends, for a mixer limit that left WebRTC in Chrome 117: the rig's `many-voices` plays five friends humming at
+  once from their elements, and all five notes came out of the listener's speaker at full level (run 46321510478,
+  Chrome 156). So calls of four friends or more get the same delay.
 - Descriptions ask for 10 ms packets (`a=ptime:10`), except low bandwidth voice's 60. About 16 kbps more headers each way.
 
 dave now sits at the plain page's delay plus noise removal (~11 ms). What is left is the browser's own: Opus, the jitter
