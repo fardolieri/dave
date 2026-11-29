@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-11-29T01:55 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-11-29T20:03 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 171, branch 159.
+Runs recorded: preview 160, branch 160.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -59,6 +59,3 @@ Runs recorded: preview 171, branch 159.
 | 1 | 1 | preview 1 | settings.spec.ts › About shows the relay this month and the free plan today, the figure nearest its limit first, and nothing where that is not known | TimeoutError: locator.click: Timeout 15000ms exceeded. | [11-05](https://github.com/fardolieri/dave/actions/runs/42079021936/attempts/1) | [11-05](https://github.com/fardolieri/dave/actions/runs/42079021936/attempts/1) | 74 |
 | 1 | 1 | preview 1 | resilience.spec.ts › regression: a socket gone silent without a close is given up, and the text written into it arrives once | any other socket of hers given up the same way | [11-05](https://github.com/fardolieri/dave/actions/runs/42069274841/attempts/1) | [11-05](https://github.com/fardolieri/dave/actions/runs/42069274841/attempts/1) |  |
 | 1 | 1 | preview 1 | resilience.spec.ts › regression: a socket gone silent without a close is given up, and the text written into it arrives once | Alice gives the silent socket up herself | [11-05](https://github.com/fardolieri/dave/actions/runs/42066686999/attempts/1) | [11-05](https://github.com/fardolieri/dave/actions/runs/42066686999/attempts/1) | 61 |
-| 1 | 1 | preview 1 | resilience.spec.ts › an offer stuck for a friend who then reloads leaves their new connection alone (the polite side reloads, the first to join) | expect(locator).toHaveCount(expected) failed | [10-30](https://github.com/fardolieri/dave/actions/runs/41114344125/attempts/2) | [10-30](https://github.com/fardolieri/dave/actions/runs/41114344125/attempts/2) | 61 |
-| 1 | 1 | preview 1 | resilience.spec.ts › a call whose audio device fails under it plays again: the friends' voices and the cues | console warnings, errors or exceptions nobody expected: Alice: warning: service worker not registered TypeError: ServiceWorker script at https://dave-pr-114.dan | [10-30](https://github.com/fardolieri/dave/actions/runs/41114344125/attempts/1) | [10-30](https://github.com/fardolieri/dave/actions/runs/41114344125/attempts/1) | 72 |
-| 1 | 1 | preview 1 | adversary.spec.ts › ADR 0004: a server that swaps DTLS fingerprints cannot get a call connected | expect(locator).not.toHaveText(expected) failed | [10-30](https://github.com/fardolieri/dave/actions/runs/41102076892/attempts/1) | [10-30](https://github.com/fardolieri/dave/actions/runs/41102076892/attempts/1) | 71 |
