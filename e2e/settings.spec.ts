@@ -249,7 +249,8 @@ test('low bandwidth voice caps the voice both ways from one side, and the delay 
     return { pps: ((b.packetsSent ?? 0) - (a.packetsSent ?? 0)) / 2, kbps: (((b.bytesSent ?? 0) - (a.bytesSent ?? 0)) * 8) / 2000 };
   };
   const low = (r: { pps: number; kbps: number }) => r.pps < 20 && r.kbps <= 14; // 60 ms packets at 12 kbps, fewer still in silence
-  const full = (r: { pps: number; kbps: number }) => r.pps > 40; // 20 ms packets
+  // 10 ms packets: ten milliseconds sooner from mouth to ear than the browsers' own 20 (report of 2026-11-29, ticket 96).
+  const full = (r: { pps: number; kbps: number }) => r.pps > 80;
   await expect.poll(() => rate(alice).then(full), { message: 'full voice at first' }).toBe(true);
 
   await alice.selectedRoom.getByTitle('Audio settings').click();
