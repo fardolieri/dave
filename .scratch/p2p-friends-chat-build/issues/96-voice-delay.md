@@ -82,6 +82,22 @@ output for Android's limit on output streams, and an element plays no louder tha
 On the dev VM Chromium's speakers underran 100 to 400 times a minute, and the WebAudio paths
 suffered most (dave's structure up to 406 ms): a PC busy with a game may add more on top.
 
+## The fix, measured (2026-11-29)
+
+The call's context plays the call itself where the browser can choose its speaker (Chromium), with no element after it.
+Run 46209639723 (the fix's first version; later changes touch the speaker and the click, not the sound's path), the
+median of 3 runs, ms:
+
+| | no load | 3 busy loops |
+|---|---|---|
+| plain WebRTC, `<audio>` element | 127 | 134 |
+| plain WebRTC, AudioContext to `ctx.destination` | 158 | 155 |
+| dave | **176** (was 248) | **168** (was 249) |
+| dave, noise removal off | 161 | 161 |
+
+About 75 ms off, dave now within 20 ms of the plain context page. One run of the plain "context into an element"
+page read 1453 ms with only 34 of 52 windows matched under load: a baseline, not dave, left as it came.
+
 ## Next
 
 If the measured legs leave most of 300 ms unexplained, leg 8 is it: play friends' voices from the call's context

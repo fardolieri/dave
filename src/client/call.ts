@@ -78,15 +78,16 @@ export type CallDiagnostics = {
   inCall: boolean; muted: boolean; microphone: boolean; micTest: MicTest | null; joinSeq: number | null; sharing: Record<string, unknown> | null; outgoing: Omit<OutgoingShare, 'each'> | null;
   shareSettings: unknown; viewerSettings: unknown; audioProcessing: unknown; lowBandwidthVoice: boolean; voiceRepair: VoiceRepair; ice: { servers: number; turn: boolean; ageMinutes: number | null };
   /**
-   * The call's AudioContext, whether the browser held the call's sound back until a click, and the one element that plays
-   * every friend (reports of 2026-11-22 and 11-26): how long its place in the stream has stood still, how often it was
-   * found stopped or failed and played again, the error it last failed with (gone from the element once its stream is given
-   * again), whether it has a stream yet (none until a friend's sound first arrives), and whether a speaker was chosen for it
-   * (not which: a device id stays here).
+   * The call's AudioContext, whether the browser held the call's sound back until a click, and what plays every friend
+   * (reports of 2026-11-22 and 11-26): the context itself, or one element (`via`, ticket 96). How long its place in the stream
+   * (the context's clock) has stood still, whether it has any sound yet (none until a friend's first arrives), whether a
+   * speaker was chosen for it (not which: a device id stays here), and for an element: paused, ended, how often it was found
+   * stopped or failed and played again, and the error it last failed with (gone from the element once its stream is given
+   * again).
    */
   playback: {
-    context: AudioContextState | null; blocked: boolean; attached: boolean;
-    paused: boolean; ended: boolean; readyState: number; error: number | null; stillMs: number | null; restarts: number; lastError: number | null; speaker: 'default' | 'chosen';
+    via: 'context' | 'element'; context: AudioContextState | null; blocked: boolean; attached: boolean;
+    paused: boolean | null; ended: boolean | null; readyState: number | null; error: number | null; stillMs: number | null; restarts: number; lastError: number | null; speaker: 'default' | 'chosen';
   };
   peers: PeerDiagnostics[];
 };
@@ -214,6 +215,11 @@ const SPEAK_THRESHOLD = 0.02;
 const SPEAK_HOLD_MS = 300;
 /** How often the element that plays the call is checked for having stopped or failed (playbackTimer). */
 const PLAYBACK_CHECK_MS = 1_000;
+/**
+ * Where the call's context plays the call, how long after a join's answer a suspended context counts as held back for a
+ * click: choosing its speaker suspends it for a few ms.
+ */
+const CONTEXT_BLOCKED_AFTER_MS = 1_000;
 /** How many of its stops go to PostHog in one call: enough to tell a few from a loop. */
 const PLAYBACK_RESTARTS_REPORTED = 3;
 
@@ -304,6 +310,13 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const voiceSdp = (sdp: string): string => voiceRepairSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp, voiceRepair);
   const [devices, setDevices] = createSignal<{ microphones: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }>({ microphones: [], speakers: [] });
   const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+  /**
+   * Whether the call's AudioContext plays the call itself, to its own output: where the browser can choose a context's
+   * speaker (Chromium 110 on). Elsewhere (Firefox, Safari) an element plays the context's mix, for its setSinkId. Ticket 96:
+   * that element is a second output after the context's, with a buffer of its own, and made a friend's voice reach the
+   * speaker some 100 ms later than the context does by itself.
+   */
+  const contextPlays = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
   const smallScreen = () => typeof matchMedia !== 'undefined' && matchMedia(SMALL_SCREEN_QUERY).matches;
 
   const peers = new Map<string, Peer>();
@@ -332,6 +345,13 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (!audioCtx) {
       audioCtx = new AudioContext();
       audioRestart = restartOnFailure(audioCtx, 'call', () => { if (joined) setAudioBlocked(true); });
+      if (contextPlays) {
+        // Where it plays the call, a context that runs is the call's sound playing: nothing is left for a click to start.
+        // A speaker change or a restart after a device failure holds it back for a moment, and may meet the check after a join.
+        const ctx = audioCtx;
+        ctx.addEventListener('statechange', () => { if (ctx.state === 'running') setAudioBlocked(false); });
+        void applyContextSink();
+      }
     }
     return audioCtx;
   }
@@ -746,7 +766,11 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       setDevices({ microphones: real.filter((d) => d.kind === 'audioinput'), speakers: real.filter((d) => d.kind === 'audiooutput') });
     } catch { /* enumeration unavailable */ }
   }
-  const onDeviceChange = () => void refreshDevices();
+  const onDeviceChange = () => {
+    void refreshDevices();
+    // A chosen speaker plugged in again: the context, unlike an element, outlives the call and would stay on the default.
+    if (mixing && untrack(audioSettings).speakerId) void applyContextSink();
+  };
   navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
 
   async function applySink(el: HTMLMediaElement): Promise<void> {
@@ -754,6 +778,25 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (!canPickSpeaker) return;
     try { await (el as HTMLMediaElement & { setSinkId(id: string): Promise<void> }).setSinkId(id); } catch { /* device gone: browser default */ }
   }
+  /**
+   * The chosen speaker for the call's context, where it plays the call ('' is the browser's default). One at a time, each
+   * taking the setting as it is when its turn comes: the context's sinkId changes only once a change has landed, so a
+   * comparison with it, or a change overtaking one under way, could leave the call on a speaker since changed back.
+   */
+  let contextSinkChain: Promise<void> = Promise.resolve();
+  function applyContextSink(): Promise<void> {
+    contextSinkChain = contextSinkChain.then(async () => {
+      const ctx = audioCtx as (AudioContext & { setSinkId(id: string): Promise<void> }) | null;
+      if (!contextPlays || !ctx || ctx.state === 'closed') return;
+      try { await ctx.setSinkId(untrack(audioSettings).speakerId); } catch { /* device gone: browser default */ }
+    });
+    return contextSinkChain;
+  }
+  /** The speaker the call's sound goes to, '' for the browser's default. */
+  const callSink = (): string => {
+    const sink = contextPlays ? (audioCtx as (AudioContext & { sinkId?: unknown }) | null)?.sinkId : (output as HTMLAudioElement & { sinkId?: string }).sinkId;
+    return typeof sink === 'string' ? sink : '';
+  };
   /** Firefox exposes output devices through a picker rather than enumeration. Chrome lists them instead. */
   const canPickSpeakerDialog = typeof navigator !== 'undefined' && typeof (navigator.mediaDevices as MediaDevices & { selectAudioOutput?: unknown })?.selectAudioOutput === 'function';
   async function pickSpeaker(): Promise<void> {
@@ -826,6 +869,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
 
     }
     if (next.speakerId !== prev.speakerId) {
+      void applyContextSink();
       void applySink(output);
       void applySink(testOut);
     }
@@ -930,16 +974,20 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   }, 100);
 
   /**
-   * Every friend's voice and share sound, each through its own gain, mixed into one stream that one element plays (reports
-   * of 2026-11-26). Chrome gives each element playing a mixed stream an audio output of its own (TrackAudioRenderer): with an
-   * element per voice and per share sound, a call of six asked a phone for ten, and the phone's output for the friend who
-   * joined last failed, silent while its element said it played. One element, sink-selectable, is one output however
-   * many friends are in the call.
+   * Every friend's voice and share sound, each through its own gain, mixed into one output (reports of 2026-11-26). Chrome
+   * gives each element playing a mixed stream an audio output of its own (TrackAudioRenderer): with an element per voice and
+   * per share sound, a call of six asked a phone for ten, and the phone's output for the friend who joined last failed,
+   * silent while its element said it played. The call's context plays the mix where it can (`contextPlays`); elsewhere one
+   * element, sink-selectable, plays it. Either is one output however many friends are in the call.
    */
   const output = new Audio();
   output.autoplay = true;
+  /** The mix: to the context's own output where it plays the call, otherwise into `mix`, which `output` plays. */
+  let bus: GainNode | null = null;
   let mix: MediaStreamAudioDestinationNode | null = null;
-  /** Where `output` was in its stream when last looked at, and when that last moved on (playbackTimer). */
+  /** Whether a friend's sound has reached the mix in this call. */
+  let mixing = false;
+  /** Where the call's sound was when last looked at (`output` in its stream, or the context's clock), and when that last moved on (playbackTimer). */
   let outputTime = 0;
   let outputMovedAt = 0;
   /** How often `output` was found stopped or failed and played again in this call (playbackTimer). */
@@ -948,18 +996,25 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   let outputMeter: { peak: number; timer: ReturnType<typeof setInterval> } | null = null;
   /** The error code it last failed with in this call, kept after the element's own is cleared by playing it again. */
   let outputLastError: number | null = null;
-  /** Where a friend's sound goes: the mix, which `output` plays from the first friend of a call on. */
-  function mixIn(ctx: AudioContext): MediaStreamAudioDestinationNode {
-    mix ??= ctx.createMediaStreamDestination();
-    if (output.srcObject !== mix.stream) {
+  /** Where a friend's sound goes: the mix, which plays from the first friend of a call on. */
+  function mixIn(ctx: AudioContext): GainNode {
+    if (!bus) {
+      bus = ctx.createGain();
+      if (contextPlays) bus.connect(ctx.destination); else bus.connect((mix = ctx.createMediaStreamDestination()));
+    }
+    // The speaker again at every call's first friend, as the element gets it: one missing at the last call may be back.
+    if (!mixing && contextPlays) void applyContextSink();
+    mixing = true;
+    if (mix && output.srcObject !== mix.stream) {
       output.srcObject = mix.stream;
       void applySink(output);
       output.play().catch(refused); // the join click, or on a Rejoin the live microphone, normally suffices
     }
-    return mix;
+    return bus;
   }
   /** Ends the call's playback at a Leave: the next call's first friend starts it again. */
   function stopOutput(): void {
+    mixing = false;
     output.pause();
     output.srcObject = null;
     outputTime = 0;
@@ -974,11 +1029,17 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
    * that far), or with its sound output failed (error 3 while it "plays", reports of 2026-11-26), is played again: a failed
    * output is opened anew by giving the element its stream again. Each time is counted for the report and, the first few,
    * sent as `voice_playback_restarted`. Not while the browser holds the sound back for a click: that has its own button.
-   * Also follows how far the element has played, for the report's `stillMs`.
+   * Also follows how far the element has played, for the report's `stillMs`. Where the context plays the call, there is
+   * no element: its clock is followed instead, and a failed audio device is restartOnFailure's.
    */
   const playbackTimer = setInterval(() => {
-    if (!joined || untrack(audioBlocked) || !mix || output.srcObject !== mix.stream) return;
+    if (!joined || untrack(audioBlocked)) return;
     const now = Date.now();
+    if (contextPlays) {
+      if (bus && audioCtx && (audioCtx.currentTime !== outputTime || !outputMovedAt)) { outputTime = audioCtx.currentTime; outputMovedAt = now; }
+      return;
+    }
+    if (!mix || output.srcObject !== mix.stream) return;
     if (output.currentTime !== outputTime || !outputMovedAt) { outputTime = output.currentTime; outputMovedAt = now; }
     const error = output.error?.code ?? null;
     if (!output.paused && !output.ended && error === null) return;
@@ -1056,7 +1117,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
 
   /**
    * Remote audio path (ticket 08): raw track -> gain (master times the participant's voice or share volume, local only) -> the
-   * call's mix, a MediaStream that one normal audio element plays, so speaker selection via setSinkId keeps working. The raw
+   * call's mix, which the context plays on the chosen speaker, or one normal audio element where only an element's speaker
+   * can be chosen (`mixIn`). The raw
    * track also stays attached to a muted element, which Chrome requires before it feeds remote audio into WebAudio at all;
    * those cost no output of their own, Chrome plays every remote track through one (WebRtcAudioRenderer).
    */
@@ -1503,15 +1565,15 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       peer.voiceReported = cur;
       if (w) {
         const target = (peer.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null;
-        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, voice_repair: voiceRepair, sends_red: peer.sendsRed, sends_fec: peer.sendsFec, ...contextLatency(), speaker: (output as HTMLAudioElement & { sinkId?: string }).sinkId ? 'chosen' : 'default', ...windowProps(w) });
+        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, voice_repair: voiceRepair, sends_red: peer.sendsRed, sends_fec: peer.sendsFec, ...contextLatency(), speaker: callSink() ? 'chosen' : 'default', output: contextPlays ? 'context' : 'element', ...windowProps(w) });
       }
     }
   }
   const voiceTimer = setInterval(() => { for (const p of peers.values()) void sampleVoice(p); }, VOICE_SAMPLE_MS);
   /**
-   * The call's context, which friends' voices pass through on their way to the element that plays them (wireRemoteAudio),
-   * ms: its processing buffer, and the delay of its own output, which nothing plays through, on the default device
-   * (ticket 96). None while it is not running: a suspended context may say 0.
+   * The call's context, which friends' voices pass through (wireRemoteAudio), ms: its processing buffer, and the delay of
+   * its own output (ticket 96), which plays them where it plays the call (`output: 'context'`), and plays nothing on the
+   * default device otherwise. None while it is not running: a suspended context may say 0.
    */
   const contextLatency = () => {
     const running = audioCtx?.state === 'running';
@@ -1528,10 +1590,14 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       outgoing: untrack(() => { const o = outgoing(); return o && { kbps: o.kbps, formats: o.formats, viewers: o.viewers }; }), // without who watches: a report names friends by fingerprint only
       shareSettings: untrack(shareSettings), viewerSettings: untrack(viewerSettings), audioProcessing: { echoCancellation, noiseSuppression, autoGainControl, noiseRemoval: untrack(noiseRemoval), voiceThreshold, path: voice?.path ?? null, stop: untrack(noiseRemovalStop), load: voiceLoad, micRate: voiceTrack?.getSettings().sampleRate ?? null }, lowBandwidthVoice: lowVoiceOn, voiceRepair,
       ice: { servers: iceServers.length, turn: hasTurn(), ageMinutes: iceIssuedAt ? Math.round((Date.now() - iceIssuedAt) / 60000) : null },
-      playback: {
-        context: audioCtx?.state ?? null, blocked: untrack(audioBlocked), attached: output.srcObject !== null,
+      playback: contextPlays ? {
+        via: 'context', context: audioCtx?.state ?? null, blocked: untrack(audioBlocked), attached: mixing,
+        paused: null, ended: null, readyState: null, error: null,
+        stillMs: outputMovedAt ? Date.now() - outputMovedAt : null, restarts: 0, lastError: null, speaker: callSink() ? 'chosen' : 'default',
+      } : {
+        via: 'element', context: audioCtx?.state ?? null, blocked: untrack(audioBlocked), attached: output.srcObject !== null,
         paused: output.paused, ended: output.ended, readyState: output.readyState, error: output.error?.code ?? null,
-        stillMs: outputMovedAt ? Date.now() - outputMovedAt : null, restarts: outputRestarts, lastError: outputLastError, speaker: (output as HTMLAudioElement & { sinkId?: string }).sinkId ? 'chosen' : 'default',
+        stillMs: outputMovedAt ? Date.now() - outputMovedAt : null, restarts: outputRestarts, lastError: outputLastError, speaker: callSink() ? 'chosen' : 'default',
       },
       peers: await Promise.all([...peers.values()].map(peerDiag)),
     };
@@ -2000,6 +2066,11 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         const sharing = new Set(untrack(room.people).filter((p) => p.sharing).map((p) => p.publicKey));
         for (const key of rejoin.watching) if (sharing.has(key)) watchIntent.add(key);
         if (audioCtx?.state === 'suspended') setAudioBlocked(true);
+      } else if (contextPlays) {
+        // No element's play() can be refused where the context plays the call, which is what showed "Click to hear the
+        // call" after a join: a context the browser still holds back is the sign instead.
+        const seq = myJoinSeq;
+        setTimeout(() => { if (joined && myJoinSeq === seq && !untrack(audioBlocked) && audioCtx?.state === 'suspended') setAudioBlocked(true); }, CONTEXT_BLOCKED_AFTER_MS);
       }
       setInCall(true);
       invariants.start();
@@ -2146,14 +2217,14 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         for (let i = 0; i + step <= data.length; i += step) { let sum = 0; for (let j = i; j < i + step; j++) sum += data[j]! * data[j]!; peak = Math.max(peak, Math.sqrt(sum / step)); }
         return { seconds: buf.duration, peak };
       },
-      playback: () => untrack(() => ({ context: audioCtx?.state ?? null, clock: audioCtx?.currentTime ?? null, cues: cueState(), blocked: audioBlocked(), output: output.srcObject ? !output.paused : null, paused: [...peers.values()].map((p) => ({ name: p.name, keepAlive: p.keepAlive.paused })) })),
-      /** The loudest the call's mix has been since first asked, as the element that plays the call gets it (reports of 2026-11-26). */
+      playback: () => untrack(() => ({ context: audioCtx?.state ?? null, clock: audioCtx?.currentTime ?? null, cues: cueState(), blocked: audioBlocked(), via: contextPlays ? 'context' : 'element', output: output.srcObject ? !output.paused : null, paused: [...peers.values()].map((p) => ({ name: p.name, keepAlive: p.keepAlive.paused })) })),
+      /** The loudest the call's mix has been since first asked, as what plays the call gets it (reports of 2026-11-26). */
       loudestOutput: () => {
-        if (!mix || !audioCtx) return null;
+        if (!bus || !audioCtx) return null;
         if (!outputMeter) {
           const an = audioCtx.createAnalyser();
           an.fftSize = 512;
-          audioCtx.createMediaStreamSource(mix.stream).connect(an);
+          bus.connect(an);
           const meter = { peak: 0, timer: setInterval(() => { meter.peak = Math.max(meter.peak, levelOf(an)); }, 20) };
           outputMeter = meter;
         }
@@ -2165,7 +2236,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         output.pause();
         return 'paused';
       },
-      volumes: () => ({ master: untrack(audioSettings).masterVolume, peers: [...peers.values()].map((p) => ({ name: p.name, voiceGain: p.voiceGain?.gain.value ?? null, shareGain: p.shareGain?.gain.value ?? null, view: p.view.volume, shareView: p.view.shareVolume, shareSoundChecks: p.shareSoundChecks })), sink: (output as HTMLAudioElement & { sinkId?: string }).sinkId ?? '' }),
+      volumes: () => ({ master: untrack(audioSettings).masterVolume, peers: [...peers.values()].map((p) => ({ name: p.name, voiceGain: p.voiceGain?.gain.value ?? null, shareGain: p.shareGain?.gain.value ?? null, view: p.view.volume, shareView: p.view.shareVolume, shareSoundChecks: p.shareSoundChecks })), sink: callSink() }),
       dropSocket: () => room.dropSocket(),
       /** Fails the call's AudioContext ('call') or the cues' ('cues') as Chromium does when the audio device errs; `stuck`, as after a start that failed again (hooks.ts). */
       failAudio: async (which: 'call' | 'cues', stuck = false) => {
