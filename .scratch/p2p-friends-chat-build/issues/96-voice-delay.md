@@ -60,6 +60,28 @@ and `voice_send` for `mic_ms` by `path`. Their sum, with about 30 ms for Opus an
 8. Leg 8 stays unknown in the field: the ear is the only measure of it (two devices side by side in one call, a clap
 recorded by a third: the distance between the clap and its echo out of the other device).
 
+## Measured: mouth to ear, browser to browser (2026-11-28)
+
+`e2e/latency/` with `latency.yml` (README, "Voice delay"): two real Chromium browsers on PulseAudio virtual devices on a
+GitHub runner, a spoken text matched between Alice's microphone and Bob's speaker in one recording. Checked once by
+hand, outside the suite: a PulseAudio loopback of a known 50 ms measured 50. Run 46146315508, the median of 3 runs each, network excluded (a local connection):
+
+| | no load | 3 busy loops |
+|---|---|---|
+| plain WebRTC, `<audio>` element | 116 | 127 |
+| plain WebRTC, AudioContext to `ctx.destination` | 149 | 149 |
+| plain WebRTC, AudioContext into an `<audio>` element (dave's structure) | 248 | 239 |
+| dave | 248 | 249 |
+| dave, noise removal off | 241 | 242 |
+
+Jitter buffer 29 to 57 ms, playout 37, at most one underrun per run on the runner. Leg 8 is the cost: dave matches the plain page built
+the way dave plays, and both start near 200 ms and climb to 250 over the first 20 s. Noise removal costs about 7 ms.
+`ctx.destination` would save about 100 ms; a plain element per friend 130, but #201 went from elements to one mixed
+output for Android's limit on output streams, and an element plays no louder than 100 %.
+
+On the dev VM Chromium's speakers underran 100 to 400 times a minute, and the WebAudio paths
+suffered most (dave's structure up to 406 ms): a PC busy with a game may add more on top.
+
 ## Next
 
 If the measured legs leave most of 300 ms unexplained, leg 8 is it: play friends' voices from the call's context
