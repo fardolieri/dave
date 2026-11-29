@@ -286,10 +286,16 @@ test('regression: the call\'s sound that stopped playing while voices arrive pla
   await alice.connectedTo('Bob');
   await needHooks(alice);
   await alice.hearing('Bob');
-  // Bob's voice arrives, so the call's sound is being played: stopped now, as a browser that stops it on its own does.
-  expect(await alice.hook('pauseOutput')).toBe('paused');
-  const playing = async () => (await alice.hook<{ output: boolean | null }>('playback')).output === true;
-  await expect.poll(playing, { message: "the call's sound plays again for Alice" }).toBe(true);
+  // Where the call's context plays the call (ticket 96) no element plays it, and nothing can stop one.
+  const viaElement = (await alice.hook<{ via: 'context' | 'element' }>('playback')).via === 'element';
+  if (viaElement) {
+    // Bob's voice arrives, so the call's sound is being played: stopped now, as a browser that stops it on its own does.
+    expect(await alice.hook('pauseOutput')).toBe('paused');
+    const playing = async () => (await alice.hook<{ output: boolean | null }>('playback')).output === true;
+    await expect.poll(playing, { message: "the call's sound plays again for Alice" }).toBe(true);
+  } else {
+    expect(await alice.hook('pauseOutput')).toBe('nothing plays');
+  }
 
   // A report from the one who cannot hear says whether the call's sound plays there, and how loud each friend arrives.
   await openMenu(alice.page);
@@ -302,17 +308,20 @@ test('regression: the call\'s sound that stopped playing while voices arrive pla
   await dialog.getByRole('button', { name: 'Send' }).click();
   const report = JSON.parse((await sent).postDataJSON().properties.report);
   const playback = report.call.playback;
-  expect(playback).toMatchObject({ blocked: false, attached: true, paused: false, ended: false, error: null, restarts: 1, lastError: null, speaker: 'default' });
+  if (viaElement) expect(playback).toMatchObject({ via: 'element', blocked: false, attached: true, paused: false, ended: false, error: null, restarts: 1, lastError: null, speaker: 'default' });
+  else expect(playback).toMatchObject({ via: 'context', blocked: false, attached: true, paused: null, error: null, restarts: 0, speaker: 'default' });
   expect(typeof playback.stillMs).toBe('number');
   if (browserName === 'chromium') expect(playback.stillMs, "the call's sound moves on").toBeLessThan(3000);
   expect(report.call.peers[0].playback).toMatchObject({ gain: 1 });
 });
 
-test('regression: every friend\'s voice and share sound play through one element, however many friends are in the call', async ({ crowd }) => {
+test('regression: every friend\'s voice and share sound play through one output, the call\'s context itself where it can choose the speaker', async ({ crowd }) => {
   // Reports of 2026-11-26: in a call of six, a friend on Android heard none of the friends who had just joined, though
   // their voices arrived and each element that played one said it was playing. Chrome gives every element that plays a
   // mixed stream a sound output of its own, two per friend: ten in that call. The phone's output for the newest friend had
   // failed (its element's error 3, which Chrome sets when an element's audio renderer fails, and leaves it "playing").
+  // Ticket 96: even one element is a second output after the call's context, and made voices reach the speaker some
+  // 100 ms later than the context does by itself. Where a context's speaker can be chosen (Chromium), it plays the call.
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   const carol = await crowd.open('Carol');
@@ -328,17 +337,33 @@ test('regression: every friend\'s voice and share sound play through one element
     const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject')!;
     Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { ...src, set(this: HTMLMediaElement, v: MediaProvider | null) { if (v) given.add(this); src.set!.call(this, v); } });
     (window as unknown as { audible: () => number }).audible = () => [...given].filter((el) => el instanceof HTMLAudioElement && el.srcObject && !el.muted && !el.paused).length;
+    // And every node connected to a context's own output, the speaker, in a context that takes in streams: the call's, not the cues'.
+    const toSpeaker = new Set<AudioNode>();
+    const streamContexts = new Set<BaseAudioContext>();
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...a: unknown[]) => unknown;
+    AudioNode.prototype.connect = function (this: AudioNode, ...a: unknown[]) { if (a[0] instanceof AudioDestinationNode) toSpeaker.add(this); return connect.apply(this, a); } as typeof AudioNode.prototype.connect;
+    const source = AudioContext.prototype.createMediaStreamSource;
+    AudioContext.prototype.createMediaStreamSource = function (this: AudioContext, stream: MediaStream) { streamContexts.add(this); return source.call(this, stream); };
+    (window as unknown as { toSpeaker: () => number }).toSpeaker = () => [...toSpeaker].filter((n) => streamContexts.has(n.context)).length;
   });
   for (const f of [alice, bob, carol]) await f.join();
   await alice.connectedTo('Bob', 'Carol');
   await needHooks(alice);
   await alice.hearing('Bob', 'Carol');
   const audible = () => alice.page.evaluate(() => (window as unknown as { audible: () => number }).audible());
-  await expect.poll(audible, { message: 'one element plays the whole call for Alice' }).toBe(1);
+  const contextPlays = await alice.page.evaluate(() => 'setSinkId' in AudioContext.prototype);
+  if (contextPlays) {
+    // The voices arrive, and still no element plays them: the context does.
+    await expect.poll(async () => (await alice.hook<number | null>('loudestOutput')) !== null, { message: 'the call has a mix' }).toBe(true);
+    expect(await audible(), 'no element plays the call for Alice: the call\'s context does').toBe(0);
+    expect(await alice.page.evaluate(() => (window as unknown as { toSpeaker: () => number }).toSpeaker()), 'the mix goes to the call\'s context\'s own output').toBe(1);
+  } else {
+    await expect.poll(audible, { message: 'one element plays the whole call for Alice' }).toBe(1);
+  }
   // And the friends' voices are in what it plays: Chromium's fake microphones beep on and off, so the loudest moment is listened for.
   // Headless Firefox on a runner without a sound device never gets a running AudioContext, which the mix needs.
   const context = (await alice.hook<{ context: string | null }>('playback')).context;
   if (context !== 'running') { test.info().annotations.push({ type: 'not checked', description: `the voices in what it plays: no running AudioContext here (${context})` }); return; }
   const loudest = async () => (await alice.hook<number | null>('loudestOutput')) ?? 0;
-  await expect.poll(loudest, { message: "the friends' voices come out of that element" }).toBeGreaterThan(0.01);
+  await expect.poll(loudest, { message: "the friends' voices are in what plays the call" }).toBeGreaterThan(0.01);
 });
