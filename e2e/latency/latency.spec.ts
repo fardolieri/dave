@@ -206,3 +206,79 @@ for (let k = 1; k <= REPEAT; k++) {
     });
   }
 }
+
+/** How loud a frequency is in x[from, from+len), as a sine's amplitude (Goertzel). */
+function toneLevel(x: Float32Array, rate: number, hz: number, from: number, len: number): number {
+  const k = 2 * Math.cos((2 * Math.PI * hz) / rate);
+  let s1 = 0, s2 = 0;
+  for (let i = from; i < from + len; i++) { const s = x[i]! + k * s1 - s2; s2 = s1; s1 = s; }
+  return (2 * Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - k * s1 * s2))) / len;
+}
+
+/**
+ * many-voices: five friends hum at once, each a note of their own at one loudness, into one listener who plays each
+ * arriving track from an element of its own, as dave does on desktop Chromium. Chrome plays every arriving track through
+ * the one output WebRTC has; libwebrtc's AudioMixerImpl once mixed only the three loudest into it, chosen afresh every
+ * 10 ms (until Chrome 117). Listened for in what comes out of the listener's speaker: every note at the loudness it was
+ * sent with, in every window. Five equal notes through such a mixer would take turns, each quieter and missing at times.
+ */
+const NOTES = [310, 470, 690, 1030, 1270];
+const NOTE_LEVEL = 0.15;
+test('many-voices', async () => {
+  test.skip(!want('many-voices'));
+  const browser = await chromium.launch(launchOptions('chromium', { pulse: BOB }));
+  try {
+    const listener = await plainPage(browser);
+    for (const hz of NOTES) {
+      const talker = await plainPage(browser);
+      const offer = await talker.evaluate(async ({ hz, level }) => {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator(), gain = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+        osc.frequency.value = hz;
+        gain.gain.value = level;
+        osc.connect(gain).connect(dest);
+        osc.start();
+        const pc = new RTCPeerConnection();
+        for (const t of dest.stream.getTracks()) pc.addTrack(t, dest.stream);
+        await pc.setLocalDescription(await pc.createOffer());
+        await new Promise<void>((r) => { if (pc.iceGatheringState === 'complete') r(); else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
+        (window as unknown as { pc: RTCPeerConnection }).pc = pc;
+        return pc.localDescription!.toJSON();
+      }, { hz, level: NOTE_LEVEL });
+      const answer = await listener.evaluate(async (offer) => {
+        const pc = new RTCPeerConnection();
+        pc.ontrack = (e) => { const el = new Audio(); el.srcObject = e.streams[0] ?? new MediaStream([e.track]); void el.play(); };
+        await pc.setRemoteDescription(offer);
+        await pc.setLocalDescription(await pc.createAnswer());
+        await new Promise<void>((r) => { if (pc.iceGatheringState === 'complete') r(); else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
+        return pc.localDescription!.toJSON();
+      }, offer);
+      await talker.evaluate((ans) => (window as unknown as { pc: RTCPeerConnection }).pc.setRemoteDescription(ans), answer);
+    }
+    await listener.waitForFunction((n) => {
+      const pcs = (window as unknown as { __lat: { pcs: RTCPeerConnection[] } }).__lat.pcs;
+      return pcs.length === n && pcs.every((pc) => pc.connectionState === 'connected');
+    }, NOTES.length);
+    await sleep(3000);
+    const wav = `${OUT}/many-voices-${Date.now()}.wav`;
+    const rec = spawn('parecord', ['-d', 'mix.monitor', '--channels=2', '--rate=48000', '--format=s16le', '--file-format=wav', wav]);
+    const recorded = new Promise((resolve, reject) => { rec.on('exit', resolve); rec.on('error', reject); });
+    await sleep(4000);
+    rec.kill('SIGINT');
+    await recorded;
+    const { rate, right } = readWav(wav);
+    // 200 ms windows over the middle 3 s: each note's median level, and in how many windows it is within 2 dB of the level sent.
+    const len = Math.round(rate * 0.2), first = Math.round(rate * 0.5), count = 15;
+    const db = (a: number) => Math.round(20 * Math.log10(Math.max(a, 1e-9)) * 10) / 10;
+    const per = NOTES.map((hz) => Array.from({ length: count }, (_, w) => db(toneLevel(right, rate, hz, first + w * len, len))));
+    const sent = db(NOTE_LEVEL);
+    const heard = per.map((levels) => levels.filter((l) => Math.abs(l - sent) <= 2).length);
+    const rows = NOTES.map((hz, i) => `| ${hz} Hz | ${[...per[i]!].sort((a, b) => a - b)[Math.floor(count / 2)]} dB | ${heard[i]}/${count} |`);
+    const table = [`Five friends humming at once into one listener, each from an element of its own (${await browser.version()})`, '', `| note | median level (sent ${sent} dB) | windows within 2 dB of it |`, '|---|---|---|', ...rows].join('\n');
+    appendFileSync(`${OUT}/summary.md`, `${table}\n\n`);
+    console.log(table);
+    for (let i = 0; i < NOTES.length; i++) if (heard[i]! < count) throw new Error(`${NOTES[i]} Hz not at its level in the listener's speaker: ${per[i]!.join(', ')} dB`);
+  } finally {
+    await browser.close();
+  }
+});
