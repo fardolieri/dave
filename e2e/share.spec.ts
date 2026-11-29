@@ -226,8 +226,8 @@ test('regression: a friend\'s voice volume and their share\'s volume are set apa
   await bob.selectedRoom.locator('li.prow', { hasText: 'Alice' }).locator('button.vol').click();
   await bob.selectedRoom.locator('.volrow input[type=range]').fill('5');
   await expect.poll(gains).toEqual({ voice: 0.05, share: 1 });
-  await bob.tile('Alice').locator('.share-vol input[type=range]').fill('150');
-  await expect.poll(gains).toEqual({ voice: 0.05, share: 1.5 });
+  await bob.tile('Alice').locator('.share-vol input[type=range]').fill('50');
+  await expect.poll(gains).toEqual({ voice: 0.05, share: 0.5 });
 });
 
 test('regression: presence changes neither recreate a watched tile nor end its fullscreen', async ({ crowd, browserName }) => {

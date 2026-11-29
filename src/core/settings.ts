@@ -141,8 +141,12 @@ export function mbpsToBps(input: string, previousBps: number, minMbps: number, m
 /** Shared with the CSS breakpoint in styles.css (700px): phones ask for downscaled shares and stack the layout. */
 export const SMALL_SCREEN_QUERY = '(max-width: 700px)';
 
-/** Local per-participant volume (spec §6.1 addition): 0 to MAX_VOLUME (200 percent), default 1. Clamps anything else. */
-export const MAX_VOLUME = 2;
+/**
+ * Local per-participant volume (spec §6.1 addition): 0 to MAX_VOLUME (100 percent), default 1. Clamps anything else: a
+ * louder volume saved before the ceiling came down plays at 100 percent. Ticket 96: an element plays no louder, and a
+ * friend's voice now plays from one, some 30 ms sooner than through the call's context.
+ */
+export const MAX_VOLUME = 1;
 export function clampVolume(v: unknown): number {
   const n = typeof v === 'number' ? v : Number(v);
   if (!Number.isFinite(n)) return 1;

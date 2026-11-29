@@ -37,17 +37,17 @@ describe('local volume', () => {
   it('clamps and parses stored volumes', async () => {
     const { clampVolume, parseVolumes } = await import('../src/core/settings');
     expect(clampVolume(0.5)).toBe(0.5);
-    expect(clampVolume(7)).toBe(2); // 200 percent is the ceiling
-    expect(clampVolume(1.5)).toBe(1.5);
+    expect(clampVolume(7)).toBe(1); // 100 percent is the ceiling
+    expect(clampVolume(1.5)).toBe(1); // saved when the ceiling was 200 percent
     expect(clampVolume(-1)).toBe(0);
     expect(clampVolume('x')).toBe(1);
-    expect(parseVolumes('{"k1":0.3,"k2":"loud","k3":5}')).toEqual({ k1: 0.3, k3: 2 });
+    expect(parseVolumes('{"k1":0.3,"k2":"loud","k3":5}')).toEqual({ k1: 0.3, k3: 1 });
     expect(parseVolumes('nope')).toEqual({});
   });
   it('the master volume is part of the audio settings and must lie within the slider range', () => {
     expect(parseAudioSettings(null).masterVolume).toBe(1);
     expect(parseAudioSettings('{"masterVolume":0.5}').masterVolume).toBe(0.5);
-    expect(parseAudioSettings('{"masterVolume":2}').masterVolume).toBe(2);
+    expect(parseAudioSettings('{"masterVolume":2}').masterVolume).toBe(1); // saved when the ceiling was 200 percent
     expect(parseAudioSettings('{"masterVolume":7}').masterVolume).toBe(1); // out of range falls back rather than blasting
     expect(parseAudioSettings('{"masterVolume":"loud"}').masterVolume).toBe(1);
     expect(parseAudioSettings('{"speakerId":"abc"}')).toEqual({ ...DEFAULT_AUDIO, speakerId: 'abc' }); // older blobs without the field

@@ -294,19 +294,19 @@ test('a friend\'s volume and the master volume multiply, and survive a reload', 
   const gainOfBob = async () => (await alice.hook<{ peers: Array<{ name: string; voiceGain: number | null }> }>('volumes')).peers.find((p) => p.name === 'Bob')?.voiceGain;
 
   await alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('button.vol').click();
-  await alice.selectedRoom.locator('.volrow input[type=range]').fill('150');
-  await expect.poll(gainOfBob).toBeCloseTo(1.5);
-  await expect(alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('button.vol')).toContainText('150%');
+  await alice.selectedRoom.locator('.volrow input[type=range]').fill('60');
+  await expect.poll(gainOfBob).toBeCloseTo(0.6);
+  await expect(alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('button.vol')).toContainText('60%');
 
   await alice.selectedRoom.getByTitle('Audio settings').click();
   await alice.page.locator('.panel label.mvol input[type=range]').fill('50');
-  await expect.poll(gainOfBob).toBeCloseTo(0.75);
+  await expect.poll(gainOfBob).toBeCloseTo(0.3);
 
   await alice.page.reload();
   await alice.connected();
   await expect(alice.button('Leave')).toBeVisible(); // a reload rejoins the call by itself (ticket 24)
   await alice.connectedTo('Bob');
-  await expect.poll(gainOfBob).toBeCloseTo(0.75);
+  await expect.poll(gainOfBob).toBeCloseTo(0.3);
 });
 
 test('regression: a volume set in one room survives one set in another', async ({ crowd }) => {

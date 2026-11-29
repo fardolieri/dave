@@ -123,7 +123,7 @@ const WEIGHTS: Record<Kind, number> = {
 };
 const FRAME_RATES = [15, 30, 60];
 const HEIGHTS = [0, 1080, 720];
-const VOLUMES = Array.from({ length: MAX_VOLUME * 4 + 1 }, (_, i) => i * 25); // 0 to 200 in steps of 25
+const VOLUMES = Array.from({ length: MAX_VOLUME * 4 + 1 }, (_, i) => i * 25); // 0 to 100 in steps of 25
 
 /** The actions that make sense now, each friend's alike, parameters picked from `rand`. Step `i` names its text. */
 function candidates(m: Model, rand: () => number, i: number): Action[] {
