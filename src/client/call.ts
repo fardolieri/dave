@@ -69,10 +69,12 @@ export type PeerDiagnostics = {
   outboundVoice: Record<string, unknown> | null;
   pair: { local: string; remote: string; state: string; rttMs: number | null; outgoingKbps: number | null } | null;
   /**
-   * How their voice plays here (reports of 2026-11-22): its gain into the call's one output, and how long since their voice
-   * was last loud as it arrived (what lights their ring). The element that plays it is the call's, in `CallDiagnostics`.
+   * How their voice plays here (reports of 2026-11-22): its gain, and how long since their voice was last loud as it arrived
+   * (what lights their ring). Where it plays from an element of its own (`voiceElements`), that element's state, and the
+   * error it last failed with, kept after playing it again; elsewhere it goes into the call's one output, whose state is in
+   * `CallDiagnostics`, and these are null.
    */
-  playback: { gain: number | null; loudMs: number | null };
+  playback: { gain: number | null; loudMs: number | null; paused: boolean | null; error: number | null; restarts: number | null; lastError: number | null };
 };
 export type CallDiagnostics = {
   inCall: boolean; muted: boolean; microphone: boolean; micTest: MicTest | null; joinSeq: number | null; sharing: Record<string, unknown> | null; outgoing: Omit<OutgoingShare, 'each'> | null;
@@ -138,8 +140,16 @@ type Peer = {
   answerN: number | undefined;
   /** The offer that last went out: its number, on which of my sockets, and after how many returns of theirs (resendOffer). */
   offerSent: { n: number; socket: number; returns: number } | null;
-  /** Chrome only feeds a remote track into WebAudio while some media element plays it, so the raw track stays attached here, muted. */
+  /**
+   * Chrome only feeds a remote track into WebAudio while some media element plays it, so the raw track stays attached
+   * here: muted, or, where friends' voices play from elements (`voiceElements`), playing their voice at its gain.
+   */
   keepAlive: HTMLAudioElement;
+  /** Whether their voice plays from that element (`routeVoices`) rather than through the call's mix; undefined until it arrives. */
+  ownOutput?: boolean;
+  /** How often their voice element was found stopped or failed and played again (playbackTimer), and its last error. */
+  voiceRestarts: number;
+  voiceLastError: number | null;
   analyser?: AnalyserNode;
   voiceGain?: GainNode;
   shareGain?: GainNode;
@@ -317,6 +327,23 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
    * speaker some 100 ms later than the context does by itself.
    */
   const contextPlays = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
+  /**
+   * Whether each friend's voice plays from an element of its own, the one that plays the arriving track anyway
+   * (`keepAlive`), rather than through the call's context: on desktop Chromium. Chrome plays every arriving track through
+   * the one output WebRTC has (WebRtcAudioRenderer), so these cost no output of their own, and they skip the context's
+   * input and output: some 30 ms sooner in the latency rig (report of 2026-11-29, ticket 96). Volumes stop at 100 %, an
+   * element's most. Android keeps the mix (#201): its few outputs were the trouble there, and nothing was measured on it.
+   * Only while the call has at most `voiceElementsMax` friends (`routeVoices`). Not on an iPhone or iPad either (an iPad
+   * says Macintosh, with touch), whose elements ignore their volume, should Safari ever let a context choose its speaker.
+   */
+  const voiceElements = contextPlays && typeof navigator !== 'undefined' && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  /**
+   * The most friends whose voices play from elements: WebRTC mixes only the three loudest arriving tracks into its one
+   * output (libwebrtc's AudioMixerImpl), so with a fourth friend, two laughing at once over two others would lose one. The
+   * call's context mixes them all. A dev hook lowers it, to try the mix with fewer browsers.
+   */
+  let voiceElementsMax = 3;
   const smallScreen = () => typeof matchMedia !== 'undefined' && matchMedia(SMALL_SCREEN_QUERY).matches;
 
   const peers = new Map<string, Peer>();
@@ -769,7 +796,10 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const onDeviceChange = () => {
     void refreshDevices();
     // A chosen speaker plugged in again: the context, unlike an element, outlives the call and would stay on the default.
-    if (mixing && untrack(audioSettings).speakerId) void applyContextSink();
+    if (mixing && untrack(audioSettings).speakerId) {
+      void applyContextSink();
+      if (voiceElements) for (const p of peers.values()) void applySink(p.keepAlive);
+    }
   };
   navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
 
@@ -872,6 +902,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       void applyContextSink();
       void applySink(output);
       void applySink(testOut);
+      if (voiceElements) for (const p of peers.values()) void applySink(p.keepAlive);
     }
     if (next.lowBandwidthVoice !== lowVoiceOn) {
       lowVoiceOn = next.lowBandwidthVoice;
@@ -893,6 +924,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     gainFor(kind, { master: masterVolume, volume: peer.view.volume, shareVolume: peer.view.shareVolume, micTest: testing !== null });
   function applyGain(peer: Peer): void {
     if (peer.voiceGain) peer.voiceGain.gain.value = effectiveGain(peer, 'voice');
+    if (peer.voiceGain && voiceElements) peer.keepAlive.volume = Math.min(1, peer.voiceGain.gain.value);
     if (peer.shareGain) peer.shareGain.gain.value = effectiveGain(peer, 'share');
   }
 
@@ -993,7 +1025,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   /** How often `output` was found stopped or failed and played again in this call (playbackTimer). */
   let outputRestarts = 0;
   /** Listens to the mix for the `loudestOutput` dev hook, once asked. */
-  let outputMeter: { peak: number; timer: ReturnType<typeof setInterval> } | null = null;
+  let outputMeter: { mix: number; elements: number; timer: ReturnType<typeof setInterval> } | null = null;
   /** The error code it last failed with in this call, kept after the element's own is cleared by playing it again. */
   let outputLastError: number | null = null;
   /** Where a friend's sound goes: the mix, which plays from the first friend of a call on. */
@@ -1037,6 +1069,16 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const now = Date.now();
     if (contextPlays) {
       if (bus && audioCtx && (audioCtx.currentTime !== outputTime || !outputMovedAt)) { outputTime = audioCtx.currentTime; outputMovedAt = now; }
+      // A friend's voice element, found stopped or failed, is played again as `output` is below.
+      if (voiceElements) {
+        for (const p of peers.values()) {
+          const el = p.keepAlive, stream = el.srcObject, error = el.error?.code ?? null;
+          if (!p.ownOutput || !stream || (!el.paused && !el.ended && error === null)) continue;
+          if (++p.voiceRestarts <= PLAYBACK_RESTARTS_REPORTED) posthog.capture('voice_playback_restarted', { restarts: p.voiceRestarts, ended: el.ended, ready_state: el.readyState, error, peers: peers.size, visible: document.visibilityState === 'visible', element: 'voice' });
+          if (error !== null) { p.voiceLastError = error; el.srcObject = null; el.srcObject = stream; }
+          el.play().catch(refused);
+        }
+      }
       return;
     }
     if (!mix || output.srcObject !== mix.stream) return;
@@ -1057,10 +1099,11 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const keepAlive = new Audio();
     keepAlive.autoplay = true;
     keepAlive.muted = true;
+    if (voiceElements) void applySink(keepAlive);
     const { closed, close: markClosed } = closeLatch();
     const peer: Peer = {
       key, name, pc, closed, markClosed, polite: isPolite(myKey, key), tx: [], makingOffer: false, ignoreOffer: false, srdAnswerPending: false, joinSeq: untrack(room.people).find((p) => p.publicKey === key && p.role === 'participant')?.joinSeq ?? null,
-      returns: 0, id: crypto.randomUUID().replaceAll('-', ''), remoteId: null, offerN: 0, answerN: undefined, offerSent: null, keepAlive, audioNodes: [], relayOnly, generation: ++generation, link: newLink(initiator, countsOf(key)), timers: {}, iceRestarts: 0, iceIssuedAt,
+      returns: 0, id: crypto.randomUUID().replaceAll('-', ''), remoteId: null, offerN: 0, answerN: undefined, offerSent: null, keepAlive, voiceRestarts: 0, voiceLastError: null, audioNodes: [], relayOnly, generation: ++generation, link: newLink(initiator, countsOf(key)), timers: {}, iceRestarts: 0, iceIssuedAt,
       view: { publicKey: key, name, conn: 'connecting', speaking: false, serverLost: false, audioBytesIn: 0, watching: false, shareLive: false, shareKbps: 0, shareFormat: null, volume: untrack(volumes)[key] ?? 1, shareVolume: untrack(shareVolumes)[key] ?? 1, shareSound: false, rttMs: null },
       viewsMyShare: earlyViewers.has(key), shareActive: false, viewerScale: earlyViewers.get(key) ?? 1, asksLowVoice: false, sendsRed: false, sendsFec: true, voiceLast: null, voiceReported: null, voiceSamples: 0, buffer: INITIAL_BUFFER, lastWindow: null, remoteShare: new MediaStream(), videoBytesIn: 0, shareSoundBytesIn: 0, shareSoundReadAt: 0, watchedAt: 0, shareSoundChecks: 0, videoBytesAt: 0, framesDecoded: null, framesGrewAt: null, holdOpening: false, videoBytesOut: 0, outKbps: 0, outFormat: null, encodingChain: Promise.resolve(),
       outgoingCandidates: [],
@@ -1116,11 +1159,32 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   }
 
   /**
+   * Where each friend's voice plays: from its own element while `voiceElements` holds and the call has at most
+   * `voiceElementsMax` friends whose voices arrived, otherwise through the call's mix. Again whenever a voice arrives or a
+   * friend leaves, so a fourth friend moves every voice into the mix and the third's leaving moves them back.
+   */
+  function routeVoices(): void {
+    const voiced = [...peers.values()].filter((p) => p.voiceGain);
+    const own = voiceElements && voiced.length <= voiceElementsMax;
+    for (const p of voiced) {
+      if (p.ownOutput === own) continue;
+      const gain = p.voiceGain!;
+      if (own) { if (p.ownOutput === false && bus) { try { gain.disconnect(bus); } catch { /* not connected */ } } }
+      else gain.connect(mixIn(gain.context as AudioContext));
+      p.ownOutput = own;
+      p.keepAlive.muted = !own;
+    }
+  }
+  /** How loud a friend's voice plays: its element's volume where that plays it, otherwise its gain into the mix. */
+  const heardGain = (p: Peer): number | null => (p.ownOutput ? p.keepAlive.volume : p.voiceGain?.gain.value ?? null);
+
+  /**
    * Remote audio path (ticket 08): raw track -> gain (master times the participant's voice or share volume, local only) -> the
    * call's mix, which the context plays on the chosen speaker, or one normal audio element where only an element's speaker
-   * can be chosen (`mixIn`). The raw
-   * track also stays attached to a muted element, which Chrome requires before it feeds remote audio into WebAudio at all;
-   * those cost no output of their own, Chrome plays every remote track through one (WebRtcAudioRenderer).
+   * can be chosen (`mixIn`). The raw voice track also stays attached to an element, which Chrome requires before it feeds
+   * remote audio into WebAudio at all; those cost no output of their own, Chrome plays every remote track through one
+   * (WebRtcAudioRenderer). Where voices play from elements (`routeVoices`) that element plays the voice, at the gain as
+   * its volume, and the gain goes nowhere.
    */
   function wireRemoteAudio(peer: Peer, kind: 'voice' | 'share', stream: MediaStream): void {
     const ctx = callContext();
@@ -1128,10 +1192,14 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const source = ctx.createMediaStreamSource(stream);
     const gain = ctx.createGain();
     gain.gain.value = effectiveGain(peer, kind);
-    source.connect(gain).connect(mixIn(ctx));
+    source.connect(gain);
+    if (kind === 'share') gain.connect(mixIn(ctx));
     peer.audioNodes.push(source, gain);
     if (kind === 'voice') {
       peer.voiceGain = gain;
+      peer.ownOutput = undefined;
+      if (voiceElements) peer.keepAlive.volume = Math.min(1, gain.gain.value);
+      routeVoices();
       const an = ctx.createAnalyser();
       an.fftSize = 512;
       source.connect(an); // speaking detection measures the friend's real level, before your local gain
@@ -1526,7 +1594,10 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       pc: { connection: peer.pc.connectionState, ice: peer.pc.iceConnectionState, signaling: peer.pc.signalingState, gathering: peer.pc.iceGatheringState, transceivers: peer.pc.getTransceivers().length },
       shareTrack: track ? { readyState: track.readyState, muted: track.muted } : null,
       inboundVideo, outboundVideo, inboundVoice, outboundVoice, pair,
-      playback: { gain: peer.voiceGain?.gain.value ?? null, loudMs: lastLoud.has(peer.key) ? Date.now() - lastLoud.get(peer.key)! : null },
+      playback: {
+        gain: heardGain(peer), loudMs: lastLoud.has(peer.key) ? Date.now() - lastLoud.get(peer.key)! : null,
+        ...(peer.ownOutput ? { paused: peer.keepAlive.paused, error: peer.keepAlive.error?.code ?? null, restarts: peer.voiceRestarts, lastError: peer.voiceLastError } : { paused: null, error: null, restarts: null, lastError: null }),
+      },
     };
   }
 
@@ -1565,7 +1636,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       peer.voiceReported = cur;
       if (w) {
         const target = (peer.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null;
-        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, voice_repair: voiceRepair, sends_red: peer.sendsRed, sends_fec: peer.sendsFec, ...contextLatency(), speaker: callSink() ? 'chosen' : 'default', output: contextPlays ? 'context' : 'element', ...windowProps(w) });
+        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, voice_repair: voiceRepair, sends_red: peer.sendsRed, sends_fec: peer.sendsFec, ...contextLatency(), speaker: callSink() ? 'chosen' : 'default', output: peer.ownOutput ? 'track' : contextPlays ? 'context' : 'element', ...windowProps(w) });
       }
     }
   }
@@ -1612,7 +1683,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       peers: [...peers.values()].map((p) => ({
         key: p.key, conn: p.view.conn, watching: p.view.watching, shareLive: p.view.shareLive, volume: p.view.volume, shareVolume: p.view.shareVolume,
         sharing: people.some((q) => q.publicKey === p.key && q.sharing),
-        voiceGain: p.voiceGain?.gain.value ?? null, shareGain: p.shareGain?.gain.value ?? null, framesGrewAt: p.framesGrewAt,
+        voiceGain: heardGain(p), shareGain: p.shareGain?.gain.value ?? null, framesGrewAt: p.framesGrewAt,
         connection: p.pc.connectionState, ice: p.pc.iceConnectionState,
       })),
     };
@@ -1820,6 +1891,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     sources.get(key)?.disconnect();
     sources.delete(key);
     peers.delete(key);
+    routeVoices();
     // The signal chain stays: it is keyed by identity, and a restart from inside a handler (a fresh offer) must keep
     // the candidates behind that offer queued until setRemoteDescription on the new connection has finished (ticket 22).
     lastLoud.delete(key);
@@ -2218,25 +2290,42 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         return { seconds: buf.duration, peak };
       },
       playback: () => untrack(() => ({ context: audioCtx?.state ?? null, clock: audioCtx?.currentTime ?? null, cues: cueState(), blocked: audioBlocked(), via: contextPlays ? 'context' : 'element', output: output.srcObject ? !output.paused : null, paused: [...peers.values()].map((p) => ({ name: p.name, keepAlive: p.keepAlive.paused })) })),
-      /** The loudest the call's mix has been since first asked, as what plays the call gets it (reports of 2026-11-26). */
-      loudestOutput: () => {
+      /**
+       * The loudest the call's mix has been since first asked, as what plays the call gets it (reports of 2026-11-26), and
+       * the voices that play from elements of their own (`routeVoices`) at their gains, which are their volumes: the louder
+       * of the two, or with 'mix' the mix alone; `fresh` starts both over.
+       */
+      loudestOutput: (part?: 'mix', fresh = false) => {
         if (!bus || !audioCtx) return null;
         if (!outputMeter) {
-          const an = audioCtx.createAnalyser();
-          an.fftSize = 512;
-          bus.connect(an);
-          const meter = { peak: 0, timer: setInterval(() => { meter.peak = Math.max(meter.peak, levelOf(an)); }, 20) };
+          const mixed = audioCtx.createAnalyser(), voices = audioCtx.createAnalyser();
+          mixed.fftSize = voices.fftSize = 512;
+          bus.connect(mixed);
+          const own = new Map<GainNode, Peer>();
+          const meter = { mix: 0, elements: 0, timer: setInterval(() => {
+            for (const p of peers.values()) {
+              const g = p.voiceGain;
+              if (!g || !!p.ownOutput === own.has(g)) continue;
+              if (p.ownOutput) { own.set(g, p); g.connect(voices); } else { own.delete(g); g.disconnect(voices); }
+            }
+            meter.mix = Math.max(meter.mix, levelOf(mixed));
+            meter.elements = Math.max(meter.elements, levelOf(voices));
+          }, 20) };
           outputMeter = meter;
         }
-        return outputMeter.peak;
+        if (fresh) outputMeter.mix = outputMeter.elements = 0;
+        return part === 'mix' ? outputMeter.mix : Math.max(outputMeter.mix, outputMeter.elements);
       },
-      /** Pauses the element that plays the call, as a browser that stops it on its own does (reports of 2026-11-22). */
-      pauseOutput: () => {
-        if (!output.srcObject) return 'nothing plays';
-        output.pause();
+      /** Pauses the element that plays the call, or `name`'s voice where an element of its own plays it, as a browser that stops it on its own does (reports of 2026-11-22). */
+      pauseOutput: (name?: string) => {
+        const el = name === undefined ? output : [...peers.values()].find((p) => p.name === name && p.ownOutput)?.keepAlive;
+        if (!el?.srcObject) return 'nothing plays';
+        el.pause();
         return 'paused';
       },
-      volumes: () => ({ master: untrack(audioSettings).masterVolume, peers: [...peers.values()].map((p) => ({ name: p.name, voiceGain: p.voiceGain?.gain.value ?? null, shareGain: p.shareGain?.gain.value ?? null, view: p.view.volume, shareView: p.view.shareVolume, shareSoundChecks: p.shareSoundChecks })), sink: callSink() }),
+      /** Lets at most `n` friends' voices play from elements of their own (`voiceElementsMax`), to try the mix with fewer browsers. */
+      voiceElementsMax: (n: number) => { voiceElementsMax = n; routeVoices(); return [...peers.values()].map((p) => p.ownOutput ?? null); },
+      volumes: () => ({ master: untrack(audioSettings).masterVolume, peers: [...peers.values()].map((p) => ({ name: p.name, voiceGain: heardGain(p), shareGain: p.shareGain?.gain.value ?? null, view: p.view.volume, shareView: p.view.shareVolume, shareSoundChecks: p.shareSoundChecks })), sink: callSink() }),
       dropSocket: () => room.dropSocket(),
       /** Fails the call's AudioContext ('call') or the cues' ('cues') as Chromium does when the audio device errs; `stuck`, as after a start that failed again (hooks.ts). */
       failAudio: async (which: 'call' | 'cues', stuck = false) => {
@@ -2284,6 +2373,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         const node = kind === 'voice' ? peer?.voiceGain : peer?.shareGain;
         if (!node) return 'no such gain';
         node.gain.value = value;
+        if (kind === 'voice' && peer!.ownOutput) peer!.keepAlive.volume = Math.min(1, value);
         return 'detuned';
       },
       /** Brings back the tile that stayed on "Opening…" (problem report of Oct 3) for `name`'s share: it never shows live again. */
