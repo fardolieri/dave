@@ -322,7 +322,7 @@ test('regression: the call\'s sound that stopped playing while voices arrive pla
   expect(ownElement, 'desktop Chromium plays Bob from an element of his own').toBe(browserName === 'chromium');
 });
 
-test('regression: every friend\'s voice plays from its own element, which plays the arriving track, and share sounds through the call\'s one output', async ({ crowd }) => {
+test('regression: every friend\'s voice plays from its own element, which plays the arriving track, and share sounds through the call\'s one output', async ({ crowd, browserName }) => {
   // Reports of 2026-11-26: in a call of six, a friend on Android heard none of the friends who had just joined, though
   // their voices arrived and each element that played one said it was playing. Chrome gives every element that plays a
   // mixed stream a sound output of its own, two per friend: ten in that call. The phone's output for the newest friend had
@@ -331,13 +331,17 @@ test('regression: every friend\'s voice plays from its own element, which plays 
   // 100 ms later than the context does by itself. Where a context's speaker can be chosen (Chromium), it plays the call.
   // Report of 2026-11-29: still slower than a game's voice chat. The context's own input and output cost some 30 ms more
   // than an element that plays the arriving track, which Chrome plays with every other arriving track through the one
-  // output WebRTC has anyway: on desktop Chromium each friend's voice plays from such an element.
+  // output WebRTC has anyway: on desktop Chromium each friend's voice plays from such an element. Report of 2026-11-30:
+  // calls of four friends or more are common, and those went back to the mix. That output mixes every arriving track
+  // (the latency rig's many-voices), so four friends' voices play from their elements too. Firefox plays the whole call
+  // from one element however many friends there are: two will do there.
   const alice = await crowd.open('Alice');
-  const bob = await crowd.open('Bob');
-  const carol = await crowd.open('Carol');
+  const names = browserName === 'chromium' ? ['Bob', 'Carol', 'Dave', 'Erin'] : ['Bob', 'Carol'];
+  const friends = [];
+  for (const name of names) friends.push(await crowd.open(name));
   // Their voices go out as the microphone has them: noise removal takes a fake microphone's tone or beeps for noise, and
   // the end of this test listens for them.
-  for (const f of [bob, carol]) {
+  for (const f of friends) {
     await f.page.evaluate(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
     await f.page.reload();
   }
@@ -361,15 +365,15 @@ test('regression: every friend\'s voice plays from its own element, which plays 
     AudioContext.prototype.createMediaStreamSource = function (this: AudioContext, stream: MediaStream) { streamContexts.add(this); return source.call(this, stream); };
     (window as unknown as { toSpeaker: () => number }).toSpeaker = () => [...toSpeaker].filter((n) => streamContexts.has(n.context)).length;
   });
-  for (const f of [alice, bob, carol]) await f.join();
-  await alice.connectedTo('Bob', 'Carol');
+  for (const f of [alice, ...friends]) await f.join();
+  await alice.connectedTo(...names);
   await needHooks(alice);
-  await alice.hearing('Bob', 'Carol');
+  await alice.hearing(...names);
   const audible = () => alice.page.evaluate(() => (window as unknown as { audible: () => number }).audible());
   const contextPlays = await alice.page.evaluate(() => 'setSinkId' in AudioContext.prototype);
   if (contextPlays) {
     // Each voice from an element of its own, and the share sounds, which arrive silent here, through the call's context.
-    await expect.poll(audible, { message: 'an element plays each friend\'s voice for Alice' }).toBe(2);
+    await expect.poll(audible, { message: 'an element plays each friend\'s voice for Alice' }).toBe(names.length);
     expect(await alice.page.evaluate(() => (window as unknown as { mixed: () => number }).mixed()), 'none plays a mix, an output of its own').toBe(0);
     await expect.poll(async () => (await alice.hook<number | null>('loudestOutput')) !== null, { message: 'the call has a mix' }).toBe(true);
     expect(await alice.page.evaluate(() => (window as unknown as { toSpeaker: () => number }).toSpeaker()), 'the mix goes to the call\'s context\'s own output').toBe(1);
@@ -385,15 +389,4 @@ test('regression: every friend\'s voice plays from its own element, which plays 
   if (!contextPlays) return;
   // Not twice: the mix carries the share sounds alone, silent here.
   expect(await loudest('mix'), 'no voice in the mix while elements play them').toBeLessThan(0.01);
-  // WebRTC's one output mixes only the three loudest arriving tracks: from a fourth friend on, every voice goes into the
-  // call's mix. Tried with two friends and the most lowered to one.
-  expect(await alice.hook('voiceElementsMax', 1)).toEqual([false, false]);
-  await expect.poll(audible, { message: 'no element plays a voice once the call has more friends than WebRTC mixes' }).toBe(0);
-  await expect.poll(() => loudest('mix'), { message: "the friends' voices are in the call's mix" }).toBeGreaterThan(0.01);
-  expect(await alice.hook('voiceElementsMax', 3)).toEqual([true, true]);
-  await expect.poll(audible, { message: 'their elements play them again once few enough' }).toBe(2);
-  // And they left the mix: listened to afresh while the fake microphones beep on.
-  await alice.hook('loudestOutput', 'mix', true);
-  await expect.poll(() => loudest(), { message: 'the voices are heard again' }).toBeGreaterThan(0.01);
-  expect(await loudest('mix'), 'and not twice').toBeLessThan(0.01);
 });
