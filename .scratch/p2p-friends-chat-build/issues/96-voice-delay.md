@@ -98,6 +98,31 @@ median of 3 runs, ms:
 About 75 ms off, dave now within 20 ms of the plain context page. One run of the plain "context into an element"
 page read 1453 ms with only 34 of 52 windows matched under load: a baseline, not dave, left as it came.
 
+## Still behind a game's chat (report of 2026-11-29)
+
+Daniel, 18:44, on the fix above: still well behind Counter-Strike's voice chat. His telemetry in that call (Linux, Chrome
+158, two friends, direct): jitter buffer 55 ms (the line jittered 2 ms), the call's context 11 ms plus 56 ms of its output,
+network 10 ms one way, his own microphone 18 ms; with the rig's ~30 ms from WebRTC into the context, some 205 ms. One
+minute at 18:11 his PC stalled (noise removal stopped for overload) and the buffer reached 643 ms.
+
+Two changes, measured on the rig (median of 3 runs, ms):
+
+| | no load | 3 busy loops |
+|---|---|---|
+| plain WebRTC, `<audio>` element | 127 | 128 |
+| dave before (above) | 175 | 177 |
+| each friend's voice from its own element (run 46299137484) | 146 | 152 |
+| and 10 ms Opus packets (run 46299650676) | **132** | **133** |
+| the same, noise removal off | 121 | 120 |
+
+- On desktop Chromium the element that plays each arriving track anyway now plays the voice, at the friend's volume,
+  while the call has at most three friends: WebRTC's one output mixes only the three loudest arriving tracks. From a
+  fourth friend on, voices go through the context as before. Volumes stop at 100 %, an element's most.
+- Descriptions ask for 10 ms packets (`a=ptime:10`), except low bandwidth voice's 60. About 16 kbps more headers each way.
+
+dave now sits at the plain page's delay plus noise removal (~11 ms). What is left is the browser's own: Opus, the jitter
+buffer (Chrome's choice; dave can only raise it), and the speaker output of the PC's sound system.
+
 ## Next
 
 If the measured legs leave most of 300 ms unexplained, leg 8 is it: play friends' voices from the call's context
