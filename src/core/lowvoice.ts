@@ -66,6 +66,28 @@ export function withFmtpParams(body: string[], pt: string, params: Record<string
 export const lowVoiceSdp = (sdp: string): string =>
   rewriteVoice(sdp, (body, pt) => [...withFmtpParams(body.filter((l) => !l.startsWith('a=ptime:') && !l.startsWith('a=maxptime:')), pt, LOW_OPUS_PARAMS), `a=ptime:${LOW_VOICE_PTIME_MS}`]);
 
+/**
+ * The voice travels in 10 ms packets rather than the browsers' own 20 (report of 2026-11-29, ticket 96): the encoder waits
+ * for half as much voice before it sends, some 10 ms sooner from mouth to ear, for some 16 kbps more of packet headers
+ * each way. Like low bandwidth voice, both copies of each description carry it, so either side asks for both directions.
+ * A voice section that asks for low bandwidth voice's longer packets keeps them, and one that lists RED first (voice
+ * repair, ticket 34) gets the browsers' 20: Chromium on a CI runner sent no RED at all in 10 ms packets. Apply it after
+ * voice repair has put RED where it goes.
+ */
+export const SHORT_PTIME_MS = 10;
+export const shortPacketsSdp = (sdp: string): string =>
+  rewriteVoice(sdp, (body) => {
+    const ptime = body.find((l) => l.startsWith('a=ptime:'));
+    if (ptime && Number(ptime.slice('a=ptime:'.length)) >= LOW_VOICE_PTIME_MS) return body;
+    const rest = body.filter((l) => !l.startsWith('a=ptime:'));
+    return redFirst(body) ? rest : [...rest, `a=ptime:${SHORT_PTIME_MS}`];
+  });
+/** Does the section's media line list RED first, so that a side applying it sends RED? */
+const redFirst = (body: string[]): boolean => {
+  const first = body[0]?.split(' ')[3];
+  return !!first && body.some((l) => l.toLowerCase().startsWith(`a=rtpmap:${first} red/`));
+};
+
 /** Does this description ask for low bandwidth voice (its voice section caps Opus at or below our rate)? For reports. */
 export function asksLowVoice(sdp: string): boolean {
   const lines = sdp.split(/\r?\n/);

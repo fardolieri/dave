@@ -630,7 +630,7 @@ test('voice repair: RED chosen by one side doubles the voice packets both ways, 
   type Voice = { packetsSent?: number; bytesSent?: number; fmtp?: string };
   type Diag = { voiceRepair: string; peers: Array<{ sendsRed: boolean; sendsFec: boolean; outboundVoice: Voice | null }> };
   const sent = async (f: typeof alice) => (await f.hook<Diag>('diagnostics')).peers[0]?.outboundVoice ?? {};
-  /** Bytes per voice packet one friend sends over two seconds: about 80 with plain Opus, about 140 with RED (a copy of the previous packet rides along). */
+  /** Bytes per voice packet one friend sends over two seconds; RED makes them larger: a copy of the previous packet rides along. */
   const bytesPerPacket = async (f: typeof alice) => {
     const a = await sent(f);
     await f.page.waitForTimeout(2000);
@@ -638,11 +638,14 @@ test('voice repair: RED chosen by one side doubles the voice packets both ways, 
     const n = (b.packetsSent ?? 0) - (a.packetsSent ?? 0);
     return n > 0 ? ((b.bytesSent ?? 0) - (a.bytesSent ?? 0)) / n : 0;
   };
-  // Sizes depend on the engine and on what the fake microphone gives the gate (about 43 bytes of near-silence in Chromium, 35 in
-  // Firefox), so each friend is judged against their own start: RED carries the previous packet along, so packets grow by half at least.
+  // Sizes depend on the engine and on what the fake microphone gives the gate (in 20 ms packets about 43 bytes of near-silence
+  // in Chromium, 35 in Firefox; plain Opus in 10 ms ones since ticket 96, about 11 to 25), so each friend is judged against
+  // their own start: RED carries the previous packet along, and stays in 20 ms packets, so packets grow by half at least.
   const baseline = new Map<string, number>();
-  for (const f of [alice, bob]) { const b = await bytesPerPacket(f); expect(b, `${f.name} sends voice at first`).toBeGreaterThan(20); baseline.set(f.name, b); }
-  const plain = (f: typeof alice) => async () => { const b = await bytesPerPacket(f); return b > baseline.get(f.name)! * 0.6 && b < baseline.get(f.name)! * 1.4; };
+  for (const f of [alice, bob]) { const b = await bytesPerPacket(f); expect(b, `${f.name} sends voice at first`).toBeGreaterThan(5); baseline.set(f.name, b); }
+  // Without RED again: no larger than at the start. With voice repair off, 10 ms packets lose FEC's share and shrink by more
+  // than half (about 9 bytes against 24 on a runner, 2026-11-29), so only that they still carry voice is asked below that.
+  const plain = (f: typeof alice) => async () => { const b = await bytesPerPacket(f); return b > 5 && b < baseline.get(f.name)! * 1.4; };
   const red = (f: typeof alice) => async () => (await bytesPerPacket(f)) >= baseline.get(f.name)! * 1.5;
   expect((await alice.hook<Diag>('diagnostics')).voiceRepair).toBe('fec');
 

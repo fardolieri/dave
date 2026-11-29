@@ -6,7 +6,7 @@ import posthog from './posthog';
 import { exposeHooks, failAudioContext } from './hooks';
 import { isFreshConnection, signDescription, verifyDescription } from '../core/dtls';
 import { CLOSED, closeLatch, keyedChain, unlessClosed } from '../core/signalchain';
-import { LOW_VOICE_BUFFER_MS, asksLowVoice, lowVoiceSdp } from '../core/lowvoice';
+import { LOW_VOICE_BUFFER_MS, asksLowVoice, lowVoiceSdp, shortPacketsSdp } from '../core/lowvoice';
 import { asksFec, sendsRed, voiceRepairSdp, type VoiceRepair } from '../core/voicerepair';
 import { INITIAL_BUFFER, VOICE_REPORT_EVERY, VOICE_SAMPLE_MS, bufferMs, nextBuffer, voiceWindow, type BufferState, type VoiceCounters, type VoiceWindow } from '../core/voicequality';
 import type { LocalIdentity } from './identity';
@@ -316,8 +316,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   let voiceRepair = untrack(audioSettings).voiceRepair;
   /** Plain mirror of the master volume, which the gains follow at once, ahead of the queued settings changes. */
   let masterVolume = untrack(audioSettings).masterVolume;
-  /** Every description crosses this on its way out and on its way in: low bandwidth voice (ticket 27), then voice repair (ticket 34). */
-  const voiceSdp = (sdp: string): string => voiceRepairSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp, voiceRepair);
+  /** Every description crosses this on its way out and on its way in: low bandwidth voice (ticket 27), voice repair (ticket 34), then 10 ms packets where neither asks otherwise (ticket 96). */
+  const voiceSdp = (sdp: string): string => shortPacketsSdp(voiceRepairSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp, voiceRepair));
   const [devices, setDevices] = createSignal<{ microphones: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }>({ microphones: [], speakers: [] });
   const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
   /**

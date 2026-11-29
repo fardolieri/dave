@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asksLowVoice, formatDelay, lagLevel, lowVoiceSdp } from '../src/core/lowvoice';
+import { asksLowVoice, formatDelay, lagLevel, lowVoiceSdp, shortPacketsSdp } from '../src/core/lowvoice';
 import { extractDtlsFingerprints } from '../src/core/dtls';
 
 // Trimmed from a Chrome offer: voice, share video, share audio (SLOT_INDEX order).
@@ -61,6 +61,30 @@ describe('low bandwidth voice', () => {
     expect(asksLowVoice(OFFER)).toBe(false);
     expect(asksLowVoice(lowVoiceSdp(OFFER))).toBe(true);
     expect(asksLowVoice(OFFER.replace('useinbandfec=1\r\na=rtpmap:63', 'useinbandfec=1;maxaveragebitrate=64000\r\na=rtpmap:63'))).toBe(false);
+  });
+});
+
+describe('10 ms packets (ticket 96)', () => {
+  it('asks for 10 ms packets in the voice section alone, once, and keeps the signature', () => {
+    const short = shortPacketsSdp(OFFER);
+    const [session, voice, video, shareAudio] = sections(short);
+    expect(voice!.match(/a=ptime:\d+/g)).toEqual(['a=ptime:10']);
+    expect([session, video, shareAudio]).toEqual(sections(OFFER).filter((_, i) => i !== 1));
+    expect(shortPacketsSdp(short)).toBe(short);
+    expect(short.endsWith('\r\n')).toBe(true);
+    expect(extractDtlsFingerprints(short)).toEqual(extractDtlsFingerprints(OFFER));
+  });
+  it('replaces a browser\'s 20, and leaves low bandwidth voice its 60', () => {
+    const twenty = OFFER.replace('a=fmtp:63 111/111\r\n', 'a=fmtp:63 111/111\r\na=ptime:20\r\n');
+    expect(sections(shortPacketsSdp(twenty))[1]!.match(/a=ptime:\d+/g)).toEqual(['a=ptime:10']);
+    const low = lowVoiceSdp(OFFER);
+    expect(shortPacketsSdp(low)).toBe(low);
+  });
+  it('leaves RED, listed first, at the browsers\' 20 ms, and takes back a 10 asked before', () => {
+    const red = OFFER.replace('m=audio 9 UDP/TLS/RTP/SAVPF 111 63', 'm=audio 9 UDP/TLS/RTP/SAVPF 63 111');
+    expect(shortPacketsSdp(red)).toBe(red);
+    const asked = sections(shortPacketsSdp(OFFER))[1]!.replace('m=audio 9 UDP/TLS/RTP/SAVPF 111 63', 'm=audio 9 UDP/TLS/RTP/SAVPF 63 111');
+    expect(shortPacketsSdp(asked)).not.toContain('a=ptime');
   });
 });
 
