@@ -283,7 +283,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 /* Undoing what a browser gives a popover, closed or not, which only its being open should change */
 .att-media[popover] { inset: auto; height: auto; padding: 0; color: inherit; }
 .att-media > .att-preview { object-fit: cover; filter: blur(8px) saturate(1.1); transform: scale(1.08); }
-/* A moving picture held still while the window is not focused (Picture in App.tsx): over it, the same box, the clicks its own */
+/* A moving picture held still while the window is not focused (Picture in ChatLog.tsx): over it, the same box, the clicks its own */
 .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .att-media > .still { background: #000; }
 .att-media figcaption { position: absolute; inset: auto 8px 8px; display: flex; justify-content: center; }

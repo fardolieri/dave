@@ -282,7 +282,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   const setUnread = (next: (n: number) => number) => setUnreadSignal((n) => { const v = next(n); if (v !== n && !unreadLeft) keepUnread('unreadRooms', opts.roomId, v); return v; });
   /**
    * When the oldest text was written that was unread as the room was read, this time on screen: the log folds nothing
-   * from there on, however old (`ChatLog`, client/App.tsx). What the server kept for a friend who was away comes with the
+   * from there on, however old (`ChatLog`, client/ChatLog.tsx). What the server kept for a friend who was away comes with the
    * Room's clock of when it was written, which may be the evening before. Null when nothing was unread.
    */
   const [readFrom, setReadFrom] = createSignal<number | null>(null);
