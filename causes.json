@@ -366,5 +366,13 @@
  {
   "match": "^clink\\.spec\\.ts › clink: practice alone, .* \\| expect\\(received\\)\\.toBe\\(expected\\)",
   "ticket": "93"
+ },
+ {
+  "match": "^game\\.spec\\.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| Alice sees Alice win",
+  "ticket": "97"
+ },
+ {
+  "match": "^game\\.spec\\.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| expect\\(received\\)\\.toBe\\(expected\\) // Object\\.is equality",
+  "ticket": "98"
  }
 ]
