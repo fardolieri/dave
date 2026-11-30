@@ -216,6 +216,29 @@ for (let k = 1; k <= REPEAT; k++) {
   }
 }
 
+// Experiment: which side loses the voice, a Firefox talker (Alice) or a Firefox listener (Bob).
+for (const [name, aliceEngine, bobEngine] of [['ff-talker', 'firefox', 'chromium'], ['ff-listener', 'chromium', 'firefox']] as const) {
+  for (let k = 1; k <= REPEAT; k++) {
+    test(`${name} #${k}`, async ({ crowd }) => {
+      test.skip(!want(name));
+      const alice = await crowd.open('Alice', { pulse: ALICE, connect: false, engine: aliceEngine });
+      const bob = await crowd.open('Bob', { pulse: BOB, connect: false, engine: bobEngine });
+      for (const f of [alice, bob]) {
+        await f.context.addInitScript(TAP);
+        await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
+      }
+      await alice.open();
+      await bob.open();
+      await alice.join();
+      await bob.join();
+      await bob.connectedTo('Alice');
+      await bob.hearing('Alice');
+      await sleep(5000);
+      await measure(name, bob.page);
+    });
+  }
+}
+
 /** How loud a frequency is in x[from, from+len), as a sine's amplitude (Goertzel). */
 function toneLevel(x: Float32Array, rate: number, hz: number, from: number, len: number): number {
   const k = 2 * Math.cos((2 * Math.PI * hz) / rate);
