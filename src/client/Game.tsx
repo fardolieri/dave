@@ -53,7 +53,7 @@ export function GameTile(props: { name: GameName; game: GameHandle; inCall: bool
   const joined = () => props.game.playing() === name;
   const members = () => props.game.membersOf(name);
   const count = () => members().length;
-  // Fullscreen: the tile, the game in it filling the screen, as a share's tile does (client/App.tsx); left with the game.
+  // Fullscreen: the tile, the game in it filling the screen, as a share's tile does (client/ShareTile.tsx); left with the game.
   let root: HTMLDivElement | undefined;
   const [fullscreen, setFullscreen] = createSignal(false);
   const onFsChange = () => {

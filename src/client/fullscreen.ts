@@ -1,4 +1,4 @@
-// Fullscreen for a tile (a share's, the game's, client/App.tsx and client/Game.tsx), with Safari's prefixed API where it
+// Fullscreen for a tile (a share's, the game's, client/ShareTile.tsx and client/Game.tsx), with Safari's prefixed API where it
 // has no other, and never a throw: a browser may refuse it at any moment.
 type FullscreenDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void; webkitFullscreenEnabled?: boolean };
 type FullscreenEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };

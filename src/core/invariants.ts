@@ -43,7 +43,7 @@ export const INVARIANT_GRACE_MS: Record<InvariantKind, number> = {
   file_retry_stuck: 10_000,
 };
 
-/** What a share tile shows (App.tsx ShareTile reads it from here too, so the watch sees what the tile shows). */
+/** What a share tile shows (ShareTile.tsx reads it from here too, so the watch sees what the tile shows). */
 export type ShareTileState = 'own' | 'locked' | 'unreachable' | 'saved' | 'closed' | 'opening' | 'live';
 /**
  * `relaySaved`: shares keep off the relay this month (core/relayusage.ts). Over a connection through it the tile says so,
