@@ -1,6 +1,6 @@
 # 91 · `src/client/App.tsx` is the file every session reads and edits at once
 
-Status: open; move 1 done (the report and About dialogs, `src/client/Dialogs.tsx`, PR #176): `App.tsx` is down to 2,826 lines
+Status: done 2026-11-30: `App.tsx` is down to 985 lines, from 3,147 (moves 2 to 8, PRs stacked on one landing)
 Type: task (from the retrospective of 2026-11-19 over the week's 45 agent sessions)
 
 `src/client/App.tsx` holds 71 components in 3,147 lines: `Workspace` alone is 741, `Composer` 260, `ChatLog` 187,
@@ -55,3 +55,23 @@ go, so each reads the same:
   cycle at run time); a value both sides use moves out with the group, or to a small module of its own, never imported
   back from `./App`.
 - `pnpm typecheck`, `pnpm test`, a review of the diff against this list, then the gate (rung 3).
+
+2026-11-30, moves 2 to 8, each its own commit and PR, stacked, landed with one gate on the top of the stack (the gate
+is run once per landing): `Sidebar.tsx` (Label, Avatar, sidebarMenu, the themes and profile cards, PrivateHead),
+`CallPanels.tsx` (the share and audio panels, the mic test, the call's rows), `ShareTile.tsx` (the share and party
+tiles), `same.ts` (sameItems, which the log, the composer and the workspace all use), `ChatLog.tsx` (the log, FileView,
+Picture), `Composer.tsx` (the composer and its staged files), `Notices.tsx` (the update bar, the notices, the first
+forms, the banners), `RoomControls.tsx` (the Clear dialog, the call's buttons, the invite panel). Every commit's message
+holds its two diffs, which print nothing but import lines.
+
+What stays in `App.tsx`: `App`, `Workspace` (752 lines), and the rows' slide-in with `PersonRow`. The slide-in reads
+`roomShownAt`, which the Workspace writes; an imported binding cannot be assigned, so moving it wants a setter, which is
+a change, not a move. `Workspace` itself is the next piece if the file costs again: splitting it is a refactor, no
+longer a move.
+
+Also over 1,000 lines in `src/client/`: `bonk.ts` (1,315), which came after this ticket. Its own ticket if it turns out
+to cost the same.
+
+The moves were made by a script that settles each file's imports with `tsc --noUnusedLocals`; the line ranges were
+picked by hand and checked by the two diffs.
+

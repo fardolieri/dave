@@ -15,7 +15,7 @@ Received:   560
 
 ## What the failed try shows
 - Its screenshot: the big view is a box of 560 by 420, 4:3, with the 16:9 picture letterboxed in it. 4:3 is what
-  `App.tsx` falls back to when the file came with no width and height (`ratio()`: `w && h ? w / h : 4 / 3`).
+  `ChatLog.tsx` (once `App.tsx`) falls back to when the file came with no width and height (`ratio()`: `w && h ? w / h : 4 / 3`).
 - Its trace: after the file was chosen, Alice's click on Send waited 5.2 s. Send waits for the preview, and
   `videoFrame` (`src/client/files.ts`) gives up on a video after 5 s (`setTimeout(fail, 5000)`), then the file goes with
   no preview and no size. The try took 16.6 s, the retry that passed 11.8 s.
