@@ -83,3 +83,29 @@ export function summary(ws: Window[]) {
     firstThirdMs: Math.round(q(lags.slice(0, third), 0.5)), lastThirdMs: Math.round(q(lags.slice(-third), 0.5)),
   };
 }
+
+/**
+ * How much of the speech never came out of the speaker, in percent: of the 100 ms blocks where the microphone has speech,
+ * those where the speaker, at the delay given (or, with none, at whichever from 50 to 600 ms loses least), plays under
+ * 2 % of the microphone's level. Windows that did not match say only that something was off; this says how much went
+ * missing (ticket 99: a Firefox listener lost stretches of the voice).
+ */
+export function lostSpeechPct(w: Wav, lagMs: number): number {
+  const sub = Math.round(w.rate * 0.005); // 5 ms
+  const rms5 = (x: Float32Array) => { const out = new Float32Array(Math.floor(x.length / sub)); for (let i = 0; i < out.length; i++) { let s = 0; for (let j = 0; j < sub; j++) s += x[i * sub + j]! ** 2; out[i] = s / sub; } return out; };
+  const l = rms5(w.left), r = rms5(w.right);
+  const block = 20; // 100 ms
+  const level = (e: Float32Array, from: number) => { let s = 0; for (let i = from; i < from + block; i++) s += e[i] ?? 0; return Math.sqrt(s / block); };
+  const lostAt = (lag: number) => {
+    let speech = 0, lost = 0;
+    for (let b = 0; b + block + lag <= r.length && b + block <= l.length; b += block) {
+      const mic = level(l, b);
+      if (mic < 0.003) continue;
+      speech++;
+      if (level(r, b + lag) < 0.02 * mic) lost++;
+    }
+    return speech ? (lost / speech) * 100 : NaN;
+  };
+  const lags = Number.isFinite(lagMs) ? [Math.round(lagMs / 5)] : Array.from({ length: 111 }, (_, i) => 10 + i);
+  return Math.round(Math.min(...lags.map(lostAt)) * 10) / 10;
+}

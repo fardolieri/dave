@@ -176,7 +176,7 @@ export type FriendOptions = {
   engine?: Engine;
   /** Autoplay policy of this friend's browser; `blocked` is Brave's and Firefox's "Block" setting. Default: allowed. */
   autoplay?: Autoplay;
-  /** A browser of its own on these PulseAudio devices instead of the fake ones (Chromium; scripts/latency/). */
+  /** A browser of its own on these PulseAudio devices instead of the fake ones (scripts/latency/). */
   pulse?: PulseDevices;
   /** Profile picture, one emoji, pre-seeded like the name. */
   picture?: string;

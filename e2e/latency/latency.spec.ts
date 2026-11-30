@@ -7,6 +7,9 @@
  * - webrtc-webaudio: the same, played the way dave plays it: through an AudioContext and a MediaStreamDestination into an element
  * - webrtc-destination: the same, played through an AudioContext straight to its destination
  * - dave, dave-no-noise-removal: dave itself, two friends in a call
+ * - firefox-…: each of those with both friends in Firefox, which plays the call the webrtc-webaudio way (no context can
+ *   choose its speaker there): what a per-friend element would save it. They double a run's time, so they run only with
+ *   LATENCY_FIREFOX=1 or when LATENCY_ONLY names them
  * - many-voices: not a delay; five friends humming at once, every note listened for in the listener's speaker
  *
  * No scenario measures capture and output alone: one browser playing its own microphone straight to its speaker came out
@@ -14,22 +17,27 @@
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { chromium, type Browser, type Page } from '@playwright/test';
-import { launchOptions, type PulseDevices } from '../browsers';
+import { chromium, firefox, type Browser, type Page } from '@playwright/test';
+import { launchOptions, type Engine, type PulseDevices } from '../browsers';
 import { test } from '../fixtures';
-import { delays, readWav, summary } from './analyse';
+import { delays, lostSpeechPct, readWav, summary } from './analyse';
 
 const OUT = process.env['LATENCY_OUT'] ?? 'latency-results';
 const SIGNAL = process.env['LATENCY_SIGNAL'] ?? 'e2e/latency/speech.ogg';
 const REPEAT = Number(process.env['LATENCY_REPEAT']) || 1;
 const LOAD = Number(process.env['LATENCY_LOAD']) || 0;
 const ONLY = process.env['LATENCY_ONLY'] ? process.env['LATENCY_ONLY'].split(',') : undefined;
+const FIREFOX = process.env['LATENCY_FIREFOX'] === '1';
 /**
  * PulseAudio's log at debug level (rig.sh): each underrun of a browser's speaker is a gap that may add delay for good. Every
- * browser's speaker counts, in dave's scenarios Alice's too, which nobody hears.
+ * browser's speaker counts, in dave's scenarios Alice's too, which nobody hears: every stream but the signal's, which
+ * paplay names after its file (Chromium's are 'Playback', Firefox's the page's title).
  */
 const PA_LOG = process.env['LATENCY_PA_LOG'];
-const underruns = (): number => { if (!PA_LOG) return NaN; try { return (readFileSync(PA_LOG, 'utf8').match(/Implicit underrun of 'Playback'/g) ?? []).length; } catch { return NaN; } };
+const underruns = (): number => {
+  if (!PA_LOG) return NaN;
+  try { return [...readFileSync(PA_LOG, 'utf8').matchAll(/Implicit underrun of '([^']*)'/g)].filter((m) => m[1] !== SIGNAL).length; } catch { return NaN; }
+};
 const ALICE: PulseDevices = { source: 'micA', sink: 'sinkA' };
 const BOB: PulseDevices = { source: 'quiet.monitor', sink: 'bobout' };
 mkdirSync(OUT, { recursive: true });
@@ -73,7 +81,7 @@ async function snap(page: Page): Promise<Snap> {
   });
 }
 
-type Result = ReturnType<typeof summary> & { name: string; underruns: number; jitterBufferMs: number | null; playoutMs: number | null };
+type Result = ReturnType<typeof summary> & { name: string; lostPct: number; underruns: number; jitterBufferMs: number | null; playoutMs: number | null };
 const results: Result[] = [];
 
 async function measure(name: string, listener: Page): Promise<void> {
@@ -91,10 +99,12 @@ async function measure(name: string, listener: Page): Promise<void> {
   const underrunsDuring = underruns() - underrunsBefore;
   rec.kill('SIGINT');
   await recorded;
-  const windows = delays(readWav(wav));
+  const recording = readWav(wav);
+  const windows = delays(recording);
+  const s = summary(windows);
   const d = (a: number, b: number) => a - b;
   const result = {
-    name, at: new Date().toISOString(), load: LOAD, ...summary(windows), underruns: underrunsDuring,
+    name, at: new Date().toISOString(), load: LOAD, ...s, lostPct: lostSpeechPct(recording, s.medianMs), underruns: underrunsDuring,
     jitterBufferMs: Math.round((d(after.jbDelay, before.jbDelay) / d(after.jbEmitted, before.jbEmitted)) * 1000) || null,
     jitterTargetMs: Math.round((d(after.jbTarget, before.jbTarget) / d(after.jbEmitted, before.jbEmitted)) * 1000) || null,
     playoutMs: Math.round((d(after.playDelay, before.playDelay) / d(after.playSamples, before.playSamples)) * 1000) || null,
@@ -120,8 +130,9 @@ async function plainPage(browser: Browser): Promise<Page> {
 const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 type Play = 'element' | 'webaudio' | 'destination';
-async function plainCall(name: string, play: Play): Promise<void> {
-  const [a, b] = await Promise.all([chromium.launch(launchOptions('chromium', { pulse: ALICE })), chromium.launch(launchOptions('chromium', { pulse: BOB }))]);
+async function plainCall(name: string, play: Play, engine: Engine): Promise<void> {
+  const launcher = { chromium, firefox }[engine];
+  const [a, b] = await Promise.all([launcher.launch(launchOptions(engine, { pulse: ALICE })), launcher.launch(launchOptions(engine, { pulse: BOB }))]);
   try {
     const [alice, bob] = await Promise.all([plainPage(a), plainPage(b)]);
     const offer = await alice.evaluate(async (mic) => {
@@ -162,7 +173,7 @@ async function plainCall(name: string, play: Play): Promise<void> {
   }
 }
 
-const want = (name: string) => !ONLY || ONLY.includes(name);
+const want = (name: string) => (ONLY ? ONLY.includes(name) : FIREFOX || !name.startsWith('firefox-'));
 
 // Every scenario REPEAT times, one after another; the table at the end has a row per scenario.
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -170,9 +181,9 @@ test.afterAll(() => {
   const by = new Map<string, Result[]>();
   for (const r of results) by.set(r.name, [...(by.get(r.name) ?? []), r]);
   const med = (xs: number[]) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)]! : NaN; };
-  const rows = [...by].map(([name, rs]) => `| ${name} | ${rs.map((r) => r.medianMs).join(', ')} | ${med(rs.map((r) => r.medianMs))} | ${rs.map((r) => `${r.p10Ms}–${r.p90Ms}`).join(', ')} | ${rs.map((r) => `${r.matched}/${r.windows}`).join(', ')} | ${rs.map((r) => r.underruns).join(', ')} | ${rs.map((r) => r.jitterBufferMs ?? '–').join(', ')} | ${rs.map((r) => r.playoutMs ?? '–').join(', ')} |`);
+  const rows = [...by].map(([name, rs]) => `| ${name} | ${rs.map((r) => r.medianMs).join(', ')} | ${med(rs.map((r) => r.medianMs))} | ${rs.map((r) => `${r.p10Ms}–${r.p90Ms}`).join(', ')} | ${rs.map((r) => `${r.matched}/${r.windows}`).join(', ')} | ${rs.map((r) => r.lostPct).join(', ')} | ${rs.map((r) => r.underruns).join(', ')} | ${rs.map((r) => r.jitterBufferMs ?? '–').join(', ')} | ${rs.map((r) => r.playoutMs ?? '–').join(', ')} |`);
   const table = [`Mouth to ear, ms (${LOAD ? `${LOAD} busy loops beside the browsers` : 'no extra load'}; each run's median over its windows)`, '',
-    '| scenario | runs | median of runs | p10–p90 per run | windows matched | underruns | jitter buffer | playout |', '|---|---|---|---|---|---|---|---|', ...rows].join('\n');
+    '| scenario | runs | median of runs | p10–p90 per run | windows matched | speech lost, % | underruns | jitter buffer | playout |', '|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
   appendFileSync(`${OUT}/summary.md`, `${table}\n\n`);
   console.log(table);
 });
@@ -180,31 +191,36 @@ test.afterAll(() => {
 for (let k = 1; k <= REPEAT; k++) {
   const nth = REPEAT > 1 ? ` #${k}` : '';
 
-  for (const [name, play] of [['webrtc', 'element'], ['webrtc-webaudio', 'webaudio'], ['webrtc-destination', 'destination']] as const) {
-    test(`${name}${nth}`, async () => {
-      test.skip(!want(name));
-      await plainCall(name, play);
-    });
-  }
+  for (const engine of ['chromium', 'firefox'] as const) {
+    const prefix = engine === 'firefox' ? 'firefox-' : '';
+    for (const [scenario, play] of [['webrtc', 'element'], ['webrtc-webaudio', 'webaudio'], ['webrtc-destination', 'destination']] as const) {
+      const name = `${prefix}${scenario}`;
+      test(`${name}${nth}`, async () => {
+        test.skip(!want(name));
+        await plainCall(name, play, engine);
+      });
+    }
 
-  for (const [name, noiseRemoval] of [['dave', true], ['dave-no-noise-removal', false]] as const) {
-    test(`${name}${nth}`, async ({ crowd }) => {
-      test.skip(!want(name));
-      const alice = await crowd.open('Alice', { pulse: ALICE, connect: false });
-      const bob = await crowd.open('Bob', { pulse: BOB, connect: false });
-      for (const f of [alice, bob]) {
-        await f.context.addInitScript(TAP);
-        if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
-      }
-      await alice.open();
-      await bob.open();
-      await alice.join();
-      await bob.join();
-      await bob.connectedTo('Alice');
-      await bob.hearing('Alice');
-      await sleep(5000); // the jitter buffer settles
-      await measure(name, bob.page);
-    });
+    for (const [scenario, noiseRemoval] of [['dave', true], ['dave-no-noise-removal', false]] as const) {
+      const name = `${prefix}${scenario}`;
+      test(`${name}${nth}`, async ({ crowd }) => {
+        test.skip(!want(name));
+        const alice = await crowd.open('Alice', { pulse: ALICE, connect: false, engine });
+        const bob = await crowd.open('Bob', { pulse: BOB, connect: false, engine });
+        for (const f of [alice, bob]) {
+          await f.context.addInitScript(TAP);
+          if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
+        }
+        await alice.open();
+        await bob.open();
+        await alice.join();
+        await bob.join();
+        await bob.connectedTo('Alice');
+        await bob.hearing('Alice');
+        await sleep(5000); // the jitter buffer settles
+        await measure(name, bob.page);
+      });
+    }
   }
 }
 
