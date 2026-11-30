@@ -40,6 +40,7 @@ import { applyUpdate, downloadProgress, holding, noteOffered, tabSettled, update
 import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileCard, PrivateHead, type Label } from './Sidebar';
 import { SharePanel, AudioPanel, ParticipantRow, type Call } from './CallPanels';
 import { ShareTile, PartyTile, QueueButtons, ShareFaces } from './ShareTile';
+import { sameItems } from './same';
 
 export default function App() {
   // An invite link is consumed before anything else renders, so it never stays in the address bar.
@@ -1106,11 +1107,6 @@ const FACES_SHOWN = 6;
 const ROOM_MENU_W = 200;
 /** Numbers the rooms' ⋯ menus, for the ids their buttons point at (a room's secret is not for the page's markup). */
 let roomMenus = 0;
-/**
- * Whether two lists hold the same items, in the same order: rows keyed by friend are not made anew for an equal list of
- * keys, and a memo that filters an equal list again tells nobody (Solid's UNSTABLE_MEMO_OUTPUT).
- */
-const sameItems = <T,>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 /** How long the first connection may take before the room shows the "Connecting…" pill. */
 const QUIET_CONNECT_MS = 2500;
 /** Friends arriving as the room comes on screen wait this long, so they slide in after the phone's splash has faded. */
