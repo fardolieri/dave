@@ -71,5 +71,6 @@ jobs:
           path: |
             latency-results/results.jsonl
             latency-results/summary.md
+            latency-results/*.wav
             /tmp/dave-latency-*/pulse-*.log
           retention-days: 14
