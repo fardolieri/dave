@@ -58,7 +58,7 @@ const [opening, setOpening] = createSignal<Opening>('over');
 export const holding = (): boolean => opening() !== 'over';
 /**
  * A new version downloading, however it was found: at the opening or by a later check. Bytes so far of the bytes it
- * downloads, both 0 until its first report. Shown as the line at the top (App.tsx); kept full once installed for the
+ * downloads, both 0 until its first report. Shown as the line at the top (Notices.tsx); kept full once installed for the
  * opening update, whose reload follows, and gone once installed otherwise, when the bar asks.
  */
 const [download, setDownload] = createSignal<{ done: number; total: number } | null>(null);
@@ -77,7 +77,7 @@ let registration: ServiceWorkerRegistration | undefined;
 let applying = false;
 let offered = false;
 
-/** The bar is on screen (App.tsx): counted once per page, and not for a tab that only learned of the version. */
+/** The bar is on screen (Notices.tsx): counted once per page, and not for a tab that only learned of the version. */
 export function noteOffered(): void {
   if (offered) return;
   offered = true;
