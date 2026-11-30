@@ -136,6 +136,7 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
       (window as unknown as { pc: RTCPeerConnection }).pc = pc;
       return pc.localDescription!.toJSON();
     }, MIC);
+    if (name.endsWith('-bobmic')) await bob.evaluate(async (mic) => { (window as unknown as { mic: MediaStream }).mic = await navigator.mediaDevices.getUserMedia({ audio: mic }); }, MIC);
     const answer = await bob.evaluate(async ([offer, play]) => {
       const pc = new RTCPeerConnection();
       pc.ontrack = (e) => {
@@ -213,6 +214,15 @@ for (let k = 1; k <= REPEAT; k++) {
         await measure(name, bob.page);
       });
     }
+  }
+}
+
+for (let k = 1; k <= REPEAT; k++) {
+  for (const [name, play] of [['firefox-webrtc-bobmic', 'element'], ['firefox-webrtc-webaudio-bobmic', 'webaudio']] as const) {
+    test(`${name} #${k}`, async () => {
+      test.skip(!want(name));
+      await plainCall(name, play, 'firefox');
+    });
   }
 }
 
