@@ -761,7 +761,7 @@ const SOLID_ALLOWED: RegExp[] = [
   // The conversation list is kept, and written by opening, deleting and reading it back as well as by a room of two's
   // newest line (client/privates.ts): it follows that line a flush later.
   /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "createRoom\.(lines|pending)": .* by writing "createPrivates\.threads"/,
-  // A YouTube link in the draft stages its card (client/App.tsx), which is fetched, can be taken off and stays off: the
+  // A YouTube link in the draft stages its card (client/Composer.tsx relays the draft, client/App.tsx stages), which is fetched, can be taken off and stays off: the
   // staged files are state of their own, not computed from the draft.
   /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "(roomDraft|privateDraft)": .* by writing "(roomStaged|privateStaged)"/,
   // Taking a friend's newer change to the watch party declares it as mine (client/party.ts), sealed and sent to the
