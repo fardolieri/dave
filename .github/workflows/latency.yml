@@ -41,7 +41,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install chromium
+      - run: pnpm exec playwright install chromium firefox
       # PulseAudio from the image's apt sources, which hung or crawled before (e2e.yml): bounded, and tried three times.
       - name: PulseAudio
         run: |

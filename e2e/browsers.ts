@@ -90,8 +90,10 @@ export function launchOptions(engine: Engine, opts: { autoplay?: Autoplay; pulse
   }
   if (engine === 'firefox') {
     return {
+      // On real devices (scripts/latency/): libpulse takes these as the browser's default source and sink.
+      ...(opts.pulse ? { env: { ...process.env, PULSE_SOURCE: opts.pulse.source, PULSE_SINK: opts.pulse.sink } } : {}),
       firefoxUserPrefs: {
-        'media.navigator.streams.fake': true,
+        'media.navigator.streams.fake': !opts.pulse,
         'media.navigator.permission.disabled': true,
         // 0 allows everything; 1 is Firefox's own default (blocks audible media); 5 with policy 2 is "Block": nothing without a fresh gesture.
         'media.autoplay.default': { allowed: 0, default: 1, blocked: 5 }[autoplay],

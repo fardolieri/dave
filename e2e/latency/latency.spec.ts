@@ -7,6 +7,8 @@
  * - webrtc-webaudio: the same, played the way dave plays it: through an AudioContext and a MediaStreamDestination into an element
  * - webrtc-destination: the same, played through an AudioContext straight to its destination
  * - dave, dave-no-noise-removal: dave itself, two friends in a call
+ * - firefox-…: each of those with both friends in Firefox, which plays the call the webrtc-webaudio way (no context can
+ *   choose its speaker there): what a per-friend element would save it
  * - many-voices: not a delay; five friends humming at once, every note listened for in the listener's speaker
  *
  * No scenario measures capture and output alone: one browser playing its own microphone straight to its speaker came out
@@ -14,8 +16,8 @@
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { chromium, type Browser, type Page } from '@playwright/test';
-import { launchOptions, type PulseDevices } from '../browsers';
+import { chromium, firefox, type Browser, type Page } from '@playwright/test';
+import { launchOptions, type Engine, type PulseDevices } from '../browsers';
 import { test } from '../fixtures';
 import { delays, readWav, summary } from './analyse';
 
@@ -120,8 +122,9 @@ async function plainPage(browser: Browser): Promise<Page> {
 const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 type Play = 'element' | 'webaudio' | 'destination';
-async function plainCall(name: string, play: Play): Promise<void> {
-  const [a, b] = await Promise.all([chromium.launch(launchOptions('chromium', { pulse: ALICE })), chromium.launch(launchOptions('chromium', { pulse: BOB }))]);
+async function plainCall(name: string, play: Play, engine: Engine): Promise<void> {
+  const launcher = { chromium, firefox }[engine];
+  const [a, b] = await Promise.all([launcher.launch(launchOptions(engine, { pulse: ALICE })), launcher.launch(launchOptions(engine, { pulse: BOB }))]);
   try {
     const [alice, bob] = await Promise.all([plainPage(a), plainPage(b)]);
     const offer = await alice.evaluate(async (mic) => {
@@ -180,31 +183,36 @@ test.afterAll(() => {
 for (let k = 1; k <= REPEAT; k++) {
   const nth = REPEAT > 1 ? ` #${k}` : '';
 
-  for (const [name, play] of [['webrtc', 'element'], ['webrtc-webaudio', 'webaudio'], ['webrtc-destination', 'destination']] as const) {
-    test(`${name}${nth}`, async () => {
-      test.skip(!want(name));
-      await plainCall(name, play);
-    });
-  }
+  for (const engine of ['chromium', 'firefox'] as const) {
+    const prefix = engine === 'firefox' ? 'firefox-' : '';
+    for (const [scenario, play] of [['webrtc', 'element'], ['webrtc-webaudio', 'webaudio'], ['webrtc-destination', 'destination']] as const) {
+      const name = `${prefix}${scenario}`;
+      test(`${name}${nth}`, async () => {
+        test.skip(!want(name));
+        await plainCall(name, play, engine);
+      });
+    }
 
-  for (const [name, noiseRemoval] of [['dave', true], ['dave-no-noise-removal', false]] as const) {
-    test(`${name}${nth}`, async ({ crowd }) => {
-      test.skip(!want(name));
-      const alice = await crowd.open('Alice', { pulse: ALICE, connect: false });
-      const bob = await crowd.open('Bob', { pulse: BOB, connect: false });
-      for (const f of [alice, bob]) {
-        await f.context.addInitScript(TAP);
-        if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
-      }
-      await alice.open();
-      await bob.open();
-      await alice.join();
-      await bob.join();
-      await bob.connectedTo('Alice');
-      await bob.hearing('Alice');
-      await sleep(5000); // the jitter buffer settles
-      await measure(name, bob.page);
-    });
+    for (const [scenario, noiseRemoval] of [['dave', true], ['dave-no-noise-removal', false]] as const) {
+      const name = `${prefix}${scenario}`;
+      test(`${name}${nth}`, async ({ crowd }) => {
+        test.skip(!want(name));
+        const alice = await crowd.open('Alice', { pulse: ALICE, connect: false, engine });
+        const bob = await crowd.open('Bob', { pulse: BOB, connect: false, engine });
+        for (const f of [alice, bob]) {
+          await f.context.addInitScript(TAP);
+          if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
+        }
+        await alice.open();
+        await bob.open();
+        await alice.join();
+        await bob.join();
+        await bob.connectedTo('Alice');
+        await bob.hearing('Alice');
+        await sleep(5000); // the jitter buffer settles
+        await measure(name, bob.page);
+      });
+    }
   }
 }
 

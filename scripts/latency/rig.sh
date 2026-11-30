@@ -10,7 +10,8 @@
 # Needs pulseaudio, pactl, paplay and parecord on the PATH. Environment:
 #   LATENCY_LOAD=N      N busy loops beside the browsers, at their priority (a game hogging the CPU)
 #   LATENCY_REPEAT=N    every scenario N times (default 1)
-#   LATENCY_ONLY=a,b    only these scenarios (webrtc, webrtc-webaudio, webrtc-destination, dave, dave-no-noise-removal, many-voices)
+#   LATENCY_ONLY=a,b    only these scenarios (webrtc, webrtc-webaudio, webrtc-destination, dave, dave-no-noise-removal, many-voices,
+#                       and firefox- before any of the first five)
 #   LATENCY_OUT=dir     where the recordings and results go (default latency-results)
 #   LATENCY_PA_DIR=dir  PulseAudio's socket and log (default /tmp/dave-latency-$UID; a socket path must stay short)
 set -euo pipefail
