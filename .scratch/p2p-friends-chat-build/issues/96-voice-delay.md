@@ -125,6 +125,33 @@ Two changes, measured on the rig (median of 3 runs, ms):
 dave now sits at the plain page's delay plus noise removal (~11 ms). What is left is the browser's own: Opus, the jitter
 buffer (Chrome's choice; dave can only raise it), and the speaker output of the PC's sound system.
 
+## Firefox (2026-11-30, run 46393524702)
+
+The rig's `firefox-` scenarios, both friends in Firefox (Playwright's Firefox, PulseAudio devices), medians of 3 runs:
+
+| | no load | 3 busy loops |
+|---|---|---|
+| Chromium, plain element | 124 | 127 |
+| dave in Chromium | 130 | 121 |
+| Firefox, plain element | 185 | 181 |
+| Firefox, context then an element (dave's Firefox structure) | 342 | 187 |
+| Firefox, context to its destination | 346 | 187 |
+| dave in Firefox | 196 | 195 (one run: the other two matched nothing, ticket 99) |
+| dave in Firefox, noise removal off | 179 | 199 |
+
+- Firefox sits some 60 ms above Chromium on a plain page already. The one-sided runs put it on the talking side (dave,
+  noise removal off, run 46407429985): Firefox talking to Chromium 160 and 171 (once 315), Chromium talking to Firefox
+  104–113, below Chromium to Chromium.
+- Some Firefox runs took some 160 ms more (about 340 ms): plain pages playing through a context in 4 of 9 runs without
+  load (none of the 3 where the listener held a microphone, as every dave listener does), never a plain element (0 of
+  13), and once a Firefox talker to a Chromium listener (315). So not only the listening side. Cause unknown.
+- A friend's own element in Firefox (what desktop Chromium does since #209): within run-to-run noise of dave's context
+  path otherwise (per run, dave in Firefox with noise removal off 168–211, the plain element page 176–200). Whether it
+  avoids the slow runs is open. Not worth a change before ticket 99. Noise removal costs more there: in Firefox it runs
+  in an AudioContext of its own, 15 to 37 ms in 5 of 6 pairs of runs.
+- dave in Firefox matched far fewer windows than any other scenario: a Firefox listener loses stretches of the voice.
+  Ticket 99.
+
 ## Next
 
 If the measured legs leave most of 300 ms unexplained, leg 8 is it: play friends' voices from the call's context
