@@ -47,7 +47,12 @@ function serviceWorker(build: BuildInfo): Plugin {
           build: {
             rollupOptions: {
               input: { index: 'index.html', sw: 'src/client/sw.ts' },
-              output: { entryFileNames: (chunk) => (chunk.name === 'sw' ? SW_FILE : 'assets/[name]-[hash].js') },
+              output: {
+                entryFileNames: (chunk) => (chunk.name === 'sw' ? SW_FILE : 'assets/[name]-[hash].js'),
+                // PostHog's session recorder (client/posthog.ts) under a name of its own: tracker lists block
+                // `/posthog-recorder.js` by name, and one file blocked fails the whole install below, for every browser.
+                chunkFileNames: (chunk) => (chunk.name === 'posthog-recorder' ? 'assets/replay-[hash].js' : 'assets/[name]-[hash].js'),
+              },
             },
           },
         },

@@ -84,7 +84,9 @@ function start(): void {
   }
   if (loading || !key || !host) return;
   loading = true;
-  void import('posthog-js').then(({ default: ph }) => {
+  // The session recorder comes along in the app's own bundle: fetched by the SDK, as `/static/<version>/posthog-recorder.js`,
+  // it is blocked by name by EasyPrivacy and AdGuard Tracking on every site. Found in place, the SDK fetches nothing.
+  void Promise.all([import('posthog-js'), import('posthog-js/dist/posthog-recorder')]).then(([{ default: ph }]) => {
     loading = false;
     if (!telemetryOn()) return; // changed their mind while it loaded
     ph.init(key, {
@@ -197,8 +199,9 @@ export function onConsentChange(l: (on: boolean) => void): () => void {
  * the SDK, which says nothing of how a send went.
  *
  * It goes to `/e/`, not `/i/v0/e/`: EasyPrivacy, on by default in uBlock Origin and Brave, blocks `/i/v0/e/*` on every
- * site, our own origin too, and the wishes of two friends were lost to it (November 2026). The SDK's own events go there
- * too, as the project's remote config says. A bare `/e/` is too common a path for a list to block.
+ * site, our own origin too, and the wishes of two friends were lost to it (November 2026). The SDK's own events go to
+ * `/e/` too, as the Worker passes on the project's remote config (worker/posthog.ts). A bare `/e/` is too common a path
+ * for a list to block.
  */
 export async function captureOnce(event: string, props: Props): Promise<boolean> {
   if (!key || !host) return false;

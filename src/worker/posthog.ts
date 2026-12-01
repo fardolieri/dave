@@ -6,8 +6,16 @@
  * The SDK, given a host of its own, asks it for everything: events and recordings, and also its lazy-loaded scripts
  * (`/static/…`, the session recorder among them) and the project's remote config (`/array/…`), which PostHog serves
  * from a separate assets host.
+ *
+ * Tracker blockers also match PostHog's own paths on any site, ours too. The remote config moves the SDK's events to
+ * `/i/v0/e/`, which EasyPrivacy blocks everywhere (uBlock Origin, Brave, Vanadium): it is passed on with `/e/` there,
+ * which PostHog takes the same and no list blocks, as the SDK sends to before the config has loaded. (Its session
+ * recorder, blocked by name, is part of the app's own bundle instead: client/posthog.ts.)
  */
 export const PREFIX = '/diag';
+
+/** The remote config, as a script (`config.js`) or JSON (`config`). */
+const REMOTE_CONFIG = /^\/array\/[^/]+\/config(\.js)?$/;
 
 /** Where a request to `/diag/<path>` goes, or null for a path outside the prefix. `host` is the project's ingest host. */
 export function upstream(url: URL, host: string): string | null {
@@ -28,5 +36,12 @@ export async function forward(request: Request, env: Env): Promise<Response> {
   // PostHog places an event by the sender's address, as it did when the browser sent it directly.
   const ip = request.headers.get('cf-connecting-ip');
   if (ip) headers.set('x-forwarded-for', ip);
-  return fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' });
+  const response = await fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' });
+  if (!response.ok || !REMOTE_CONFIG.test(new URL(target).pathname)) return response;
+  const text = (await response.text()).replaceAll('"/i/v0/e/"', '"/e/"');
+  // Its own caching kept; its length and encoding are the runtime's to set again for the changed body.
+  const out = new Headers(response.headers);
+  out.delete('content-length');
+  out.delete('content-encoding');
+  return new Response(text, { status: response.status, headers: out });
 }
