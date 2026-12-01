@@ -17,6 +17,9 @@ changes theme CSS only (looks the game test does not use); the cues' sleep (#205
 Firefox on a runner, which never gets a running AudioContext. The same test failed at a later step in #205's gate the
 same day (ticket 97), another cause.
 
+Seen again 2026-12-01, the gate of #219 at acc4386 (run 46737932213, attempt 1, Firefox shard 5): same line 52, same
+step. #219 changes the PostHog proxy, its recorder's bundling and the About test's date: nothing the game runs through.
+
 ## Readings, not told apart
 - The test: the two views are read one after the other, each read of a page drawing its game in software taking a third
   of a second to over one (ticket 93), so they are not of one moment; a leader that changes hands as the second player
