@@ -118,11 +118,14 @@ test('with the yes, every event says which theme is on screen, from the load and
 });
 
 type Sent = { event: string; timestamp?: string; properties?: Record<string, unknown> };
-/** The events a request to PostHog's capture endpoint (`/e/`, `/i/v0/e/`) carries; none for any other request. */
-function eventsOf(r: Request): Sent[] {
+/**
+ * The events a request to PostHog's capture endpoint (`/e/`, `/i/v0/e/`) carries; none for any other request. With
+ * `endpoint`, those of another: the recordings' (`/s/`).
+ */
+function eventsOf(r: Request, endpoint = /\/e\/$/): Sent[] {
   const url = new URL(r.url());
   const body = r.postDataBuffer();
-  if (!/\/e\/$/.test(url.pathname) || !body) return [];
+  if (!endpoint.test(url.pathname) || !body) return [];
   // Gzipped or not, as the SDK pleases: told apart by gzip's magic bytes.
   // A beacon is a form: `data=` and the batch in base64.
   const text = (body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body) : body).toString();
@@ -156,6 +159,24 @@ test('the app\'s own events wait to go to PostHog together, with the time each h
     expect(at, 'the time it happened, not the time it went').toBeLessThan(left - 4000);
     expect(e.properties, 'the time carried to the SDK is taken off again').not.toHaveProperty('held_at');
   }
+});
+
+test('regression: a friend who said yes is recorded past a tracker blocker that blocks PostHog\'s recorder script by name', async ({ crowd }) => {
+  // EasyPrivacy (uBlock Origin, Brave, Vanadium) and AdGuard Tracking block `/posthog-recorder.js` on every site, our own
+  // origin too, so no browser running them sent a recording (November 2026). The stand-in for the project's remote
+  // config turns the recording on and names that script, as the live site's does.
+  const alice = await crowd.open('Alice', { plainUserAgent: true, connect: false });
+  await alice.context.route(/\/diag\/array\/[^/]+\/config\.js$/, (r) => {
+    const key = new URL(r.request().url()).pathname.split('/').at(-2)!;
+    const config = { sessionRecording: { endpoint: '/s/', recorderVersion: 'v2', scriptConfig: { script: 'posthog-recorder' }, masking: { maskAllInputs: true } } };
+    return r.fulfill({ status: 200, contentType: 'application/javascript', body: `window._POSTHOG_REMOTE_CONFIG = window._POSTHOG_REMOTE_CONFIG || {}; window._POSTHOG_REMOTE_CONFIG[${JSON.stringify(key)}] = { config: ${JSON.stringify(config)}, siteApps: [] };` });
+  });
+  await alice.context.route(/\/posthog-recorder\.js/, (r) => r.abort('blockedbyclient'));
+  const snapshots: Sent[] = [];
+  await alice.context.route(/\/diag\/s\//, (r) => { snapshots.push(...eventsOf(r.request(), /\/s\/$/)); return r.fallback(); });
+  await alice.open();
+  await alice.say('one');
+  await expect.poll(() => snapshots.filter((e) => e.event === '$snapshot').length, { message: 'a recording reached the stand-in for PostHog', timeout: 20_000 }).toBeGreaterThan(0);
 });
 
 test('a yes during the handshake neither refuses the room nor gets lost', async ({ crowd }) => {
@@ -202,7 +223,9 @@ test('the Worker really passes /diag on to PostHog: scripts and remote config to
   const key = 'phc_qN9fsscYFP3YPfBdoNu4gyK2VsqGaXzALoASMUfJqm7q'; // the public project token (.env)
   const config = await api.get(`/diag/array/${key}/config.js`, { headers });
   expect(config.status(), 'remote config').toBe(200);
-  expect(await config.text(), 'from PostHog, not the app').not.toMatch(/<!doctype html/i);
+  const text = await config.text();
+  expect(text, 'from PostHog, not the app').not.toMatch(/<!doctype html/i);
+  expect(text, 'the SDK\'s events kept off `/i/v0/e/`, which EasyPrivacy blocks').not.toContain('/i/v0/e/');
   expect((await api.get('/diag/static/recorder.js', { headers })).status(), 'the session recorder').toBe(200);
   expect((await api.post('/diag/flags/?v=2', { headers, data: { token: key, distinct_id: 'e2e-proxy-check' } })).status(), 'a POST, body and all').toBe(200);
 });

@@ -175,6 +175,35 @@ describe('worker routing', () => {
     expect(to('/diagnose')).toBeNull();
     expect(to('/nope')).toBeNull();
   });
+  it('regression: the remote config it passes on keeps the SDK\'s events off `/i/v0/e/`, which EasyPrivacy blocks on every site', async () => {
+    // A friend on GrapheneOS's Vanadium (EasyPrivacy built in) sent his first events and none after (November 2026):
+    // the project's remote config moves the SDK's events to `/i/v0/e/` once it has loaded. Both forms the SDK asks for,
+    // the script and the JSON, as PostHog serves them.
+    const config = { analytics: { endpoint: '/i/v0/e/' }, sessionRecording: { endpoint: '/s/' } };
+    const script = `(function() {\n  window._POSTHOG_REMOTE_CONFIG = window._POSTHOG_REMOTE_CONFIG || {};\n  window._POSTHOG_REMOTE_CONFIG['phc_key'] = {\n    config: ${JSON.stringify(config)},\n    siteApps: []\n  }\n})();`;
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return url.endsWith('.js')
+        ? new Response(script, { headers: { 'content-type': 'application/javascript', 'cache-control': 'public, max-age=300' } })
+        : new Response(JSON.stringify(config), { headers: { 'content-type': 'application/json' } });
+    });
+    try {
+      const testEnv = { ...env, POSTHOG_HOST: 'https://eu.i.posthog.com' } as unknown as Env;
+      const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+      const get = (path: string) => worker.fetch!(new Request(`https://dave.test${path}`) as Parameters<NonNullable<typeof worker.fetch>>[0], testEnv, ctx);
+      const js = await get('/diag/array/phc_key/config.js');
+      expect(js.status).toBe(200);
+      expect(js.headers.get('cache-control'), 'PostHog\'s caching kept').toBe('public, max-age=300');
+      const text = await js.text();
+      expect(text).not.toContain('/i/v0/e/');
+      expect(text).toContain('"analytics":{"endpoint":"/e/"}');
+      expect(text, 'the rest as it was').toContain('"sessionRecording":{"endpoint":"/s/"}');
+      const json = await (await get('/diag/array/phc_key/config')).json();
+      expect(json).toEqual({ analytics: { endpoint: '/e/' }, sessionRecording: { endpoint: '/s/' } });
+    } finally {
+      asked.mockRestore();
+    }
+  });
 });
 
 describe('/yt-search', () => {
