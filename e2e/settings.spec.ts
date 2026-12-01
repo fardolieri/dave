@@ -470,19 +470,22 @@ test('About shows the relay this month and the free plan today, the figure neare
   await expect(cloudflare).toHaveCount(0);
   await close();
 
-  // The page's day, as the app reads it.
+  // The page's day, as the app reads it, and its month's first: the relay's month is drawn with its pace only when it is
+  // this one (client/Dialogs.tsx), so a fixed date fails the test from the next month on.
   const day = await alice.page.evaluate(() => new Date().toISOString().slice(0, 10));
+  const since = `${day.slice(0, 8)}01`;
+  const month = new Date(since).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
   // The live site's part: 25 of every 90, the previews the other 65, so each side is as far into its share as the other
   // (core/relayusage.ts, sideOf, SIDE_SHARES): the dialog warns by its own side's share, the live site's here, a
   // preview's on a preview.
   const live = { objectRequests: 21_842.8, workerRequests: 3_953.3, rowsWritten: 7_263.1, rowsRead: 14_902.8, compute: 371.25 };
   const today = { day, objectRequests: 78_634, workerRequests: 14_232, rowsWritten: 26_147, rowsRead: 53_650, compute: 1336.5, stored: 83_210_240, live };
-  answer = { status: 200, body: { bytes: 14_066_575_220, limit: 1e12, since: '2026-11-01', asOf: Date.now(), today } };
+  answer = { status: 200, body: { bytes: 14_066_575_220, limit: 1e12, since, asOf: Date.now(), today } };
   await about();
   await expect(meter('relay')).toContainText('14 GB of 1 TB');
   await expect(meter('relay')).toContainText('1.4%');
   await expect(meter('relay').getByRole('meter')).toHaveAttribute('aria-valuenow', '14066575220');
-  await expect(dialog.locator('.usage', { hasText: 'Relay this month' })).toContainText(/since (1 Nov|Nov 1)/);
+  await expect(dialog.locator('.usage', { hasText: 'Relay this month' })).toContainText(new RegExp(`since (1 ${month}|${month} 1)`));
   // Today's free plan, the figure nearest its limit first, or nearest this side's share of it, said in words past half.
   await expect(dialog.locator('.usage', { hasText: 'Free plan today' }).locator('.meter-name')).toHaveText(['Room requests', 'Rows written', 'Worker requests', 'Room time', 'Stored', 'Rows read']);
   await expect(meter('objectRequests')).toContainText('⚠ 79%');
@@ -510,7 +513,7 @@ test('About shows the relay this month and the free plan today, the figure neare
   await close();
 
   // Yesterday's figures are not today's: the relay stays, the free plan's day goes.
-  answer = { status: 200, body: { bytes: 14_066_575_220, limit: 1e12, since: '2026-11-01', asOf: Date.now(), today: { ...today, day: '2020-01-01' } } };
+  answer = { status: 200, body: { bytes: 14_066_575_220, limit: 1e12, since, asOf: Date.now(), today: { ...today, day: '2020-01-01' } } };
   await needHooks(alice);
   await alice.hook('refreshRelayUsage');
   await about();
