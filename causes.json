@@ -376,7 +376,7 @@
   "ticket": "98"
  },
  {
-  "match": "^game\\.spec\\.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended \\| (expect\\(locator\\)\\.toHaveCount\\(expected\\) failed|Carol links up with both)",
+  "match": "^game\\.spec\\.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
   "ticket": "95"
  },
  {
