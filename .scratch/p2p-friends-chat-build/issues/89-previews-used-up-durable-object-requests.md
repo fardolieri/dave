@@ -1,6 +1,7 @@
 # 89 · No room let anyone in: the previews' runs used up the day's requests to Durable Objects, unseen
 
-Status: fix in review (PR "The live site and the previews each get their own share of every daily limit…")
+Status: shipped 2026-11-18 to prod (8eb83e8, PR #161; the shares changed to 25 % live, 65 % previews by a3a0c2c, PR
+#165)
 Type: bug, outage (reported by the owner, 2026-11-17 ~20:50 UTC, with Cloudflare's mail "Service requests are
 temporarily blocked")
 
