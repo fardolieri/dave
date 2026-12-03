@@ -32,7 +32,7 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   // One click in the call starts it, for Alice; it shows for everyone, as a share does.
   await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
   await expect(tile(alice).locator('.bonk')).toBeVisible();
-  await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000 }).toBe('wait');
+  await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000, message: 'Alice waits for a friend' }).toBe('wait');
   await expect(tile(alice).locator('.bonk-banner')).toContainText('Waiting for a friend');
   await expect(tile(bob)).toContainText('1 friend plays. Click to play');
   await expect(tile(carol)).toContainText('Join the call to play');
@@ -46,11 +46,11 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   await expect(tile(bob).locator('.share-faces .face')).toHaveCount(2);
   await expect(tile(carol).locator('.share-faces .face')).toHaveCount(2);
   for (const f of [alice, bob]) await expect.poll(async () => (await view(f))?.connected, { timeout: 30_000, message: `${f.name}'s game link opens` }).toBe(1);
-  for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v && v.round >= 1 && (v.phase === 'count' || v.phase === 'play') && v.playing; }, { timeout: 15_000 }).toBe(true);
-  // The same leader for both.
-  const [a, b] = [(await view(alice))!, (await view(bob))!];
-  expect(a.leader).toBe(b.leader);
-  await expect.poll(async () => (await view(bob))?.phase, { timeout: 10_000 }).toBe('play');
+  for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v && v.round >= 1 && (v.phase === 'count' || v.phase === 'play') && v.playing; }, { timeout: 15_000, message: `${f.name} plays a round` }).toBe(true);
+  // The same leader for both, once each has heard that the other knows the round (core `leaderOf`): until the other's next
+  // ball frame says so, an app that just took round 1 may name itself, and the one who knew it first may too (ticket 98).
+  await expect.poll(async () => { const [a, b] = [await view(alice), await view(bob)]; return a?.leader != null && a.leader === b?.leader ? 'one' : `${a?.leader?.slice(0, 11)} / ${b?.leader?.slice(0, 11)}`; }, { timeout: 15_000, message: 'the same leader for both' }).toBe('one');
+  await expect.poll(async () => (await view(bob))?.phase, { timeout: 10_000, message: 'the play starts' }).toBe('play');
 
   const aliceWho = (await view(bob))!.others[0]!.key.slice(0, 11); // as the game's frames carry a player (core/bonk.ts, `whoOf`)
   const bobWho = (await view(alice))!.others[0]!.key.slice(0, 11);
@@ -83,18 +83,18 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 2; }, { timeout: 20_000 }).toBe(true);
   const before = (await view(bob))!.others[0]!.x;
   await alice.page.keyboard.down('ArrowRight');
-  await expect.poll(async () => (await view(bob))!.others[0]!.x, { timeout: 5000 }).toBeGreaterThan(before + 1);
+  await expect.poll(async () => (await view(bob))!.others[0]!.x, { timeout: 5000, message: 'Bob sees her ball go' }).toBeGreaterThan(before + 1);
   // On off the floe: Bob wins this one.
-  await expect.poll(async () => (await view(alice))!.me.alive, { timeout: 10_000 }).toBe(false);
+  await expect.poll(async () => (await view(alice))!.me.alive, { timeout: 10_000, message: 'Alice rolls off' }).toBe(false);
   await alice.page.keyboard.up('ArrowRight');
-  for (const f of [alice, bob]) await expect.poll(async () => (await view(f))!.wins, { timeout: 15_000 }).toEqual({ [aliceWho]: 1, [bobWho]: 1 });
+  for (const f of [alice, bob]) await expect.poll(async () => (await view(f))!.wins, { timeout: 15_000, message: `${f.name} sees Bob win` }).toEqual({ [aliceWho]: 1, [bobWho]: 1 });
   await expect(tile(bob).locator('.bonk-board li')).toHaveText(['Alice 🏆', 'You 🏆']);
 
   // Alice leaves the game; it goes on for Bob, alone, waiting for a friend.
   await tile(alice).getByRole('button', { name: 'Leave game' }).click();
   await expect(tile(alice)).toContainText('1 friend plays. Click to play');
-  await expect.poll(async () => (await view(bob))?.connected, { timeout: 15_000 }).toBe(0);
-  await expect.poll(async () => (await view(bob))?.phase, { timeout: 15_000 }).toBe('wait');
+  await expect.poll(async () => (await view(bob))?.connected, { timeout: 15_000, message: 'Bob plays alone' }).toBe(0);
+  await expect.poll(async () => (await view(bob))?.phase, { timeout: 15_000, message: 'Bob waits for a friend' }).toBe('wait');
 
   // Bob leaves the call: the game ends with him.
   await bob.page.getByRole('button', { name: 'Leave', exact: true }).click();
