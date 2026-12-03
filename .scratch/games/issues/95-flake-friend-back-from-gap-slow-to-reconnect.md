@@ -17,3 +17,10 @@ take the welcome, is not known. Her socket's frames in the test's wire log (`Car
 would tell when it came back.
 
 ## Comments
+
+2026-12-03: seen again 2026-11-30, the gate of the latency rig's Firefox branch (`latency-rig/firefox` at d377f24, run
+46515279330, Chromium shard 8, against the preview), first try only, at the same step as on 2026-11-26: line 226,
+`carol.connected()` after `carol.wire.restore()`, `expect(locator).toHaveCount(expected) failed`. The ledger's rows had no
+ticket, as `causes.json` on `flake-ledger` matched no row of this test: it now matches this error, so that row counts here. 2026-11-22's
+"Carol links up with both" is a later step, Carol's socket back by then, and stays without a ticket. The pattern also
+matches the test's other `toHaveCount` steps, which `carol.connected()` (a fixture) shares its error with. Cause still not looked for.
