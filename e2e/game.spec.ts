@@ -65,8 +65,12 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   // screens. Either app may work the bonk out (core/bonk.ts, `bonk`, `HitFrame`), as the timing of the two apps decides;
   // the knock's sums are test/game.test.ts's.
   await tile(alice).locator('.bonk').click();
-  const bobFrom = (await view(bob))!.me;
+  const { me: bobFrom, round: played } = (await view(bob))!;
   const toward = bobFrom.z > (await view(alice))!.me.z ? 'ArrowDown' : 'ArrowUp';
+  // No shared round here (TIE_MS is the tie test's): Alice wins once Bob is counted down, if she still stands. She rolls on until
+  // a read of Bob's page sees him pushed, which on a page drawing its game in software takes a third of a second to over
+  // one (ticket 93), and her app steers by the key for all of a frame that long: she may follow him off the floe (ticket 97).
+  await Promise.all([alice, bob].map((f) => f.page.evaluate(() => (window as unknown as { __daveTie: (ms: number) => void }).__daveTie(0))));
   await alice.page.keyboard.down(toward);
   await expect.poll(async () => { const me = (await view(bob))!.me; return !me.alive || Math.abs(me.z - bobFrom.z) > 0.5; }, { timeout: 10_000, intervals: [50], message: 'Bob is pushed' }).toBe(true);
   await alice.page.keyboard.up(toward);
@@ -79,8 +83,9 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   await expect(tile(alice).locator('.bonk-board')).toHaveText('You 🏆');
   await expect(tile(bob).locator('.bonk-board')).toHaveText('Alice 🏆');
 
-  // The next round: Alice rolls right, and Bob sees her ball go.
-  for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 2; }, { timeout: 20_000 }).toBe(true);
+  // The next round: Alice rolls right, and Bob sees her ball go. Not round 2 for sure, nor the one after hers: a countdown
+  // that lost a player for a while (HEARD_MS) goes back to waiting, and the next counts one on (this dev box, 2026-12-03).
+  for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round > played ? 'next' : `${v?.phase} ${v?.round}`; }, { timeout: 20_000, message: `${f.name} plays the next round` }).toBe('next');
   const before = (await view(bob))!.others[0]!.x;
   await alice.page.keyboard.down('ArrowRight');
   await expect.poll(async () => (await view(bob))!.others[0]!.x, { timeout: 5000, message: 'Bob sees her ball go' }).toBeGreaterThan(before + 1);
