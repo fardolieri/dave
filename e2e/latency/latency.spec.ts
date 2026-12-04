@@ -131,7 +131,8 @@ async function plainPage(browser: Browser): Promise<Page> {
 const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 type Play = 'element' | 'webaudio' | 'destination';
-async function plainCall(name: string, play: Play, engine: Engine): Promise<void> {
+/** duplex: Bob sends his own microphone back to Alice, as every friend in a call does. */
+async function plainCall(name: string, play: Play, engine: Engine, duplex = false): Promise<void> {
   const launcher = { chromium, firefox }[engine];
   const [a, b] = await Promise.all([launcher.launch(launchOptions(engine, { pulse: ALICE })), launcher.launch(launchOptions(engine, { pulse: BOB }))]);
   try {
@@ -145,8 +146,9 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
       (window as unknown as { pc: RTCPeerConnection }).pc = pc;
       return pc.localDescription!.toJSON();
     }, MIC);
-    const answer = await bob.evaluate(async ([offer, play]) => {
+    const answer = await bob.evaluate(async ([offer, play, duplex, mic]) => {
       const pc = new RTCPeerConnection();
+      if (duplex) { const s = await navigator.mediaDevices.getUserMedia({ audio: mic }); for (const t of s.getTracks()) pc.addTrack(t, s); }
       pc.ontrack = (e) => {
         const stream = e.streams[0] ?? new MediaStream([e.track]);
         if (play === 'element') { const el = new Audio(); el.srcObject = stream; void el.play(); return; }
@@ -164,7 +166,7 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
       await pc.setLocalDescription(await pc.createAnswer());
       await new Promise<void>((r) => { if (pc.iceGatheringState === 'complete') r(); else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') r(); }; });
       return pc.localDescription!.toJSON();
-    }, [offer, play] as const);
+    }, [offer, play, duplex, MIC] as const);
     await alice.evaluate((ans) => (window as unknown as { pc: RTCPeerConnection }).pc.setRemoteDescription(ans), answer);
     await bob.waitForFunction(() => (window as unknown as { __lat: { pcs: RTCPeerConnection[] } }).__lat.pcs[0]?.connectionState === 'connected');
     await sleep(5000); // the jitter buffer settles
@@ -174,7 +176,7 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
   }
 }
 
-const want = (name: string) => (ONLY ? ONLY.includes(name) : !/-listener-muted$|-no-mic-meter$|-mic-not-sent$/.test(name) && (FIREFOX || !name.startsWith('firefox-')));
+const want = (name: string) => (ONLY ? ONLY.includes(name) : !/-listener-muted$|-no-mic-meter$|-mic-not-sent$|-duplex$/.test(name) && (FIREFOX || !name.startsWith('firefox-')));
 
 // Every scenario REPEAT times, one after another; the table at the end has a row per scenario.
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -194,11 +196,11 @@ for (let k = 1; k <= REPEAT; k++) {
 
   for (const engine of ['chromium', 'firefox'] as const) {
     const prefix = engine === 'firefox' ? 'firefox-' : '';
-    for (const [scenario, play] of [['webrtc', 'element'], ['webrtc-webaudio', 'webaudio'], ['webrtc-destination', 'destination']] as const) {
+    for (const [scenario, play, duplex] of [['webrtc', 'element', false], ['webrtc-webaudio', 'webaudio', false], ['webrtc-destination', 'destination', false], ['webrtc-duplex', 'element', true], ['webrtc-webaudio-duplex', 'webaudio', true]] as const) {
       const name = `${prefix}${scenario}`;
       test(`${name}${nth}`, async () => {
         test.skip(!want(name));
-        await plainCall(name, play, engine);
+        await plainCall(name, play, engine, duplex);
       });
     }
 
