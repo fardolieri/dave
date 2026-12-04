@@ -622,6 +622,9 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .share.share-fs .share-vol .share-mute { font-size: 15px; }
 .share.share-fs .share-vol input[type=range] { width: 120px; height: auto; }
 .share.share-fs .share-vol .share-vol-pct { display: inline; }
+/* The watch party's, under YouTube's player, for a finger as well: a phone has no other (ShareTile.tsx, PartyVolume) */
+.party .party-bar .share-vol { margin-left: auto; }
+@media (pointer: coarse) { .party .party-bar .share-vol input[type=range] { width: 120px; height: 28px; } .party .party-bar .share-vol .share-mute { font-size: 16px; } }
 /* the tile itself is the fullscreen element: black stage, header and bar as translucent overlays */
 .share.share-fs { border: 0; border-radius: 0; background: #000; cursor: pointer; }
 .share.share-fs .share-head { position: absolute; top: 0; left: 0; right: 0; z-index: 1; background: rgba(0,0,0,.55); }

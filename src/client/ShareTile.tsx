@@ -2,7 +2,7 @@ import { createSignal, Switch, Match, createMemo, createEffect, For, Show, untra
 import type { JSX } from '@solidjs/web';
 import type { FileMeta } from '../core/attachment';
 import type { ConnState, OutgoingShare, PeerView } from './call';
-import { syncPlayer, type PartyHandle } from './party';
+import { partyMuted, partyVolume, setPartyVolume, syncPlayer, type PartyHandle } from './party';
 import { MAX_QUEUE } from '../core/party';
 import { exitFullscreenSafely, fullscreenElement, requestFullscreenSafely } from './fullscreen';
 import type { Person } from '../core/protocol';
@@ -243,8 +243,34 @@ export function PartyTile(props: { party: PartyHandle; title: string | undefined
         </Show>
       </Show>
       <Show when={props.party.members().length > 0}>
-        <div class="share-bar party-bar" onClick={(e) => e.stopPropagation()}><ShareFaces keys={props.party.members()} label={props.faceOf} /><span class="share-stats">watching together</span></div>
+        <div class="share-bar party-bar" onClick={(e) => e.stopPropagation()}>
+          <ShareFaces keys={props.party.members()} label={props.faceOf} /><span class="share-stats">watching together</span>
+          <Show when={joined()}><PartyVolume /></Show>
+        </div>
       </Show>
+    </div>
+  );
+}
+
+/** The volume the watch party's speaker took, for it to give back; until a reload. */
+let unmutedParty = 100;
+
+/**
+ * The watch party's volume on this device, beside the player: YouTube's own slider shows only to a pointer held over its
+ * speaker, which a phone does not have (owner, 2026-12-04). As a share's: the speaker mutes (0 %) and gives back what it
+ * took, a double-click puts it back to full. A player muted with YouTube's own speaker shows 0, and is unmuted by either.
+ */
+function PartyVolume() {
+  const shown = () => (partyMuted() ? 0 : partyVolume());
+  const toggleMute = () => {
+    const v = partyVolume();
+    if (shown() > 0) { unmutedParty = v; setPartyVolume(0); } else setPartyVolume(v > 0 ? v : unmutedParty);
+  };
+  return (
+    <div class="share-vol" title={`${shown()}%. Double-click the slider to reset.`}>
+      <button class="share-mute" onClick={toggleMute} aria-label={shown() === 0 ? "Unmute the video's sound" : "Mute the video's sound"}>{shown() === 0 ? '🔇' : '🔊'}</button>
+      <input type="range" min="0" max="100" step="5" value={shown()} aria-label="The video's sound" onInput={(e) => setPartyVolume(Number(e.currentTarget.value))} onDblClick={() => setPartyVolume(100)} />
+      <span class="share-vol-pct">{shown()}%</span>
     </div>
   );
 }
@@ -290,6 +316,7 @@ function PartyPlayer(props: { party: PartyHandle; video: string }) {
     return () => { sync?.dispose(); sync = undefined; };
   });
   createEffect(() => props.party.now(), (p) => { sync?.follow(p); });
+  createEffect(partyVolume, (v) => { sync?.volume(v); });
   return (
     <>
       <iframe ref={frame} class="party-player" title="YouTube video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" />

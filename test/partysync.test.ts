@@ -21,7 +21,7 @@ function player(video = RICK) {
     sent: typeof sent; ended: Party[]; clock: Clock; party: Party;
     wait(ms: number): typeof p; hide(hidden: boolean): typeof p; friend(to: Partial<Pick<Party, 'video' | 'playing' | 'pos' | 'rate' | 'queue'>>): typeof p; again(to: Partial<Party>): typeof p; ready(): typeof p;
     report(state: number, time: number, more?: Partial<PlayerReport>, timed?: boolean, stated?: boolean): typeof p; tick(): typeof p;
-    error(code: number): typeof p;
+    error(code: number): typeof p; unmute(): typeof p; muted(): boolean;
     changes(): Changed[]; mark(): () => typeof sent;
   } = {
     sent,
@@ -42,6 +42,9 @@ function player(video = RICK) {
     ready: () => take(sync.ready(party, clock)),
     report: (state: number, time: number, more: Partial<PlayerReport> = {}, timed = true, stated = true) => take(sync.report({ state, time, rate: 1, duration: 214, muted: false, at: clock.now, ...more }, timed, clock, stated)),
     error: (code: number) => take(sync.error(code)),
+    /** The friend wants sound, from the slider under the player. */
+    unmute: () => take(sync.unmute()),
+    muted: () => sync.muted(),
     tick: () => take(sync.tick(clock)),
     /** Every change the player declared for the party. */
     changes: () => sent.filter((c): c is { changed: Changed } => 'changed' in c).map((c) => c.changed),
@@ -493,5 +496,60 @@ describe('a watch party\'s player (core/partysync.ts)', () => {
     for (let i = 0; i < 10; i++) p.wait(1000).tick();
     p.wait(500).report(BUFFERING, 30.08, { rate: 1.5 }).wait(200).report(PLAYING, 30.1, { rate: 1.5 });
     expect(p.changes()).toEqual([{ playing: true, pos: 30.1, rate: 1.5 }]);
+  });
+
+  describe('the friend\'s mute, for the slider under the player (owner, 2026-12-04)', () => {
+    it('tells a mute from YouTube\'s speaker, and unmutes it once when the friend asks for sound', () => {
+      const p = playingInStep();
+      expect(p.muted()).toBe(false);
+      p.wait(250).report(PLAYING, 24.2, { muted: true });
+      expect(p.muted()).toBe(true);
+      const after = p.mark();
+      p.unmute().unmute();
+      expect(did(after())).toEqual(['unMute']);
+      // Unmuted as far as the slider goes from the ask on: the player tells it a moment after.
+      expect(p.muted()).toBe(false);
+      p.wait(250).report(PLAYING, 24.45, { muted: true });
+      expect(p.muted()).toBe(false);
+      p.wait(50).report(PLAYING, 24.5);
+      expect(p.muted()).toBe(false);
+      p.unmute();
+      expect(did(after())).toEqual(['unMute']);
+      expect(p.changes()).toEqual([]);
+    });
+
+    it('does not take a hold\'s own mute for the friend\'s, and keeps the friend\'s through a hold', () => {
+      const p = playingInStep();
+      p.friend({ video: OTHER, playing: false, pos: 0 });
+      p.report(PLAYING, 24.9, { muted: true });
+      expect(p.muted()).toBe(false);
+      // Nor is a fresh player's, from start to end.
+      expect(heldPaused().muted()).toBe(false);
+      // Muted by the friend before: muted through the hold, which leaves it so.
+      const q = player();
+      q.friend({ playing: false, pos: 30 });
+      q.report(CUED, 0, { muted: true }); // muted by the friend before
+      q.wait(900).ready();
+      expect(q.muted()).toBe(true);
+      q.wait(100).report(UNSTARTED, 0, { muted: true });
+      expect(q.muted()).toBe(true);
+    });
+
+    it('unmutes a player the friend muted as its hold ends, not in the middle of it', () => {
+      const p = player();
+      p.friend({ playing: false, pos: 30 });
+      p.report(CUED, 0, { muted: true });
+      const after = p.mark();
+      p.wait(900).ready();
+      expect(did(after())).toEqual(['mute', 'load']);
+      p.wait(100).report(UNSTARTED, 0, { muted: true }).report(BUFFERING, 0, { muted: true }).report(UNSTARTED, 0, { muted: true });
+      p.unmute();
+      expect(did(after())).toEqual(['mute', 'load']);
+      expect(p.muted()).toBe(false);
+      p.wait(500).report(PLAYING, 30.02, { muted: true });
+      p.wait(60).report(PAUSED, 30.08, { muted: true });
+      expect(did(after())).toEqual(['mute', 'load', 'pause', 'unMute']);
+      expect(p.changes()).toEqual([]);
+    });
   });
 });

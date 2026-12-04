@@ -278,6 +278,20 @@ export function createPartySync(video: string) {
     },
     /** The friend's change, as the party took it: the player is taken to be where it is. */
     took(p: Party): void { applied = p; },
+    /**
+     * Whether the player is muted as the friend chose (YouTube's speaker): not the app's own mute of a hold, through which
+     * it is the friend's choice from before.
+     */
+    muted(): boolean { return holding ? holding.muted : !!last?.muted && !unmuteOwed; },
+    /**
+     * The friend wants sound (the slider under the player): a player they muted is unmuted. One held is unmuted as its
+     * hold ends, which plays it muted meanwhile.
+     */
+    unmute(): Step {
+      if (holding) holding.muted = false;
+      else if (last?.muted && !unmuteOwed) { send({ do: 'unMute' }); unmuteOwed = true; }
+      return step();
+    },
     /** Something the player said of its state, time or speed (`timed`: this report told the time). */
     report(r: PlayerReport, timed: boolean, t: Clock, stated = true): Step {
       see(t);

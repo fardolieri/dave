@@ -52,6 +52,17 @@ describe('local volume', () => {
     expect(parseAudioSettings('{"masterVolume":"loud"}').masterVolume).toBe(1);
     expect(parseAudioSettings('{"speakerId":"abc"}')).toEqual({ ...DEFAULT_AUDIO, speakerId: 'abc' }); // older blobs without the field
   });
+  it('the watch party\'s volume is YouTube\'s 0 to 100, full until set', async () => {
+    const { parsePartyVolume } = await import('../src/core/settings');
+    expect(parsePartyVolume(null)).toBe(100);
+    expect(parsePartyVolume('')).toBe(100); // Number('') is 0: not a muted party
+    expect(parsePartyVolume('60')).toBe(60);
+    expect(parsePartyVolume('0')).toBe(0);
+    expect(parsePartyVolume('140')).toBe(100);
+    expect(parsePartyVolume('-5')).toBe(0);
+    expect(parsePartyVolume('42.6')).toBe(43);
+    expect(parsePartyVolume('loud')).toBe(100);
+  });
 });
 
 describe('voice repair (ticket 34)', () => {

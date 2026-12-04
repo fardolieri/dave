@@ -11,6 +11,7 @@ import { TICK_MS, createPartySync, type Step } from '../core/partysync';
 import { openParty, sealParty } from '../core/sealed';
 import type { ChatLine, createRoom } from './room';
 import { connectPlayer, type Player } from './ytplayer';
+import { local } from './storage';
 
 type Room = ReturnType<typeof createRoom>;
 /** A party with the card it plays, as the chat has it: none for a friend new to the room since it was sent (ADR 0009). */
@@ -180,11 +181,33 @@ export function createParty(room: Room, identity: LocalIdentity, textKey: Crypto
 export type PartyHandle = ReturnType<typeof createParty>;
 
 /**
+ * The watch party's volume on this device, 0 to 100, for every room's player: set by the slider under the player, as
+ * YouTube's own slider shows only to a pointer held over its speaker, which a phone does not have (owner, 2026-12-04).
+ */
+const [partyVolume, storePartyVolume] = createSignal(local.read('partyVolume'));
+/** Whether the player is muted as the friend chose, in YouTube's player (its speaker): what the slider shows as 0. */
+const [partyMuted, setPartyMuted] = createSignal(false);
+export { partyMuted, partyVolume };
+/** The player's, while there is one: unmutes it, should the friend have muted it. */
+let unmutePlayer: (() => void) | null = null;
+const storeVolume = (level: number): void => {
+  const v = Math.round(Math.min(100, Math.max(0, level)));
+  storePartyVolume(v);
+  local.set('partyVolume', String(v));
+};
+/** The friend's own level, from the slider under the player: one muted in YouTube's player plays it, unmuted. */
+export function setPartyVolume(level: number): void {
+  storeVolume(level);
+  if (level > 0) unmutePlayer?.();
+}
+
+/**
  * Keeps the YouTube player in `frame`, whose address plays `video`, in step with the party, both ways (core/partysync.ts):
  * what the party does, the player does, and what the friend does in the player (play, pause, a seek, a new speed)
- * changes the party for everyone. `onError` gets YouTube's code, should it refuse to play.
+ * changes the party for everyone. `onError` gets YouTube's code, should it refuse to play. Its volume is the party's
+ * volume on this device (`partyVolume`), set by `volume`; one set in YouTube's own slider becomes it.
  */
-export function syncPlayer(frame: HTMLIFrameElement, video: string, party: PartyHandle, onError: (code: number) => void): { follow: (p: Party | null) => void; dispose: () => void } {
+export function syncPlayer(frame: HTMLIFrameElement, video: string, party: PartyHandle, onError: (code: number) => void): { follow: (p: Party | null) => void; volume: (level: number) => void; dispose: () => void } {
   const sync = createPartySync(video);
   const clock = () => ({ now: performance.now(), room: party.roomNow(), hidden: document.visibilityState === 'hidden' });
   const run = (s: Step) => {
@@ -194,25 +217,67 @@ export function syncPlayer(frame: HTMLIFrameElement, video: string, party: Party
       else if (c.do === 'seek') player.seek(c.to);
       else if (c.do === 'rate') player.rate(c.to);
       else if (c.do === 'mute') player.mute();
-      else if (c.do === 'unMute') player.unMute();
-      else player.load(c.video, c.seconds, c.playing);
+      else if (c.do === 'unMute') {
+        player.unMute();
+        // YouTube unmutes to 5 at least: the level again, below it too. One the slider is setting now comes a moment
+        // after, from PartyPlayer's effect.
+        sendVolume(untrack(partyVolume), true);
+      } else player.load(c.video, c.seconds, c.playing);
     }
+    setPartyMuted(sync.muted());
     // Played to the end, with more queued: the next goes on, and puts the player there. Not the friend's seek too, which
     // may have taken it to its end: one change, not two at once.
     if (s.ended && party.advance(s.ended)) return;
     if (s.changed) { const next = party.set(s.changed); if (next) sync.took(next); }
   };
+  /** Whether the player is ready: the volume it tells before is YouTube's, not this device's. */
+  let ready = false;
+  /** The volume the player told last; null before it told one. */
+  let told: number | null = null;
+  /**
+   * The volume sent last, until the player tells it back: what it tells before then is from before it (null: none owed).
+   * An iPhone's player never tells it back, and so its slider stays where the friend put it.
+   */
+  let owed: number | null = null;
+  const sendVolume = (level: number, again = false) => {
+    if (!again && level === (owed ?? told)) return;
+    owed = level;
+    player.volume(level);
+  };
   const player: Player = connectPlayer(frame, video, {
-    ready: () => run(sync.ready(untrack(party.now), clock())),
+    // The level is this device's, muted only at 0: a mute in YouTube's own speaker is for the player it was made in.
+    // YouTube keeps one (not one sent to it, nor an unmute), and opens every player after muted.
+    ready: () => {
+      ready = true;
+      const level = untrack(partyVolume);
+      sendVolume(level);
+      run(sync.ready(untrack(party.now), clock()));
+      if (level > 0) run(sync.unmute());
+    },
     report: (_before, now, timed, stated) => run(sync.report(now, timed, clock(), stated)),
     error: (code) => { run(sync.error(code)); onError(code); },
+    volume: (level) => {
+      told = level;
+      if (!ready) return;
+      if (owed !== null) { if (level === owed) owed = null; return; }
+      // Set in YouTube's own slider: the slider under it follows.
+      if (level !== untrack(partyVolume)) storeVolume(level);
+    },
   });
   const tick = setInterval(() => run(sync.tick(clock())), TICK_MS);
   // A step as the page hides or shows: hidden before the browser pauses the player (and may stop the page's timers).
   const seen = () => run(sync.tick(clock()));
   document.addEventListener('visibilitychange', seen);
+  const unmute = () => run(sync.unmute());
+  unmutePlayer = unmute;
   return {
     follow: (p) => run(sync.follow(p, clock())),
-    dispose: () => { clearInterval(tick); document.removeEventListener('visibilitychange', seen); player.dispose(); },
+    // Before the player is ready, nothing: ready sends the volume as it is then.
+    volume: (level) => { if (ready) sendVolume(level); },
+    dispose: () => {
+      clearInterval(tick); document.removeEventListener('visibilitychange', seen); player.dispose();
+      // Its mute stays told until the next player's first report: no slider shows meanwhile.
+      if (unmutePlayer === unmute) unmutePlayer = null;
+    },
   };
 }

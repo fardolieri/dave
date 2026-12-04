@@ -165,3 +165,12 @@ export function parseVolumes(raw: string | null): Record<string, number> {
     return {};
   }
 }
+
+/**
+ * The watch party's volume on this device, as YouTube's player takes it: 0 to 100 (client/party.ts). 100, the player's
+ * own, until set; anything else stored reads as its nearest.
+ */
+export function parsePartyVolume(raw: string | null): number {
+  const n = raw === null || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n))) : 100;
+}

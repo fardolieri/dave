@@ -13,6 +13,8 @@ export type Player = {
   rate(rate: number): void;
   mute(): void;
   unMute(): void;
+  /** Its volume, 0 to 100: an iPhone's or iPad's player does not take it (Safari leaves a video's volume to the buttons). */
+  volume(level: number): void;
   /** Another video, from `seconds`: played, or held there. */
   load(video: string, seconds: number, playing: boolean): void;
   /** Where the video is now, as of the last report: further on by the time since, while it plays. */
@@ -28,10 +30,12 @@ export const playerSrc = (video: string): string =>
 /**
  * Opens `video` in `frame` (an iframe with no address yet) and talks to its player. `on.ready` once it answers,
  * `on.report` with each thing it says of its state, time or speed (the report before it, and whether this one told the
- * time, and the state: one that does not keeps the state told before), `on.error` with YouTube's code (101 and 150: the video may not be embedded, or YouTube refuses this browser).
+ * time, and the state: one that does not keeps the state told before), `on.error` with YouTube's code (101 and 150: the video may not be embedded, or YouTube refuses this browser),
+ * `on.volume` with each volume it tells (0 to 100), the one it opened with too.
  */
 export function connectPlayer(frame: HTMLIFrameElement, video: string, on: {
   ready: () => void; report: (before: PlayerReport | null, now: PlayerReport, timed: boolean, stated: boolean) => void; error: (code: number) => void;
+  volume?: (level: number) => void;
 }): Player {
   let last: PlayerReport | null = null;
   let ready = false;
@@ -49,6 +53,7 @@ export function connectPlayer(frame: HTMLIFrameElement, video: string, on: {
       at: performance.now(),
     };
     last = now;
+    if (typeof info['volume'] === 'number') on.volume?.(info['volume']);
     on.report(before, now, typeof info['currentTime'] === 'number', typeof info['playerState'] === 'number');
   };
   const extrapolate = (r: PlayerReport): number => (r.state === PLAYING ? r.time + ((performance.now() - r.at) / 1000) * r.rate : r.time);
@@ -82,6 +87,7 @@ export function connectPlayer(frame: HTMLIFrameElement, video: string, on: {
     rate: (rate) => command('setPlaybackRate', [rate]),
     mute: () => command('mute'),
     unMute: () => command('unMute'),
+    volume: (level) => command('setVolume', [level]),
     load: (video, seconds, playing) => command(playing ? 'loadVideoById' : 'cueVideoById', [{ videoId: video, startSeconds: seconds }]),
     now: () => (last ? extrapolate(last) : 0),
     report: () => last,

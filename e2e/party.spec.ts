@@ -278,6 +278,99 @@ test('a friend who joins a paused party finds it paused, where it is, and it pla
   await expect.poll(() => inStep([alice, bob, carol], true, 1.5), { timeout: 30_000 }).toBe(true);
 });
 
+/** How loud a friend's video plays, as YouTube's own video element says: 0 to 1, by YouTube's volume times its own evening out of loud videos (0.89 for Rick's at 100 %). */
+const loudness = (f: Friend) => player(f).locator('video').evaluate((v: HTMLVideoElement) => (v.muted ? 0 : v.volume));
+
+test('a watch party\'s volume: set under the player, which YouTube\'s own slider is not on a phone, for this device only, and kept', async ({ crowd }) => {
+  test.setTimeout(240_000);
+  const alice = await open(crowd, 'Alice');
+  const bob = await open(crowd, 'Bob');
+  await cardFor(alice);
+  await alice.join();
+  await bob.join();
+  await alice.composer.fill(`https://youtu.be/${RICK}`);
+  await expect(alice.staged.locator('.size')).toHaveText('Rick Astley');
+  await alice.composer.press('Enter');
+  await alice.page.locator('.chat-log .att-video').getByRole('button', { name: 'Watch together' }).click();
+  await heldAt(alice, 0);
+  await playPause(alice);
+  await youtubePlays(alice);
+  await tile(bob).click();
+  await youtubePlays(bob);
+
+  // Each in it has the slider, at full.
+  const slider = (f: Friend) => tile(f).getByRole('slider', { name: "The video's sound" });
+  await expect(slider(alice)).toHaveValue('100');
+  await expect(slider(bob)).toHaveValue('100');
+  await expect.poll(() => loudness(alice)).toBeGreaterThan(0.5);
+  const full = await loudness(alice);
+  expect(await loudness(bob)).toBeCloseTo(full, 2);
+
+  // Alice turns it down: her video plays quieter, Bob's as loud as before.
+  await slider(alice).fill('40');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.4 * full, 2);
+  expect(await loudness(bob)).toBeCloseTo(full, 2);
+  await expect(slider(bob)).toHaveValue('100');
+
+  // The speaker mutes it, and gives back what it took.
+  await tile(alice).getByRole('button', { name: "Mute the video's sound" }).click();
+  await expect(slider(alice)).toHaveValue('0');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBe(0);
+  await tile(alice).getByRole('button', { name: "Unmute the video's sound" }).click();
+  await expect(slider(alice)).toHaveValue('40');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.4 * full, 2);
+
+  // Muted in YouTube's own player (its speaker, which a phone's tap does work): the slider says so, and gives the sound
+  // back when Alice moves it.
+  await hover(alice);
+  await player(alice).getByRole('button', { name: /^Mute/ }).click();
+  await expect(slider(alice)).toHaveValue('0');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBe(0);
+  await slider(alice).fill('60');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.6 * full, 2);
+  // YouTube keeps that mute, but the next video of the queue plays at the slider's level all the same. Skipped well
+  // into the video, so that its start again is the next one's (the same video: YouTube plays the test browsers no other).
+  await alice.page.locator('.chat-log .att-video').getByRole('button', { name: 'Add to queue' }).click();
+  await expect(tile(alice).locator('.party-queue li')).toHaveCount(1);
+  await expect.poll(async () => (await where(alice)).t, { timeout: 30_000 }).toBeGreaterThan(8);
+  await tile(alice).getByRole('button', { name: 'Skip' }).click();
+  await expect(tile(alice).locator('.party-queue')).toHaveCount(0);
+  await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 5), { timeout: 30_000 }).toBe(true);
+  // Both play it, in step: a press in a player still loading it would be the load's, not the friend's.
+  await expect.poll(async () => (await all(alice, bob)).every((w) => w.playing && w.t > 1), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.6 * full, 2);
+  await expect(slider(alice)).toHaveValue('60');
+
+  // Muted under the player, through a hold: Bob pauses, and Alice's player made anew is held where he paused (played
+  // muted, paused, and unmuted unless muted before, as YouTube's player at 0 % is): silent still, until she unmutes it.
+  await tile(alice).getByRole('button', { name: "Mute the video's sound" }).click();
+  await playPause(bob);
+  await expect.poll(async () => (await where(bob)).playing, { timeout: 15_000 }).toBe(false);
+  await tile(alice).getByRole('button', { name: 'Stop watching' }).click();
+  await expect(slider(alice)).toHaveCount(0);
+  await tile(alice).click();
+  // Not `heldAt`, whose frame is unmuted: YouTube keeps its video muted at 0 %.
+  const pausedAt = (await where(bob)).t;
+  await expect.poll(async () => { const w = await where(alice).catch(() => null); return !!w && !w.playing && Math.abs(w.t - pausedAt) < 0.5; }, { timeout: 30_000 }).toBe(true);
+  await alice.page.waitForTimeout(1000);
+  await expect(slider(alice)).toHaveValue('0');
+  expect(await loudness(alice)).toBe(0);
+  await tile(alice).getByRole('button', { name: "Unmute the video's sound" }).click();
+  await expect(slider(alice)).toHaveValue('60');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.6 * full, 2);
+
+  // Kept on this device: after a reload, a level YouTube's player never had is the one it plays at.
+  await alice.page.evaluate(() => localStorage.setItem('dave.partyVolume', '25'));
+  await alice.page.reload();
+  await alice.connected();
+  await expect(alice.button('Leave')).toBeVisible(); // a reload rejoins the call by itself (ticket 24)
+  await tile(alice).click();
+  await heldAt(alice, (await where(bob)).t);
+  await expect(slider(alice)).toHaveValue('25');
+  await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.25 * full, 2);
+});
+
 test('a watch party\'s queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now', async ({ crowd }) => {
   test.setTimeout(240_000);
   const ZOO = 'jNQXAC9IVRw';

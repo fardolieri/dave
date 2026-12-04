@@ -23,7 +23,7 @@ import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
 import { parseUnsent, parseUnsentPrivate } from './unsent';
 import { parseCounts, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
-import { parseAudioSettings, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
+import { parseAudioSettings, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
 
 /** A stored key: what it holds, the parser every read goes through, and stored values from the wild. */
 export type StoredKey<Raw> = {
@@ -159,6 +159,7 @@ export const LOCAL = {
     fixtures: { '2026-10-24, a look per room': '{"roomA":"fd-walkie","roomB":""}' },
   },
   viewerSettings: { about: 'Low latency for shares I watch (core/settings.ts, client/call.ts).', parse: parseViewerSettings, fixtures: { '2026-09-06, low latency': '{"jitterBufferTargetMs":100}' } },
+  partyVolume: { about: "The watch party's volume, YouTube's 0 to 100, set by the slider under its player or by the player's own (core/settings.ts, client/party.ts).", parse: parsePartyVolume, fixtures: { '2026-12-04, the party\'s slider': '60' } },
 } satisfies Record<string, StoredKey<string | null>>;
 export type LocalKey = keyof typeof LOCAL;
 
