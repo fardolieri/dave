@@ -624,7 +624,17 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .share.share-fs .share-vol .share-vol-pct { display: inline; }
 /* The watch party's, under YouTube's player, for a finger as well: a phone has no other (ShareTile.tsx, PartyVolume) */
 .party .party-bar .share-vol { margin-left: auto; }
-@media (pointer: coarse) { .party .party-bar .share-vol input[type=range] { width: 120px; height: 28px; } .party .party-bar .share-vol .share-mute { font-size: 16px; } }
+/* On a touch screen, as wide as the bar has room for, its steps a finger's width apart (owner, 2026-12-04): a row of its
+   own where the bar has too little, and on a phone upright always, as wide as the tile. A phone on its side with the
+   party alone keeps one row: its player is short as it is. */
+@media (pointer: coarse) {
+  .party .party-bar { flex-wrap: wrap; row-gap: 2px; }
+  .party .party-bar .share-vol { flex: 1 1 auto; gap: 8px; }
+  .party .party-bar .share-vol input[type=range] { flex: 1; width: auto; min-width: 120px; height: 28px; }
+  .party .party-bar .share-vol .share-mute { font-size: 16px; }
+  .party .party-bar .share-vol .share-vol-pct { display: inline; min-width: 4ch; text-align: right; }
+}
+@media (pointer: coarse) and (max-width: 700px) { .party .party-bar .share-vol { flex-basis: 100%; margin-left: 0; } }
 /* the tile itself is the fullscreen element: black stage, header and bar as translucent overlays */
 .share.share-fs { border: 0; border-radius: 0; background: #000; cursor: pointer; }
 .share.share-fs .share-head { position: absolute; top: 0; left: 0; right: 0; z-index: 1; background: rgba(0,0,0,.55); }

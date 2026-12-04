@@ -1,5 +1,5 @@
 import type { Route } from '@playwright/test';
-import { expect, newSecret, test, type Friend } from './fixtures';
+import { expect, newSecret, test, type Friend, type FriendOptions } from './fixtures';
 
 // Watch parties (client/party.ts): a YouTube card of the chat, watched together by friends in the call, in step. With
 // YouTube's real player: Rick Astley's video is the one YouTube plays to a headless browser on a datacenter's address
@@ -33,7 +33,7 @@ const refused = new Set<string>();
  * player asks for the CPU's pressure readings, which its frame is not given (allow=, PartyPlayer), and YouTube refuses
  * some of GitHub's runners outright (403 to its player's requests, 2026-11-15), which `youtubePlays` turns into a skip.
  */
-async function open(crowd: { open: (name: string, options?: { rooms?: Array<{ secret: string; name: string }> }) => Promise<Friend> }, name: string, options?: { rooms?: Array<{ secret: string; name: string }> }): Promise<Friend> {
+async function open(crowd: { open: (name: string, options?: Partial<FriendOptions>) => Promise<Friend> }, name: string, options?: Partial<FriendOptions>): Promise<Friend> {
   const f = await crowd.open(name, options);
   // As the refusal showed on a runner: the console of YouTube's frame says its own requests were answered 403.
   const refusal = /^Failed to load resource: the server responded with a status of 403 \([^)]*\)$/;
@@ -285,6 +285,7 @@ test('a watch party\'s volume: set under the player, which YouTube\'s own slider
   test.setTimeout(240_000);
   const alice = await open(crowd, 'Alice');
   const bob = await open(crowd, 'Bob');
+  const carol = await open(crowd, 'Carol', { viewport: { width: 390, height: 844 }, hasTouch: true });
   await cardFor(alice);
   await alice.join();
   await bob.join();
@@ -305,6 +306,18 @@ test('a watch party\'s volume: set under the player, which YouTube\'s own slider
   await expect.poll(() => loudness(alice)).toBeGreaterThan(0.5);
   const full = await loudness(alice);
   expect(await loudness(bob)).toBeCloseTo(full, 2);
+
+  // On a phone (a touch screen, 390 px wide), a row of its own, about as wide as the tile: a finger sets it finely.
+  await carol.join();
+  await tile(carol).click();
+  await expect(slider(carol)).toHaveValue('100');
+  const [bar, track] = [await tile(carol).locator('.party-bar').boundingBox(), await slider(carol).boundingBox()];
+  expect(track!.width).toBeGreaterThan(bar!.width * 0.6);
+  await expect(tile(carol).locator('.share-vol-pct')).toBeVisible();
+  await expect(tile(carol).locator('.share-vol-pct')).toHaveText('100%');
+  // Out again: the rest is Alice's and Bob's.
+  await tile(carol).getByRole('button', { name: 'Stop watching' }).click();
+  await expect(slider(carol)).toHaveCount(0);
 
   // Alice turns it down: her video plays quieter, Bob's as loud as before.
   await slider(alice).fill('40');

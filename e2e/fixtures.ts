@@ -172,6 +172,8 @@ export type FriendOptions = {
   viewport?: { width: number; height: number };
   /** A phone's pixel density for screenshots; default 1. */
   deviceScaleFactor?: number;
+  /** A touch screen, as a phone's: CSS takes the pointer as coarse. */
+  hasTouch?: boolean;
   /** Run this friend in another engine than the test's project, e.g. a Chromium sharer for a Firefox viewer. */
   engine?: Engine;
   /** Autoplay policy of this friend's browser; `blocked` is Brave's and Firefox's "Block" setting. Default: allowed. */
@@ -219,7 +221,7 @@ export class Friend {
     const userAgent = probe ? (await probe.evaluate(() => navigator.userAgent)).replace('HeadlessChrome', 'Chrome') : undefined;
     await probe?.close();
     // Contexts made by hand do not inherit the config's `use`, so the target URL is passed on explicitly.
-    this.context = await browser.newContext({ baseURL, viewport: this.options.viewport ?? { width: 1200, height: 800 }, ...(this.options.deviceScaleFactor ? { deviceScaleFactor: this.options.deviceScaleFactor } : {}), ...(userAgent ? { userAgent } : {}), ...(this.options.video ? { recordVideo: { dir: this.options.video, size: this.options.viewport ?? { width: 1200, height: 800 } } } : {}) });
+    this.context = await browser.newContext({ baseURL, viewport: this.options.viewport ?? { width: 1200, height: 800 }, ...(this.options.deviceScaleFactor ? { deviceScaleFactor: this.options.deviceScaleFactor } : {}), ...(this.options.hasTouch ? { hasTouch: true } : {}), ...(userAgent ? { userAgent } : {}), ...(this.options.video ? { recordVideo: { dir: this.options.video, size: this.options.viewport ?? { width: 1200, height: 800 } } } : {}) });
     // Nothing goes to PostHog from a test: answer its requests locally so the SDK stays quiet and nothing is recorded.
     // What would have gone is kept, so a test can check that an event was sent. The app sends through its own Worker
     // (`/diag/`, worker/posthog.ts); a request straight to posthog.com is caught too, so a test can tell it happened.
