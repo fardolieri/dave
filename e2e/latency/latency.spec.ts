@@ -174,7 +174,7 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
   }
 }
 
-const want = (name: string) => (ONLY ? ONLY.includes(name) : !name.endsWith('-listener-muted') && (FIREFOX || !name.startsWith('firefox-')));
+const want = (name: string) => (ONLY ? ONLY.includes(name) : !/-listener-muted$|-no-mic-meter$|-mic-not-sent$/.test(name) && (FIREFOX || !name.startsWith('firefox-')));
 
 // Every scenario REPEAT times, one after another; the table at the end has a row per scenario.
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -204,7 +204,9 @@ for (let k = 1; k <= REPEAT; k++) {
 
     // -listener-muted: Bob mutes once he hears Alice; Firefox closes a microphone whose track is disabled some 3 s later
     // (report of 2026-12-04: a Firefox listener on Android sped every voice up 3 % until muting). Only when named.
-    for (const [scenario, noiseRemoval, listenerMuted] of [['dave', true, false], ['dave-no-noise-removal', false, false], ['dave-listener-muted', true, true], ['dave-no-noise-removal-listener-muted', false, true]] as const) {
+    // Experiments on the listener's live microphone, noise removal off (only when named): -no-mic-meter gives the call's
+    // context silence where dave meters the microphone (the speaking ring); -mic-not-sent sends nothing in its place.
+    for (const [scenario, noiseRemoval, listenerMuted, patch] of [['dave', true, false, null], ['dave-no-noise-removal', false, false, null], ['dave-listener-muted', true, true, null], ['dave-no-noise-removal-listener-muted', false, true, null], ['dave-no-noise-removal-no-mic-meter', false, false, 'meter'], ['dave-no-noise-removal-mic-not-sent', false, false, 'send']] as const) {
       const name = `${prefix}${scenario}`;
       test(`${name}${nth}`, async ({ crowd }) => {
         test.skip(!want(name));
@@ -214,6 +216,18 @@ for (let k = 1; k <= REPEAT; k++) {
           await f.context.addInitScript(TAP);
           if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
         }
+        if (patch) await bob.context.addInitScript((what) => {
+          const capture = (t: MediaStreamTrack | null) => !!t && t.kind === 'audio' && !!t.getSettings().deviceId;
+          if (what === 'meter') {
+            const create = AudioContext.prototype.createMediaStreamSource;
+            AudioContext.prototype.createMediaStreamSource = function (this: AudioContext, stream: MediaStream) {
+              return create.call(this, stream.getAudioTracks().some(capture) ? this.createMediaStreamDestination().stream : stream);
+            };
+          } else {
+            const replace = RTCRtpSender.prototype.replaceTrack;
+            RTCRtpSender.prototype.replaceTrack = function (this: RTCRtpSender, track: MediaStreamTrack | null) { return replace.call(this, capture(track) ? null : track); };
+          }
+        }, patch);
         await alice.open();
         await bob.open();
         await alice.join();
