@@ -59,7 +59,7 @@ const TAP = () => {
   window.AudioContext.prototype = Ctx.prototype;
 };
 
-type Snap = { jbDelay: number; jbEmitted: number; jbTarget: number; playDelay: number; playSamples: number; concealed: number; samples: number; contexts: Array<{ baseMs: number; outputMs: number; rate: number; state: string }> };
+type Snap = { jbDelay: number; jbEmitted: number; jbTarget: number; playDelay: number; playSamples: number; concealed: number; removed: number; samples: number; contexts: Array<{ baseMs: number; outputMs: number; rate: number; state: string }> };
 /** The listener's counters: the voice's inbound-rtp (the busiest audio one), its media-playout, and every running context. */
 async function snap(page: Page): Promise<Snap> {
   return page.evaluate(async () => {
@@ -73,7 +73,7 @@ async function snap(page: Page): Promise<Snap> {
         if (r.type !== 'inbound-rtp' || r['kind'] !== 'audio' || (r['bytesReceived'] as number) <= best) return;
         best = r['bytesReceived'] as number;
         const p = st.get(r['playoutId'] as string) as Record<string, number> | undefined;
-        Object.assign(s, { jbDelay: r['jitterBufferDelay'], jbEmitted: r['jitterBufferEmittedCount'], jbTarget: r['jitterBufferTargetDelay'], concealed: r['concealedSamples'], samples: r['totalSamplesReceived'], playDelay: p?.['totalPlayoutDelay'] ?? 0, playSamples: p?.['totalSamplesCount'] ?? 0 });
+        Object.assign(s, { jbDelay: r['jitterBufferDelay'], jbEmitted: r['jitterBufferEmittedCount'], jbTarget: r['jitterBufferTargetDelay'], concealed: r['concealedSamples'], removed: r['removedSamplesForAcceleration'] ?? 0, samples: r['totalSamplesReceived'], playDelay: p?.['totalPlayoutDelay'] ?? 0, playSamples: p?.['totalSamplesCount'] ?? 0 });
       });
     }
     const contexts = lat.ctxs.filter((c) => c.state === 'running').map((c) => ({ baseMs: Math.round(c.baseLatency * 1000), outputMs: Math.round(c.outputLatency * 1000), rate: c.sampleRate, state: c.state }));
@@ -81,7 +81,7 @@ async function snap(page: Page): Promise<Snap> {
   });
 }
 
-type Result = ReturnType<typeof summary> & { name: string; lostPct: number; underruns: number; jitterBufferMs: number | null; playoutMs: number | null };
+type Result = ReturnType<typeof summary> & { name: string; lostPct: number; underruns: number; jitterBufferMs: number | null; playoutMs: number | null; accelPct: number };
 const results: Result[] = [];
 
 async function measure(name: string, listener: Page): Promise<void> {
@@ -109,6 +109,7 @@ async function measure(name: string, listener: Page): Promise<void> {
     jitterTargetMs: Math.round((d(after.jbTarget, before.jbTarget) / d(after.jbEmitted, before.jbEmitted)) * 1000) || null,
     playoutMs: Math.round((d(after.playDelay, before.playDelay) / d(after.playSamples, before.playSamples)) * 1000) || null,
     concealedPct: Math.round((d(after.concealed, before.concealed) / d(after.samples, before.samples)) * 1000) / 10 || 0,
+    accelPct: Math.round((d(after.removed, before.removed) / d(after.samples, before.samples)) * 1000) / 10 || 0,
     contexts: after.contexts,
     lags: windows.map((w) => Math.round(w.lagMs)),
   };
@@ -173,7 +174,7 @@ async function plainCall(name: string, play: Play, engine: Engine): Promise<void
   }
 }
 
-const want = (name: string) => (ONLY ? ONLY.includes(name) : FIREFOX || !name.startsWith('firefox-'));
+const want = (name: string) => (ONLY ? ONLY.includes(name) : !name.endsWith('-listener-muted') && (FIREFOX || !name.startsWith('firefox-')));
 
 // Every scenario REPEAT times, one after another; the table at the end has a row per scenario.
 test.describe.configure({ mode: 'serial', retries: 0 });
@@ -181,9 +182,9 @@ test.afterAll(() => {
   const by = new Map<string, Result[]>();
   for (const r of results) by.set(r.name, [...(by.get(r.name) ?? []), r]);
   const med = (xs: number[]) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)]! : NaN; };
-  const rows = [...by].map(([name, rs]) => `| ${name} | ${rs.map((r) => r.medianMs).join(', ')} | ${med(rs.map((r) => r.medianMs))} | ${rs.map((r) => `${r.p10Ms}–${r.p90Ms}`).join(', ')} | ${rs.map((r) => `${r.matched}/${r.windows}`).join(', ')} | ${rs.map((r) => r.lostPct).join(', ')} | ${rs.map((r) => r.underruns).join(', ')} | ${rs.map((r) => r.jitterBufferMs ?? '–').join(', ')} | ${rs.map((r) => r.playoutMs ?? '–').join(', ')} |`);
+  const rows = [...by].map(([name, rs]) => `| ${name} | ${rs.map((r) => r.medianMs).join(', ')} | ${med(rs.map((r) => r.medianMs))} | ${rs.map((r) => `${r.p10Ms}–${r.p90Ms}`).join(', ')} | ${rs.map((r) => `${r.matched}/${r.windows}`).join(', ')} | ${rs.map((r) => r.lostPct).join(', ')} | ${rs.map((r) => r.underruns).join(', ')} | ${rs.map((r) => r.jitterBufferMs ?? '–').join(', ')} | ${rs.map((r) => r.playoutMs ?? '–').join(', ')} | ${rs.map((r) => r.accelPct).join(', ')} |`);
   const table = [`Mouth to ear, ms (${LOAD ? `${LOAD} busy loops beside the browsers` : 'no extra load'}; each run's median over its windows)`, '',
-    '| scenario | runs | median of runs | p10–p90 per run | windows matched | speech lost, % | underruns | jitter buffer | playout |', '|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
+    '| scenario | runs | median of runs | p10–p90 per run | windows matched | speech lost, % | underruns | jitter buffer | playout | sped up, % |', '|---|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
   appendFileSync(`${OUT}/summary.md`, `${table}\n\n`);
   console.log(table);
 });
@@ -201,7 +202,9 @@ for (let k = 1; k <= REPEAT; k++) {
       });
     }
 
-    for (const [scenario, noiseRemoval] of [['dave', true], ['dave-no-noise-removal', false]] as const) {
+    // -listener-muted: Bob mutes once he hears Alice; Firefox closes a microphone whose track is disabled some 3 s later
+    // (report of 2026-12-04: a Firefox listener on Android sped every voice up 3 % until muting). Only when named.
+    for (const [scenario, noiseRemoval, listenerMuted] of [['dave', true, false], ['dave-no-noise-removal', false, false], ['dave-listener-muted', true, true], ['dave-no-noise-removal-listener-muted', false, true]] as const) {
       const name = `${prefix}${scenario}`;
       test(`${name}${nth}`, async ({ crowd }) => {
         test.skip(!want(name));
@@ -217,6 +220,7 @@ for (let k = 1; k <= REPEAT; k++) {
         await bob.join();
         await bob.connectedTo('Alice');
         await bob.hearing('Alice');
+        if (listenerMuted) { await bob.button('Mute').click(); await sleep(5000); }
         await sleep(5000); // the jitter buffer settles
         await measure(name, bob.page);
       });
