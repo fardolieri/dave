@@ -34,3 +34,9 @@ Not confirmed: whether `seeked` came late or never (a standalone page with a Med
 - or the test's claim is too wide: it could give the big view's shape from the size the file came with.
 
 Until then the row grows in the ledger under this ticket.
+
+## Comments
+
+2026-12-05: seen again in the gate of #223 at 1dda4f4 (run 47541963456, attempt 1, against the preview, Firefox shard 3),
+passed on its retry: the same step and numbers, `attachment.spec.ts:137`, a big view 560 wide where more than 640 was
+expected. #223 touches neither attachments nor videos. The ledger counts it under this ticket.
