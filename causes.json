@@ -382,5 +382,9 @@
  {
   "match": "^game\\.spec\\.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| the same leader for both",
   "ticket": "98"
+ },
+ {
+  "match": "^party\\.spec\\.ts › a watch party: started from a card, joined from its tile, played, paused, sought and sped up by anyone in it, in step \\| expect\\(received\\)\\.toBe\\(expected\\)",
+  "ticket": "101"
  }
 ]
