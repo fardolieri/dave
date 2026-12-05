@@ -204,6 +204,45 @@ test('a friend\'s row opens their card beside the sidebar, the next row another 
   await expect(alice.page.locator('.private-head')).toContainText('Carol');
 });
 
+test('a friend\'s count of unread private texts opens our conversation, not their card, in the room\'s list and in its call', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  await openFromOnline(alice, 'Bob');
+  await alice.composer.fill('one');
+  await alice.composer.press('Enter');
+  // Bob comes back to the room on screen: Alice's row there carries the count, and a click on it, his first, is the
+  // conversation, and lets the cues sound as any first click does.
+  await expect.poll(() => threads(bob)).toEqual(['Alice (1)']);
+  await bob.page.reload();
+  await bob.connected();
+  await bob.settledOnline('Alice');
+  // The cues' state is read through the inspection hooks: against a copy without them, the rest of the test still runs.
+  const hooks = await bob.hasHooks();
+  const cues = () => bob.hook<{ cues: string | null }>('playback').then((p) => p.cues);
+  if (hooks) expect(await cues(), 'no gesture yet, no cues').toBeNull();
+  const listed = bob.page.locator('aside.side ul.plist.visitors li', { hasText: 'Alice' }).locator('.unread');
+  await expect(listed).toHaveText('1');
+  await listed.click();
+  await expect(bob.page.locator('.private-head')).toContainText('Alice');
+  await expect(bob.page.locator('.profile')).toBeHidden();
+  if (hooks) expect(await cues(), 'the click on the count unlocked the cues').not.toBeNull();
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }]);
+  await expect.poll(() => threads(bob)).toEqual([]);
+  // Back in the room, Alice in its call: her row in the call box carries the next count, and does the same.
+  await bob.page.locator('.private-back').click();
+  await alice.page.locator('.private-back').click();
+  await alice.join();
+  await openFromList(alice, 'Bob');
+  await alice.composer.fill('two');
+  await alice.composer.press('Enter');
+  const inCall = bob.selectedRoom.locator('li.prow', { hasText: 'Alice' }).locator('.unread');
+  await expect(inCall).toHaveText('1');
+  await inCall.click();
+  await expect(bob.page.locator('.private-head')).toContainText('Alice');
+  await expect(bob.page.locator('.profile')).toBeHidden();
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
+});
+
 test('the room on screen folds from its box and opens again, and a private conversation on screen folds it too', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   await crowd.open('Bob');

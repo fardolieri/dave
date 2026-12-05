@@ -745,16 +745,22 @@ button.avatar.own:hover::after { color: var(--fg); }
 .profile-facts dd { margin: 0; }
 .profile-message { width: 100%; margin-top: 14px; }
 /* Who a person is (picture, unread count, name) opens their profile card, and presses as one, the picture's press; the
-   rest of their row is the room's. A row of Direct messages is a conversation, all of it, as a room is: hovered 5%, on
-   screen 7.5%. The ground spills 4px past by a shadow of its colour, into the gap and the box's padding, so nothing moves. */
+   rest of their row is the room's. Their count is a target of its own, the private conversation it counts: pointed at
+   or pressed, it shows it alone, ringed as a picture is, and a finger has the height of the picture and half the gaps
+   beside it to hit it. A row of Direct messages is a conversation, all of it, as a room is: hovered 5%, on screen 7.5%.
+   The ground spills 4px past by a shadow of its colour, into the gap and the box's padding, so nothing moves. */
 .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 10 auto; cursor: pointer; border-radius: 4px; } /* short of room, the name gives way before the flags */
 .who .pname { flex: 0 1 auto; }
 .plist.visitors .who .pname .nm { min-width: 0; }
 .prow .pline .pflags { margin-left: auto; }
 .plist li .in-call-of { margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ok); }
 :where(.who button.avatar:active) { translate: none; } /* the picture does not move: the whole of who it is brightens instead */
-:where(.who:hover) { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 6%, transparent); }
-:where(.who:active) { background: color-mix(in srgb, var(--fg) 12.5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 12.5%, transparent); } /* pressed: brighter, as a room's box */
+:where(.who:hover:not(:has(.unread:hover))) { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 6%, transparent); }
+:where(.who:active:not(:has(.unread:active))) { background: color-mix(in srgb, var(--fg) 12.5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 12.5%, transparent); } /* pressed: brighter, as a room's box */
+.who .unread { position: relative; } /* not in a :where(): the hit area below must not anchor to the row, whatever a theme says */
+.who .unread::before { content: ''; position: absolute; inset: -6px -4px; }
+:where(.who .unread:hover) { box-shadow: 0 0 0 2px var(--line); }
+:where(.who .unread:active) { box-shadow: 0 0 0 2px var(--fg); }
 :where(.away li:hover) { background: color-mix(in srgb, var(--fg) 5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 4px; }
 :is(.profile, .private-head) .row { display: flex; gap: 6px; margin-top: 12px; }
 :is(.profile, .private-head) .row button:first-child { flex: 1; }

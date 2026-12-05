@@ -748,7 +748,7 @@ function Workspace(props: WorkspaceProps) {
                         let last = untrack(() => here().find((p) => p.publicKey === key)!);
                         const p = () => (last = here().find((q) => q.publicKey === key) ?? last);
                         const label = labelFor(p);
-                        return <PersonRow p={p()} isMe={key === me} label={label()} arrive={key !== me && justCame(key)} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} inCallOf={callElsewhere(l, key)?.saved.name} />;
+                        return <PersonRow p={p()} isMe={key === me} label={label()} arrive={key !== me && justCame(key)} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} inCallOf={callElsewhere(l, key)?.saved.name} />;
                       }}</For>
                     </ul>
                   </Show>
@@ -761,7 +761,7 @@ function Workspace(props: WorkspaceProps) {
                       let last = untrack(() => participants().others.find((p) => p.publicKey === key)!);
                       const p = () => (last = participants().others.find((q) => q.publicKey === key) ?? last);
                       const label = labelFor(p);
-                      return <ParticipantRow p={p()} isMe={false} label={label()} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
+                      return <ParticipantRow p={p()} isMe={false} label={label()} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
                     }}</For>
                     <For each={lost()}>{(v) => <li class="lost"><span class="avatar">{displayName(v.name, contactOf(v.publicKey))[0]}</span><span class="pname">{displayName(v.name, contactOf(v.publicKey))} <em>connection to server lost</em></span></li>}</For>
                     <Show when={!participants().self && participants().others.length === 0 && lost().length === 0}><li class="dim">nobody in the call</li></Show>
@@ -964,16 +964,17 @@ function open(el: HTMLElement, delay: number): void {
   opening.finished.then(() => { el.style.overflow = ''; }, () => {});
 }
 
-/** `unread`: private texts from this friend I have not read (ADR 0007). */
-function PersonRow(props: { p: Person; isMe: boolean; label: Label; onProfile: (anchor: HTMLElement) => void; pending?: boolean; arrive?: boolean; unread?: number; inCallOf?: string }) {
+/** `unread`: private texts from this friend I have not read (ADR 0007); a click on their count is our conversation (`onUnread`). */
+function PersonRow(props: { p: Person; isMe: boolean; label: Label; onProfile: (anchor: HTMLElement) => void; pending?: boolean; arrive?: boolean; unread?: number; onUnread?: () => void; inCallOf?: string }) {
   // Who it is (picture, unread count, name) opens the profile card, beside the row (a friend's has the way to our
-  // conversation); the rest of the row is the room's, as the rest of its box.
+  // conversation), but for the count, which goes straight to the conversation it counts; the rest of the row is the
+  // room's, as the rest of its box. One handler for both, as in a call's row (`ParticipantRow`).
   let row: HTMLLIElement | undefined;
   return (
     <li ref={(el) => { row = el; if (untrack(() => props.arrive)) slideIn(el); }} class={['ph-no-autocapture', { pending: !!props.pending }]}>
-      <span class="who" onClick={() => props.onProfile(row!)} title={props.label.known ? props.label.title : `${props.label.title}. A new key: opening their card acknowledges it.`}>
+      <span class="who" onClick={(e) => (props.onUnread && (e.target as Element).closest('.unread') ? props.onUnread() : props.onProfile(row!))} title={props.label.known ? props.label.title : `${props.label.title}. A new key: opening their card acknowledges it.`}>
         <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} onOpen={() => props.onProfile(row!)} />
-        <Show when={props.unread}><b class="unread" title="New private messages">{props.unread}</b></Show>
+        <Show when={props.unread}><b class="unread" title="New private messages: open the conversation">{props.unread}</b></Show>
         <span class="pname"><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>
         </span>

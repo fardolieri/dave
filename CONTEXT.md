@@ -37,7 +37,7 @@ A text to one friend, in our room of two, so that only the two of us can read it
 _Avoid_: DM, whisper, direct message (in UI copy)
 
 **Private conversation**:
-All private texts and files between me and one friend, apart from every room: our room of two, and what this browser kept from before rooms of two. Opened from the friend's avatar in the sidebar, whose row carries its unread count, with their profile as its head.
+All private texts and files between me and one friend, apart from every room: our room of two, and what this browser kept from before rooms of two. Opened from Message on the friend's profile card, from their row under Direct messages, or straight from the unread count on their row in a room's lists, with their profile as its head.
 
 **Room of two**:
 The room a private conversation is in underneath: its secret derived by the two browsers alone from their private text keys, and entered under a key each makes for it, so the server cannot tell whose it is (ADR 0011). Not listed among the rooms.
