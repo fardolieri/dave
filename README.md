@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-04T21:10 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-05T16:17 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 159, branch 171.
+Runs recorded: preview 157, branch 172.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -20,6 +20,7 @@ Runs recorded: preview 159, branch 171.
 | 2 | 2 | preview 2 | settings.spec.ts › low bandwidth voice caps the voice both ways from one side, and the delay to each friend shows beside the name | expect(locator).toHaveText(expected) failed | [11-05](https://github.com/fardolieri/dave/actions/runs/42064671698/attempts/1) | [11-18](https://github.com/fardolieri/dave/actions/runs/44211554343/attempts/1) | 61 |
 | 2 | 2 | preview 2 | attachment.spec.ts › ADR 0009: a picture sent while nobody else was there comes from the server, sealed, once its sender is gone | expect(locator).toHaveCount(expected) failed | [11-05](https://github.com/fardolieri/dave/actions/runs/42064671698/attempts/1) | [11-17](https://github.com/fardolieri/dave/actions/runs/44168521032/attempts/1) | 92 |
 | 2 | 2 | preview 2 | attachment.spec.ts › a picture that could not be pulled while its sender was frozen is pulled once she is back | expect(received).not.toContain(expected) // indexOf | [11-12](https://github.com/fardolieri/dave/actions/runs/43127137009/attempts/1) | [11-17](https://github.com/fardolieri/dave/actions/runs/44151462674/attempts/1) | 51 |
+| 1 | 1 | preview 1 | party.spec.ts › a watch party: started from a card, joined from its tile, played, paused, sought and sped up by anyone in it, in step | expect(received).toBe(expected) // Object.is equality | [12-05](https://github.com/fardolieri/dave/actions/runs/47540551675/attempts/1) | [12-05](https://github.com/fardolieri/dave/actions/runs/47540551675/attempts/1) |  |
 | 1 | 1 | preview 1 | attachment.spec.ts › every friend gets the pictures of a busy holder by itself, once her places free | console warnings, errors or exceptions nobody expected: Carol: error: Failed to load resource: the server responded with a status of 404 () (https://dave-pr-219 | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) |  |
 | 1 | 1 | preview 1 | attachment.spec.ts › while the window is not focused only a GIF on screen is held still, and one scrolled back to gets a fresh still | console warnings, errors or exceptions nobody expected: Alice: warning: [JavaScript Warning: \"Loading failed for the module with source “https://dave-pr-219.da | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) |  |
 | 1 | 1 | preview 1 | game.spec.ts › Bonk: one who fell off blows a wind the way they choose, every ten seconds, and it pushes the balls still on the floe | expect(received).toBeCloseTo(expected, precision) | [11-26](https://github.com/fardolieri/dave/actions/runs/45902757852/attempts/1) | [11-26](https://github.com/fardolieri/dave/actions/runs/45902757852/attempts/1) |  |
