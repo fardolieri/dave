@@ -46,6 +46,15 @@ export class Wire {
    * way to the Room (nightly, ticket 48): no challenge comes, and nothing closes them.
    */
   unanswered = 0;
+  /**
+   * When more than 0: the page's sockets open one at a time, each this many ms after the one before it got through, as
+   * Chromium opens a page's sockets to one host (RFC 6455 §4.1): a phone with many rooms, each upgrade slow on its link,
+   * lets the last of them in many seconds after it asked (ticket 102). One the page gave up before its turn is skipped.
+   */
+  oneAtATime = 0;
+  private queue: Promise<void> = Promise.resolve();
+  /** Every socket the page opened, by its URL: refused, unanswered or let through. */
+  readonly asked: string[] = [];
   /** Client to server. */
   up: Tamper | null = null;
   /** Server to client. */
@@ -63,10 +72,21 @@ export class Wire {
   /** Whether the network dropped a socket (see `closes`) at or after this time (`Date.now()`). */
   droppedSince(at: number): boolean { return this.closes.some((c) => c.side === 'server' && c.code === 1006 && c.at >= at); }
 
-  attach(route: WebSocketRoute): void {
+  async attach(route: WebSocketRoute): Promise<void> {
+    this.asked.push(route.url());
     if (this.refusing) { this.refused++; void route.close(this.refusal); return; }
     // Not connected to the server, the page's socket opens all the same (Playwright's mock) and hears nothing.
     if (this.unanswered > 0) { this.unanswered--; return; }
+    if (this.oneAtATime > 0) {
+      // The page's socket stays connecting until this handler returns or connects it (Playwright's mock).
+      let closed = false;
+      route.onClose(() => { closed = true; });
+      const ms = this.oneAtATime;
+      const turn = this.queue.then(() => (closed ? undefined : new Promise<void>((r) => setTimeout(r, ms))));
+      this.queue = turn;
+      await turn;
+      if (closed) return;
+    }
     const server = route.connectToServer();
     const pair = { page: route, server, closing: false, severed: false };
     this.routes.add(pair);

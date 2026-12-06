@@ -264,6 +264,20 @@ test('a socket the server never answers is given up and tried again, and the roo
   await expect(alice.banner).toHaveCount(0);
 });
 
+test('sockets that wait their turn to open behind the page\'s others are not given up, and every room connects', async ({ crowd }) => {
+  // Live site, 2026-12-02 (ticket 102): a phone with 17 rooms opened their sockets one at a time, as Chromium does with
+  // sockets to one host, and gave up the last ones 10 s after asking, while they still waited their turn or just as the
+  // Room let them in. Each try again went to the back of the queue: 78 sockets given up in 4 minutes, on a phone in hand.
+  // Here six rooms open 2.5 s apart: the last two open after 12.5 and 15 s.
+  const rooms = Array.from({ length: 6 }, (_, i) => ({ secret: newSecret(), name: `Room ${i + 1}` }));
+  const alice = await crowd.open('Alice', { rooms, connect: false });
+  alice.wire.oneAtATime = 2_500;
+  await alice.open();
+  const welcomed = () => new Set(alice.wire.log.filter((l) => l.dir === 'down' && l.frame.startsWith('{"t":"welcome"')).map((l) => l.url)).size;
+  await expect.poll(welcomed, { timeout: 30_000, message: 'every room let in' }).toBe(rooms.length);
+  expect(alice.wire.asked, 'one socket a room').toHaveLength(rooms.length);
+});
+
 test('an app script cut off on the first load is loaded again, and the room connects', async ({ crowd }) => {
   // Preview run of PR #72, 2026-10-16 (presence.spec.ts, Chromium, run 38939823521): the connection was reset under the
   // app's script, nothing ran, and Alice's page stayed empty (ticket 58). Here the first fetch of the script is reset.

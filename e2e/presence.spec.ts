@@ -168,7 +168,7 @@ test('a new name and picture chosen during the handshake reach everyone', async 
   await bob.join();
   await bob.connectedTo('Alice');
   // The new name typed, not saved yet. In CI a click on the call list or its controls waited out the whole handshake,
-  // which the app gives up after 10 s: only the last two clicks, inside the open card, happen during it.
+  // which the app gives up 9 s after the socket opened: only the last two clicks, inside the open card, happen during it.
   await alice.selectedRoom.locator('li.prow', { hasText: '(you)' }).locator('button.avatar').click();
   await alice.page.locator('.profile button.edit').click();
   await alice.page.locator('.profile-edit input').fill('Alicia');
