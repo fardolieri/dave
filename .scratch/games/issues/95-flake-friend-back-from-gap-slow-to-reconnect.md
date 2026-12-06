@@ -24,3 +24,24 @@ would tell when it came back.
 ticket, as `causes.json` on `flake-ledger` matched no row of this test: it now matches this error, so that row counts here. 2026-11-22's
 "Carol links up with both" is a later step, Carol's socket back by then, and stays without a ticket. The pattern also
 matches the test's other `toHaveCount` steps, which `carol.connected()` (a fixture) shares its error with. Cause still not looked for.
+
+2026-12-06: looked into alongside ticket 102 (phones giving up sockets with 4008). Not the same cause. The two failures of
+#223's gate (run 47541963456, Chromium shard 8, attempt 1) have two causes of their own, and neither is fixed yet:
+
+- **First try, the banner still up 20 s after `carol.wire.restore()`: the backoff.** In that try's `Carol-wire.json` both
+  of Carol's rooms of two came back after the restore (a challenge, an auth, a welcome each), and the call's room asked for
+  no socket at all: none reached the wire, which lets every socket through once restored. Its next try was still waiting
+  out its backoff (`lost` in `src/client/room.ts`: 1 s doubling per refused try, up to `BACKOFF_MAX_MS`, 30 s, times 0.5 to
+  1). The cut lasts some 45 s or more (Alice leaves, her tile goes, a new Bonk starts), long enough for the wait to reach
+  15 to 30 s, and `carol.connected()` waits 20 s. The test asks for less than the app may take; the sightings of 11-26 and
+  11-30 fail at the same step. A fix: that step waits as long as the backoff can (30 s and a handshake), the cause being
+  known (`docs/agents/flakes.md`).
+- **Retry, the console error: a slow Room on the preview, and a race in the wire.** Carol's room of two (`-XFfUK…` in
+  that try's wire log) got its challenge and sent its auth within about a second of opening, and was never let in: the
+  preview's log (Workers observability, `dave-pr-223`) has `socket end: close 4001, stage closing, let_in false,
+  age_ms 10028` at 16:30:45, the Room's own challenge timeout, the same second Carol's page gave the socket up. The Room's
+  handlers took 4 to 10 s of wall time (no CPU: waiting) in that minute; why is not known. Then the error itself:
+  Playwright's mock socket throws "WebSocket is already in CLOSING or CLOSED state." when the wire passes a server frame to
+  a page socket the page has closed but whose close the test has not heard of yet (`_apiSendToPage` in playwright-core
+  1.64.1). The wire guards frames going up for this (ticket 41), not those coming down. Chromium itself drops such a
+  frame without a word: the line is the harness's, not the app's.
