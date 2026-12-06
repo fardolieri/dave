@@ -5,8 +5,9 @@
 import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import type { LocalIdentity } from './identity';
 import type { FileMeta } from '../core/attachment';
-import { MAX_QUEUE, QUEUED_BY_LENGTH, asIs, change, current, enqueue, moveQueued, next, putOn, queuedTitle, sameQueue, sameState, type Party, type Queued } from '../core/party';
+import { MAX_QUEUE, QUEUED_BY_LENGTH, asIs, change, current, enqueue, moveQueued, next, positionAt, putOn, queuedTitle, sameQueue, sameState, type Party, type Queued } from '../core/party';
 import { toBase64Url } from '../core/identity';
+import { exposeHooks } from './hooks';
 import { TICK_MS, createPartySync, type Step } from '../core/partysync';
 import { openParty, sealParty } from '../core/sealed';
 import type { ChatLine, createRoom } from './room';
@@ -90,6 +91,12 @@ export function createParty(room: Room, identity: LocalIdentity, textKey: Crypto
   // Out of the call, out of the party: the Room forgets it with my place in the call, and so does the app (client/room.ts).
   createEffect(inCall, (on) => { if (!on && untrack(mine)) { setMine(null); sealing++; } });
   const roomNow = (): number => room.roomNow() ?? Date.now();
+  // Where the party is as this app has it, for the browser tests to say when players are not in step (ticket 101): the
+  // last room's opened, as the tests have one.
+  if (exposeHooks) (window as unknown as { __daveParty?: () => unknown }).__daveParty = () => {
+    const p = untrack(now);
+    return p && { pos: positionAt(p, roomNow()), playing: p.playing, rate: p.rate, at: Date.now() };
+  };
   /** The YouTube cards of the chat by file and video, for the titles of the queue's. */
   const cards = createMemo(() => {
     const out = new Map<string, FileMeta>();

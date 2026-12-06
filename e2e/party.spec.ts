@@ -1,4 +1,5 @@
 import type { Route } from '@playwright/test';
+import { DRIFT_S, PAUSED_DRIFT_S } from '../src/core/party';
 import { expect, newSecret, test, type Friend, type FriendOptions } from './fixtures';
 
 // Watch parties (client/party.ts): a YouTube card of the chat, watched together by friends in the call, in step. With
@@ -77,11 +78,27 @@ async function heldAt(f: Friend, t: number) {
 const where = (f: Friend) => player(f).locator('video').evaluate((v: HTMLVideoElement) => ({ t: v.currentTime, playing: !v.paused }));
 /** Every friend's at once, so one read does not wait for another. */
 const all = (...fs: Friend[]) => Promise.all(fs.map(where));
-/** Whether they all play, or all are paused, within `within` seconds of each other. */
-const inStep = async (fs: Friend[], playing: boolean, within: number) => {
-  const w = await all(...fs);
-  const ts = w.map((x) => x.t);
-  return w.every((x) => x.playing === playing) && Math.max(...ts) - Math.min(...ts) <= within;
+/** Where the party is as a friend's app has it (`__daveParty`), at `at` (`Date.now()`). */
+type PartyAt = { pos: number; playing: boolean; rate: number; at: number };
+/**
+ * Whether they all play, or all are paused, in step as the app keeps them: each player within `driftAllowed` of where
+ * the party is (core/party.ts), so any two within twice that of each other (ticket 101). Each time is read with the
+ * moment it was read, and those playing are compared as of the same moment: the reads of several pages are not of one
+ * moment. True, or what was read and where each app has the party then, for the failure to say.
+ */
+const inStep = async (fs: Friend[], playing: boolean): Promise<true | string> => {
+  const w = await Promise.all(fs.map(async (f) => ({
+    name: f.name,
+    ...await player(f).locator('video').evaluate((v: HTMLVideoElement) => ({ t: v.currentTime, playing: !v.paused, rate: v.playbackRate, at: Date.now() })),
+    party: await f.page.evaluate(() => (window as unknown as { __daveParty?: () => PartyAt | null }).__daveParty?.() ?? null),
+  })));
+  const now = Math.max(...w.map((x) => x.at));
+  const at = (t: number, playing: boolean, rate: number, when: number) => (playing ? t + ((now - when) / 1000) * rate : t);
+  const ts = w.map((x) => at(x.t, x.playing, x.rate, x.at));
+  const within = 2 * (playing ? DRIFT_S : PAUSED_DRIFT_S);
+  if (w.every((x) => x.playing === playing) && Math.max(...ts) - Math.min(...ts) <= within) return true;
+  const party = (p: PartyAt | null) => (p ? `${at(p.pos, p.playing, p.rate, p.at).toFixed(2)} s${p.playing ? '' : ' paused'}` : 'none');
+  return w.map((x, i) => `${x.name} at ${ts[i]!.toFixed(2)} s ${x.playing ? 'playing' : 'paused'}, the party at ${party(x.party)} for their app`).join('; ');
 };
 /** How fast each friend's video plays, as YouTube's own video element says. */
 const rates = (...fs: Friend[]) => Promise.all(fs.map((f) => player(f).locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)));
@@ -169,19 +186,19 @@ test('a watch party: started from a card, joined from its tile, played, paused, 
   await tile(bob).click();
   await expect(tile(bob).locator('.share-faces .face')).toHaveCount(2);
   await youtubePlays(bob);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 30_000 }).toBe(true);
 
   // Bob pauses in YouTube's player: Alice's pauses too, at the same frame.
   await playPause(bob);
-  await expect.poll(() => inStep([alice, bob], false, 0.35), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], false), { timeout: 15_000 }).toBe(true);
   // Alice plays it again.
   await playPause(alice);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Alice seeks on YouTube's bar, to about 40 %: Bob's goes there too.
   await seek(alice, 0.4);
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t > 60), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Bob seeks back, and Alice seeks on right after her app has put her player where Bob's went: the last seek is the
   // party's. (A seek while the app's own is under way, as a slow runner's often are: test/party.test.ts, `fromSeeking`.)
@@ -190,19 +207,19 @@ test('a watch party: started from a card, joined from its tile, played, paused, 
   await expect.poll(async () => (await where(alice)).t < duration * 0.2, { timeout: 15_000 }).toBe(true);
   await seek(alice, 0.7);
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t > 140), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Bob makes it faster in YouTube's settings: Alice's goes as fast.
   await speed(bob, '1.5x');
   await expect.poll(() => rates(alice, bob), { timeout: 15_000 }).toEqual([1.5, 1.5]);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Carol joins the call, and the party, where it is and as fast: by Watch together on the card the party plays, which
   // puts her in it where it is, not from its start (review of #146). In it, the card queues instead.
   await carol.join();
   await carol.page.locator('.chat-log .att-video').getByRole('button', { name: 'Watch together' }).click();
   await youtubePlays(carol);
-  await expect.poll(() => inStep([alice, bob, carol], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob, carol], true), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => rates(carol), { timeout: 15_000 }).toEqual([1.5]);
   await expect(tile(alice).locator('.share-faces .face')).toHaveCount(3);
   expect((await all(alice, bob, carol)).every((w) => w.t > 140)).toBe(true);
@@ -213,7 +230,7 @@ test('a watch party: started from a card, joined from its tile, played, paused, 
   await expect(tile(alice).locator('iframe')).toHaveCount(0);
   await expect(tile(alice)).toContainText('Click to watch together');
   await expect(tile(bob).locator('.share-faces .face')).toHaveCount(2);
-  await expect.poll(() => inStep([bob, carol], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([bob, carol], true), { timeout: 15_000 }).toBe(true);
 
   // Bob, who made no change, leaves the call; Carol, the last in it, goes on, and pauses it for herself.
   await bob.leave();
@@ -258,7 +275,7 @@ test('a friend who joins a paused party finds it paused, where it is, and it pla
 
   // Bob plays it: both go on from where Alice paused it.
   await playPause(bob);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 30_000 }).toBe(true);
   const [a] = await all(alice);
   expect(a!.t).toBeGreaterThan(pausedAt);
   expect(a!.t).toBeLessThan(pausedAt + 15);
@@ -275,7 +292,7 @@ test('a friend who joins a paused party finds it paused, where it is, and it pla
   await expect(tile(carol)).toContainText('Click to watch together');
   await tile(carol).click();
   await youtubePlays(carol);
-  await expect.poll(() => inStep([alice, bob, carol], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob, carol], true), { timeout: 30_000 }).toBe(true);
 });
 
 /** How loud a friend's video plays, as YouTube's own video element says: 0 to 1, by YouTube's volume times its own evening out of loud videos (0.89 for Rick's at 100 %). */
@@ -351,7 +368,7 @@ test('a watch party\'s volume: set under the player, which YouTube\'s own slider
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 5), { timeout: 30_000 }).toBe(true);
   // Both play it, in step: a press in a player still loading it would be the load's, not the friend's.
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.playing && w.t > 1), { timeout: 30_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.6 * full, 2);
   await expect(slider(alice)).toHaveValue('60');
 
@@ -451,12 +468,12 @@ test('a watch party\'s queue: cards queued by anyone in it, moved and taken out,
   await expect(queue(alice)).toHaveText([TITLE, TITLE, ZOO_TITLE]);
 
   // Alice seeks to a few seconds before the end: when it ends, the next plays from its start, for both, out of the queue.
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
   await seek(alice, 0.97);
   await expect(queue(bob)).toHaveText([TITLE, ZOO_TITLE], { timeout: 30_000 });
   await expect(queue(alice)).toHaveText([TITLE, ZOO_TITLE]);
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 30), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Further on, Bob skips: the next goes on now, from its start, playing as the party was.
   await seek(alice, 0.4);
@@ -464,7 +481,7 @@ test('a watch party\'s queue: cards queued by anyone in it, moved and taken out,
   await tile(bob).getByRole('button', { name: 'Skip' }).click();
   await expect(queue(alice)).toHaveText([ZOO_TITLE]);
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 30), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
 
   // Further on, Bob plays this card now: it goes on from its start, playing, and the queue stays as it was. Further on
   // elsewhere than before the skip: a jump back to where a player was before the app's own seek, a moment after it, is
@@ -473,7 +490,7 @@ test('a watch party\'s queue: cards queued by anyone in it, moved and taken out,
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t > 100), { timeout: 15_000 }).toBe(true);
   await card(bob, TITLE).getByRole('button', { name: 'Play now' }).click();
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 30), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => inStep([alice, bob], true, 1.5), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
   await expect(queue(alice)).toHaveText([ZOO_TITLE]);
   await expect(queue(bob)).toHaveText([ZOO_TITLE]);
 

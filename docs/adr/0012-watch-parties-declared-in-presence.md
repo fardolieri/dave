@@ -49,7 +49,8 @@ from the start (YouTube's way).
 - Every change goes out once from its maker and once more from each friend in the party who takes it: a few presence
   updates per press for a call of friends.
 - The Room's clock as each app has it is off by up to the welcome's trip, so players sit within a few hundred
-  milliseconds of each other at best, then within 1.5 s by the drift check. A change is never stamped before the one it
+  milliseconds of each other at best, then each within 1.5 s of the party by the drift check: two players may stay up
+  to 3 s apart, and more by the difference of their apps' clocks, times the speed (ticket 101). A change is never stamped before the one it
   follows, so one friend's clock ahead (its wall clock moved after the welcome) carries into the changes after theirs:
   the others' players then hold back for as long as it is ahead. The other way round, a friend behind would see their
   changes lose to the one before.
