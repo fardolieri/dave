@@ -209,7 +209,12 @@ for (let k = 1; k <= REPEAT; k++) {
         const bob = await crowd.open('Bob', { pulse: BOB, connect: false, engine });
         for (const f of [alice, bob]) {
           await f.context.addInitScript(TAP);
-          if (!noiseRemoval) await f.context.addInitScript(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
+          if (!noiseRemoval) {
+            await f.context.addInitScript(() => {
+              localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false }));
+              localStorage.setItem('dave.noiseRemoval', JSON.stringify({ mode: 'off', oldOn: false })); // ticket 104
+            });
+          }
         }
         await alice.open();
         await bob.open();

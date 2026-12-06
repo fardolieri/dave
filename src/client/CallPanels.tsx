@@ -1,8 +1,12 @@
 import { createSignal, Switch, Match, For, Show, onCleanup, onSettled } from 'solid-js';
 import { MIC_TEST_RECORD_MS, createCall, type ConnState, type PeerView } from './call';
+import { canRemoveNoise } from './voice';
 import type { Person } from '../core/protocol';
 import { SHARE_BUDGET_MAX_MBPS, SHARE_CEILING_MAX_MBPS } from '../core/mesh';
-import { DEFAULT_VOICE_THRESHOLD, LOW_LATENCY_MS, MAX_VOICE_THRESHOLD, MAX_VOLUME, mbpsToBps, processingIsDefault, type AudioSettings, type Degradation, type FrameRate, type MaxHeight } from '../core/settings';
+import {
+  DEFAULT_VOICE_THRESHOLD, LOW_LATENCY_MS, MAX_VOICE_THRESHOLD, MAX_VOLUME, NOISE_REMOVAL_MODES, mbpsToBps, processingIsDefault,
+  type AudioSettings, type Degradation, type FrameRate, type MaxHeight, type NoiseRemovalMode,
+} from '../core/settings';
 import { formatDelay, lagLevel } from '../core/lowvoice';
 import { VOICE_REPAIRS, type VoiceRepair } from '../core/voicerepair';
 import { Avatar, type Label } from './Sidebar';
@@ -34,7 +38,7 @@ export function AudioPanel(props: { call: Call }) {
   const label = (d: MediaDeviceInfo, i: number) => d.label || `${d.kind === 'audioinput' ? 'Microphone' : 'Speaker'} ${i + 1}`;
   const masterPercent = () => Math.round(a().masterVolume * 100);
   /** Noise removal is on and has not given up in this browser: the gate shows, the browser's suppression steps aside. */
-  const removing = () => a().noiseRemoval && props.call.noiseRemoval() !== 'unavailable';
+  const removing = () => a().noiseRemoval !== 'off' && props.call.noiseRemoval() !== 'unavailable';
   return (
     <div class="panel">
       <label>Microphone <select class="picker" value={a().microphoneId} onChange={(e) => set({ microphoneId: e.currentTarget.value })}>
@@ -59,9 +63,15 @@ export function AudioPanel(props: { call: Call }) {
       <div class={processingIsDefault(a()) ? 'hint' : 'warn'}>
         {processingIsDefault(a()) ? 'Turning these off usually makes you sound worse to others.' : 'Audio processing is off. Turn everything back on if friends complain.'}
       </div>
-      <label class="check" title="Takes keyboard clicks, fans and other noise out of your voice, and lets it through only while you speak.">
-        <input type="checkbox" checked={a().noiseRemoval} onChange={(e) => set({ noiseRemoval: e.currentTarget.checked })} /> Noise removal
-      </label>
+      <div class="vrepair" role="radiogroup" aria-label="Noise removal" title="Takes noise out of your voice, and lets it through only while you speak.">
+        <span>Noise removal</span>
+        <For each={NOISE_REMOVAL_MODES}>{(mode) => (
+          <label class="check" title={NOISE_REMOVAL_TITLE[mode]}><input type="radio" name="nremoval" value={mode} checked={a().noiseRemoval === mode} onChange={() => set({ noiseRemoval: mode })} /> {NOISE_REMOVAL_LABEL[mode]}</label>
+        )}</For>
+      </div>
+      <Show when={removing() && a().noiseRemoval === 'light'}>
+        <div class="hint">Light is new: it needs far less of the device than Full. If you sound off with it, say so in Report a problem.</div>
+      </Show>
       <Show when={removing()}>
         <div class="vgate" title="Your voice goes out while the bar passes the mark. Drag the mark left if your first words get cut off, right if noise still gets through; all the way left lets everything through. Double-click to reset.">
           <span>Voice gate</span>
@@ -72,11 +82,13 @@ export function AudioPanel(props: { call: Call }) {
           </span>
         </div>
       </Show>
-      <Show when={a().noiseRemoval && props.call.noiseRemoval() === 'unavailable'}>
+      <Show when={a().noiseRemoval !== 'off' && props.call.noiseRemoval() === 'unavailable'}>
         <div class="hint">
-          <Switch fallback="Noise removal cannot run in this browser, so the browser's own noise suppression is used.">
+          <Switch fallback={a().noiseRemoval === 'full' && canRemoveNoise('light')
+            ? "Full cannot run in this browser, so the browser's own noise suppression is used. Light can run here."
+            : "Noise removal cannot run in this browser, so the browser's own noise suppression is used."}>
             <Match when={props.call.noiseRemovalStop() === 'drift'}>Noise removal stopped: with it your voice went out too fast or too slow on this device, which friends hear as a weird voice. The browser's own noise suppression is used instead.</Match>
-            <Match when={props.call.noiseRemovalStop() === 'overload'}>Noise removal stopped: this device could not keep up with it, which friends hear as a choppy voice. The browser's own noise suppression is used instead.</Match>
+            <Match when={props.call.noiseRemovalStop() === 'overload'}>Noise removal stopped: this device could not keep up with it, which friends hear as a choppy voice. The browser's own noise suppression is used instead.{a().noiseRemoval === 'full' ? ' Light needs far less of the device.' : ''}</Match>
           </Switch>
         </div>
       </Show>
@@ -137,6 +149,12 @@ const MIC_TEST_NOTE: Record<MicTestPhase, string> = {
 };
 
 const VOICE_REPAIR_LABEL: Record<VoiceRepair, string> ={ off: 'Off', fec: 'Opus FEC', red: 'RED' };
+const NOISE_REMOVAL_LABEL: Record<NoiseRemovalMode, string> = { full: 'Full', light: 'Light', off: 'Off' };
+const NOISE_REMOVAL_TITLE: Record<NoiseRemovalMode, string> = {
+  full: 'A small neural network (RNNoise): takes out keyboard clicks, fans, voices in the room and other noise. Needs the most of the device.',
+  light: 'Takes out steady noise (fans, hiss, hum) at a fraction of what Full needs of the device. Clicks and knocks still get through while you speak.',
+  off: "Your voice goes out as the microphone gives it, with the browser's own noise suppression below.",
+};
 
 export const CONN_LABEL: Record<ConnState, string> = { connecting: 'connecting…', direct: 'direct', relayed: 'via relay', reconnecting: 'reconnecting…', unreachable: 'unreachable' };
 

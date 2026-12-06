@@ -341,10 +341,7 @@ test('regression: every friend\'s voice plays from its own element, which plays 
   for (const name of names) friends.push(await crowd.open(name));
   // Their voices go out as the microphone has them: noise removal takes a fake microphone's tone or beeps for noise, and
   // the end of this test listens for them.
-  for (const f of friends) {
-    await f.page.evaluate(() => localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false })));
-    await f.page.reload();
-  }
+  for (const f of friends) await f.pickNoiseRemoval('off');
   // The elements that play the call are never in the page: every one that is given a stream is noted on the way.
   await alice.page.evaluate(() => {
     const given = new Set<HTMLMediaElement>();

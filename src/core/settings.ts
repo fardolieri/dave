@@ -60,9 +60,14 @@ export type AudioSettings = {
   speakerId: string;
   /** Master volume for everyone's voice and share audio, 0 to MAX_VOLUME; multiplied with each participant's local volume. */
   masterVolume: number;
-  /** RNNoise on the outgoing voice, with the voice gate after it (ticket 26). */
-  noiseRemoval: boolean;
-  /** RNNoise voice probability at which the gate opens, 0 to MAX_VOICE_THRESHOLD; 0 lets everything through. */
+  /**
+   * Noise removal on the outgoing voice, with the voice gate after it (ticket 26): Full is RNNoise, Light a spectral
+   * filter at a fraction of its cost (ticket 104, core/lightdenoise.ts). Stored in two places: on or off as a boolean in
+   * `audioSettings`, which the app before ticket 104 reads, and the pick of the three under a key of its own
+   * (`noiseRemovalFrom`).
+   */
+  noiseRemoval: NoiseRemovalMode;
+  /** Voice probability at which the gate opens, 0 to MAX_VOICE_THRESHOLD; 0 lets everything through. */
   voiceThreshold: number;
   /** Voice at about a third of the data both ways, for a slow or overloaded line (ticket 27, core/lowvoice.ts). */
   lowBandwidthVoice: boolean;
@@ -71,11 +76,17 @@ export type AudioSettings = {
 };
 export const MAX_VOICE_THRESHOLD = 0.95;
 export const DEFAULT_VOICE_THRESHOLD = 0.5;
+export type NoiseRemovalMode = 'full' | 'light' | 'off';
+export const NOISE_REMOVAL_MODES: readonly NoiseRemovalMode[] = ['full', 'light', 'off'];
+/** What runs while noise removal is on. */
+export type NoiseRemovalKind = Exclude<NoiseRemovalMode, 'off'>;
+/** Since ticket 104: phones that could not keep up with Full lost noise removal after a few seconds. */
+export const DEFAULT_NOISE_REMOVAL: NoiseRemovalMode = 'light';
 export const DEFAULT_AUDIO: AudioSettings = {
-  echoCancellation: true, noiseSuppression: true, autoGainControl: true, microphoneId: '', speakerId: '', masterVolume: 1, noiseRemoval: true, voiceThreshold: DEFAULT_VOICE_THRESHOLD, lowBandwidthVoice: false, voiceRepair: DEFAULT_VOICE_REPAIR,
+  echoCancellation: true, noiseSuppression: true, autoGainControl: true, microphoneId: '', speakerId: '', masterVolume: 1, noiseRemoval: DEFAULT_NOISE_REMOVAL, voiceThreshold: DEFAULT_VOICE_THRESHOLD, lowBandwidthVoice: false, voiceRepair: DEFAULT_VOICE_REPAIR,
 };
 /** Noise removal stands in for the browser's own noise suppression, so either one counts. */
-export const processingIsDefault = (a: AudioSettings): boolean => a.echoCancellation && a.autoGainControl && (a.noiseRemoval || a.noiseSuppression);
+export const processingIsDefault = (a: AudioSettings): boolean => a.echoCancellation && a.autoGainControl && (a.noiseRemoval !== 'off' || a.noiseSuppression);
 /**
  * The browser's capture processing for the microphone. Its noise suppression steps aside while noise removal runs:
  * both at once muffle the voice. `removing`: noise removal is on and this browser can run it.
@@ -121,12 +132,46 @@ export const parseShareSettings = (raw: string | null): ShareSettings =>
     budgetBps: positive,
     ceilingBps: positive,
   });
-export const parseAudioSettings = (raw: string | null): AudioSettings =>
-  parseSettings(DEFAULT_AUDIO, raw, {
+/** What the `audioSettings` key holds: noise removal there is on or off, as the app before ticket 104 knows it. */
+export type StoredAudioSettings = Omit<AudioSettings, 'noiseRemoval'> & { noiseRemoval: boolean };
+const DEFAULT_STORED_AUDIO: StoredAudioSettings = { ...DEFAULT_AUDIO, noiseRemoval: true };
+export const parseAudioSettings = (raw: string | null): StoredAudioSettings =>
+  parseSettings(DEFAULT_STORED_AUDIO, raw, {
     masterVolume: (v): v is number => typeof v === 'number' && clampVolume(v) === v,
     voiceThreshold: (v): v is number => typeof v === 'number' && v >= 0 && v <= MAX_VOICE_THRESHOLD,
     voiceRepair: oneOf<VoiceRepair>(...VOICE_REPAIRS),
   });
+
+/**
+ * The `noiseRemoval` key (ticket 104): the noise removal picked, and what `audioSettings` said of it (`oldOn`) when this
+ * was written. The two are written together, so an `audioSettings` that says otherwise was changed since by the app
+ * before ticket 104, after a rollback.
+ */
+export type NoiseRemovalPick = { mode: NoiseRemovalMode; oldOn: boolean };
+export const parseNoiseRemovalPick = (raw: string | null): NoiseRemovalPick | null => {
+  try {
+    const v = JSON.parse(raw ?? 'null') as Partial<NoiseRemovalPick> | null;
+    return v && NOISE_REMOVAL_MODES.includes(v.mode as NoiseRemovalMode) && typeof v.oldOn === 'boolean' ? { mode: v.mode!, oldOn: v.oldOn } : null;
+  } catch {
+    return null;
+  }
+};
+/**
+ * The noise removal to run, from `audioSettings`'s on or off (`oldOn`) and the `noiseRemoval` key, and the pick to store
+ * when it is not stored yet:
+ * - nothing picked yet: Light, whatever `audioSettings` says, once (ticket 104: everyone starts on Light after the
+ *   deploy, the friends who had switched noise removal off too). Stored at once, so a friend who switches it off
+ *   afterwards stays off.
+ * - `audioSettings` changed by the old app since (a rollback): what it says, Light for on (the old app's on was Full,
+ *   which friends lose with the deploy as they all do), off for off.
+ * - otherwise the pick.
+ * `audioSettings` keeps its on or off as it was: only a pick in the panel writes it, so a rollback finds what it left.
+ */
+export function noiseRemovalFrom(oldOn: boolean, pick: NoiseRemovalPick | null): { mode: NoiseRemovalMode; store: NoiseRemovalPick | null } {
+  if (!pick) return { mode: DEFAULT_NOISE_REMOVAL, store: { mode: DEFAULT_NOISE_REMOVAL, oldOn } };
+  if (pick.oldOn !== oldOn) { const mode = oldOn ? DEFAULT_NOISE_REMOVAL : 'off'; return { mode, store: { mode, oldOn } }; }
+  return { mode: pick.mode, store: null };
+}
 export const parseViewerSettings = (raw: string | null): ViewerSettings =>
   parseSettings(DEFAULT_VIEWER, raw, { jitterBufferTargetMs: (v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 });
 

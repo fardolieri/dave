@@ -18,8 +18,8 @@ import {
 } from '../core/mesh';
 import type { IceServer, Person, ServerMessage, SignalData } from '../core/protocol';
 import {
-  SMALL_SCREEN_QUERY, captureProcessing, clampVolume, contentHint, shareEncoding, trackConstraints, withChange,
-  type AudioSettings, type ShareSettings, type ViewerSettings,
+  SMALL_SCREEN_QUERY, captureProcessing, clampVolume, contentHint, noiseRemovalFrom, shareEncoding, trackConstraints, withChange,
+  type AudioSettings, type NoiseRemovalKind, type ShareSettings, type ViewerSettings,
 } from '../core/settings';
 import { REJOIN_HEARTBEAT_MS, rejoinFor, type RejoinMarker } from '../core/rejoin';
 import type { createRoom } from './room';
@@ -234,9 +234,39 @@ const CONTEXT_BLOCKED_AFTER_MS = 1_000;
 const PLAYBACK_RESTARTS_REPORTED = 3;
 
 /** A setting signal that also persists: [read, write]. */
-function persisted<K extends 'shareSettings' | 'volumes' | 'shareVolumes' | 'audioSettings' | 'viewerSettings'>(key: K): [() => LocalValue<K>, (next: LocalValue<K>) => void] {
+function persisted<K extends 'shareSettings' | 'volumes' | 'shareVolumes' | 'viewerSettings'>(key: K): [() => LocalValue<K>, (next: LocalValue<K>) => void] {
   const [get, set] = createSignal<LocalValue<K>>(local.read(key) as Exclude<LocalValue<K>, Function>);
   return [get, (next) => { set(() => next); local.set(key, JSON.stringify(next)); }];
+}
+
+/**
+ * The audio settings, a setting signal that persists under two keys (ticket 104, core/settings.ts `noiseRemovalFrom`):
+ * the `audioSettings` blob, whose noise removal stays the on or off the app before ticket 104 reads and changes only
+ * with a pick in the panel, and the pick of three under `noiseRemoval`, stored on the first read (the one-time switch to
+ * Light) and with every pick. One copy per browser that every room's call shares, as the volumes are: a call's own
+ * copy, written back whole, would put back an on or off picked in another room, which reads as a rollback's change.
+ */
+let audioStore: [() => AudioSettings, (next: AudioSettings) => void] | null = null;
+/** The calls alive that share it: once none is (a tab that stepped back), it is read from storage again, as another tab may have changed it since. */
+let audioUsers = 0;
+const sharedAudio = () => { audioUsers++; return (audioStore ??= persistedAudio()); };
+const leaveSharedAudio = () => { if (--audioUsers === 0) audioStore = null; };
+function persistedAudio(): [() => AudioSettings, (next: AudioSettings) => void] {
+  const stored = local.read('audioSettings');
+  let oldOn = stored.noiseRemoval;
+  const first = noiseRemovalFrom(oldOn, local.read('noiseRemoval'));
+  if (first.store) local.set('noiseRemoval', JSON.stringify(first.store));
+  let mode = first.mode;
+  const [get, set] = createSignal<AudioSettings>({ ...stored, noiseRemoval: mode });
+  return [get, (next) => {
+    set(() => next);
+    if (next.noiseRemoval !== mode) {
+      mode = next.noiseRemoval;
+      oldOn = mode !== 'off';
+      local.set('noiseRemoval', JSON.stringify({ mode, oldOn }));
+    }
+    local.set('audioSettings', JSON.stringify({ ...next, noiseRemoval: oldOn }));
+  }];
 }
 
 /**
@@ -309,13 +339,18 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const [volumes, storeVolumes] = sharedVolumes('volumes');
   /** Local volume of a participant's share sound, set from the share tile, so it never quiets their voice. */
   const [shareVolumes, storeShareVolumes] = sharedVolumes('shareVolumes');
-  const [audioSettings, storeAudioSettings] = persisted('audioSettings');
+  const [audioSettings, storeAudioSettings] = sharedAudio();
+  onCleanup(leaveSharedAudio);
   const [viewerSettings, storeViewerSettings] = persisted('viewerSettings');
-  /** Plain mirror of the low bandwidth voice setting (ticket 27), read while descriptions go out and come in. */
+  /**
+   * Plain mirror of the low bandwidth voice setting (ticket 27), read while descriptions go out and come in. Like the two
+   * below, read again on every join: the settings are every room's, and may have changed in another room's call since.
+   */
   let lowVoiceOn = untrack(audioSettings).lowBandwidthVoice;
   let voiceRepair = untrack(audioSettings).voiceRepair;
   /** Plain mirror of the master volume, which the gains follow at once, ahead of the queued settings changes. */
   let masterVolume = untrack(audioSettings).masterVolume;
+  const mirrorAudioSettings = () => ({ lowBandwidthVoice: lowVoiceOn, voiceRepair, masterVolume } = untrack(audioSettings));
   /** Every description crosses this on its way out and on its way in: low bandwidth voice (ticket 27), voice repair (ticket 34), then 10 ms packets where neither asks otherwise (ticket 96). */
   const voiceSdp = (sdp: string): string => shortPacketsSdp(voiceRepairSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp, voiceRepair));
   const [devices, setDevices] = createSignal<{ microphones: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }>({ microphones: [], speakers: [] });
@@ -429,7 +464,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   // ---- media
   /** Takes the settings explicitly where they were just written: a signal written in this run still reads the old value. */
   function microphoneConstraints(a: AudioSettings = untrack(audioSettings)): MediaTrackConstraints {
-    const c: MediaTrackConstraints = captureProcessing(a, a.noiseRemoval && canRemoveNoise() && !removalUnavailable);
+    const c: MediaTrackConstraints = captureProcessing(a, a.noiseRemoval !== 'off' && canRemoveNoise(a.noiseRemoval) && !removalUnavailable);
     // Hearing myself live, echo cancellation would take my own voice for an echo and cut it in and out; no friend plays to cancel.
     if (testing === 'live') c.echoCancellation = false;
     // `ideal`, not `exact`: a remembered microphone that is unplugged must not lock anyone out of the call.
@@ -498,7 +533,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (ctx.state === 'suspended') audioRestart!.startAgain();
     localAnalyser = analyserFor('me', localStream);
     sendVoice();
-    void startNoiseRemoval(); // not awaited: the microphone goes out as it is until RNNoise runs
+    void startNoiseRemoval(); // not awaited: the microphone goes out as it is until noise removal runs
     void refreshDevices();
   }
 
@@ -507,7 +542,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   let voiceReady = false;
   /** Bumped by every start and stop, so a setup that finishes after a newer one gives up. */
   let voiceGeneration = 0;
-  /** Once it failed in this tab the browser's own noise suppression stays in charge, until the setting is toggled. */
+  /** Once it failed in this tab the browser's own noise suppression stays in charge, until noise removal is picked again. */
   let removalUnavailable = false;
   let lastLevel: VoiceLevel = { voice: 0, open: false };
   const [noiseRemoval, setNoiseRemoval] = createSignal<NoiseRemovalState>('off');
@@ -519,7 +554,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const [voiceLevel, setVoiceLevel] = createSignal<VoiceLevel>(lastLevel);
   const onVoiceLevel = (l: VoiceLevel) => { lastLevel = l; setVoiceLevel(l); };
 
-  /** What peers get: the processed voice once RNNoise runs and its context plays, the microphone's own track until then. */
+  /** What peers get: the processed voice once noise removal runs and its context plays, the microphone's own track until then. */
   const outgoingVoice = (): MediaStreamTrack | null => (voice && voiceReady && voice.running() ? voice.track : voiceTrack);
   /** My voice as friends get it, a mic test aside: what the test plays back, the guard measures and my ring follows. */
   let sentVoice: MediaStreamTrack | null = null;
@@ -538,16 +573,17 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
 
   /** Takes the settings explicitly where they were just written. */
   async function startNoiseRemoval(a: AudioSettings = untrack(audioSettings)): Promise<void> {
-    if (!a.noiseRemoval || !localStream || voice) return;
+    if (a.noiseRemoval === 'off' || !localStream || voice) return;
     const generation = ++voiceGeneration;
     const input = localStream;
-    if (!canRemoveNoise()) { removalFailed('unsupported'); return; }
+    const kind = a.noiseRemoval;
+    if (!canRemoveNoise(kind)) { removalFailed('unsupported', kind); return; }
     setNoiseRemoval('starting');
     // The context can report its state while it is still being set up, before `v` is assigned.
     let v: VoiceProcessor | null = null;
     const onRunning = () => { if (v && voice === v) { sendVoice(); showRemoval(); } };
     try {
-      v = await createVoiceProcessor(input, a.voiceThreshold, { level: onVoiceLevel, running: onRunning, load: (l) => { voiceLoad = { pct: l.pct, droppedMs: l.droppedMs, ...loadOverride }; loadFresh = true; } });
+      v = await createVoiceProcessor(input, kind, a.voiceThreshold, { level: onVoiceLevel, running: onRunning, load: (l) => { voiceLoad = { pct: l.pct, droppedMs: l.droppedMs, ...loadOverride }; loadFresh = true; } });
       if (generation !== voiceGeneration) { v.close(); return; }
       voice = v;
       if (localStream && localStream !== input) v.setInput(localStream); // the microphone was opened again meanwhile
@@ -559,7 +595,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       sendVoice();
       showRemoval();
     } catch (e) {
-      if (generation === voiceGeneration) removalFailed(e instanceof Error ? e.message : String(e));
+      if (generation === voiceGeneration) removalFailed(e instanceof Error ? e.message : String(e), kind);
     }
   }
   function dropVoice(): void {
@@ -577,12 +613,13 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     dropVoice();
     setNoiseRemoval('off');
   }
-  function removalFailed(reason: string, props: Record<string, unknown> = {}): void {
+  /** `kind`: the noise removal that failed, Full or Light (ticket 104: stops are compared per kind). */
+  function removalFailed(reason: string, kind: NoiseRemovalKind, props: Record<string, unknown> = {}): void {
     dropVoice();
     removalUnavailable = true;
     setNoiseRemoval('unavailable');
-    posthog.capture('noise_removal_unavailable', { reason, ...props });
-    // It was off for RNNoise: the browser's own noise suppression takes over again.
+    posthog.capture('noise_removal_unavailable', { reason, mode: kind, ...props });
+    // It was off for noise removal: the browser's own noise suppression takes over again.
     queueMicSync();
   }
   // ---- mic test (ticket 40)
@@ -759,7 +796,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       // The worklet path is judged by the clock, every tick; the worker path by the worker's readings, each one once.
       const fault = voice!.path === 'context' || fresh ? guard.feed(now) : null;
       if (fault) {
-        removalFailed(fault.reason, { path: voice!.path, rate_pct: fault.ratePct, load_pct: fault.loadPct, dropped_ms: fault.droppedMs, mic_rate: voiceTrack?.getSettings().sampleRate ?? null });
+        removalFailed(fault.reason, voice!.kind, { path: voice!.path, rate_pct: fault.ratePct, load_pct: fault.loadPct, dropped_ms: fault.droppedMs, mic_rate: voiceTrack?.getSettings().sampleRate ?? null });
         setNoiseRemovalStop(fault.reason);
         return;
       }
@@ -769,8 +806,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (now.at - sendMark.at < VOICE_SEND_EVERY_MS) return;
     posthog.capture('voice_send', {
       rate_pct: sendRatePct(sendMark, now), seconds: Math.round((now.at - sendMark.at) / 1000),
-      noise_removal: untrack(noiseRemoval), path: processed ? voice!.path : null,
-      load_pct: sendLoads.length ? Math.round(sendLoads.reduce((a, l) => a + l.pct, 0) / sendLoads.length) : null,
+      noise_removal: untrack(noiseRemoval), mode: processed ? voice!.kind : untrack(audioSettings).noiseRemoval, path: processed ? voice!.path : null,
+      load_pct: sendLoads.length ? Math.round((sendLoads.reduce((a, l) => a + l.pct, 0) / sendLoads.length) * 10) / 10 : null,
       load_max_pct: sendLoads.length ? Math.max(...sendLoads.map((l) => l.pct)) : null,
       dropped_ms: sendLoads.length ? sendLoads.reduce((a, l) => a + l.droppedMs, 0) : null,
       mic_rate: voiceTrack?.getSettings().sampleRate ?? null, peers: peers.size, mic_ms: micLatencyMs(),
@@ -883,9 +920,10 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     } else {
       storeAudioSettings(next);
       if (next.noiseRemoval !== prev.noiseRemoval) {
-        removalUnavailable = false; // switching it on again tries again
+        removalUnavailable = false; // a pick tries again, after a stop too
         setNoiseRemovalStop(null);
-        if (next.noiseRemoval) void startNoiseRemoval(next); else stopNoiseRemoval();
+        // Another kind starts afresh: the microphone goes out as it is for the moment it takes.
+        if (next.noiseRemoval !== 'off') { dropVoice(); void startNoiseRemoval(next); } else stopNoiseRemoval();
       }
       if (next.voiceThreshold !== prev.voiceThreshold) voice?.setThreshold(next.voiceThreshold);
       // Echo cancellation, noise suppression and automatic gain, live. Reopens only if the constraints differ from those
@@ -1632,12 +1670,13 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
 
   /** Everything a problem report wants to know about the call (ticket 12). */
   async function diagnostics(): Promise<CallDiagnostics> {
-    const { echoCancellation, noiseSuppression, autoGainControl, voiceThreshold } = untrack(audioSettings);
+    const a = untrack(audioSettings);
+    const { echoCancellation, noiseSuppression, autoGainControl, voiceThreshold } = a;
     return {
       inCall: joined, muted: untrack(muted), microphone: !!voiceTrack, micTest: testing, joinSeq: myJoinSeq,
       sharing: shareVideo ? { ...shareVideo.getSettings(), readyState: shareVideo.readyState, contentHint: shareVideo.contentHint } : null,
       outgoing: untrack(() => { const o = outgoing(); return o && { kbps: o.kbps, formats: o.formats, viewers: o.viewers }; }), // without who watches: a report names friends by fingerprint only
-      shareSettings: untrack(shareSettings), viewerSettings: untrack(viewerSettings), audioProcessing: { echoCancellation, noiseSuppression, autoGainControl, noiseRemoval: untrack(noiseRemoval), voiceThreshold, path: voice?.path ?? null, stop: untrack(noiseRemovalStop), load: voiceLoad, micRate: voiceTrack?.getSettings().sampleRate ?? null }, lowBandwidthVoice: lowVoiceOn, voiceRepair,
+      shareSettings: untrack(shareSettings), viewerSettings: untrack(viewerSettings), audioProcessing: { echoCancellation, noiseSuppression, autoGainControl, noiseRemoval: untrack(noiseRemoval), mode: a.noiseRemoval, voiceThreshold, path: voice?.path ?? null, stop: untrack(noiseRemovalStop), load: voiceLoad, micRate: voiceTrack?.getSettings().sampleRate ?? null }, lowBandwidthVoice: lowVoiceOn, voiceRepair,
       ice: { servers: iceServers.length, turn: hasTurn(), ageMinutes: iceIssuedAt ? Math.round((Date.now() - iceIssuedAt) / 60000) : null },
       playback: contextPlays ? {
         via: 'context', context: audioCtx?.state ?? null, blocked: untrack(audioBlocked), attached: mixing,
@@ -2085,6 +2124,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (joined || joining) return;
     joining = true;
     joinAbandoned = false;
+    mirrorAudioSettings();
     setJoinError(null);
     setMicProblem(null);
     try {
@@ -2250,7 +2290,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         senders: [...peers.values()].map((p) => { const params = p.tx[SLOT_INDEX.shareVideo]?.sender.getParameters(); const e = params?.encodings?.[0]; return { name: p.name, active: e?.active, maxBitrate: e?.maxBitrate, maxFramerate: e?.maxFramerate, scale: e?.scaleResolutionDownBy, degradation: (params as { degradationPreference?: string } | undefined)?.degradationPreference }; }),
       })),
       audio: () => untrack(() => ({
-        settings: audioSettings(), track: voiceTrack?.getSettings() ?? null, noiseRemoval: noiseRemoval(), path: voice?.path ?? null, stop: noiseRemovalStop(), load: voiceLoad, deliveredMs: deliveredMs(sentVoice),
+        settings: audioSettings(), track: voiceTrack?.getSettings() ?? null, noiseRemoval: noiseRemoval(), mode: audioSettings().noiseRemoval, kind: voice?.kind ?? null, path: voice?.path ?? null, stop: noiseRemovalStop(), load: voiceLoad, deliveredMs: deliveredMs(sentVoice),
         sending: !sentVoice ? null : sentVoice === voice?.track ? 'processed' : 'microphone', level: lastLevel,
       })),
       micTest: () => ({

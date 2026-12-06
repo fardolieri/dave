@@ -23,7 +23,7 @@ import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
 import { parseUnsent, parseUnsentPrivate } from './unsent';
 import { parseCounts, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
-import { parseAudioSettings, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
+import { parseAudioSettings, parseNoiseRemovalPick, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
 
 /** A stored key: what it holds, the parser every read goes through, and stored values from the wild. */
 export type StoredKey<Raw> = {
@@ -138,6 +138,11 @@ export const LOCAL = {
       '2026-09-22, master volume': '{"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true,"microphoneId":"","speakerId":"spk1","masterVolume":1.5}',
       '2026-09-28, voice repair': '{"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true,"microphoneId":"","speakerId":"","masterVolume":1,"noiseRemoval":false,"voiceThreshold":0.3,"lowBandwidthVoice":true,"voiceRepair":"red"}',
     },
+  },
+  noiseRemoval: {
+    about: "The noise removal picked in the Audio panel, 'full', 'light' or 'off', with what `audioSettings` said of it (on or off) when it was written (core/settings.ts `noiseRemovalFrom`, client/call.ts). Nothing stored is the one-time switch of ticket 104: Light for everyone, those who had it off in `audioSettings` too, stored at once. `audioSettings` keeps its own on or off, written only by a pick, for the app before it.",
+    parse: parseNoiseRemovalPick,
+    fixtures: { '2026-12-06, a pick of three': '{"mode":"full","oldOn":true}' },
   },
   unsent: {
     about: 'My own texts the Room has not brought back yet, per room id, sent again after a reload (core/unsent.ts, client/history.ts).',

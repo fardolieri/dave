@@ -346,9 +346,9 @@ test('an offer lost with a dropped socket, on either side, is sent again once th
   const lostOffer = (frame: string) => (frame.includes('"t":"signal"') && frame.includes('"type":"offer"') ? (lost++, null) : frame);
   const lowVoice = async (on: boolean) => {
     const before = lost;
-    await alice.selectedRoom.getByTitle('Audio settings').click();
+    await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
     await alice.page.locator('.panel').getByLabel('Low bandwidth voice').setChecked(on);
-    await alice.selectedRoom.getByTitle('Audio settings').click();
+    await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
     await expect.poll(() => lost, { message: 'the offer is lost' }).toBe(before + 1);
     expect((await peer(alice))?.pc.signaling, 'Alice waits for an answer').toBe('have-local-offer');
   };
@@ -383,9 +383,9 @@ const peerOf = async (f: Friend) => (await f.hook<PeerHook[]>('peers'))[0];
 const isSignal = (type: 'offer' | 'answer') => (frame: string) => frame.includes('"t":"signal"') && frame.includes(`"type":"${type}"`);
 const ufragOf = (frame: string) => /a=ice-ufrag:(\S+)/.exec((JSON.parse(frame) as { data: { description: { sdp: string } } }).data.description.sdp)?.[1];
 async function lowVoice(f: Friend, on: boolean): Promise<void> {
-  await f.selectedRoom.getByTitle('Audio settings').click();
+  await f.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
   await f.page.locator('.panel').getByLabel('Low bandwidth voice').setChecked(on);
-  await f.selectedRoom.getByTitle('Audio settings').click();
+  await f.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
 }
 
 test('a late second answer to an offer sent again is never applied to a newer offer', async ({ crowd }) => {

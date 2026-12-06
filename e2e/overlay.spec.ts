@@ -32,7 +32,7 @@ test('the overlay shows the room\'s friends in picture-in-picture, and follows w
   // Who speaks has the ring, as on the page: Alice, her voice gate all the way open (the fake microphone's beep is no voice
   // to noise removal), until she mutes
   const own = async () => (await overlay())?.lines.find((l) => l.includes('Alice'));
-  await alice.selectedRoom.getByTitle('Audio settings').click();
+  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel').getByLabel('Voice gate').fill('0');
   // Headless Firefox on a runner without a sound device never gets a running AudioContext (settings.spec.ts): nobody
   // speaks there, on the page either

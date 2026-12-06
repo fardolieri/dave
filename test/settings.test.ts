@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARE, contentHint, parseSettings, shareEncoding, trackConstraints, withChange, DEFAULT_AUDIO, parseShareSettings, parseAudioSettings, mbpsToBps, captureProcessing, processingIsDefault } from '../src/core/settings';
+import { DEFAULT_SHARE, contentHint, parseSettings, shareEncoding, trackConstraints, withChange, DEFAULT_AUDIO, parseShareSettings, parseAudioSettings, mbpsToBps, captureProcessing, processingIsDefault, noiseRemovalFrom, parseNoiseRemovalPick } from '../src/core/settings';
+import { LOCAL } from '../src/core/storedstate';
 
 describe('share settings', () => {
   it('starts at native resolution and 60 fps, and a change touches only the named knob', () => {
@@ -50,7 +51,7 @@ describe('local volume', () => {
     expect(parseAudioSettings('{"masterVolume":2}').masterVolume).toBe(1); // saved when the ceiling was 200 percent
     expect(parseAudioSettings('{"masterVolume":7}').masterVolume).toBe(1); // out of range falls back rather than blasting
     expect(parseAudioSettings('{"masterVolume":"loud"}').masterVolume).toBe(1);
-    expect(parseAudioSettings('{"speakerId":"abc"}')).toEqual({ ...DEFAULT_AUDIO, speakerId: 'abc' }); // older blobs without the field
+    expect(parseAudioSettings('{"speakerId":"abc"}')).toEqual({ ...DEFAULT_AUDIO, noiseRemoval: true, speakerId: 'abc' }); // older blobs without the field
   });
   it('the watch party\'s volume is YouTube\'s 0 to 100, full until set', async () => {
     const { parsePartyVolume } = await import('../src/core/settings');
@@ -77,8 +78,8 @@ describe('voice repair (ticket 34)', () => {
 
 describe('noise removal (ticket 26)', () => {
   it('is on by default with the gate at 0.5, and older blobs without the fields get both', () => {
-    expect(DEFAULT_AUDIO).toMatchObject({ noiseRemoval: true, voiceThreshold: 0.5 });
-    expect(parseAudioSettings('{"echoCancellation":false}')).toEqual({ ...DEFAULT_AUDIO, echoCancellation: false });
+    expect(DEFAULT_AUDIO).toMatchObject({ noiseRemoval: 'light', voiceThreshold: 0.5 });
+    expect(parseAudioSettings('{"echoCancellation":false}')).toEqual({ ...DEFAULT_AUDIO, noiseRemoval: true, echoCancellation: false });
   });
   it('keeps the threshold within the slider range', () => {
     expect(parseAudioSettings('{"voiceThreshold":0}').voiceThreshold).toBe(0);
@@ -93,8 +94,41 @@ describe('noise removal (ticket 26)', () => {
   });
   it('counts noise removal as the noise suppression when judging whether processing is at its default', () => {
     expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseSuppression: false })).toBe(true);
-    expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseRemoval: false })).toBe(true);
-    expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseRemoval: false, noiseSuppression: false })).toBe(false);
+    expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseRemoval: 'off' })).toBe(true);
+    expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseRemoval: 'full', noiseSuppression: false })).toBe(true);
+    expect(processingIsDefault({ ...DEFAULT_AUDIO, noiseRemoval: 'off', noiseSuppression: false })).toBe(false);
     expect(processingIsDefault({ ...DEFAULT_AUDIO, echoCancellation: false })).toBe(false);
+  });
+});
+
+describe('noise removal: Full, Light or Off (ticket 104)', () => {
+  /** What a browser holds, read the way the app reads it on load: the mode, and the pick then stored. */
+  const load = (audioSettings: string | null, pick: string | null) => noiseRemovalFrom(parseAudioSettings(audioSettings).noiseRemoval, parseNoiseRemovalPick(pick));
+  const blobs = LOCAL.audioSettings.fixtures;
+
+  it('switches every friend to Light once, those who had it off too, and stores that at once', () => {
+    expect(load(null, null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } }); // a new friend
+    expect(load(blobs['2026-09-06, devices'], null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } }); // before the field
+    expect(blobs['2026-09-28, voice repair']).toContain('"noiseRemoval":false');
+    expect(load(blobs['2026-09-28, voice repair'], null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: false } }); // had it off
+  });
+
+  it('keeps it off for a friend who switches it off after the switch, and keeps every other pick', () => {
+    // Off picked after the switch: the app stores the pick and `audioSettings` says off with it.
+    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"off","oldOn":false}')).toEqual({ mode: 'off', store: null });
+    // The switch stored, nothing picked since: Light, also for the one whose `audioSettings` still says off.
+    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"light","oldOn":false}')).toEqual({ mode: 'light', store: null });
+    expect(load(null, LOCAL.noiseRemoval.fixtures['2026-12-06, a pick of three'])).toEqual({ mode: 'full', store: null });
+  });
+
+  it('follows the app before it where that changed noise removal since (a rollback), and leaves `audioSettings` to it', () => {
+    // On Light, then switched off in the old app: off.
+    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"light","oldOn":true}')).toEqual({ mode: 'off', store: { mode: 'off', oldOn: false } });
+    // Off, then switched on in the old app (RNNoise there): Light.
+    expect(load(blobs['2026-09-06, devices'], '{"mode":"off","oldOn":false}')).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } });
+  });
+
+  it('reads anything else under the key as nothing picked yet', () => {
+    for (const junk of ['full', '{"mode":"loud","oldOn":true}', '{"mode":"full"}', '{', 'null']) expect(parseNoiseRemovalPick(junk)).toBeNull();
   });
 });

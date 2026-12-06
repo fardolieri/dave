@@ -1,12 +1,13 @@
 // Noise removal on the microphone's own frames (ticket 37), in a dedicated worker: the page hands over the readable side
 // of a MediaStreamTrackProcessor on the microphone and the writable side of a MediaStreamTrackGenerator, and every
-// frame that comes in goes out as soon as RNNoise and the gate are through with it. The microphone sets the pace, so
+// frame that comes in goes out as soon as noise removal and the gate are through with it. The microphone sets the pace, so
 // the voice sent cannot run faster or slower than it speaks, which the AudioContext of the worklet path could.
+import type { NoiseRemovalKind } from '../core/settings';
 import { createDropCounter, createResampler } from '../core/voiceclock';
-import { FRAME, createFrameProcessor, loadRnnoise } from './denoise';
+import { FRAME, createFrameProcessor, loadDenoiser } from './denoise';
 
 export type WorkerIn =
-  | { t: 'start'; wasm: ArrayBuffer; threshold: number; readable: ReadableStream<AudioData>; writable: WritableStream<AudioData> }
+  | { t: 'start'; kind: NoiseRemovalKind; wasm: ArrayBuffer | null; threshold: number; readable: ReadableStream<AudioData>; writable: WritableStream<AudioData> }
   | { t: 'input'; readable: ReadableStream<AudioData> }
   | { t: 'threshold'; threshold: number };
 /**
@@ -16,7 +17,7 @@ export type WorkerIn =
  */
 export type WorkerOut = { t: 'ready' } | { t: 'error'; message: string } | { t: 'level'; voice: number; open: boolean } | { t: 'load'; pct: number; droppedMs: number };
 
-const RATE = 48000; // RNNoise's only rate
+const RATE = 48000; // RNNoise's only rate, and Light's
 const LOAD_FRAMES = 100; // a second of audio
 
 const post = (m: WorkerOut) => postMessage(m);
@@ -55,7 +56,8 @@ function take(data: AudioData): void {
       frames.process(frame);
       busyMs += performance.now() - t0;
       if (++busyFrames === LOAD_FRAMES) {
-        post({ t: 'load', pct: Math.round(busyMs / (LOAD_FRAMES * 10) * 100), droppedMs: drops.take() });
+        // To a tenth of a percent: Light takes about 1 percent of a desktop's core (ticket 104).
+        post({ t: 'load', pct: Math.round(busyMs / (LOAD_FRAMES * 10) * 1000) / 10, droppedMs: drops.take() });
         busyMs = 0; busyFrames = 0;
       }
     }
@@ -88,7 +90,7 @@ onmessage = (e: MessageEvent<WorkerIn>) => {
   threshold = m.threshold;
   writer = m.writable.getWriter();
   void pump(m.readable);
-  loadRnnoise(m.wasm)
+  loadDenoiser(m.kind, m.wasm)
     .then((r) => {
       frames = createFrameProcessor(r, threshold, (l) => post({ t: 'level', ...l }));
       // Compiling the model stalls this worker for a moment and the browser drops the frames meanwhile: not counted.

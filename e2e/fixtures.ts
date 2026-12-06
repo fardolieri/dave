@@ -539,14 +539,28 @@ export class Friend {
   /**
    * The noise filter's file (client/voice.ts), fetched by a join with a microphone: a reload right after the
    * join cut its download off, and Firefox logs that as an error of the service worker that served it, which failed the
-   * test (ticket 62). Where the page can remove noise and has it on (the default), the join waits for the file; a join
-   * without a microphone fetches none, and goes on after a few seconds.
+   * test (ticket 62). Where the page can remove noise and has it on (the default), the join waits for the file: RNNoise's
+   * for Full, and for Light (the default since ticket 104) the worker's or the worklet's script, whichever path the page
+   * takes. A join without a microphone fetches none, and goes on after a few seconds.
    */
   private async noiseFilterLoaded(): Promise<void> {
-    const wanted = await this.page.evaluate(() => typeof AudioWorkletNode !== 'undefined' && !(localStorage.getItem('dave.audioSettings') ?? '').includes('"noiseRemoval":false'));
-    if (!wanted) return;
-    const loaded = () => this.page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/rnnoise') && (e as PerformanceResourceTiming).responseEnd > 0));
+    const files = await this.page.evaluate(() => {
+      if (typeof AudioWorkletNode === 'undefined') return [];
+      const mode = (JSON.parse(localStorage.getItem('dave.noiseRemoval') ?? 'null') as { mode?: string } | null)?.mode ?? 'light';
+      return mode === 'off' ? [] : mode === 'full' ? ['/rnnoise'] : ['/voice.worker', '/voice.worklet'];
+    });
+    if (files.length === 0) return;
+    const loaded = () => this.page.evaluate((names) => performance.getEntriesByType('resource').some((e) => names.some((n) => e.name.includes(n)) && (e as PerformanceResourceTiming).responseEnd > 0), files);
     await expect.poll(loaded, { timeout: 5_000 }).toBe(true).catch(() => {});
+  }
+
+  /** Noise removal picked before the app reads it (ticket 104's key, and the on or off the app before it read). Reloads. */
+  async pickNoiseRemoval(mode: 'full' | 'light' | 'off'): Promise<void> {
+    await this.page.evaluate((m) => {
+      localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: m !== 'off' }));
+      localStorage.setItem('dave.noiseRemoval', JSON.stringify({ mode: m, oldOn: m !== 'off' }));
+    }, mode);
+    await this.page.reload();
   }
 
   async leave(): Promise<void> {
