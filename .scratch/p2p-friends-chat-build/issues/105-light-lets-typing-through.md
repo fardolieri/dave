@@ -44,3 +44,10 @@ typing-and-talking clip, with the JIT 0.06 to 0.07 to 0.09 ms.
 - A voice without pitch (whispering) no longer opens the gate under Light.
 - Tuned on one keyboard and one microphone, 5 s of typing: the margin is 0.63 against 0.725. A ringing keyboard case may
   open the gate now and then.
+- Measured by the review (Opus 5.5), not changed:
+  - A phrase after a pause opens the gate a frame or two later: on speech.ogg's words after 500 ms pauses, their first
+    30 ms pass 1 to 4 dB lower (0.2 to 0.5 before), the first 60 ms 0.3 to 0.9 dB. The 30 ms the voicing looks at.
+  - Voices below 70 Hz are not taken for voices (65 Hz: a third of the frames, 55 Hz: none). A floor of 50 Hz would
+    take them, but mains hum 20 dB under the keys then lets typing through 13 percent of the time.
+  - Keys 66 dB or more above the room (a laptop's microphone next to its keyboard), or a 100 or 120 Hz hum 20 to 26 dB
+    under them, let 4 to 13 percent of a keyboard through, against about all of it before.

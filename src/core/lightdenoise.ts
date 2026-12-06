@@ -16,8 +16,9 @@
  * last windows is worked out once per window, not per frame.
  *
  * It also says how much the frame sounds like a voice, 0 to 1, for the voice gate (core/voicegate.ts): how far the
- * speech band (200 Hz to 4 kHz) stands above its noise. That is all it knows: a knock or a click loud enough opens the
- * gate, which RNNoise would know for no voice.
+ * speech band (200 Hz to 4 kHz) stands above its noise, and whether what stands there is voiced, repeating at a pitch
+ * for the last 30 ms. Typing stands above the noise as much as a voice does but never repeats, so it keeps the gate shut
+ * while nobody speaks (ticket 105). Within a word the gate holds open, and a click then goes through as it would before.
  */
 
 export const LIGHT_FRAME = 480;
@@ -59,6 +60,16 @@ const VOICE_FULL_DB = 7;
  */
 const VOICE_SMOOTH = 0.7;
 const VOICE_CAP = 10;
+/**
+ * Voicing: the last 30 ms are summed down to 4 kHz and to 8 kHz (12 and 6 samples to one), the pitch is sought at 4 kHz
+ * between 70 and 500 Hz (lags of 8 to 57), and how alike the 8 kHz signal is to itself one pitch on, -1 to 1, is how
+ * voiced the frame is: the 2 to 4 kHz band keeps it honest, where a click is noise and a voice is still its harmonics.
+ * Measured on a friend's recordings (ticket 105): a voice 0.93 at the median, typing at most 0.63, a room's quiet 0.7.
+ */
+const D4 = 12, D8 = 6, D4LEN = 120, D8LEN = 240, LAG_MIN = 8, LAG_MAX = 57;
+/** The mean of the last three frames' voicing counts for nothing at VOICED_ZERO and in full at VOICED_FULL; the gate's 0.5 then asks for 0.725. */
+const VOICED_ZERO = 0.6;
+const VOICED_FULL = 0.85;
 /** Silence in the input (an exact 0) must not divide by zero. */
 const TINY = 1e-14;
 /**
@@ -161,11 +172,33 @@ export function createLightDenoiser(): LightDenoiser {
   }
 
   let ratio = 0; // the speech band's excess over its noise, smoothed
+  const d4 = new Float32Array(D4LEN), d8 = new Float32Array(D8LEN), voicing = new Float32Array(3);
+  const u4 = new Float32Array(D4LEN), u8 = new Float32Array(D8LEN);
+  const sq = new Float64Array(D8LEN + 1); // in single precision a sharp tap far above the room left nothing of the differences
+  /** Centres d into u, and keeps u's running squares in sq for corr. */
+  const centre = (d: Float32Array, u: Float32Array, n: number) => {
+    let m = 0;
+    for (let i = 0; i < n; i++) m += d[i]!;
+    m /= n;
+    sq[0] = 0;
+    for (let i = 0; i < n; i++) { const v = d[i]! - m; u[i] = v; sq[i + 1] = sq[i]! + v * v; }
+  };
+  /** How alike the centred buffer is to itself L samples on, -1 to 1. */
+  const corr = (u: Float32Array, n: number, L: number) => {
+    let r = 0;
+    for (let i = 0, j = L; j < n; i++, j++) r += u[i]! * u[j]!;
+    return r / Math.sqrt((sq[n - L]! - sq[0]!) * (sq[n]! - sq[L]!) + TINY);
+  };
   return (frame) => {
     input.copyWithin(0, LIGHT_FRAME);
     let energy = 0;
     for (let i = 0; i < LIGHT_FRAME; i++) { const v = frame[i]!; input[LIGHT_FRAME + i] = v; energy += v * v; }
     const silent = energy < SILENT * LIGHT_FRAME;
+    // The frame summed down for the voicing: 80 samples at 8 kHz, then those in pairs, 40 at 4 kHz.
+    d8.copyWithin(0, LIGHT_FRAME / D8);
+    d4.copyWithin(0, LIGHT_FRAME / D4);
+    for (let j = D8LEN - LIGHT_FRAME / D8, i = 0; j < D8LEN; j++) { let a = 0; for (const e = i + D8; i < e; i++) a += frame[i]!; d8[j] = a; }
+    for (let j = D4LEN - LIGHT_FRAME / D4, k = D8LEN - LIGHT_FRAME / D8; j < D4LEN; j++, k += 2) d4[j] = d8[k]! + d8[k + 1]!;
     // Windowed and packed: even samples real, odd ones imaginary; 960 to 1023 are the zero padding.
     for (let n = 0, i = 0; i < WINDOW; n++, i += 2) { zr[n] = input[i]! * win[i]!; zi[n] = input[i + 1]! * win[i + 1]!; }
     for (let n = WINDOW / 2; n < HALF; n++) { zr[n] = 0; zi[n] = 0; }
@@ -263,9 +296,21 @@ export function createLightDenoiser(): LightDenoiser {
       tail[i + 1 - LIGHT_FRAME] = (zi[n]! / HALF) * win[i + 1]!;
     }
 
+    voicing.copyWithin(0, 1);
+    voicing[2] = 0;
     if (silent) return 0;
     ratio = VOICE_SMOOTH * ratio + (1 - VOICE_SMOOTH) * Math.min(speech / floor, VOICE_CAP);
     const db = 10 * Math.log10(ratio + TINY);
-    return Math.min(1, Math.max(0, (db - VOICE_ZERO_DB) / (VOICE_FULL_DB - VOICE_ZERO_DB)));
+    const level = Math.min(1, Math.max(0, (db - VOICE_ZERO_DB) / (VOICE_FULL_DB - VOICE_ZERO_DB)));
+    if (level === 0) return 0; // nothing above the noise: the voicing is not worked out, which saves its cost most of the time
+    centre(d4, u4, D4LEN);
+    let lag = LAG_MIN, best = -1;
+    for (let L = LAG_MIN; L <= LAG_MAX; L++) { const c = corr(u4, D4LEN, L); if (c > best) { best = c; lag = L; } }
+    centre(d8, u8, D8LEN);
+    let voiced = -1;
+    for (let L = 2 * lag - 1; L <= 2 * lag + 1; L++) { const c = corr(u8, D8LEN, L); if (c > voiced) voiced = c; }
+    voicing[2] = voiced;
+    const v = (voicing[0]! + voicing[1]! + voicing[2]!) / 3;
+    return level * Math.min(1, Math.max(0, (v - VOICED_ZERO) / (VOICED_FULL - VOICED_ZERO)));
   };
 }

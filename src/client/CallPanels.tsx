@@ -152,7 +152,7 @@ const VOICE_REPAIR_LABEL: Record<VoiceRepair, string> ={ off: 'Off', fec: 'Opus 
 const NOISE_REMOVAL_LABEL: Record<NoiseRemovalMode, string> = { full: 'Full', light: 'Light', off: 'Off' };
 const NOISE_REMOVAL_TITLE: Record<NoiseRemovalMode, string> = {
   full: 'A small neural network (RNNoise): takes out keyboard clicks, fans, voices in the room and other noise. Needs the most of the device.',
-  light: 'Takes out steady noise (fans, hiss, hum) at a fraction of what Full needs of the device. Clicks and knocks still get through while you speak.',
+  light: 'Takes out steady noise (fans, hiss, hum) at a fraction of what Full needs of the device, and keeps typing out while you are not speaking. Clicks and knocks still get through while you speak.',
   off: "Your voice goes out as the microphone gives it, with the browser's own noise suppression below.",
 };
 
