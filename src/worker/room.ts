@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CHALLENGE_TIMEOUT_MS, challengeExpired, onMessage, openSocket, presenceSnapshot, settleTurnUser, MAX_TURN_USERS, type Outcome, type SocketState } from '../core/room';
-import { CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, PING_FRAME, PONG_FRAME, type ServerMessage, type WirePerson as Person } from '../core/protocol';
+import { CHALLENGE_TIMED_OUT, CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, PING_FRAME, PONG_FRAME, type ServerMessage, type WirePerson as Person } from '../core/protocol';
 import { ICE_TTL_SECONDS } from '../core/mesh';
 import { mintIceServers, revokeIce } from './turn';
 import { logRejected } from './telemetry';
@@ -174,7 +174,7 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       const state = ws.deserializeAttachment() as SocketState | null;
       if (state?.stage !== 'challenge') continue;
-      if (challengeExpired(state, now)) this.end(ws, CLOSE_AUTH_FAILED, 'challenge timed out');
+      if (challengeExpired(state, now)) this.end(ws, CLOSE_AUTH_FAILED, CHALLENGE_TIMED_OUT);
       else challengesLeft++;
     }
     const { dropped, attachedLeft, failed } = this.dropSilent(now);

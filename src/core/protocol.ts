@@ -272,6 +272,11 @@ export const MAX_SEALED_GAME_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_GAME_
 
 /** Close codes the server uses. 4000 to 4999 are application-defined. */
 export const CLOSE_AUTH_FAILED = 4001;
+/**
+ * The reason a Room gives with CLOSE_AUTH_FAILED for a challenge nobody answered in time: no wrong answer, so the app tries
+ * again. Rooms have given it since before the app read it (ticket 102).
+ */
+export const CHALLENGE_TIMED_OUT = 'challenge timed out';
 /** This identity opened a newer socket (another tab, or a reconnect whose old socket the server had not noticed). */
 export const CLOSE_SUPERSEDED = 4004;
 /**

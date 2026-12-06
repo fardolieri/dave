@@ -10,7 +10,7 @@ import { createFileWatchdog } from './invariants';
 import { exposeHooks } from './hooks';
 import { big, hashOf, holdSent, holdSentList, keepFile, keptFile, makePreview, noRoom, piecesOf, sweepFiles } from './files';
 import {
-  CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, CLOSE_USED_UP, MAX_TEXT_LENGTH, PING_FRAME, PING_INTERVAL_MS,
+  CHALLENGE_TIMED_OUT, CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, CLOSE_USED_UP, MAX_TEXT_LENGTH, PING_FRAME, PING_INTERVAL_MS,
   identityOf, sameIdentity, type ClientMessage, type Identity, type KeptEntry, type Person, type PrivateTextKey, type RequestId, type ServerMessage, type TextId, type WireIdentity, type WirePerson,
 } from '../core/protocol';
 import {
@@ -25,7 +25,7 @@ import { contactOf } from './contacts';
 import { mergeByAt } from '../core/chatlog';
 import { pieceTagOf } from '../core/rooms';
 import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince } from '../core/kept';
-import { PIECE_RATE_PER_SECOND } from '../core/room';
+import { CHALLENGE_TIMEOUT_MS, PIECE_RATE_PER_SECOND } from '../core/room';
 import { dayEnds } from '../core/relayusage';
 import { appendHistory, clearHistory, doneForgetting, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepUnsent, lineKey, loadHistory, loadUnsent, type StoredText } from './history';
 
@@ -88,11 +88,24 @@ const BACKOFF_MAX_MS = 30_000;
 const USED_UP_RETRY_MS = 5 * 60_000;
 const USED_UP_SPREAD_MS = 30_000;
 /**
- * A socket the server has not let in after this long is given up and tried again. The upgrade or the handshake can hang
- * on the way to the Room, and no close comes for it: the app sat on "Connecting…" for good (nightly, ticket 48). The
- * server gives an answer to its challenge as long.
+ * A socket the server has not let in this long after it opened is given up and tried again. The handshake can hang on the
+ * way to the Room, and no close comes for it: the app sat on "Connecting…" for good (nightly, ticket 48). Less than the
+ * Room gives its challenge, counted from before the socket opened here, so the app is the one to give up; should the
+ * Room's close come first all the same, it says CHALLENGE_TIMED_OUT, and the room is tried again.
  */
-const HANDSHAKE_TIMEOUT_MS = 10_000;
+const HANDSHAKE_TIMEOUT_MS = CHALLENGE_TIMEOUT_MS - 1000;
+/**
+ * A socket still opening is given up once none of this tab's sockets got through opening, or failed, for this long. A
+ * browser opens a page's sockets to one host one at a time (Chromium; RFC 6455 §4.1), so with many rooms the last wait for
+ * the others' turns: a phone with 17 rooms gave up the last ones 10 s after asking, while they still waited or just as
+ * the Room let them in, and each try again went to the back of the queue (ticket 102). An upgrade that hangs holds the
+ * queue up, and is given up after this long. Never later than OPENING_MAX_MS after it was made, whatever the others do: a
+ * browser that opens sockets side by side (over HTTP/2, maybe) has no queue for a hung one to hold up.
+ */
+const OPENING_STALLED_MS = 10_000;
+const OPENING_MAX_MS = 30_000;
+/** When one of this tab's sockets last got through opening, or failed to (`OPENING_STALLED_MS`), by `performance.now()`. */
+let openingMovedAt = -Infinity;
 /** What a handshake given up is reported as (no close event says it). */
 const HANDSHAKE_GIVEN_UP = 4008;
 /** What a socket given up for its unanswered pings (core/heartbeat.ts) is closed with, and reported as. */
@@ -1125,17 +1138,31 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     ws = socket;
     sockets.add(socket);
     const life: Life = { welcomedAt: null, frameAt: null };
+    /** Whether the socket is still opening, maybe waiting its turn behind this tab's others (`OPENING_STALLED_MS`). */
+    let connecting = true;
+    const doneConnecting = () => {
+      if (!connecting) return;
+      connecting = false;
+      openingMovedAt = performance.now();
+    };
     /** Gives the socket up: its close could come late or never, with a server or a network that does not answer. */
     const giveUp = (code: number) => {
       socket.onopen = socket.onmessage = socket.onclose = null;
+      doneConnecting();
       if (code === HANDSHAKE_GIVEN_UP) socket.close();
       else socket.close(code, code === PROBE_UNANSWERED ? 'probe unanswered' : 'pings unanswered');
       lost(socket, code, life);
     };
-    const handshake = setTimeout(() => {
+    const madeAt = performance.now();
+    const handshakeOver = () => {
       if (ws !== socket || welcomed === socket || stopped) return;
+      // Still waiting its turn while the tab's other sockets get through: not stuck, only late.
+      const now = performance.now();
+      const wait = Math.min(OPENING_STALLED_MS - (now - openingMovedAt), OPENING_MAX_MS - (now - madeAt));
+      if (connecting && wait > 0) { handshake = setTimeout(handshakeOver, wait); return; }
       giveUp(HANDSHAKE_GIVEN_UP);
-    }, HANDSHAKE_TIMEOUT_MS);
+    };
+    let handshake = setTimeout(handshakeOver, OPENING_STALLED_MS);
     const beats = heartbeat(Date.now());
 
     const check = () => {
@@ -1157,6 +1184,10 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     };
 
     socket.onopen = () => {
+      // Open at last: the Room has its time to let it in from here.
+      doneConnecting();
+      clearTimeout(handshake);
+      handshake = setTimeout(handshakeOver, HANDSHAKE_TIMEOUT_MS);
       pingTimer = setInterval(() => {
         if (socket.readyState !== WebSocket.OPEN) return;
         // A socket the network cut without a close (ticket 54) would otherwise look open for good, its texts gone into it.
@@ -1347,11 +1378,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       for (const l of listeners) l(m);
     };
 
-    socket.onclose = (e) => { clearTimeout(handshake); lost(socket, e.code, life); };
+    socket.onclose = (e) => { clearTimeout(handshake); doneConnecting(); lost(socket, e.code, life, e.reason); };
   }
 
   /** A socket is gone, closed or given up: try again after a while, unless the close says that cannot help. */
-  function lost(socket: WebSocket, code: number, life: Life) {
+  function lost(socket: WebSocket, code: number, life: Life, reason?: string) {
     const rooms = sockets.size;
     sockets.delete(socket);
     clearInterval(pingTimer);
@@ -1383,7 +1414,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       setStatus({ kind: 'elsewhere' });
       return;
     }
-    if (code === CLOSE_AUTH_FAILED) {
+    // A challenge the Room timed out is no wrong answer: tried again below, as any socket lost.
+    if (code === CLOSE_AUTH_FAILED && reason !== CHALLENGE_TIMED_OUT) {
       stopped = true;
       setStatus({ kind: 'refused', reason: 'the invite link is wrong or has been rotated' });
       return;
