@@ -222,13 +222,13 @@ test('the title says whether I am heard in my call, and that I am muted, and not
   await bob.join();
   await expect(alice.page).toHaveTitle('dave 😀'); // not in the call: no mark
   await alice.join(); // my own face first, as the call list has it
-  await expect(alice.page).toHaveTitle(/^(▫️|⚪) dave 🦊😀$/u);
+  await expect(alice.page).toHaveTitle(/^(⚪|🟢) dave 🦊😀$/u);
   await alice.selectedRoom.getByRole('button', { name: 'Mute' }).click();
   await expect(alice.page).toHaveTitle('🔇 dave 🦊😀');
   await alice.page.waitForTimeout(1000); // the fake microphone keeps beeping: muted, none of it is heard
   await expect(alice.page).toHaveTitle('🔇 dave 🦊😀');
   await alice.selectedRoom.getByRole('button', { name: 'Unmute' }).click();
-  await expect(alice.page).toHaveTitle(/^(▫️|⚪) dave 🦊😀$/u);
+  await expect(alice.page).toHaveTitle(/^(⚪|🟢) dave 🦊😀$/u);
   await alice.leave();
   await expect(alice.page).toHaveTitle('dave 😀');
 });
