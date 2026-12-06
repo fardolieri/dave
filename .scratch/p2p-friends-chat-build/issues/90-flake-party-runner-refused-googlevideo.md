@@ -41,3 +41,15 @@ The same host as the refusals above (`rr1---sn-uphho-hqae`), another way of fail
 `open` expects only `ERR_CONNECTION_REFUSED` from googlevideo.com. #183 changes `attachment.spec.ts` and tickets only.
 Next: decide whether `open` expects any `net::ERR_*` for a `*.googlevideo.com` resource (the player plays on from
 another host; a player that does not play still fails the test), and look at the trace for whether it played.
+
+### 2026-12-06: a channel picture of YouTube's, on the dev box
+A local run (Chromium, one worker, `party.spec.ts` 5 times over while checking tickets 100 and 101), its 20th test:
+"a friend who joins a paused party finds it paused, …", every step passed, on its console check alone:
+
+```
+Alice: error: Failed to load resource: net::ERR_SOCKET_NOT_CONNECTED (https://yt3.ggpht.com/…=s68-c-k-c0x00ffffff-no-rj)
+```
+
+Another host and kind: the 68 px channel picture YouTube's player shows over the video, not the video. Seen once, not in
+CI. The same question as above, wider: whether `open` expects any `net::ERR_*` for a resource of YouTube's own hosts
+inside its frame, since the test's own checks say whether the player played.
