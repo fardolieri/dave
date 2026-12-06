@@ -41,6 +41,33 @@ function run(x: Float32Array): { y: Float32Array; voice: number[] } {
   }
   return { y, voice: voice.slice(1) };
 }
+/**
+ * Typing at a keyboard: each key a press and a softer release, each a burst of noise rung through three resonances of the
+ * board, a thock (200 to 500 Hz) and two higher, 4 to 10 keys a second, over a quiet room. Modelled on a friend's
+ * recording (ticket 105), which is not in the repository: what a keyboard sounds like can tell what was typed.
+ */
+function typing(n: number, level: number, seed = 1): Float32Array {
+  let s = seed;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const x = new Float32Array(n);
+  const len = Math.floor(0.04 * RATE);
+  const click = (at: number, amp: number) => {
+    const burst = Float32Array.from({ length: len }, (_, i) => (rnd() - 0.5) * 2 * Math.exp(-i / RATE / 0.003));
+    for (const f of [200 + 300 * rnd(), 1500 + 2000 * rnd(), 4000 + 4000 * rnd()]) {
+      const w = (2 * Math.PI * f) / RATE, r = 1 - w / 8, a1 = 2 * r * Math.cos(w), a2 = -r * r;
+      let y1 = 0, y2 = 0;
+      for (let i = 0; i < len && at + i < n; i++) { const y = (1 - r) * burst[i]! + a1 * y1 + a2 * y2; y2 = y1; y1 = y; x[at + i]! += amp * 8 * Math.sin(w) * y; }
+    }
+    for (let i = 0; i < len && at + i < n; i++) x[at + i]! += amp * burst[i]!;
+  };
+  for (let t = Math.floor(0.2 * RATE); t < n; t += Math.floor((0.1 + 0.15 * rnd()) * RATE)) {
+    const amp = level * (0.5 + rnd());
+    click(t, amp);
+    click(t + Math.floor((0.06 + 0.06 * rnd()) * RATE), amp * 0.6);
+  }
+  const room = noise(n, level * 0.006, seed + 1);
+  return x.map((v, i) => v + room[i]!);
+}
 const energy = (x: Float32Array, from: number, to: number) => { let e = 0; for (let i = from; i < to; i++) e += x[i]! * x[i]!; return e; };
 const db = (r: number) => 10 * Math.log10(r);
 
@@ -86,6 +113,26 @@ describe('light noise removal', () => {
     const gate = createVoiceGate();
     const open = voice.map((v) => gate(v, 0.5)).slice((3 * RATE) / F).filter(Boolean).length;
     expect(open / (voice.length - (3 * RATE) / F)).toBeLessThan(0.15);
+  });
+
+  it('keeps typing out of the call while nobody speaks: the gate stays shut on a keyboard, and a voice still opens it (ticket 105)', () => {
+    for (const seed of [1, 2, 3]) {
+      const { voice } = run(typing(8 * RATE, 0.02, seed));
+      const gate = createVoiceGate();
+      const open = voice.map((v) => gate(v, 0.5)).slice(RATE / F).filter(Boolean).length;
+      expect(open, `keyboard ${seed}: frames the gate let through`).toBe(0);
+    }
+    // The same keyboard under the speech-like voice of the test above: the voice is still taken for one.
+    const n = 6 * RATE;
+    const clean = speech(n, 0.1);
+    const keys = typing(n, 0.05);
+    const { voice } = run(clean.map((v, i) => v + keys[i]!));
+    const syllable = 0.35 * RATE;
+    let frames = 0, heard = 0;
+    for (let s = Math.ceil((2 * RATE) / syllable) * syllable; s + syllable < n; s += syllable) {
+      for (let f = Math.ceil((s + 0.05 * RATE) / F); f < Math.floor((s + 0.15 * RATE) / F); f++) { frames++; if (voice[f]! >= 0.5) heard++; }
+    }
+    expect(heard / frames, 'the voice among the clicks').toBeGreaterThan(0.9);
   });
 
   it('after a muted microphone\'s silence, the noise is lowered at once, not taken for a voice', () => {
