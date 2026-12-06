@@ -100,6 +100,17 @@ const inStep = async (fs: Friend[], playing: boolean): Promise<true | string> =>
   const party = (p: PartyAt | null) => (p ? `${at(p.pos, p.playing, p.rate, p.at).toFixed(2)} s${p.playing ? '' : ' paused'}` : 'none');
   return w.map((x, i) => `${x.name} at ${ts[i]!.toFixed(2)} s ${x.playing ? 'playing' : 'paused'}, the party at ${party(x.party)} for their app`).join('; ');
 };
+/**
+ * Whether each friend's video went back to its start at `since` (`Date.now()`) and plays on from there, at 1x: playing,
+ * no further on than the time since and what the app allows a player. One that never went back is further on than
+ * that. Not all under a few seconds at one read: on a busy machine one player may
+ * take that long to go back (ticket 100). True, or what was read, for the failure to say.
+ */
+const fromStart = async (fs: Friend[], since: number): Promise<true | string> => {
+  const w = await all(...fs);
+  const most = (Date.now() - since) / 1000 + 2 * DRIFT_S;
+  return w.every((x) => x.playing && x.t < most) || `${w.map((x, i) => `${fs[i]!.name} at ${x.t.toFixed(2)} s ${x.playing ? 'playing' : 'paused'}`).join(', ')}, all playing under ${most.toFixed(2)} s wanted`;
+};
 /** How fast each friend's video plays, as YouTube's own video element says. */
 const rates = (...fs: Friend[]) => Promise.all(fs.map((f) => player(f).locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)));
 
@@ -362,10 +373,11 @@ test('a watch party\'s volume: set under the player, which YouTube\'s own slider
   // into the video, so that its start again is the next one's (the same video: YouTube plays the test browsers no other).
   await alice.page.locator('.chat-log .att-video').getByRole('button', { name: 'Add to queue' }).click();
   await expect(tile(alice).locator('.party-queue li')).toHaveCount(1);
-  await expect.poll(async () => (await where(alice)).t, { timeout: 30_000 }).toBeGreaterThan(8);
+  await expect.poll(async () => (await where(alice)).t, { timeout: 30_000 }).toBeGreaterThan(12);
+  const skipped = Date.now();
   await tile(alice).getByRole('button', { name: 'Skip' }).click();
   await expect(tile(alice).locator('.party-queue')).toHaveCount(0);
-  await expect.poll(async () => (await all(alice, bob)).every((w) => w.t < 5), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => fromStart([alice, bob], skipped), { timeout: 30_000 }).toBe(true);
   // Both play it, in step: a press in a player still loading it would be the load's, not the friend's.
   await expect.poll(async () => (await all(alice, bob)).every((w) => w.playing && w.t > 1), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => inStep([alice, bob], true), { timeout: 30_000 }).toBe(true);
