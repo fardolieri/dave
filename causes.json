@@ -386,5 +386,9 @@
  {
   "match": "^party\\.spec\\.ts › a watch party: started from a card, joined from its tile, played, paused, sought and sped up by anyone in it, in step \\| expect\\(received\\)\\.toBe\\(expected\\)",
   "ticket": "101"
+ },
+ {
+  "match": "^themes\\.spec\\.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame \\| looks whose background has the screen drawn again more than 30 times a second",
+  "ticket": "103"
  }
 ]
