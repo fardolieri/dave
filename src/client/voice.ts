@@ -1,6 +1,7 @@
 import type { NoiseRemovalKind } from '../core/settings';
 import { VOICE_PROCESSOR } from '../core/voicegate';
-import wasmUrl from './rnnoise/rnnoise-little.wasm?url';
+import int8Url from './rnnoise/rnnoise-int8.wasm?url';
+import fullUrl from './rnnoise/rnnoise-little.wasm?url';
 import workletUrl from './voice.worklet.ts?worker&url';
 import type { VoiceMessage, VoiceOptions } from './voice.worklet';
 import VoiceWorker from './voice.worker.ts?worker';
@@ -8,8 +9,9 @@ import type { WorkerIn, WorkerOut } from './voice.worker';
 import { restartOnFailure } from './audiofailure';
 
 /**
- * Noise removal on the outgoing voice (ticket 26): microphone -> RNNoise (Full) or a spectral filter (Light, ticket
- * 104) and the voice gate -> a track to send instead of the microphone's. Two paths (ticket 37):
+ * Noise removal on the outgoing voice (ticket 26): microphone -> RNNoise, on the float copies of its weights (Full) or
+ * its 8-bit ones (Light, ticket 106), and the voice gate -> a track to send instead of the microphone's. Two paths
+ * (ticket 37):
  * - `frames`, where the browser hands out the microphone's own frames (Chromium: MediaStreamTrackProcessor and
  *   MediaStreamTrackGenerator): a worker takes each frame and passes it on processed, so the microphone sets the pace.
  * - `context` elsewhere: an AudioWorklet in an AudioContext of its own at 48 kHz, RNNoise's only rate, so the context
@@ -35,20 +37,22 @@ export type VoiceProcessor = {
 };
 export type VoiceLevel = { voice: number; open: boolean };
 
-// The smallest module using a SIMD instruction (from wasm-feature-detect); our build needs wasm SIMD.
+// The smallest module using a SIMD instruction (from wasm-feature-detect); both our builds need wasm SIMD.
 const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
 /**
- * Checked before the microphone opens, so the browser's own noise suppression is not switched off for nothing. Light is
- * plain script: it runs without WebAssembly too (Chromium with its JIT off and no wasm interpreter).
+ * Checked before the microphone opens, so the browser's own noise suppression is not switched off for nothing. Full and
+ * Light alike: without WebAssembly (Chromium with its JIT off and no wasm interpreter) neither runs.
  */
-export const canRemoveNoise = (kind: NoiseRemovalKind): boolean =>
-  typeof AudioWorkletNode !== 'undefined' && (kind === 'light' || (typeof WebAssembly === 'object' && WebAssembly.validate(SIMD_PROBE)));
+export const canRemoveNoise = (): boolean =>
+  typeof AudioWorkletNode !== 'undefined' && typeof WebAssembly === 'object' && WebAssembly.validate(SIMD_PROBE);
 
-let wasm: Promise<ArrayBuffer> | null = null;
-const loadWasm = (): Promise<ArrayBuffer> => {
-  wasm ??= fetch(wasmUrl).then((r) => { if (!r.ok) throw new Error(`rnnoise ${r.status}`); return r.arrayBuffer(); });
-  wasm.catch(() => { wasm = null; }); // a failed download is tried again on the next join
-  return wasm;
+/** RNNoise's module for each kind (scripts/build-rnnoise.sh): Full's 5.7 MB, Light's 1.6 MB; the service worker holds both. */
+const WASM_URL: Record<NoiseRemovalKind, string> = { full: fullUrl, light: int8Url };
+const wasm: Partial<Record<NoiseRemovalKind, Promise<ArrayBuffer>>> = {};
+const wasmFor = (kind: NoiseRemovalKind): Promise<ArrayBuffer> => {
+  const loading = (wasm[kind] ??= fetch(WASM_URL[kind]).then((r) => { if (!r.ok) throw new Error(`rnnoise ${r.status}`); return r.arrayBuffer(); }));
+  loading.catch(() => { if (wasm[kind] === loading) delete wasm[kind]; }); // a failed download is tried again on the next join
+  return loading;
 };
 
 /** How the worker keeps up, once a second of audio (`frames` path only). */
@@ -64,8 +68,6 @@ const hasFrames = (): boolean =>
 export async function createVoiceProcessor(stream: MediaStream, kind: NoiseRemovalKind, threshold: number, on: Callbacks): Promise<VoiceProcessor> {
   return hasFrames() ? framesProcessor(stream, kind, threshold, on) : contextProcessor(stream, kind, threshold, on);
 }
-/** RNNoise's module for Full; Light needs none. */
-const wasmFor = (kind: NoiseRemovalKind): Promise<ArrayBuffer | null> => (kind === 'full' ? loadWasm() : Promise.resolve(null));
 
 const readableOf = (s: MediaStream) => new MediaStreamTrackProcessor!({ track: s.getAudioTracks()[0]! }).readable;
 
@@ -75,7 +77,7 @@ async function framesProcessor(stream: MediaStream, kind: NoiseRemovalKind, thre
   // took longer than that reopen, and Full failed as "cannot run in this browser" (ticket 104). Its frames simply end
   // then, and the caller hands over the new microphone (setInput).
   const readable = readableOf(stream);
-  let bytes: ArrayBuffer | null, worker: Worker | undefined, gen: MediaStreamTrack & { writable: WritableStream };
+  let bytes: ArrayBuffer, worker: Worker | undefined, gen: MediaStreamTrack & { writable: WritableStream };
   try {
     bytes = await wasmFor(kind);
     worker = new VoiceWorker();
@@ -97,7 +99,7 @@ async function framesProcessor(stream: MediaStream, kind: NoiseRemovalKind, thre
     worker.onerror = (e) => reject(new Error(e.message || 'voice worker failed'));
   });
   ready.catch(() => {}); // awaited by the caller; this only keeps an early failure from being reported as unhandled
-  send({ t: 'start', kind, wasm: bytes, threshold, readable, writable: gen.writable }, [readable, gen.writable]);
+  send({ t: 'start', wasm: bytes, threshold, readable, writable: gen.writable }, [readable, gen.writable]);
   return {
     path: 'frames',
     kind,
@@ -125,7 +127,7 @@ async function contextProcessor(stream: MediaStream, kind: NoiseRemovalKind, thr
     const starter = restartOnFailure(ctx, 'voice', () => {});
     let source = ctx.createMediaStreamSource(stream);
     const [bytes] = await Promise.all([wasmFor(kind), ctx.audioWorklet.addModule(workletUrl)]);
-    const options: VoiceOptions = { kind, wasm: bytes, threshold };
+    const options: VoiceOptions = { wasm: bytes, threshold };
     const node = new AudioWorkletNode(ctx, VOICE_PROCESSOR, {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: options,
     });

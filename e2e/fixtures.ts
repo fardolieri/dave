@@ -540,14 +540,14 @@ export class Friend {
    * The noise filter's file (client/voice.ts), fetched by a join with a microphone: a reload right after the
    * join cut its download off, and Firefox logs that as an error of the service worker that served it, which failed the
    * test (ticket 62). Where the page can remove noise and has it on (the default), the join waits for the file: RNNoise's
-   * for Full (the default), and for Light the worker's or the worklet's script, whichever path the page
-   * takes. A join without a microphone fetches none, and goes on after a few seconds.
+   * build for the kind picked, Full's (the default) or Light's. A join without a microphone fetches none, and goes on
+   * after a few seconds.
    */
   private async noiseFilterLoaded(): Promise<void> {
     const files = await this.page.evaluate(() => {
       if (typeof AudioWorkletNode === 'undefined') return [];
       const mode = (JSON.parse(localStorage.getItem('dave.noiseRemovalPick') ?? 'null') as { mode?: string } | null)?.mode ?? 'full';
-      return mode === 'off' ? [] : mode === 'full' ? ['/rnnoise'] : ['/voice.worker', '/voice.worklet'];
+      return mode === 'off' ? [] : mode === 'full' ? ['/rnnoise-little'] : ['/rnnoise-int8'];
     });
     if (files.length === 0) return;
     const loaded = () => this.page.evaluate((names) => performance.getEntriesByType('resource').some((e) => names.some((n) => e.name.includes(n)) && (e as PerformanceResourceTiming).responseEnd > 0), files);

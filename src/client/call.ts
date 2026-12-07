@@ -464,7 +464,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   // ---- media
   /** Takes the settings explicitly where they were just written: a signal written in this run still reads the old value. */
   function microphoneConstraints(a: AudioSettings = untrack(audioSettings)): MediaTrackConstraints {
-    const c: MediaTrackConstraints = captureProcessing(a, a.noiseRemoval !== 'off' && canRemoveNoise(a.noiseRemoval) && !removalUnavailable);
+    const c: MediaTrackConstraints = captureProcessing(a, a.noiseRemoval !== 'off' && canRemoveNoise() && !removalUnavailable);
     // Hearing myself live, echo cancellation would take my own voice for an echo and cut it in and out; no friend plays to cancel.
     if (testing === 'live') c.echoCancellation = false;
     // `ideal`, not `exact`: a remembered microphone that is unplugged must not lock anyone out of the call.
@@ -577,7 +577,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const generation = ++voiceGeneration;
     const input = localStream;
     const kind = a.noiseRemoval;
-    if (!canRemoveNoise(kind)) { removalFailed('unsupported', kind); return; }
+    if (!canRemoveNoise()) { removalFailed('unsupported', kind); return; }
     setNoiseRemoval('starting');
     // The context can report its state while it is still being set up, before `v` is assigned.
     let v: VoiceProcessor | null = null;

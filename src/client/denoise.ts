@@ -1,8 +1,7 @@
 // Noise removal and the voice gate on 10 ms frames (tickets 26, 37, 104), shared by the two places it runs: the
 // AudioWorklet (client/voice.worklet.ts) and the worker fed by the microphone's own frames (client/voice.worker.ts).
-// Neither scope has the DOM; both have WebAssembly. Full is RNNoise; Light is core/lightdenoise.ts, plain script.
-import { createLightDenoiser } from '../core/lightdenoise';
-import type { NoiseRemovalKind } from '../core/settings';
+// Neither scope has the DOM; both have WebAssembly. Full and Light are RNNoise, each from a module of its own
+// (client/voice.ts `wasmFor`): the same calls, the same frames.
 import { GATE_FRAME_MS, createVoiceGate } from '../core/voicegate';
 
 export const FRAME = 480; // RNNoise's frame: 10 ms at 48 kHz
@@ -11,13 +10,8 @@ const REPORT_FRAMES = 5;
 
 /** Denoises a frame in place and returns how much it sounds like a voice, 0 to 1. */
 export type Denoiser = (frame: Float32Array) => number;
-/** Full needs RNNoise's module, `wasm`; Light needs nothing. */
-export async function loadDenoiser(kind: NoiseRemovalKind, wasm: ArrayBuffer | null): Promise<Denoiser> {
-  if (kind === 'light') return createLightDenoiser();
-  if (!wasm) throw new Error('no rnnoise module');
-  return loadRnnoise(wasm);
-}
-async function loadRnnoise(bytes: ArrayBuffer): Promise<Denoiser> {
+/** RNNoise from the module given, Full's or Light's. */
+export async function loadDenoiser(bytes: ArrayBuffer): Promise<Denoiser> {
   const { instance } = await WebAssembly.instantiate(bytes, { env: { emscripten_notify_memory_growth: () => {} } });
   const e = instance.exports as unknown as {
     memory: WebAssembly.Memory; _initialize(): void; malloc(n: number): number;

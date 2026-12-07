@@ -61,8 +61,9 @@ export type AudioSettings = {
   /** Master volume for everyone's voice and share audio, 0 to MAX_VOLUME; multiplied with each participant's local volume. */
   masterVolume: number;
   /**
-   * Noise removal on the outgoing voice, with the voice gate after it (ticket 26): Full is RNNoise, Light a spectral
-   * filter at a fraction of its cost (ticket 104, core/lightdenoise.ts). Stored in two places: on or off as a boolean in
+   * Noise removal on the outgoing voice, with the voice gate after it (ticket 26): Full is RNNoise on the float copies
+   * of its weights, Light the same network on its 8-bit ones (ticket 106; a spectral filter from ticket 104 until then).
+   * Stored in two places: on or off as a boolean in
    * `audioSettings`, which the app before ticket 104 reads, and the pick of the three under a key of its own
    * (`noiseRemovalFrom`).
    */

@@ -1,9 +1,8 @@
 // Runs in the AudioWorkletGlobalScope (ticket 26); Vite bundles this file and its imports on their own.
-// RNNoise (Full: little model, our standalone wasm build: scripts/build-rnnoise.sh) or Light (core/lightdenoise.ts,
-// ticket 104) denoises 10 ms frames and reports each frame's voice probability, which drives the voice gate. Until it
+// RNNoise (little model, our standalone wasm builds: scripts/build-rnnoise.sh; Full's or Light's, ticket 106)
+// denoises 10 ms frames and reports each frame's voice probability, which drives the voice gate. Until it
 // is ready the input passes through untouched.
 // Browsers without the microphone's own frames take this path (ticket 37: client/voice.worker.ts is the other).
-import type { NoiseRemovalKind } from '../core/settings';
 import { VOICE_PROCESSOR } from '../core/voicegate';
 import { FRAME, createFrameProcessor, loadDenoiser } from './denoise';
 
@@ -14,7 +13,7 @@ declare class AudioWorkletProcessor {
   constructor(options?: unknown);
 }
 
-export type VoiceOptions = { kind: NoiseRemovalKind; wasm: ArrayBuffer | null; threshold: number };
+export type VoiceOptions = { wasm: ArrayBuffer; threshold: number };
 /** To the page: ready or failed once, then the level meter 20 times a second. */
 export type VoiceMessage = { t: 'ready' } | { t: 'error'; message: string } | { t: 'level'; voice: number; open: boolean };
 
@@ -33,7 +32,7 @@ class VoiceProcessor extends AudioWorkletProcessor {
     this.threshold = options.processorOptions.threshold;
     this.port.onmessage = (e: MessageEvent<{ threshold: number }>) => { this.threshold = e.data.threshold; this.frames?.setThreshold(this.threshold); };
     if (sampleRate !== 48000) { this.port.postMessage({ t: 'error', message: `sample rate ${sampleRate}` } satisfies VoiceMessage); return; }
-    loadDenoiser(options.processorOptions.kind, options.processorOptions.wasm)
+    loadDenoiser(options.processorOptions.wasm)
       .then((r) => {
         this.frames = createFrameProcessor(r, this.threshold, (l) => this.port.postMessage({ t: 'level', ...l } satisfies VoiceMessage));
         this.port.postMessage({ t: 'ready' } satisfies VoiceMessage);

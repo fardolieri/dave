@@ -168,11 +168,11 @@ An identity this browser has seen and clicked once. Until then it wears a "new" 
 _Avoid_: Trusted, verified, known (in UI copy; fine in code)
 
 **Noise removal**:
-Cleaning your outgoing voice in your own browser before anything is sent, and feeding the voice gate. Full, Light or Off on the Audio panel. **Full** is RNNoise, a small neural network: it takes out keyboard clicks, fans and other noise. **Light** is a classic spectral filter at a fraction of Full's cost: it takes out steady noise (fans, hiss, hum), keeps typing out while you are not speaking, and lets clicks through while you speak; everyone's default for a day after ticket 104, Full again since 2026-12-07. The browser's own noise suppression steps aside while either runs. It runs on the microphone's own frames where the browser allows it, and stops by itself if the voice it sends runs off real time or the device cannot keep up.
+Cleaning your outgoing voice in your own browser before anything is sent, and feeding the voice gate. Full, Light or Off on the Audio panel. **Full** is RNNoise, a small neural network: it takes out keyboard clicks, fans and other noise. **Light** is the same network on a smaller copy of its weights (8-bit, as its makers ship it; ticket 106): a little less memory, the same work for the device, to compare with Full. Until ticket 106 Light was a classic spectral filter (ticket 104), everyone's default for a day; Full is the default again since 2026-12-07. The browser's own noise suppression steps aside while either runs. It runs on the microphone's own frames where the browser allows it, and stops by itself if the voice it sends runs off real time or the device cannot keep up.
 _Avoid_: Noise suppression (the browser's built-in filter, a different thing), noise cancellation, denoiser (in UI copy)
 
 **Voice gate**:
-What lets your voice out only while you speak: it opens when the voice probability of noise removal (RNNoise's under Full, how far the speech band stands above its noise and whether it is voiced, under Light) passes the threshold on the Audio panel's slider and holds open briefly after. Below it friends receive silence, and your speaking ring follows it.
+What lets your voice out only while you speak: it opens when the voice probability of noise removal (RNNoise's) passes the threshold on the Audio panel's slider and holds open briefly after. Below it friends receive silence, and your speaking ring follows it.
 _Avoid_: Noise gate (that one goes by loudness), voice activity detection (the measurement, not the gate), input sensitivity
 
 **Mic test**:

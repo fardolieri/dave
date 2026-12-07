@@ -6,6 +6,9 @@ Type: feature
 Amended 2026-12-07 (Daniel's call): Full is everyone's default again, and every friend moved back to it once
 (`noiseRemovalPick`, PR #232). Light stays a pick.
 
+Amended again 2026-12-07 (ticket 106, Daniel's call): the spectral filter below is gone. Light is RNNoise on its 8-bit
+weights since.
+
 ## Why
 Ticket 37's guard stops noise removal on `overload`. On some Android phones RNNoise-little's worker reads 111 to 316
 percent load, so it stops after a few seconds and the panel says it could not keep up. A friend reported it as blocking
