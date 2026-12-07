@@ -1,0 +1,72 @@
+name: rnnoise-bench
+# RNNoise's builds side by side (scripts/rnnoise-bench/): how fast each is on an x86 runner and on an ARM one, which is
+# what phones are, and how far its output is from the build that ships. The build behind Full was chosen on x86 alone
+# (ticket 26), and some Android phones read 111 to 316 percent load with it (ticket 104). Each runner measures twice:
+# as V8 runs wasm normally, and held to its baseline compiler (Liftoff), as a phone may be for a while. The tables go
+# to the run's summary. Writes no status and gates nothing.
+#   - on every push to a branch named rnnoise/*
+#   - by hand from the Actions tab on any branch
+on:
+  push:
+    branches: ['rnnoise/**']
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "passes over the audio for each build"
+        default: "5"
+permissions:
+  contents: read
+concurrency:
+  group: rnnoise-bench-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: docker.io/emscripten/emsdk:6.0.10
+    steps:
+      - uses: actions/checkout@v5
+      - name: RNNoise at build-rnnoise.sh's commit, with its models
+        run: |
+          COMMIT=$(sed -n 's/^COMMIT=\([0-9a-f]*\).*/\1/p' scripts/build-rnnoise.sh)
+          git clone -q https://github.com/xiph/rnnoise.git /tmp/rnnoise
+          git -C /tmp/rnnoise checkout -q "$COMMIT"
+          command -v wget > /dev/null || { apt-get update -qq && apt-get install -y -qq wget > /dev/null; }
+          cd /tmp/rnnoise && sh download_model.sh > /dev/null
+      - run: sh scripts/rnnoise-bench/variants.sh /tmp/rnnoise variants
+      # The variants must include the shipped build itself, byte for byte, or the comparison is with something else.
+      - run: cmp variants/avx-float.wasm src/client/rnnoise/rnnoise-little.wasm && cmp variants/avx-int8.wasm src/client/rnnoise/rnnoise-int8.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: variants
+          path: variants
+  bench:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false # nothing to install: the bench needs Node alone
+      - uses: actions/download-artifact@v4
+        with:
+          name: variants
+          path: variants
+      - name: Bench
+        shell: bash # with pipefail: a pass that fails fails the job, not just leaves its table out
+        run: |
+          RUNS=${{ inputs.runs || '5' }}
+          { echo "### ${{ matrix.runner }}: optimised"; node scripts/rnnoise-bench/bench.mjs variants "$RUNS"
+            echo; echo "### ${{ matrix.runner }}: baseline compiler only"; node --liftoff-only scripts/rnnoise-bench/bench.mjs variants "$RUNS"
+          } | tee bench.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.runner }}
+          path: bench.md
