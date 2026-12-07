@@ -242,8 +242,8 @@ function persisted<K extends 'shareSettings' | 'volumes' | 'shareVolumes' | 'vie
 /**
  * The audio settings, a setting signal that persists under two keys (ticket 104, core/settings.ts `noiseRemovalFrom`):
  * the `audioSettings` blob, whose noise removal stays the on or off the app before ticket 104 reads and changes only
- * with a pick in the panel, and the pick of three under `noiseRemoval`, stored on the first read (the one-time switch to
- * Light) and with every pick. One copy per browser that every room's call shares, as the volumes are: a call's own
+ * with a pick in the panel, and the pick of three under `noiseRemovalPick`, stored on the first read (the one-time switch
+ * back to Full) and with every pick. One copy per browser that every room's call shares, as the volumes are: a call's own
  * copy, written back whole, would put back an on or off picked in another room, which reads as a rollback's change.
  */
 let audioStore: [() => AudioSettings, (next: AudioSettings) => void] | null = null;
@@ -254,8 +254,8 @@ const leaveSharedAudio = () => { if (--audioUsers === 0) audioStore = null; };
 function persistedAudio(): [() => AudioSettings, (next: AudioSettings) => void] {
   const stored = local.read('audioSettings');
   let oldOn = stored.noiseRemoval;
-  const first = noiseRemovalFrom(oldOn, local.read('noiseRemoval'));
-  if (first.store) local.set('noiseRemoval', JSON.stringify(first.store));
+  const first = noiseRemovalFrom(oldOn, local.read('noiseRemovalPick'));
+  if (first.store) local.set('noiseRemovalPick', JSON.stringify(first.store));
   let mode = first.mode;
   const [get, set] = createSignal<AudioSettings>({ ...stored, noiseRemoval: mode });
   return [get, (next) => {
@@ -263,7 +263,7 @@ function persistedAudio(): [() => AudioSettings, (next: AudioSettings) => void] 
     if (next.noiseRemoval !== mode) {
       mode = next.noiseRemoval;
       oldOn = mode !== 'off';
-      local.set('noiseRemoval', JSON.stringify({ mode, oldOn }));
+      local.set('noiseRemovalPick', JSON.stringify({ mode, oldOn }));
     }
     local.set('audioSettings', JSON.stringify({ ...next, noiseRemoval: oldOn }));
   }];

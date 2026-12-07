@@ -80,8 +80,8 @@ export type NoiseRemovalMode = 'full' | 'light' | 'off';
 export const NOISE_REMOVAL_MODES: readonly NoiseRemovalMode[] = ['full', 'light', 'off'];
 /** What runs while noise removal is on. */
 export type NoiseRemovalKind = Exclude<NoiseRemovalMode, 'off'>;
-/** Since ticket 104: phones that could not keep up with Full lost noise removal after a few seconds. */
-export const DEFAULT_NOISE_REMOVAL: NoiseRemovalMode = 'light';
+/** Full again since 2026-12-07 (Daniel's call): Light, everyone's default for a day after ticket 104, let typing through. */
+export const DEFAULT_NOISE_REMOVAL: NoiseRemovalMode = 'full';
 export const DEFAULT_AUDIO: AudioSettings = {
   echoCancellation: true, noiseSuppression: true, autoGainControl: true, microphoneId: '', speakerId: '', masterVolume: 1, noiseRemoval: DEFAULT_NOISE_REMOVAL, voiceThreshold: DEFAULT_VOICE_THRESHOLD, lowBandwidthVoice: false, voiceRepair: DEFAULT_VOICE_REPAIR,
 };
@@ -143,7 +143,7 @@ export const parseAudioSettings = (raw: string | null): StoredAudioSettings =>
   });
 
 /**
- * The `noiseRemoval` key (ticket 104): the noise removal picked, and what `audioSettings` said of it (`oldOn`) when this
+ * The `noiseRemovalPick` key (the `noiseRemoval` key of ticket 104 before it): the noise removal picked, and what `audioSettings` said of it (`oldOn`) when this
  * was written. The two are written together, so an `audioSettings` that says otherwise was changed since by the app
  * before ticket 104, after a rollback.
  */
@@ -157,13 +157,12 @@ export const parseNoiseRemovalPick = (raw: string | null): NoiseRemovalPick | nu
   }
 };
 /**
- * The noise removal to run, from `audioSettings`'s on or off (`oldOn`) and the `noiseRemoval` key, and the pick to store
- * when it is not stored yet:
- * - nothing picked yet: Light, whatever `audioSettings` says, once (ticket 104: everyone starts on Light after the
- *   deploy, the friends who had switched noise removal off too). Stored at once, so a friend who switches it off
- *   afterwards stays off.
- * - `audioSettings` changed by the old app since (a rollback): what it says, Light for on (the old app's on was Full,
- *   which friends lose with the deploy as they all do), off for off.
+ * The noise removal to run, from `audioSettings`'s on or off (`oldOn`) and the `noiseRemovalPick` key, and the pick to
+ * store when it is not stored yet:
+ * - nothing picked yet: Full, whatever `audioSettings` or the `noiseRemoval` key of the day on Light say, once
+ *   (2026-12-07: everyone back on Full, the friends who had switched noise removal off or picked Light too). Stored at
+ *   once, so a friend who picks something else afterwards keeps it.
+ * - `audioSettings` changed by an older app since (a rollback): what it says, Full for on, off for off.
  * - otherwise the pick.
  * `audioSettings` keeps its on or off as it was: only a pick in the panel writes it, so a rollback finds what it left.
  */

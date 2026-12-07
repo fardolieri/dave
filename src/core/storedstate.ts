@@ -140,9 +140,14 @@ export const LOCAL = {
     },
   },
   noiseRemoval: {
-    about: "The noise removal picked in the Audio panel, 'full', 'light' or 'off', with what `audioSettings` said of it (on or off) when it was written (core/settings.ts `noiseRemovalFrom`, client/call.ts). Nothing stored is the one-time switch of ticket 104: Light for everyone, those who had it off in `audioSettings` too, stored at once. `audioSettings` keeps its own on or off, written only by a pick, for the app before it.",
+    about: "The noise removal picked in the Audio panel, 'full', 'light' or 'off', with what `audioSettings` said of it (on or off) when it was written (ticket 104, read by the app of 2026-12-06 only: `noiseRemovalPick` since). Nothing stored was the one-time switch of ticket 104: Light for everyone, those who had it off in `audioSettings` too, stored at once. `audioSettings` keeps its own on or off, written only by a pick, for the app before it.",
     parse: parseNoiseRemovalPick,
     fixtures: { '2026-12-06, a pick of three': '{"mode":"full","oldOn":true}' },
+  },
+  noiseRemovalPick: {
+    about: "The noise removal picked in the Audio panel, as `noiseRemoval` was, under a key of its own since 2026-12-07 (core/settings.ts `noiseRemovalFrom`, client/call.ts). Nothing stored is the one-time switch back to Full: everyone, whatever `audioSettings` or `noiseRemoval` say, stored at once. `noiseRemoval` is left as it was, for a rollback to the app of the day on Light.",
+    parse: parseNoiseRemovalPick,
+    fixtures: { '2026-12-07, back to Full': '{"mode":"light","oldOn":true}' },
   },
   unsent: {
     about: 'My own texts the Room has not brought back yet, per room id, sent again after a reload (core/unsent.ts, client/history.ts).',

@@ -78,7 +78,7 @@ describe('voice repair (ticket 34)', () => {
 
 describe('noise removal (ticket 26)', () => {
   it('is on by default with the gate at 0.5, and older blobs without the fields get both', () => {
-    expect(DEFAULT_AUDIO).toMatchObject({ noiseRemoval: 'light', voiceThreshold: 0.5 });
+    expect(DEFAULT_AUDIO).toMatchObject({ noiseRemoval: 'full', voiceThreshold: 0.5 });
     expect(parseAudioSettings('{"echoCancellation":false}')).toEqual({ ...DEFAULT_AUDIO, noiseRemoval: true, echoCancellation: false });
   });
   it('keeps the threshold within the slider range', () => {
@@ -106,26 +106,27 @@ describe('noise removal: Full, Light or Off (ticket 104)', () => {
   const load = (audioSettings: string | null, pick: string | null) => noiseRemovalFrom(parseAudioSettings(audioSettings).noiseRemoval, parseNoiseRemovalPick(pick));
   const blobs = LOCAL.audioSettings.fixtures;
 
-  it('switches every friend to Light once, those who had it off too, and stores that at once', () => {
-    expect(load(null, null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } }); // a new friend
-    expect(load(blobs['2026-09-06, devices'], null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } }); // before the field
+  it('switches every friend back to Full once, those who had picked Light or Off too, and stores that at once', () => {
+    expect(load(null, null)).toEqual({ mode: 'full', store: { mode: 'full', oldOn: true } }); // a new friend
+    expect(load(blobs['2026-09-06, devices'], null)).toEqual({ mode: 'full', store: { mode: 'full', oldOn: true } }); // before the field
     expect(blobs['2026-09-28, voice repair']).toContain('"noiseRemoval":false');
-    expect(load(blobs['2026-09-28, voice repair'], null)).toEqual({ mode: 'light', store: { mode: 'light', oldOn: false } }); // had it off
+    // Had it off, before or on the day on Light: what the `noiseRemoval` key of that day says is not read.
+    expect(load(blobs['2026-09-28, voice repair'], null)).toEqual({ mode: 'full', store: { mode: 'full', oldOn: false } });
   });
 
-  it('keeps it off for a friend who switches it off after the switch, and keeps every other pick', () => {
+  it('keeps every pick made after the switch', () => {
     // Off picked after the switch: the app stores the pick and `audioSettings` says off with it.
     expect(load(blobs['2026-09-28, voice repair'], '{"mode":"off","oldOn":false}')).toEqual({ mode: 'off', store: null });
-    // The switch stored, nothing picked since: Light, also for the one whose `audioSettings` still says off.
-    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"light","oldOn":false}')).toEqual({ mode: 'light', store: null });
-    expect(load(null, LOCAL.noiseRemoval.fixtures['2026-12-06, a pick of three'])).toEqual({ mode: 'full', store: null });
+    // The switch stored, nothing picked since: Full, also for the one whose `audioSettings` still says off.
+    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"full","oldOn":false}')).toEqual({ mode: 'full', store: null });
+    expect(load(null, LOCAL.noiseRemovalPick.fixtures['2026-12-07, back to Full'])).toEqual({ mode: 'light', store: null });
   });
 
-  it('follows the app before it where that changed noise removal since (a rollback), and leaves `audioSettings` to it', () => {
-    // On Light, then switched off in the old app: off.
-    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"light","oldOn":true}')).toEqual({ mode: 'off', store: { mode: 'off', oldOn: false } });
-    // Off, then switched on in the old app (RNNoise there): Light.
-    expect(load(blobs['2026-09-06, devices'], '{"mode":"off","oldOn":false}')).toEqual({ mode: 'light', store: { mode: 'light', oldOn: true } });
+  it('follows an older app where that changed noise removal since (a rollback), and leaves `audioSettings` to it', () => {
+    // On Full, then switched off in the older app: off.
+    expect(load(blobs['2026-09-28, voice repair'], '{"mode":"full","oldOn":true}')).toEqual({ mode: 'off', store: { mode: 'off', oldOn: false } });
+    // Off, then switched on in the older app: Full.
+    expect(load(blobs['2026-09-06, devices'], '{"mode":"off","oldOn":false}')).toEqual({ mode: 'full', store: { mode: 'full', oldOn: true } });
   });
 
   it('reads anything else under the key as nothing picked yet', () => {

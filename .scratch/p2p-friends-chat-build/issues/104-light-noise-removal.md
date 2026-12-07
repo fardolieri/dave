@@ -3,6 +3,9 @@
 Status: built 2026-12-06 on `voice/light-noise-removal`; not landed (Daniel's call)
 Type: feature
 
+Amended 2026-12-07 (Daniel's call): Full is everyone's default again, and every friend moved back to it once
+(`noiseRemovalPick`, PR #232). Light stays a pick.
+
 ## Why
 Ticket 37's guard stops noise removal on `overload`. On some Android phones RNNoise-little's worker reads 111 to 316
 percent load, so it stops after a few seconds and the panel says it could not keep up. A friend reported it as blocking

@@ -39,7 +39,7 @@ test('turning audio processing off warns, and the change reaches the microphone 
   await expect.poll(async () => (await track())?.echoCancellation).toBe(true);
 });
 
-test('noise removal runs on the outgoing voice, Light by default, Full when picked, the gate follows its slider, and Off sends the microphone again', async ({ crowd }) => {
+test('noise removal runs on the outgoing voice, Full by default, Light when picked, the gate follows its slider, and Off sends the microphone again', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   await alice.join();
@@ -56,29 +56,32 @@ test('noise removal runs on the outgoing voice, Light by default, Full when pick
     await bob.hearing('Alice');
     test.skip(true, `no running AudioContext here (${context}), so noise removal waits; the microphone goes out as it is`);
   }
-  await expect.poll(async () => (await audio()).noiseRemoval, { message: 'Light runs' }).toBe('on');
-  expect(await audio()).toMatchObject({ mode: 'light', kind: 'light', sending: 'processed' });
+  await expect.poll(async () => (await audio()).noiseRemoval, { message: 'Full runs' }).toBe('on');
+  expect(await audio()).toMatchObject({ mode: 'full', kind: 'full', sending: 'processed' });
   expect((await audio()).track?.noiseSuppression).not.toBe(true); // the browser's own suppression stepped aside
   await bob.hearing('Alice');
 
   await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
-  await expect(noiseRemoval(alice.page, 'Light')).toBeChecked();
-  await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toBeVisible();
+  await expect(noiseRemoval(alice.page, 'Full')).toBeChecked();
+  await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toHaveCount(0);
   const gate = alice.page.locator('.panel').getByLabel('Voice gate');
   await gate.fill('0'); // all the way left: everything goes through
   await expect.poll(async () => (await audio()).settings.voiceThreshold).toBe(0);
   await expect.poll(async () => (await audio()).level.open, { message: 'the gate stands open' }).toBe(true);
-
-  // Full: RNNoise takes over the same voice, and knows a beep for no voice, which Light does not.
-  await noiseRemoval(alice.page, 'Full').check();
-  await expect.poll(async () => (await audio()).kind, { message: 'RNNoise runs' }).toBe('full');
-  await expect.poll(async () => (await audio()).noiseRemoval).toBe('on');
-  expect(await audio()).toMatchObject({ mode: 'full', sending: 'processed' });
-  await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toHaveCount(0);
-  await bob.hearing('Alice');
+  // RNNoise knows a beep for no voice, which Light does not.
   await gate.fill('100'); // the fake microphone beeps; no beep is a voice
   await expect.poll(async () => (await audio()).settings.voiceThreshold).toBe(0.95);
   await expect.poll(async () => (await audio()).level.open, { message: 'the gate shuts on a beep' }).toBe(false);
+  await gate.fill('0');
+  await expect.poll(async () => (await audio()).level.open).toBe(true);
+
+  // Light: the spectral filter takes over the same voice.
+  await noiseRemoval(alice.page, 'Light').check();
+  await expect.poll(async () => (await audio()).kind, { message: 'Light runs' }).toBe('light');
+  await expect.poll(async () => (await audio()).noiseRemoval).toBe('on');
+  expect(await audio()).toMatchObject({ mode: 'light', sending: 'processed' });
+  await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toBeVisible();
+  await bob.hearing('Alice');
 
   await noiseRemoval(alice.page, 'Off').check();
   await expect.poll(async () => (await audio()).sending).toBe('microphone');
@@ -87,30 +90,34 @@ test('noise removal runs on the outgoing voice, Light by default, Full when pick
   await bob.hearing('Alice');
 });
 
-test('ticket 104: every friend starts on Light once, those who had noise removal off too, and an Off picked after stays', async ({ crowd }) => {
+test('every friend moves back to Full once, those who had picked Light or Off too, and an Off picked after stays', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   await needHooks(alice);
-  const stored = () => alice.page.evaluate(() => ({ old: localStorage.getItem('dave.audioSettings'), pick: localStorage.getItem('dave.noiseRemoval') }));
+  const stored = () => alice.page.evaluate(() => ({ old: localStorage.getItem('dave.audioSettings'), day: localStorage.getItem('dave.noiseRemoval'), pick: localStorage.getItem('dave.noiseRemovalPick') }));
   type Audio = { mode: string };
-  // A friend who switched noise removal off before ticket 104, as the app before it stored that: only `audioSettings`.
-  await alice.page.evaluate(() => {
+  // A friend who switched noise removal off before ticket 104 and was moved to Light on the day of it, as that app stored it.
+  const day = '{"mode":"light","oldOn":false}';
+  await alice.page.evaluate((day) => {
     localStorage.setItem('dave.audioSettings', '{"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true,"microphoneId":"","speakerId":"","masterVolume":0.8,"noiseRemoval":false,"voiceThreshold":0.3,"lowBandwidthVoice":false,"voiceRepair":"fec"}');
-    localStorage.removeItem('dave.noiseRemoval');
-  });
+    localStorage.setItem('dave.noiseRemoval', day);
+    localStorage.removeItem('dave.noiseRemovalPick');
+  }, day);
   await alice.page.reload();
   const mode = () => alice.hook<Audio>('audio').then((a) => a.mode);
-  await expect.poll(mode).toBe('light');
+  await expect.poll(mode).toBe('full');
   await alice.join();
   await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
-  await expect(noiseRemoval(alice.page, 'Light')).toBeChecked();
-  await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toBeVisible();
-  // The switch is stored at once; `audioSettings` keeps its off for the app before, and the rest as it was.
-  expect(JSON.parse((await stored()).pick!)).toEqual({ mode: 'light', oldOn: false });
+  await expect(noiseRemoval(alice.page, 'Full')).toBeChecked();
+  // The switch is stored at once; `audioSettings` keeps its off for the apps before, and the day's key stays as it was.
+  expect(JSON.parse((await stored()).pick!)).toEqual({ mode: 'full', oldOn: false });
+  expect((await stored()).day).toBe(day);
   // Another setting changed: `audioSettings` is written whole, its noise removal still the off it had.
   await alice.page.locator('.panel').getByRole('radiogroup', { name: 'Voice repair' }).getByLabel('RED').check();
   await expect.poll(async () => JSON.parse((await stored()).old!)).toMatchObject({ noiseRemoval: false, voiceRepair: 'red', masterVolume: 0.8, voiceThreshold: 0.3 });
+  // RNNoise's file is fetched for Full: a reload that cuts its download off is logged by Firefox (ticket 62).
+  await expect.poll(() => alice.page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/rnnoise') && (e as PerformanceResourceTiming).responseEnd > 0))).toBe(true);
   await alice.page.reload();
-  await expect.poll(mode, { message: 'a reload keeps Light: the switch happens once' }).toBe('light');
+  await expect.poll(mode, { message: 'a reload keeps Full: the switch happens once' }).toBe('full');
 
   // Off picked after the switch stays off, over a reload. A reload in a call joins it again by itself (ticket 25).
   const rejoined = () => expect(alice.selectedRoom.locator('button.leave')).toBeVisible();
@@ -122,22 +129,22 @@ test('ticket 104: every friend starts on Light once, those who had noise removal
   await alice.page.reload();
   await expect.poll(mode).toBe('off');
 
-  // Full picked: stored as on for the app before, which runs RNNoise for it.
+  // Light picked: stored as on for the apps before, which run their own for it.
   await rejoined();
   await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
   await expect(noiseRemoval(alice.page, 'Off')).toBeChecked();
-  await noiseRemoval(alice.page, 'Full').check();
-  await expect.poll(async () => JSON.parse((await stored()).pick!)).toEqual({ mode: 'full', oldOn: true });
+  await noiseRemoval(alice.page, 'Light').check();
+  await expect.poll(async () => JSON.parse((await stored()).pick!)).toEqual({ mode: 'light', oldOn: true });
   expect(JSON.parse((await stored()).old!)).toMatchObject({ noiseRemoval: true });
-  // RNNoise's file is fetched for Full: a reload that cuts its download off is logged by Firefox (ticket 62).
-  await expect.poll(() => alice.page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/rnnoise') && (e as PerformanceResourceTiming).responseEnd > 0))).toBe(true);
+  await expect.poll(() => alice.page.evaluate(() => performance.getEntriesByType('resource').some((e) => /\/voice\.(worker|worklet)/.test(e.name) && (e as PerformanceResourceTiming).responseEnd > 0))).toBe(true);
   await alice.page.reload();
-  await expect.poll(mode).toBe('full');
+  await expect.poll(mode).toBe('light');
 });
 
 test('noise removal keeps time with the microphone, and stops itself only when friends would hear it go wrong', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
+  await alice.pickNoiseRemoval('light');
   await alice.join();
   await bob.join();
   await alice.connectedTo('Bob');
@@ -153,7 +160,7 @@ test('noise removal keeps time with the microphone, and stops itself only when f
   await expect.poll(async () => (await audio()).noiseRemoval, { message: 'Light runs' }).toBe('on');
   // Chromium hands out the microphone's own frames; Firefox keeps the worklet in its own AudioContext.
   expect((await audio()).path).toBe(frames ? 'frames' : 'context');
-  expect((await audio()).kind, 'Light, the default (ticket 104), is what the guard watches here').toBe('light');
+  expect((await audio()).kind, 'Light, picked, is what the guard watches here').toBe('light');
   expect((await audio()).sending).toBe('processed');
   await bob.hearing('Alice');
 
@@ -243,6 +250,7 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   const carol = await crowd.open('Carol');
+  await alice.pickNoiseRemoval('light'); // see below
   await alice.join();
   await bob.join();
   await alice.connectedTo('Bob');
@@ -270,7 +278,7 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   // Firefox's fake microphone runs no processing whatever it is asked for: there echo cancellation always reads off.
   if (browserName === 'chromium') await expect.poll(echo, { message: 'echo cancellation steps aside while I hear myself' }).toBe(false);
   expect((await test40()).follows).toBe('processed');
-  // Light runs here, the default (ticket 104): it takes Firefox's fake microphone, a steady tone, for noise, and lets
+  // Light runs here, picked above: it takes Firefox's fake microphone, a steady tone, for noise, and lets
   // Chromium's beeps through, which stand well above the silence between them. Under Full, RNNoise took Chromium's beeps
   // for no voice: it let the first ones through, then within a second left about 3e-5 of them, against 1e-14 or less with
   // nothing playing; flaky until then, 4 in 40 (run 37887013263), when this asked for 0.001, which only the first beeps
