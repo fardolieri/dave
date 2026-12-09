@@ -1,0 +1,132 @@
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+/* Pueblo haze: made for a friend who rolls his own, Pueblo with a pinch of weed in it.
+   A smoke-filled back room: ash-grey night, rolling-paper white text, a cured-leaf gold for what is on and a pinch of
+   fresh green for the voices and the links. Square cut, like a pouch and its papers. Smoke rises behind everything.
+   Palette: Ash #1c1b1a, Fine-cut #c9a46a, Rolling paper #ece9e4, Pinch #8cc63f. Fonts: Rockwell/slab serif headers, system sans body.
+   Every rule is scoped to this theme; the app's own look and the other themes are untouched. */
+:scope[data-theme="fd-pueblo-haze"] {
+  --bg: #1c1b1a; --panel: #242322; --panel2: #2f2d2b; --fg: #ece9e4; --dim: #aaa59e; --line: #45423f;
+  --ok: #8cc63f; --warn: #f0c75a; --bad: #ff6f6f; --acc: #c9a46a; --ph-link: #a6d86a;
+  --ph-on-acc: #1c1b1a; --ph-on-ok: #142006; --ph-on-bad: #260808;
+  --ph-warn-bg: #3f3820; --ph-warn-fg: #f0c75a; --ph-bad-bg: #482222; --ph-bad-fg: #ff8a8a;
+  --ph-new-bg: #8cc63f; --ph-on-new: #142006;
+  --ph-shadow: 0 4px 16px rgba(0,0,0,.5); --ph-shadow-lg: 0 12px 34px rgba(0,0,0,.55);
+  --ph-head: Rockwell, "Roboto Slab", "Zilla Slab", "DejaVu Serif", Georgia, serif;
+  font-family: system-ui, sans-serif; color-scheme: dark;
+}
+
+/* type: the slab face on headings, room names and the names on the profile card */
+:is(h1, h2, h3, .room-title, .profile-name strong, .consent .hello):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { font-family: var(--ph-head); font-weight: 700; }
+:is(button, select, textarea) { font-family: inherit; }
+a:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-link); }
+.msg-from:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: #d4b47c; font-family: var(--ph-head); }
+:is(button.room-name, button.avatar):focus-visible:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { outline-color: var(--ph-link); }
+
+/* shape: square cut everywhere, faces too */
+:is(button, input, select.picker, textarea, .chat-field > textarea, .avatar, .unread, .new, .conn i, .plist em) { border-radius: 0; }
+select.picker::picker(select), select.picker option { border-radius: 0; }
+button.avatar.own::after, .own-avatar button.remove-picture { border-radius: 0; }
+:is(.room:where(:scope), .room:where(:scope) > .room-head, .room-more, :is(.side-me, .side-top) .gear, .who, .away li, .room-menu[popover], .side-foot[popover], .side-foot > button.link, .room-menu button.link) { border-radius: 0; }
+:is(.panel, .share, .warn, .banner, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .consent .bubble):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-radius: 0; }
+
+/* the colours styles.css writes for its dark page, each taken from this palette */
+.update:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-acc); }
+.update button:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), .update button:hover:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-on-acc); color: var(--acc); }
+.unread:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), button.on:not(.link):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), select.picker option:checked:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-acc); }
+button.join:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-ok); }
+:is(button.leave, button.room-leave):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-bad); }
+button.unblock:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-warn-bg); color: var(--ph-warn-fg); }
+/* the mic test fills its button while recording: a deep leaf green, so "Recording…" stays readable */
+.panel .mictest button.recording:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background-image: linear-gradient(#3f5f1c, #3f5f1c); }
+.new:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-new-bg); color: var(--ph-on-new); }
+.warn:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), .banner-warn:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-warn-bg); color: var(--ph-warn-fg); }
+.banner-bad:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-bad-bg); color: var(--ph-bad-fg); }
+.banner:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow); }
+.chat-new:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: color-mix(in srgb, var(--panel2) 92%, transparent); }
+.avatar:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: #383533; color: #e4d2ae; }
+.avatar.speaking:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: 0 0 0 2px var(--ok), 0 0 16px rgba(140,198,63,.5); }
+.share-head:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.28); }
+.share-bar:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.38); }
+.share-live:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-color: var(--ok); box-shadow: 0 0 20px rgba(140,198,63,.25); }
+:is(.profile[popover], .emoji-picker[popover]):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow-lg); }
+:is(dialog.report, dialog.about):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::backdrop { background: rgba(10,10,10,.65); }
+.consent:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { --bubble: #383533; --bubble-fg: #ece9e4; --bubble-dim: #c4bfb7; --bubble-link: #a6d86a; }
+.consent .bubble:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow-lg); }
+.room:where(:scope).selected .room-title:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-link); }
+
+/* the call box is an ashtray: a square glass dish, heavy rim lit from above, its floor dark and flecked with ash, a little
+   pile of it in one corner; a joint rests across the rim, its tip lit, a thread of smoke going up from it, held still. */
+.plist.callbox:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { position: relative; border-radius: 0; padding: 10px; margin-top: 14px;
+  border: 5px solid #4d4946; border-top-color: #625e5a; border-bottom-color: #353230;
+  background: radial-gradient(circle at 14% 78%, rgb(170 165 158 / .4) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 31% 88%, rgb(170 165 158 / .3) 0 .8px, transparent 1.5px),
+    radial-gradient(circle at 62% 80%, rgb(170 165 158 / .35) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 47% 92%, rgb(120 116 110 / .5) 0 1.2px, transparent 2px),
+    radial-gradient(45% 40% at 86% 92%, rgb(160 155 148 / .22), rgb(160 155 148 / .08) 60%, transparent),
+    radial-gradient(ellipse at 50% 35%, #2c2a28, #1d1c1b);
+  box-shadow: inset 0 5px 12px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.05), 0 3px 8px rgba(0,0,0,.5); }
+.plist.callbox:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::before { content: ''; position: absolute; top: -11px; left: 40%; width: 80px; height: 9px; pointer-events: none;
+  transform: rotate(-9deg); clip-path: polygon(0 32%, 100% 0, 100% 100%, 0 68%);
+  background: linear-gradient(to right, #b08c58 0 15%, #e8e3da 15% 85%, #8a847d 85% 91%, #ff7a2e 91% 96%, #ffc070 96%); }
+.plist.callbox:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::after { content: ''; position: absolute; bottom: calc(100% + 9px); left: calc(40% + 64px); width: 26px; height: 64px; pointer-events: none; opacity: .45;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='7'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M95 490C125 430 60 360 100 290S145 170 90 100S70 30 120 5' stroke-width='24' stroke-opacity='0.7'/><path d='M90 470C60 400 120 330 85 250S60 120 110 60' stroke-width='12' stroke-opacity='0.5'/></g></svg>") no-repeat bottom / contain; }
+
+/* fullscreen share: always the black stage, so header and bar take light text whatever the page is */
+.share.share-fs:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { --fg: #f2f2f2; --dim: #c8c8c8; --panel2: #2b2b2b; --line: #4a4a4a; --ok: #3ddc84; --warn: #f5b642; --bad: #ff6b6b;
+  border: 0; background: #000; color: var(--fg); box-shadow: none; }
+.share.share-fs :is(.share-head, .share-bar):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.55); }
+
+/* the haze: a grey fog lying low over the foot of the screen, and wisps of smoke curling up out of it, each on its own
+   long cycle, widening and thinning out as they go; one in three has a breath of the pinch's green in it. A wisp is one
+   still picture (an SVG drawn once: strands bent by noise and blurred), so only its transform and opacity move. It starts
+   below the screen, so it comes in without a pop. They rise in steps, twenty-four a second, all on one beat (steps of a 24th of a
+   second from whole-second delays): smooth to the eye, and still not drawn again in every frame. A leaf of the pinch lies
+   still in the bottom corner, as faint as the fog. Eight wisps, four on a phone. */
+.ambient:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: block; }
+.ambient:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::before { content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to top, rgb(200 196 190 / .07), rgb(200 196 190 / .025) 30%, transparent 55%),
+    radial-gradient(60% 30% at 50% 105%, rgb(201 164 106 / .05), transparent); }
+.ambient > i:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { top: 100%; width: clamp(150px, 24vmin, 330px); aspect-ratio: 200 / 500; margin-left: calc(clamp(150px, 24vmin, 330px) / -2); opacity: 0;
+  background: var(--w) no-repeat center / contain; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='3'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M100 490C70 420 135 370 100 300S55 180 105 110S125 40 85 10' stroke-width='26' stroke-opacity='0.7'/><path d='M104 480C130 410 70 350 112 270S150 150 95 70' stroke-width='14' stroke-opacity='0.5'/></g></svg>"); --o: .3; --x: 4vw; --t: 40s; --n: 960; --d: 0s;
+  animation: fd-pueblo-haze-rise var(--t) steps(var(--n)) var(--d) infinite; animation-play-state: var(--ambient-play); }
+.ambient > i:nth-child(n+10):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: none; }
+.ambient > i:nth-child(1):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 18%; --t: 41s; --n: 984; --d: -3s; }
+.ambient > i:nth-child(2):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 42%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23b4d090' stop-opacity='.55'/><stop offset='1' stop-color='%23b4d090' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='5'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M95 490C125 430 60 360 100 290S145 170 90 100S70 30 120 5' stroke-width='24' stroke-opacity='0.7'/><path d='M90 470C60 400 120 330 85 250S60 120 110 60' stroke-width='12' stroke-opacity='0.5'/></g></svg>"); --x: -6vw; --t: 47s; --n: 1128; --d: -21s; }
+.ambient > i:nth-child(3):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 66%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='7'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M95 490C125 430 60 360 100 290S145 170 90 100S70 30 120 5' stroke-width='24' stroke-opacity='0.7'/><path d='M90 470C60 400 120 330 85 250S60 120 110 60' stroke-width='12' stroke-opacity='0.5'/></g></svg>"); --t: 38s; --n: 912; --d: -12s; }
+.ambient > i:nth-child(4):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 86%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='11'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M100 490C80 440 120 400 98 330S70 230 118 160S130 60 80 15' stroke-width='28' stroke-opacity='0.65'/><path d='M108 485C125 430 90 380 120 300' stroke-width='12' stroke-opacity='0.5'/><path d='M96 300C60 250 75 180 60 120' stroke-width='10' stroke-opacity='0.45'/></g></svg>"); --x: -8vw; --t: 52s; --n: 1248; --d: -37s; }
+.ambient > i:nth-child(5):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 30%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='11'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M100 490C80 440 120 400 98 330S70 230 118 160S130 60 80 15' stroke-width='28' stroke-opacity='0.65'/><path d='M108 485C125 430 90 380 120 300' stroke-width='12' stroke-opacity='0.5'/><path d='M96 300C60 250 75 180 60 120' stroke-width='10' stroke-opacity='0.45'/></g></svg>"); --x: 7vw; --t: 44s; --n: 1056; --d: -30s; }
+.ambient > i:nth-child(6):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 74%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23b4d090' stop-opacity='.55'/><stop offset='1' stop-color='%23b4d090' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='5'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M95 490C125 430 60 360 100 290S145 170 90 100S70 30 120 5' stroke-width='24' stroke-opacity='0.7'/><path d='M90 470C60 400 120 330 85 250S60 120 110 60' stroke-width='12' stroke-opacity='0.5'/></g></svg>"); --x: 3vw; --t: 50s; --n: 1200; --d: -6s; }
+.ambient > i:nth-child(7):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 54%; --w: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 500'><linearGradient id='g' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='%23d6d2cc' stop-opacity='0'/><stop offset='.25' stop-color='%23d6d2cc' stop-opacity='.9'/><stop offset='.6' stop-color='%23d6d2cc' stop-opacity='.55'/><stop offset='1' stop-color='%23d6d2cc' stop-opacity='0'/></linearGradient><filter id='s' x='-50%' y='-10%' width='200%' height='120%'><feTurbulence type='fractalNoise' baseFrequency='.005 .009' numOctaves='2' seed='7'/><feDisplacementMap in='SourceGraphic' scale='60' xChannelSelector='R' yChannelSelector='G'/><feGaussianBlur stdDeviation='8'/></filter><g filter='url(%23s)' fill='none' stroke='url(%23g)' stroke-linecap='round'><path d='M95 490C125 430 60 360 100 290S145 170 90 100S70 30 120 5' stroke-width='24' stroke-opacity='0.7'/><path d='M90 470C60 400 120 330 85 250S60 120 110 60' stroke-width='12' stroke-opacity='0.5'/></g></svg>"); --x: -3vw; --t: 43s; --n: 1032; --d: -26s; }
+.ambient > i:nth-child(8):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 8%; --x: 9vw; --t: 49s; --n: 1176; --d: -44s; }
+.ambient > i:nth-child(9):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { top: auto; left: auto; right: 3vmin; bottom: 2vmin; margin: 0; width: clamp(110px, 18vmin, 240px); aspect-ratio: 1; opacity: .08; transform: rotate(-14deg);
+  animation: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%238cc63f'><path transform='translate(50 78) rotate(0)' d='M0 0Q7 -18.9 0 -42Q-7 -18.9 0 0'/><path transform='translate(50 78) rotate(28)' d='M0 0Q6.5 -16.2 0 -36Q-6.5 -16.2 0 0'/><path transform='translate(50 78) rotate(-28)' d='M0 0Q6.5 -16.2 0 -36Q-6.5 -16.2 0 0'/><path transform='translate(50 78) rotate(58)' d='M0 0Q5.5 -12.6 0 -28Q-5.5 -12.6 0 0'/><path transform='translate(50 78) rotate(-58)' d='M0 0Q5.5 -12.6 0 -28Q-5.5 -12.6 0 0'/><path transform='translate(50 78) rotate(88)' d='M0 0Q4 -7.7 0 -17Q-4 -7.7 0 0'/><path transform='translate(50 78) rotate(-88)' d='M0 0Q4 -7.7 0 -17Q-4 -7.7 0 0'/><path d='M50 78L50 97' stroke='%238cc63f' stroke-width='2.2'/></svg>") no-repeat center / contain; }
+
+}
+@media (max-width: 700px) {
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+
+  .ambient > i:nth-child(n+5):not(:nth-child(9)):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: none; }
+  .ambient > i:nth-child(1):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 22%; }
+  .ambient > i:nth-child(4):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 80%; }
+
+}
+}
+/* one stretch, so the steps keep their 24th of a second: up past the top, drifting sideways, widening and thinning */
+@keyframes fd-pueblo-haze-rise {
+  0% { opacity: var(--o); transform: translate(0, 0) scale(1, 1); }
+  100% { opacity: 0; transform: translate(var(--x), -150vh) scale(1.9, 1.5); }
+}
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+
+/* A room's box, wherever it sits, is a corner of the smoky room: its grey, a fog lying along its bottom edge and a fleck
+   of green in it. The chat of a room in this look, inside a page of another, is the night with the fog at its foot,
+   held still. */
+:scope.room {
+  --room-ground: radial-gradient(circle at 88% 70%, rgb(140 198 63 / .45) 0 1px, transparent 1.8px),
+    linear-gradient(to top, rgb(200 196 190 / .09), transparent 70%),
+    var(--panel); }
+:scope:is(.chat, .chat-input) { --chat-ground:
+    linear-gradient(to top, rgb(200 196 190 / .07), rgb(200 196 190 / .025) 30%, transparent 55%),
+    var(--bg) fixed; }
+
+}
