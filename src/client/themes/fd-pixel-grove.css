@@ -1,0 +1,139 @@
+/* the face is cut on a grid of 8 pixels to the em, so its pixels are whole screen pixels only at 8px, 16px and so on:
+   drawn a seventh over its size, the app's 14px is its 16px, 21px its 24px and 7px its 8px */
+@font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 400; font-display: swap; size-adjust: 114.2857%;
+  src: url(./fonts/silkscreen-m8JXjfVPf62XiF7kO-i9YLNlaw.woff2) format('woff2'); }
+@font-face { font-family: 'Silkscreen'; font-style: normal; font-weight: 700; font-display: swap; size-adjust: 114.2857%;
+  src: url(./fonts/silkscreen-m8JUjfVPf62XiF7kO-i9aAhAfmyi2A.woff2) format('woff2'); }
+@scope ([data-theme="fd-pixel-grove"]) to ([data-theme]) {
+/* Pixel grove: after a pixel-art lock screen the owner liked. A clearing in a dark forest, drawn in big square pixels
+   (scripts/draw-pixel-grove.mjs draws it): light falling aslant through a gap in the canopy, a fall coming over a rock
+   and under a plank bridge into a pond of lily pads, the pond going on over the edge, flowers on its banks, a lantern,
+   fireflies. What labels (buttons, names, rooms) is set in a pixel face, in capitals; boxes are dark, square and outlined
+   in thin teal, as the screen's own buttons; what people write lies on dark plates, so the clearing can stay light.
+   Palette: Night #071310, Moss #11261f, Edge #2f6b5c, Pool #70dcbd, Petal #ee79a6, Leaf #8fdc7a, Lantern #ffcf74.
+   Fonts: Silkscreen (the pixel face, in fonts/), the system's sans for what people write.
+   Every rule is scoped to this theme; the app's own look and the other themes are untouched. */
+:scope[data-theme="fd-pixel-grove"] {
+  --bg: #071310; --panel: #0a1a17; --panel2: #11261f; --fg: #e4f1ea; --dim: #a3c2b6; --line: #2f6b5c;
+  --ok: #8fdc7a; --warn: #ffcf74; --bad: #ee79a6; --acc: #70dcbd;
+  --pg-pool: #70dcbd; --pg-petal: #ee79a6; --pg-link: #a1edd2; --pg-ink: #071310; --pg-plate: rgb(6 16 14 / .8);
+  --pg-pixel: 'Silkscreen', ui-monospace, 'DejaVu Sans Mono', monospace;
+  /* a shadow as pixel art casts it: hard, down and to the right */
+  --pg-shadow: 4px 4px 0 rgb(0 0 0 / .4);
+  /* an edge of dark pixels round letters that lie on the picture itself */
+  --pg-rim: 1px 0 0 #04100d, -1px 0 0 #04100d, 0 1px 0 #04100d, 0 -1px 0 #04100d, 1px 1px 0 #04100d;
+  font-family: system-ui, sans-serif; color-scheme: dark;
+}
+
+/* type: the pixel face, in capitals, for what labels; what people write stays in the plain face */
+:is(button, select, textarea, input) { font-family: inherit; }
+:is(h1, h2, h3, button:not(.link), .room-title, .msg-from, .unread, .new, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-family: var(--pg-pixel); text-transform: uppercase; letter-spacing: 1px; }
+.room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-size: 14px; font-weight: 400; }
+.msg-from:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-pool); font-weight: 400; }
+:is(.unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 7px; }
+/* headings and names at the sizes that fall on the face's grid, whatever the app gives them */
+h1:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 21px; }
+:is(h2, h3, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 14px; }
+button.play:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-weight: 400; }
+a:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-link); }
+:is(button.room-name, button.avatar):focus-visible:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { outline-color: var(--pg-pool); }
+
+/* shape: square, every box of it */
+:is(button:not(.avatar), input, select.picker, textarea) { border-radius: 0; }
+:is(.panel, .share, .warn, .banner, .chat-new, .plist.callbox, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], .unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
+:is(.room, .room > .room-head, .room-more, .room-menu button.link, .side-foot button.link, .themes .theme-choice, .who, .plist li, .plist em, .staged > li):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
+.avatar:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; color: var(--pg-pool); }
+button.avatar.own:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { border-radius: 0; }
+
+/* the colours styles.css writes for its own page, each taken from this palette */
+/* the update bar keeps nagging in the accent, as in every look: a tab stays on the old app until it is reloaded */
+.update:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-ink); }
+.update button:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-ink); color: var(--pg-pool); }
+.update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #11261f; }
+.unread:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
+/* the screen's buttons: dark, outlined, the colour of what they do in their line and their letters; filled once they are on */
+button.on:not(.link):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), select.picker option:checked:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); border-color: var(--pg-pool); color: var(--pg-ink); }
+button.join:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel); border-color: var(--pg-pool); color: var(--pg-pool); }
+button.join:hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); color: var(--pg-ink); }
+:is(button.leave, button.room-leave):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel); border-color: var(--pg-petal); color: var(--pg-petal); }
+:is(button.leave, button.room-leave):hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
+button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #3a3013; color: var(--warn); }
+/* the mic test fills its button while recording: a deep teal, so "Recording…" stays readable */
+.panel .mictest button.recording:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background-image: linear-gradient(#1a5c50, #1a5c50); }
+.new:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--warn); color: var(--pg-ink); }
+.warn:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), .banner-warn:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #3a3013; color: var(--warn); }
+.banner-bad:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #47202f; color: #ffb5d0; }
+.banner:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { box-shadow: var(--pg-shadow); }
+.chat-new:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel2); color: var(--fg); }
+.avatar.speaking:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { box-shadow: 0 0 0 2px var(--pg-pool); }
+.share-live:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-color: var(--pg-pool); box-shadow: 0 0 0 1px var(--pg-pool); }
+.share-head:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgba(0,0,0,.3); }
+.share-bar:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgba(0,0,0,.4); }
+:is(.panel, .profile[popover], .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], dialog.report, dialog.about):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { box-shadow: var(--pg-shadow); }
+:is(dialog.report, dialog.about):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::backdrop { background: rgba(3,9,8,.65); }
+.consent:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --bubble: var(--panel2); --bubble-fg: var(--fg); --bubble-dim: var(--dim); --bubble-link: var(--pg-link); }
+.consent .bubble:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; box-shadow: var(--pg-shadow); }
+/* the composer is only underlined, as the screen's own field */
+.chat-field > textarea:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; border-color: transparent; background: var(--pg-plate); box-shadow: 0 2px 0 var(--pg-pool); }
+/* the call is a box of the pond's colour, outlined */
+.plist.callbox:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgb(73 197 169 / .08); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* what is written lies on dark plates; the names over it, and the lines the app writes itself, keep an edge of dark pixels */
+.msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 3px 8px 4px; background: var(--pg-plate); }
+:is(.msg-from, .msg-at, .msg-roll, .chat-empty):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { text-shadow: var(--pg-rim); }
+.msg-at:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); opacity: .8; }
+.msg-sys:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-style: normal; }
+.msg-sys .msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 2px 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is(.msg-roll, .chat-empty):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-style: normal; }
+
+/* fullscreen share: always the black stage, so header and bar take light text whatever the page is */
+.share.share-fs:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --fg: #f2f2f2; --dim: #c8c8c8; --panel2: #2b2b2b; --line: #4a4a4a; --ok: #3ddc84; --warn: #f5b642; --bad: #ff6b6b;
+  border: 0; background: #000; color: var(--fg); box-shadow: none; }
+.share.share-fs :is(.share-head, .share-bar):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgba(0,0,0,.55); }
+
+/* behind the chat, the clearing: a picture of 320 by 180 pixels, each drawn as a square of whole screen pixels where
+   the browser can round (else of as many as make it fill), large enough to fill the chat beside the list of rooms. On a
+   phone, where the chat is the screen, its middle strip, with the falls. Over it two sheets of frames, shown in turn by
+   stepping their background's position: the water (falls running, rings on the pond, glints; eight frames a second, and
+   only the part of the picture that has water in it) and, over a veil that darkens the picture a little for the words,
+   the fireflies and the motes in the light (four a second). Everything steps on the one beat of an eighth of a second,
+   so the screen is drawn again eight times a second, not sixty.
+   A pixel's size is rounded up from a hair under what fills: a screen 1080 high is exactly 6 to the pixel, which the
+   browser's arithmetic may make a hair more, and 7 would cut the picture's top and foot off. Where the picture lies is
+   counted in lengths alone, no percent: a browser works a sum with a percent in it out later and by other arithmetic,
+   and the water would lie beside its falls whenever the two disagreed. */
+.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: block; background: #050e0c; image-rendering: crisp-edges; image-rendering: pixelated;
+  --pg-side: 300px; --pg-mid: 160; --pg-fit: max((100vw - var(--pg-side)) / 320, 100vh / 180); --pg-px: var(--pg-fit);
+  --pg-left: calc(50vw + var(--pg-side) / 2 - var(--pg-px) * var(--pg-mid)); --pg-top: calc(50vh - var(--pg-px) * 90); }
+@supports (width: round(up, 1px, 1px)) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-px: round(up, var(--pg-fit) - .01px, 1px); } }
+/* a phone shows the picture from a little right of its middle, where the falls are: it then reaches 150 of its pixels to
+   the right of the screen's middle, not 160, and has to be the larger for it on a screen wider than it is high */
+@media (max-width: 700px) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-side: 0px; --pg-mid: 170; --pg-fit: max(100vw / 300, 100vh / 180); } }
+.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::before, .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { content: ''; position: absolute; left: var(--pg-left); top: var(--pg-top); width: calc(var(--pg-px) * 320); height: calc(var(--pg-px) * 180); }
+.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::before { background: url(./pixel-grove/scene.png) 0 0 / 100% 100% no-repeat; }
+.ambient > i:nth-child(1):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { left: calc(var(--pg-left) + var(--pg-px) * 96); top: calc(var(--pg-top) + var(--pg-px) * 24); width: calc(var(--pg-px) * 160); height: calc(var(--pg-px) * 156);
+  background: url(./pixel-grove/water.png) 0 0 / 800% 100% no-repeat;
+  animation: fd-pixel-grove-water 1s steps(8) infinite; animation-play-state: var(--ambient-play); }
+.ambient > i:nth-child(2):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(5 14 12 / .22), rgb(5 14 12 / .34) 55%, rgb(5 14 12 / .55)); }
+.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { background: url(./pixel-grove/life.png) 0 0 / 800% 400% no-repeat;
+  animation: fd-pixel-grove-life 2s steps(8) infinite, fd-pixel-grove-lives 8s steps(4) infinite; animation-play-state: var(--ambient-play); }
+.ambient > i:nth-child(n+3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: none; }
+
+}
+/* a sheet's frames lie side by side, each as wide as its box: a background's position in percent places the picture by
+   what it is wider than the box, so frame n of 8 is at n sevenths, and the step after the last (8 sevenths) is never
+   shown. The sheet of the fireflies has four such rows, gone through one after the other. */
+@keyframes fd-pixel-grove-water { to { background-position-x: 114.2857%; } }
+@keyframes fd-pixel-grove-life { to { background-position-x: 114.2857%; } }
+@keyframes fd-pixel-grove-lives { to { background-position-y: 133.3333%; } }
+@scope ([data-theme="fd-pixel-grove"]) to ([data-theme]) {
+
+/* A room's box, wherever it sits, is a dark panel with the pond's light at its foot. The chat of a room in this look,
+   inside a page of another, is the clearing held still under its veil; its pixels stay square, what is in the chat
+   (pictures, faces) is drawn as ever. */
+:scope.room {
+  --room-ground: linear-gradient(to top, rgb(73 197 169 / .1), transparent 70%), var(--panel); }
+:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(5 14 12 / .34), rgb(5 14 12 / .55)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
+:scope:is(.chat, .chat-input) > * { image-rendering: auto; }
+
+}
