@@ -1,0 +1,116 @@
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+/* Pueblo haze: made for a friend who rolls his own, Pueblo with a pinch of weed in it.
+   Dark and warm as a pouch of fine-cut: tobacco-brown night, rolling-paper cream text, cured-leaf gold for what is on,
+   and a pinch of fresh green for the voices and the links. Slow smoke rises across the screen behind everything.
+   Palette: Pouch #1d1611, Fine-cut #e0a84a, Rolling paper #f1e4cc, Pinch #8cc63f. Fonts: Rockwell/slab serif headers, system sans body.
+   Every rule is scoped to this theme; the app's own look and the other themes are untouched. */
+:scope[data-theme="fd-pueblo-haze"] {
+  --bg: #1d1611; --panel: #261d16; --panel2: #33271e; --fg: #f1e4cc; --dim: #b9a585; --line: #4b3a2b;
+  --ok: #8cc63f; --warn: #f0c75a; --bad: #ff6f6f; --acc: #e0a84a; --ph-link: #a6d86a;
+  --ph-on-acc: #1d1611; --ph-on-ok: #142006; --ph-on-bad: #260808;
+  --ph-warn-bg: #43381a; --ph-warn-fg: #f0c75a; --ph-bad-bg: #4a1e1e; --ph-bad-fg: #ff8a8a;
+  --ph-new-bg: #8cc63f; --ph-on-new: #142006;
+  --ph-shadow: 0 4px 16px rgba(0,0,0,.5); --ph-shadow-lg: 0 12px 34px rgba(0,0,0,.55);
+  --ph-head: Rockwell, "Roboto Slab", "Zilla Slab", "DejaVu Serif", Georgia, serif;
+  font-family: system-ui, sans-serif; color-scheme: dark;
+}
+
+/* type: the slab face on headings, room names and the names on the profile card */
+:is(h1, h2, h3, .room-title, .profile-name strong, .consent .hello):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { font-family: var(--ph-head); font-weight: 700; }
+:is(button, select, textarea) { font-family: inherit; }
+a:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-link); }
+.msg-from:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: #e9b866; font-family: var(--ph-head); }
+:is(button.room-name, button.avatar):focus-visible:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { outline-color: var(--ph-link); }
+
+/* shape: rounded like a rolled paper */
+:is(button:not(.avatar), input, select.picker, textarea) { border-radius: 12px; }
+:is(.panel, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-radius: 12px; }
+.share.share-fs:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-radius: 0; }
+
+/* the colours styles.css writes for its dark page, each taken from this palette */
+.update:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-acc); }
+.update button:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), .update button:hover:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-on-acc); color: var(--acc); }
+.unread:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), button.on:not(.link):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), select.picker option:checked:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-acc); }
+button.join:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-ok); }
+:is(button.leave, button.room-leave):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-on-bad); }
+button.unblock:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-warn-bg); color: var(--ph-warn-fg); }
+/* the mic test fills its button while recording: a deep leaf green, so "Recording…" stays readable */
+.panel .mictest button.recording:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background-image: linear-gradient(#3f5f1c, #3f5f1c); }
+.new:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-new-bg); color: var(--ph-on-new); }
+.warn:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *), .banner-warn:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-warn-bg); color: var(--ph-warn-fg); }
+.banner-bad:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: var(--ph-bad-bg); color: var(--ph-bad-fg); }
+.banner:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow); }
+.chat-new:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: color-mix(in srgb, var(--panel2) 92%, transparent); }
+.avatar:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: #3e3024; color: #f3cf8d; }
+.avatar.speaking:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: 0 0 0 2px var(--ok), 0 0 16px rgba(140,198,63,.5); }
+.share-head:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.28); }
+.share-bar:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.38); }
+.share-live:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-color: var(--ok); box-shadow: 0 0 20px rgba(140,198,63,.25); }
+:is(.profile[popover], .emoji-picker[popover]):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow-lg); }
+:is(dialog.report, dialog.about):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::backdrop { background: rgba(12,8,5,.65); }
+.consent:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { --bubble: #3e3024; --bubble-fg: #f1e4cc; --bubble-dim: #cdbb9c; --bubble-link: #a6d86a; }
+.consent .bubble:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { box-shadow: var(--ph-shadow-lg); }
+.room:where(:scope).selected .room-title:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-link); }
+.chat-field > textarea:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-radius: var(--field-pill); padding-left: 14px; }
+
+/* fullscreen share: always the black stage, so header and bar take light text whatever the page is */
+.share.share-fs:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { --fg: #f2f2f2; --dim: #c8c8c8; --panel2: #2b2b2b; --line: #4a4a4a; --ok: #3ddc84; --warn: #f5b642; --bad: #ff6b6b;
+  border: 0; background: #000; color: var(--fg); box-shadow: none; }
+.share.share-fs :is(.share-head, .share-bar):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { background: rgba(0,0,0,.55); }
+
+/* the haze: a faint ember glow at the foot of the screen, and puffs of smoke rising from it, each on its own long cycle,
+   swelling and thinning out as they go up; one in three carries the green of the pinch. Dim on purpose: no puff is more
+   than 13 % of its colour at its heart. A puff starts below the screen, so it comes in without a pop. They rise in steps,
+   four a second, all on one beat (steps of a quarter second from whole-second delays): the screen is drawn again four
+   times a second, not sixty. A leaf of the pinch lies still in the bottom corner, as faint as the smoke. Eight puffs,
+   four on a phone. */
+.ambient:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: block; }
+.ambient:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *)::before { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(80% 45% at 50% 110%, rgb(224 168 74 / .09), rgb(190 90 40 / .035) 55%, transparent),
+    radial-gradient(40% 30% at 85% 100%, rgb(140 198 63 / .04), transparent); }
+.ambient > i:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { top: 100%; width: clamp(200px, 38vmin, 520px); aspect-ratio: 1; margin-left: calc(clamp(200px, 38vmin, 520px) / -2); border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgb(var(--c) / .13), rgb(var(--c) / .05) 55%, rgb(var(--c) / 0));
+  --c: 214 200 180; --x: 6vw; --t: 40s; --n: 160; --d: 0s;
+  animation: fd-pueblo-haze-rise var(--t) steps(var(--n)) var(--d) infinite; animation-play-state: var(--ambient-play); }
+.ambient > i:nth-child(n+10):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: none; }
+.ambient > i:nth-child(1):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 18%; --t: 41s; --n: 164; --d: -3s; }
+.ambient > i:nth-child(2):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 42%; --c: 170 205 135; --x: -8vw; --t: 47s; --n: 188; --d: -21s; }
+.ambient > i:nth-child(3):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 66%; --t: 38s; --n: 152; --d: -12s; }
+.ambient > i:nth-child(4):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 86%; --x: -10vw; --t: 52s; --n: 208; --d: -37s; }
+.ambient > i:nth-child(5):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 30%; --x: 9vw; --t: 44s; --n: 176; --d: -30s; }
+.ambient > i:nth-child(6):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 74%; --c: 170 205 135; --x: 5vw; --t: 50s; --n: 200; --d: -6s; }
+.ambient > i:nth-child(7):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 54%; --x: -4vw; --t: 43s; --n: 172; --d: -26s; }
+.ambient > i:nth-child(8):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 8%; --x: 12vw; --t: 49s; --n: 196; --d: -44s; }
+.ambient > i:nth-child(9):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { top: auto; left: auto; right: 3vmin; bottom: 2vmin; margin: 0; width: clamp(110px, 18vmin, 240px); border-radius: 0; opacity: .07; transform: rotate(-14deg);
+  animation: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%238cc63f'><path transform='translate(50 78) rotate(0)' d='M0 0Q7 -18.9 0 -42Q-7 -18.9 0 0'/><path transform='translate(50 78) rotate(28)' d='M0 0Q6.5 -16.2 0 -36Q-6.5 -16.2 0 0'/><path transform='translate(50 78) rotate(-28)' d='M0 0Q6.5 -16.2 0 -36Q-6.5 -16.2 0 0'/><path transform='translate(50 78) rotate(58)' d='M0 0Q5.5 -12.6 0 -28Q-5.5 -12.6 0 0'/><path transform='translate(50 78) rotate(-58)' d='M0 0Q5.5 -12.6 0 -28Q-5.5 -12.6 0 0'/><path transform='translate(50 78) rotate(88)' d='M0 0Q4 -7.7 0 -17Q-4 -7.7 0 0'/><path transform='translate(50 78) rotate(-88)' d='M0 0Q4 -7.7 0 -17Q-4 -7.7 0 0'/><path d='M50 78L50 97' stroke='%238cc63f' stroke-width='2.2'/></svg>") no-repeat center / contain; }
+
+}
+@media (max-width: 700px) {
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+
+  .ambient > i:nth-child(n+5):not(:nth-child(9)):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { display: none; }
+  .ambient > i:nth-child(1):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 24%; }
+  .ambient > i:nth-child(4):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { left: 78%; }
+
+}
+}
+/* one stretch, so the steps keep their quarter second: up past the top, drifting sideways, swelling and thinning */
+@keyframes fd-pueblo-haze-rise {
+  0% { opacity: 1; transform: translate(0, 0) scale(.6) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--x), -135vh) scale(2.1) rotate(40deg); }
+}
+@scope ([data-theme="fd-pueblo-haze"]) to ([data-theme]) {
+
+/* A room's box, wherever it sits, is the inside of the pouch: the brown of the page, a cured-gold warmth at its bottom
+   edge and a fleck of green in it. The chat of a room in this look, inside a page of another, is the night with the
+   ember glow at its foot, held still. */
+:scope.room {
+  --room-ground: radial-gradient(circle at 88% 70%, rgb(140 198 63 / .45) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 71% 40%, rgb(224 168 74 / .35) 0 .8px, transparent 1.4px),
+    radial-gradient(120% 100% at 30% 135%, rgb(224 168 74 / .16), rgb(140 198 63 / .05) 55%, transparent 80%),
+    var(--panel); }
+:scope:is(.chat, .chat-input) { --chat-ground:
+    radial-gradient(80% 45% at 50% 110%, rgb(224 168 74 / .09), rgb(190 90 40 / .035) 55%, transparent),
+    var(--bg) fixed; }
+
+}
