@@ -16,3 +16,11 @@ so the evaluate throws, and `expect.poll` gives up on a thrown error rather than
 Playwright 1.64.1 calls the function outside its try). Fix: the test's `mode()` reads nothing until the page has its hooks
 (`hasHooks()`), so the poll waits. Every other reload in `e2e/` is followed by a wait on the room list (a join,
 `connected()`), and by the time the room list is up `__dave` is too, so this test was the only one exposed.
+
+## Comments
+- 2026-12-09 (game/solid-tear, PR #234): seen before #238, too, always in Firefox on Solid's development build, both
+  tries each time: the weekly run 47870039570 (12-07, shard 7) on the test before this one (`settings.spec.ts:90`
+  "ticket 104: every friend starts on Light once…"), and run 48301809561 (dispatched `solid_dev`, shard 7) on
+  `settings.spec.ts:97` "every friend moves back to Full once…". There the dev build's top-level import of Solid's
+  diagnostics (`index.tsx`) delays the hooks further. The same fix, made on that branch, was green there: run
+  48303679743, the whole suite on the dev build, and run 48425040551 on this test in both engines.

@@ -47,18 +47,25 @@ export function createGame(room: Room, identity: LocalIdentity, textKey: CryptoK
   }, { equals: (a, b) => a.length === b.length && a.every((g, i) => sameGame(g, b[i]!)) });
   /** The call's game of a kind; null while nobody plays one. */
   const of = (name: GameName): Game | null => all().find((g) => g.game === name) ?? null;
-  /** Who plays the call's game of a kind: friends in the call who declare it, and me while I do. */
+  /** The kind of game I play; null for none. Moving over to another game of it is no change here. */
+  const kind = createMemo((): GameName | null => mine()?.game ?? null);
+  /**
+   * Who plays the call's game of a kind: friends in the call who declare it, and me while I play that kind. Mine is the
+   * call's game of its kind or about to be: a later one of the same kind moves over (below), so I count in the call's.
+   */
   const membersOf = (name: GameName): string[] => {
     const g = of(name);
     if (!g) return [];
     const keys = [...games().entries()].filter(([key, d]) => key !== me && sameGame(d, g)).map(([key]) => key);
-    const own = mine();
-    return own && sameGame(own, g) ? [...keys, me] : keys;
+    return kind() === name ? [...keys, me] : keys;
   };
   /** The call's game of the kind I play: mine, unless I am to move over to another of its kind. */
   const ofMine = createMemo((): Game | null => { const own = mine(); return own ? of(own.game) : null; }, { equals: sameGame });
-  /** Who plays mine. */
-  const members = createMemo((): string[] => { const own = mine(); return own ? membersOf(own.game) : []; }, { equals: (a, b) => a.length === b.length && a.every((k, i) => k === b[i]) });
+  /**
+   * Who plays mine. Read through `kind`, not `mine`: the move-over writes `mine` a pass after `games` brought the other
+   * game, and a list read from both would show that pass the call's players without me (ticket 108).
+   */
+  const members = createMemo((): string[] => { const k = kind(); return k ? membersOf(k) : []; }, { equals: (a, b) => a.length === b.length && a.every((k, i) => k === b[i]) });
 
   let sealing = 0;
   const declare = (g: Game | null): void => {
@@ -74,8 +81,9 @@ export function createGame(room: Room, identity: LocalIdentity, textKey: CryptoK
   createEffect(ofMine, (g) => { const own = untrack(mine); if (own && g && !sameGame(own, g)) declare(g); });
   // Out of the call, out of the game: the Room forgets it with my place in the call.
   createEffect(inCall, (on) => { if (!on && untrack(mine)) { setMine(null); sealing++; } });
-  // The links follow who plays: to every other player while I play, to nobody when I do not.
-  createEffect(() => ({ g: mine(), m: members() }), ({ g, m }) => { room.gameLinks.play(g ? g.id : null, m); });
+  // The links follow who plays: to every other player while I play, to nobody when I do not. The call's game of my kind,
+  // so a move-over links to its players at once, not first to them under the id of the game I leave.
+  createEffect(() => ({ g: ofMine(), m: members() }), ({ g, m }) => { room.gameLinks.play(g ? g.id : null, m); });
   onCleanup(() => room.gameLinks.play(null, []));
 
   return {
@@ -86,7 +94,7 @@ export function createGame(room: Room, identity: LocalIdentity, textKey: CryptoK
     of,
     membersOf,
     /** The kind of game I play; null for none. */
-    playing: (): GameName | null => mine()?.game ?? null,
+    playing: kind,
     /** The game I play, as I declare it; null for none. */
     mine: (): Game | null => mine(),
     /** Starts `name` for the call, unless one of that kind goes on already: I join that instead. Out of mine, if I play another. */
