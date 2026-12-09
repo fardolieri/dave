@@ -145,9 +145,14 @@ export const LOCAL = {
     fixtures: { '2026-12-06, a pick of three': '{"mode":"full","oldOn":true}' },
   },
   noiseRemovalPick: {
-    about: "The noise removal picked in the Audio panel, as `noiseRemoval` was, under a key of its own since 2026-12-07 (core/settings.ts `noiseRemovalFrom`, client/call.ts). Nothing stored is the one-time switch back to Full: everyone, whatever `audioSettings` or `noiseRemoval` say, stored at once. `noiseRemoval` is left as it was, for a rollback to the app of the day on Light.",
+    about: "The noise removal picked in the Audio panel, as `noiseRemoval` was, under a key of its own from 2026-12-07 (read by the app of 2026-12-07 to 2026-12-09 only: `noiseRemovalChoice` since). Nothing stored was the one-time switch back to Full: everyone, whatever `audioSettings` or `noiseRemoval` said, stored at once. `noiseRemoval` is left as it was, for a rollback to the app of the day on Light.",
     parse: parseNoiseRemovalPick,
     fixtures: { '2026-12-07, back to Full': '{"mode":"light","oldOn":true}' },
+  },
+  noiseRemovalChoice: {
+    about: "The noise removal picked in the Audio panel, as `noiseRemovalPick` was, under a key of its own since 2026-12-09 (core/settings.ts `noiseRemovalFrom`, client/call.ts). Nothing stored is the one-time switch to Light, RNNoise on its 8-bit weights (ticket 106): everyone, whatever `audioSettings`, `noiseRemoval` or `noiseRemovalPick` say, stored at once. The older keys are left as they were, for a rollback.",
+    parse: parseNoiseRemovalPick,
+    fixtures: { '2026-12-09, onto the 8-bit Light': '{"mode":"full","oldOn":true}' },
   },
   unsent: {
     about: 'My own texts the Room has not brought back yet, per room id, sent again after a reload (core/unsent.ts, client/history.ts).',

@@ -49,6 +49,9 @@ at 43; another Full at about 20 and that Light at 4. The first runs script slowl
   device. The pick and its stored key are as they were: a friend on Light gets the new Light.
 - `rnnoise-bench.yml` runs on pushes to `rnnoise/*` and by hand; it gates nothing. It checks both committed modules are
   what the variants rebuild, and times each with V8 as it runs wasm and held to its baseline compiler (`--liftoff-only`).
+- 2026-12-09 (Daniel's call, rage deploy): Light is everyone's default. Every friend moves to it once, on the first
+  load after the deploy, those who had picked Full or Off too; a pick made after is kept. The pick moved to a new key,
+  `noiseRemovalChoice` (`core/settings.ts` `noiseRemovalFrom`); `noiseRemovalPick` and `noiseRemoval` stay as they were.
 
 ## Not verified
 - On a phone: whether the smaller weights help a phone whose caches are small, as the runners' are not. The field data
