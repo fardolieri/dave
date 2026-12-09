@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-07T22:48 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-09T12:51 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 157, branch 181.
+Runs recorded: preview 153, branch 182.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -18,6 +18,7 @@ Runs recorded: preview 157, branch 181.
 | 2 | 2 | preview 1, branch 1 | skid.spec.ts › skid: a race counted down on the grid, each kart seen by the other, places on both screens, ended when one leaves | Alice held on the grid through the countdown | [11-22](https://github.com/fardolieri/dave/actions/runs/45047144263/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/45061133654/attempts/1) | 93 |
 | 2 | 2 | preview 2 | attachment.spec.ts › ADR 0009: a picture sent while nobody else was there comes from the server, sealed, once its sender is gone | expect(received).toBe(expected) // Object.is equality | [11-13](https://github.com/fardolieri/dave/actions/runs/43480133149/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/44967075281/attempts/1) | 81 |
 | 2 | 2 | preview 2 | attachment.spec.ts › a picture that could not be pulled while its sender was frozen is pulled once she is back | expect(received).not.toContain(expected) // indexOf | [11-12](https://github.com/fardolieri/dave/actions/runs/43127137009/attempts/1) | [11-17](https://github.com/fardolieri/dave/actions/runs/44151462674/attempts/1) | 51 |
+| 1 | 1 | preview 1 | resilience.spec.ts › after a stalled attempt the rebuild goes through the TURN relay, and both sides take it (ticket 22) | console warnings, errors or exceptions nobody expected: Alice: error: [JavaScript Error: \"WebRTC: ICE failed, see about:webrtc for more details\"] | [12-09](https://github.com/fardolieri/dave/actions/runs/48304914517/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48304914517/attempts/1) |  |
 | 1 | 1 | preview 1 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) |  |
 | 1 | 1 | preview 1 | party.spec.ts › a watch party: started from a card, joined from its tile, played, paused, sought and sped up by anyone in it, in step | expect(received).toBe(expected) // Object.is equality | [12-05](https://github.com/fardolieri/dave/actions/runs/47540551675/attempts/1) | [12-05](https://github.com/fardolieri/dave/actions/runs/47540551675/attempts/1) | 101 |
 | 1 | 1 | preview 1 | attachment.spec.ts › every friend gets the pictures of a busy holder by itself, once her places free | console warnings, errors or exceptions nobody expected: Carol: error: Failed to load resource: the server responded with a status of 404 () (https://dave-pr-219 | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) |  |
