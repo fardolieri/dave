@@ -1,4 +1,5 @@
-import { createSignal, untrack } from 'solid-js';
+import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
+import { windowFocused } from './focus';
 import posthog from './posthog';
 import { local } from './storage';
 
@@ -74,6 +75,9 @@ const apply = (name: string): void => {
   posthog.register({ theme: name || 'default' });
 };
 apply(theme());
+// A look's moving background stands still while the friend is not looking: the tab hidden, or another window or app in
+// front of it (styles.css, --ambient-play). A hidden tab draws nothing anyway; a window left visible behind another kept on.
+createRoot(() => createEffect(windowFocused, (focused) => { document.documentElement.toggleAttribute('data-away', !focused); }));
 /** Since when the page wears its look; null for one this browser had kept from an earlier visit. */
 let pickedAt: number | null = null;
 let shownRoom: string | null = null;
