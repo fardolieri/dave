@@ -1600,12 +1600,6 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       setLines([]);
       noneUnread();
     },
-    /**
-     * A file this browser knows of from elsewhere, as if announced here: shown from the store if it keeps it, else pulled
-     * from whoever here has it, on a click unless `byItself`; and served to whoever here asks. For a conversation's files
-     * from before rooms of two (client/privates.ts), whose room of two is where they are now.
-     */
-    knowFile: (file: FileMeta, from: string, byItself: boolean): void => { void historyLoaded.catch(() => {}).then(() => arrived(file, from, byItself)); },
     /** My texts and files not sent yet go unsent: their conversation was deleted (client/privates.ts). */
     dropUnsent: (): void => {
       if (unconfirmed.length) { unconfirmed.length = 0; unconfirmedChanged(); }

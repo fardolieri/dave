@@ -386,54 +386,40 @@ test('ADR 0011: the server sees a room of two keys found in no other room, not w
   expect(auths.find((a) => a.publicKey === aliceIs)?.privateTexts, 'published where friends meet, to derive rooms of two from').toBeDefined();
 });
 
-test('ADR 0011: a conversation from before rooms of two is still there, its new texts after it', async ({ crowd }) => {
+// Server-history ticket 05: four weeks after rooms of two (#126, 2026-11-09) every conversation from before them read
+// as empty, so what that app kept of them goes from the browser as the app starts.
+test('what the app from before rooms of two kept of a conversation is deleted on start, and the conversation is its room of two\'s', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   await bob.settledOnline('Alice', 'Bob');
   const aliceIs = alice.wire.frames<{ you: { publicKey: string; fingerprint: string } }>('down', 'welcome')[0]!.you;
-  // What Bob's browser kept of their conversation before (ADR 0007), as that app wrote it.
-  await bob.page.evaluate(async (a) => {
+  const oldKey = `private:${aliceIs.publicKey}`;
+  // As that app wrote it in Bob's browser (ADR 0007): the conversation, a text that waited to go, an unread count.
+  await bob.page.evaluate(async ({ a, oldKey }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('dave'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
     const put = (k: string, v: unknown) => new Promise((resolve) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = resolve; });
     const friend = { publicKey: a.publicKey, fingerprint: a.fingerprint, name: 'Alice' };
-    await put(`private:${a.publicKey}`, [{ from: friend, text: 'from before', at: Date.now() - 3600_000, id: '0a1b2c3d4e5f60718293a4b5' }]);
+    await put(oldKey, [{ from: friend, text: 'from before', at: Date.now() - 3600_000, id: '0a1b2c3d4e5f60718293a4b5' }]);
     await put('privateThreads', [{ friend, at: Date.now() - 3600_000 }]);
     db.close();
-  }, aliceIs);
+    localStorage.setItem('dave.unsentPrivate', JSON.stringify({ roomA: [{ id: '1a1b2c3d4e5f60718293a4b5', to: friend, text: 'waited to go', at: Date.now() - 60_000 }] }));
+    localStorage.setItem('dave.unreadPrivate', JSON.stringify({ [a.publicKey]: 2 }));
+  }, { a: aliceIs, oldKey });
   await bob.page.reload();
   await bob.connected();
+  const left = () => bob.page.evaluate(async (oldKey) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('dave'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const keys = await new Promise<IDBValidKey[]>((resolve) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => resolve(r.result); });
+    db.close();
+    return { idb: keys.filter((k) => k === oldKey || k === 'privateThreads'), local: ['dave.unsentPrivate', 'dave.unreadPrivate'].filter((k) => localStorage.getItem(k) !== null) };
+  }, oldKey);
+  // The list of conversations stays: it is the rooms of two's too.
+  await expect.poll(left).toEqual({ idb: ['privateThreads'], local: [] });
   await openFromList(bob, 'Alice');
-  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'from before' }]);
   await openFromOnline(alice, 'Bob');
   await alice.composer.fill('and now');
   await alice.composer.press('Enter');
-  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'from before' }, { from: 'Alice', text: 'and now' }]);
-});
-
-// Nov 2026, review of #126: my private texts that waited to go from before rooms of two (`unsentPrivate`, left as it was)
-// were taken into the room of two on every start, unless it had them waiting or in its history. Deleting the conversation
-// empties its history, and the next start sent them again.
-test('regression: a private text that waited from before rooms of two does not go again after the conversation is deleted', async ({ crowd }) => {
-  const alice = await crowd.open('Alice');
-  const bob = await crowd.open('Bob');
-  await alice.settledOnline('Alice', 'Bob');
-  const bobIs = bob.wire.frames<{ you: { publicKey: string; fingerprint: string } }>('down', 'welcome')[0]!.you;
-  // As that app wrote it: waiting to go through a room both are in, a minute ago.
-  await alice.page.evaluate((b) => localStorage.setItem('dave.unsentPrivate', JSON.stringify({
-    [b.room]: [{ id: '0a1b2c3d4e5f60718293a4b5', to: { publicKey: b.publicKey, fingerprint: b.fingerprint, name: 'Bob' }, text: 'waited to go', at: Date.now() - 60_000 }],
-  })), { ...bobIs, room: 'roomA' });
-  await alice.page.reload();
-  await alice.connected();
-  await openFromOnline(alice, 'Bob');
-  await expect.poll(() => conversation(alice)).toEqual([{ from: 'Alice', text: 'waited to go' }]);
-  await alice.page.locator('.private-head').getByRole('button', { name: 'Delete conversation' }).click();
-  await alice.page.locator('dialog.clear').getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect.poll(() => conversation(alice)).toEqual([]);
-  await alice.page.reload();
-  await alice.connected();
-  await openFromOnline(alice, 'Bob');
-  // Written after the start: what was taken in at the start would have gone before it.
-  await alice.composer.fill('only this');
-  await alice.composer.press('Enter');
-  await expect.poll(() => conversation(alice)).toEqual([{ from: 'Alice', text: 'only this' }]);
+  // Neither the old texts nor the one that waited: only the room of two's.
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'and now' }]);
+  await expect.poll(() => conversation(alice)).toEqual([{ from: 'Alice', text: 'and now' }]);
 });

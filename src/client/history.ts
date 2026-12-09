@@ -3,7 +3,7 @@ import { mergeByAt, type PrivateThread, type StoredText } from '../core/chatlog'
 import { held, localBudget, textsMay } from './budget';
 import { IDB } from '../core/storedstate';
 import { FROM_JOIN, withinKeep } from '../core/kept';
-import { UNSENT_MAX, type UnsentPrivate, type UnsentText } from '../core/unsent';
+import { UNSENT_MAX, type UnsentText } from '../core/unsent';
 import type { Identity } from '../core/protocol';
 
 /** A delete from the server's history asked up to when the Room gets the ask (`forgettingOf`), not up to a time. */
@@ -28,7 +28,7 @@ const keyFor = (roomId: string): `history:${string}` => `history:${roomId}`;
 /** Before rooms, this browser kept one history under a single key. */
 const LEGACY_KEY = 'history';
 
-type HistoryKey = `history:${string}` | `private:${string}`;
+type HistoryKey = `history:${string}`;
 /** Each history's size, as JSON, and its oldest text's time, as last read or written: what the budget counts. */
 const sizes = new Map<HistoryKey, { bytes: number; oldest: number }>();
 function note(key: HistoryKey, list: readonly StoredText[]): void {
@@ -84,12 +84,11 @@ export function appendHistory(roomId: string, ...m: StoredText[]): Promise<void>
 }
 
 /** Several in one read and one write: a sync's batch (ADR 0009). */
-function appendTo(key: `history:${string}` | `private:${string}`, items: StoredText[]): Promise<void> {
+function appendTo(key: HistoryKey, items: StoredText[]): Promise<void> {
   chain = chain.then(async () => {
     const list = await read(key);
-    // By writer and id; by writer and time only a room's texts from before ids (`lineKey`), which no server sends again:
-    // a private conversation's come through several rooms, each with its own clock.
-    const keys = (m: StoredText) => (m.id !== undefined ? [`id ${m.from.publicKey}:${m.id}`] : key.startsWith('private:') ? [] : [`at ${textKey(m)}`]);
+    // By writer and id; by writer and time only a room's texts from before ids (`lineKey`), which no server sends again.
+    const keys = (m: StoredText) => (m.id !== undefined ? [`id ${m.from.publicKey}:${m.id}`] : [`at ${textKey(m)}`]);
     const held = new Set(list.flatMap(keys));
     // Each against the history and the batch's earlier ones it keeps, as one by one did.
     const fresh = items.filter((m) => {
@@ -99,30 +98,16 @@ function appendTo(key: `history:${string}` | `private:${string}`, items: StoredT
       return true;
     });
     if (!fresh.length) return;
-    // A room's texts by the Room's clock, those the server's history brought too; a private conversation's as they came.
-    const next = key.startsWith('private:') ? [...list, ...fresh] : mergeByAt(list, fresh);
-    await write(key, next);
+    // By the Room's clock, those the server's history brought too.
+    await write(key, mergeByAt(list, fresh));
     await makeRoom();
   }).catch((e) => console.warn('history write failed', e));
   return chain;
 }
 
-/**
- * My private conversation with a friend (ADR 0007), by their key: kept like a room's history, apart from every room.
- * Read after the writes queued before it, so a conversation deleted a moment ago reads as empty.
- */
-export function loadPrivate(friend: string): Promise<StoredText[]> {
-  const read_ = chain.then(() => read(`private:${friend}`));
-  chain = read_.then(() => {}, () => {});
-  return read_;
-}
-export const appendPrivate = (friend: string, m: StoredText): Promise<void> => appendTo(`private:${friend}`, [m]);
-
-/** Deletes a private conversation from this browser: its texts and its place in the list. */
+/** Deletes a private conversation's place in the list; its texts are its room of two's (client/privates.ts). */
 export function forgetPrivate(friend: string): Promise<void> {
   chain = chain.then(async () => {
-    await idbDelete(`private:${friend}`);
-    note(`private:${friend}`, []);
     await idbSet('privateThreads', (await readThreads()).filter((t) => t.friend.publicKey !== friend));
   }).catch((e) => console.warn('private conversation delete failed', e));
   return chain;
@@ -130,7 +115,7 @@ export function forgetPrivate(friend: string): Promise<void> {
 
 /** My private conversations, most recent first (core/chatlog.ts). */
 const readThreads = async (): Promise<PrivateThread[]> => IDB.privateThreads.parse(await idbGet<unknown>('privateThreads'));
-/** Read after the writes queued before it, like `loadPrivate`. */
+/** Read after the writes queued before it, so a conversation deleted a moment ago is not listed. */
 export function loadPrivateThreads(): Promise<PrivateThread[]> {
   const read_ = chain.then(readThreads);
   chain = read_.then(() => {}, () => {});
@@ -229,18 +214,7 @@ export function keepUnsent(roomId: string, texts: UnsentText[]): void {
   else local.remove('unsent');
 }
 
-export const forgetUnsent = (roomId: string): void => { keepUnsent(roomId, []); keepUnsentPrivate(roomId, []); };
-
-/** My private texts in a room not back from the Room yet (ADR 0007), as a reload finds them; kept like `unsent`. */
-export const loadUnsentPrivate = (roomId: string): UnsentPrivate[] => local.read('unsentPrivate')[roomId] ?? [];
-
-export function keepUnsentPrivate(roomId: string, texts: UnsentPrivate[]): void {
-  const all = local.read('unsentPrivate');
-  if (texts.length) all[roomId] = texts;
-  else delete all[roomId];
-  if (Object.keys(all).length) local.set('unsentPrivate', JSON.stringify(all));
-  else local.remove('unsentPrivate');
-}
+export const forgetUnsent = (roomId: string): void => keepUnsent(roomId, []);
 
 /** One-time: the history from before rooms belongs to the room the old single secret became. */
 export function adoptLegacyHistory(roomId: string): Promise<void> {

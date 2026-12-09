@@ -3,7 +3,7 @@
 // else is small strings in localStorage. Every key is listed, with its parser, in
 // core/storedstate.ts: a key missing there does not typecheck here, and every read
 // of a parsed key goes through the parser listed there.
-import { IDB, LOCAL, type IdbKey, type LocalKey } from '../core/storedstate';
+import { GONE, IDB, LOCAL, type IdbKey, type LocalKey } from '../core/storedstate';
 
 export type { IdbKey, LocalKey };
 /** What a read of a localStorage key gives: the return type of its parser in the registry. */
@@ -72,11 +72,26 @@ export async function idbDelete(key: IdbKey): Promise<void> {
 }
 
 /** The parsed IndexedDB keys; `identity` is read raw with idbGet. */
-export type ParsedIdbKey = 'history' | `history:${string}` | `private:${string}`;
+export type ParsedIdbKey = 'history' | `history:${string}`;
 /** Reads an IndexedDB key through its parser in the registry. */
 export async function idbRead(key: ParsedIdbKey): Promise<ReturnType<(typeof IDB)['history']['parse']>> {
-  const entry = key === 'history' ? IDB.history : key.startsWith('private:') ? IDB['private:<friendKey>'] : IDB['history:<roomId>'];
+  const entry = key === 'history' ? IDB.history : IDB['history:<roomId>'];
   return entry.parse(await idbGet<unknown>(key));
+}
+
+/** Deletes the keys no app reads any more (core/storedstate.ts, `GONE`), once each start: nothing is there after the first. */
+export async function dropGone(): Promise<void> {
+  for (const key of GONE.local) {
+    try { localStorage.removeItem(`dave.${key}`); } catch { /* private mode etc. */ }
+  }
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    // Every key that starts with the prefix: what follows it (a friend's key, base64url) sorts below \uffff.
+    for (const prefix of GONE.idbPrefixes) tx.objectStore(STORE).delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 function getRaw(key: LocalKey): string | null {

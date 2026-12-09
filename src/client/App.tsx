@@ -22,6 +22,7 @@ import { displayName, knownAgo } from '../core/names';
 import { collectReport } from './diagnostics';
 import { ReportDialog, VersionDialog } from './Dialogs';
 import { createTabLock } from './tablock';
+import { dropGone } from './storage';
 import { THEMES, adoptOldTheme, forgetRoomTheme, lookApart, showTopTheme, theme, themeOf } from './theme';
 import { closeOverlay, openOverlay, overlayRoom, overlaySupported } from './overlay';
 import type { OverlayModel, OverlayRow } from '../core/overlay';
@@ -62,6 +63,8 @@ export default function App() {
     return next;
   };
   loadRooms().then(async (list) => setRooms(invite ? await enter(list, invite, 'opened') : list), (e: unknown) => setRoomsError(e instanceof Error ? e.message : String(e)));
+  // What no app reads any more goes from this browser: the conversations from before rooms of two, say (server-history ticket 05).
+  void dropGone().catch((e: unknown) => console.warn('old keys not deleted', e));
   // A link opened in a tab that already shows the app only changes the fragment: no load, so it is read here.
   window.addEventListener('hashchange', () => {
     const link = takeInviteLink();
@@ -883,7 +886,7 @@ function Workspace(props: WorkspaceProps) {
                    attachment={(hash) => cur().room.attachment(hash)} onPull={(hash) => cur().room.pull(hash)} onCancel={(hash) => cur().room.cancelPull(hash)} />
           <Show when={privateFriend()}>{(pf) => (
             <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private
-                     empty={privates.isRead(pf().key) ? `Only ${labelOf(pf().friend).shown} gets what you write here.` : undefined}
+                     empty={`Only ${labelOf(pf().friend).shown} gets what you write here.`}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
                      holder={(from) => (from.publicKey === me ? labelOf(pf().friend).shown : labelOf(from).shown)}
                      head={<PrivateHead friend={pf().friend} me={me} label={labelOf} where={privates.onlineIn(pf().key)} blocked={pf().blocked}

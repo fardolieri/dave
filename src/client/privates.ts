@@ -5,11 +5,10 @@ import type { PrivateThread } from '../core/chatlog';
 import type { PairKey } from '../core/pairs';
 import { pairSecret, verifyPrivateTextKey } from '../core/sealed';
 import { authKeyOf, pieceKeyOf, roomIdOf, textKeyOf } from '../core/rooms';
-import { forgetPrivate, historyFromAt, keepUnsent, lineKey, loadHistory, loadPrivate, loadPrivateThreads, loadUnsent, touchPrivateThread } from './history';
-import { tooOld } from '../core/unsent';
+import { forgetPrivate, loadPrivateThreads, touchPrivateThread } from './history';
 import { local } from './storage';
 import { pairIdentity, type LocalIdentity } from './identity';
-import { PULL_HISTORY_MS, type ChatLine, type createRoom, type PreparedFile } from './room';
+import type { ChatLine, createRoom, PreparedFile } from './room';
 
 type Room = ReturnType<typeof createRoom>;
 /** Rooms of two made at once as a browser starts, and the gap between the rest (`slot`). */
@@ -32,9 +31,8 @@ type Pair = { friend: string; room: Room; mine: string; fingerprint: string; key
  * A room of two is made for every friend whose private text key this browser has seen published in a room of mine
  * (`pairKeys`, kept), so a friend can write to me while we share no room online, and I get it when I come.
  *
- * What this adds to the rooms: the friend shown by their own key and fingerprint, not the one they go by there; the list
- * of conversations (`privateThreads`); and the conversations from before rooms of two, read from this browser's history
- * (`private:<friendKey>`), which nothing writes to any more.
+ * What this adds to the rooms: the friend shown by their own key and fingerprint, not the one they go by there, and the
+ * list of conversations (`privateThreads`).
  */
 export function createPrivates(opts: {
   identity: LocalIdentity;
@@ -83,13 +81,11 @@ export function createPrivates(opts: {
       if (disposed || making.get(friend) !== k.key) return;
       await slot(friend);
       if (disposed || making.get(friend) !== k.key) return;
-      await adoptUnsent(friend, roomId);
-      if (disposed || making.get(friend) !== k.key) return;
       disposers.get(friend)?.();
       const room = runWithOwner(owner, () => createRoot((dispose) => {
         disposers.set(friend, dispose);
         const room = opts.makeRoom({ identity, roomId, authKey, textKey, pieceKey, shown: () => openWith() === friend });
-        watch(friend, room, identity.publicKey);
+        watch(friend, room);
         return room;
       }));
       // Deleted before its room of two was made: cleared now, what waited to go dropped, and what I wrote deleted from the
@@ -104,33 +100,11 @@ export function createPrivates(opts: {
       const pair = { friend, room, mine: identity.publicKey, fingerprint: k.fingerprint, key: k.key };
       pairs.set(friend, pair);
       setPairsChanged((n) => n + 1);
-      // Its files from before rooms of two are served to the friend from now on, whether or not it is opened here.
-      void loadArchive(friend).then(() => { if (pairs.get(friend) === pair) knowArchived(pair); });
     } catch (e) {
       console.warn('room of two not made', e);
     } finally {
       if (making.get(friend) === k.key) making.delete(friend);
     }
-  }
-
-  /**
-   * My private texts that waited to go through a room we share, from before rooms of two (`unsentPrivate`): they go
-   * through the room of two now, as texts of its own, by their id. One that went out unanswered may have arrived the old
-   * way, and may come twice: better than lost. The old list stays as it was (a later change deletes it): what the room of
-   * two has already, waiting or in its history, is not taken again, nor what waited a day, which would not be sent. Nor
-   * anything once the room of two's history has a start (`historyFrom`): only deleting the conversation gives it one,
-   * always after these were written, by the old app; compared by time, a browser's clock ahead of the Room's would let one
-   * through.
-   */
-  async function adoptUnsent(friend: string, roomId: string): Promise<void> {
-    const now = Date.now();
-    if (historyFromAt(roomId) !== null) return;
-    const mine = Object.values(local.read('unsentPrivate')).flat().filter((u) => u.to.publicKey === friend && !tooOld(u, now));
-    if (!mine.length) return;
-    const waiting = loadUnsent(roomId);
-    const had = new Set([...waiting.map((w) => w.id), ...(await loadHistory(roomId)).flatMap((m) => (m.id ? [m.id] : []))]);
-    const fresh = mine.filter((u) => !had.has(u.id));
-    if (fresh.length) keepUnsent(roomId, [...waiting, ...fresh.map(({ id, text, at }) => ({ id, text, at }))]);
   }
 
   // Every friend whose key I kept, from the start; every friend whose key a room of mine lists, checked, from then on.
@@ -164,8 +138,6 @@ export function createPrivates(opts: {
    * room of two's lines from before it; a text after it does.
    */
   const forgotten = new Map<string, number>();
-  /** How often each conversation was deleted in this page: a read begun before a delete does not bring it back. */
-  const forgets = new Map<string, number>();
   void loadPrivateThreads().then((kept) => {
     const now = threadList;
     commitThreads([...now.map((n) => ({ ...n, at: Math.max(n.at, kept.find((k) => k.friend.publicKey === n.friend.publicKey)?.at ?? 0) })), ...kept.filter((t) => !now.some((n) => n.friend.publicKey === t.friend.publicKey) && !forgotten.has(t.friend.publicKey))]);
@@ -177,9 +149,6 @@ export function createPrivates(opts: {
     commitThreads([{ friend, at: Math.max(at, was?.at ?? 0) }, ...threadList.filter((t) => t !== was)]);
     if (at > 0) void touchPrivateThread(friend, Math.max(at, was?.at ?? 0));
   };
-
-  /** The key the friend goes by in our room of two, once they are in it. */
-  const friendThere = (pair: Pick<Pair, 'room' | 'mine'>): string | undefined => untrack(pair.room.people).find((p) => p.publicKey !== pair.mine)?.publicKey;
 
   /** A friend as shown: as a room of mine lists them now, else as the conversation list had them, else from our room of two. */
   const friendNow = (friend: string, fallback?: Identity): Identity => {
@@ -211,7 +180,7 @@ export function createPrivates(opts: {
   };
 
   /** Keeps the conversation list in step with a room of two: listed once it has a line, at its newest, and its cue. */
-  function watch(friend: string, room: Room, mine: string): void {
+  function watch(friend: string, room: Room): void {
     createEffect(() => {
       const pair = pairs.get(friend);
       const last = room.lines().filter((l) => l.kind !== 'system').at(-1);
@@ -224,42 +193,6 @@ export function createPrivates(opts: {
     });
     const stop = room.onText(() => { for (const l of textListeners) l(); });
     onCleanup(stop);
-    // The friend came into the room of two: the files from before rooms of two are theirs to give, under their key there.
-    createEffect(() => room.people().find((p) => p.publicKey !== mine)?.publicKey, (there) => {
-      const pair = pairs.get(friend);
-      if (there && pair && untrack(archives)[friend]?.some((l) => l.kind === 'file')) knowArchived(pair);
-    });
-  }
-
-  /** The conversations from before rooms of two, read once each: their lines, or none. */
-  const [archives, setArchives] = createSignal<Record<string, ChatLine[]>>({});
-  const reading = new Map<string, Promise<void>>();
-  const [read, setRead] = createSignal<ReadonlySet<string>>(new Set());
-  const loadArchive = (friend: string): Promise<void> => {
-    let p = reading.get(friend);
-    if (!p) {
-      const gen = forgets.get(friend) ?? 0;
-      p = loadPrivate(friend).then((stored) => {
-        const lines = stored.map((m): ChatLine => (m.file ? { kind: 'file', id: lineKey(m), from: m.from, file: m.file, at: m.at } : { kind: 'text', id: lineKey(m), from: m.from, text: m.text, at: m.at }));
-        if ((forgets.get(friend) ?? 0) !== gen) return; // deleted while it was read: it stays deleted
-        setArchives((all) => ({ ...all, [friend]: lines }));
-      }, (e: unknown) => { console.warn('private conversation read failed', e); reading.delete(friend); })
-        .finally(() => setRead((all) => new Set([...all, friend])));
-      reading.set(friend, p);
-    }
-    return p;
-  };
-
-  /**
-   * The files of a conversation from before rooms of two, in our room of two now: shown from this browser's store if it
-   * keeps them, else pulled from the friend there (and served to them), as a room's history pulls its recent ones.
-   */
-  function knowArchived(pair: Pair): void {
-    // The friend goes by another key in the room of two: theirs there is the holder, once they are in it.
-    const there = friendThere(pair) ?? pair.friend;
-    for (const l of untrack(archives)[pair.friend] ?? []) {
-      if (l.kind === 'file') pair.room.knowFile(l.file, l.from.publicKey === me ? pair.mine : there, Date.now() - l.at < PULL_HISTORY_MS);
-    }
   }
 
   const textListeners = new Set<() => void>();
@@ -274,7 +207,7 @@ export function createPrivates(opts: {
   /** A conversation only looked at (a friend's avatar is how I see who they are) leaves the list again as I leave it. */
   const dropIfEmpty = (friend: string | null): void => {
     if (!friend || threadList.find((t) => t.friend.publicKey === friend)?.at) return;
-    if (archives()[friend]?.length || pairs.get(friend)?.room.lines().length) return;
+    if (pairs.get(friend)?.room.lines().length) return;
     commitThreads(threadList.filter((t) => t.friend.publicKey !== friend));
   };
 
@@ -304,7 +237,6 @@ export function createPrivates(opts: {
       const opening = openWith() !== key;
       if (opening) dropIfEmpty(untrack(openWith));
       if (!threadList.some((t) => t.friend.publicKey === key)) addThread(identityOf(friend), 0);
-      void loadArchive(key);
       setOpenWith(key);
       queued.get(key)?.(); // its room of two, waiting to connect: now
       pairs.get(key)?.room.markRead(opening);
@@ -314,10 +246,10 @@ export function createPrivates(opts: {
     close: (): void => { dropIfEmpty(untrack(openWith)); setOpenWith(null); },
     /** Fires for a friend's private text that came live, once per text (the message cue). */
     onText: (l: () => void) => { textListeners.add(l); return () => { textListeners.delete(l); }; },
-    /** A conversation's lines: those from before rooms of two, then our room of two's, my own still on their way last. */
+    /** A conversation's lines: our room of two's, my own still on their way last. */
     lines: (friend: string): ChatLine[] => {
       const pair = pairOf(friend);
-      return [...(archives()[friend] ?? []), ...(pair ? pair.room.lines().map((l) => asShown(pair, l)) : [])];
+      return pair ? pair.room.lines().map((l) => asShown(pair, l)) : [];
     },
     /** Whether a text to this friend would go out now: our room of two is connected. */
     connected: (friend: string): boolean => pairOf(friend)?.room.status().kind === 'connected',
@@ -331,10 +263,7 @@ export function createPrivates(opts: {
       if (untrack(openWith) === friend) setOpenWith(null);
       // By the Room's clock, as the room clears it (`clearHistory`): the newest line's, else this browser's.
       forgotten.set(friend, pairs.get(friend)?.room.newestAt() ?? Date.now());
-      forgets.set(friend, (forgets.get(friend) ?? 0) + 1);
       commitThreads(threadList.filter((t) => t.friend.publicKey !== friend));
-      setArchives(({ [friend]: _gone, ...rest }) => rest);
-      reading.delete(friend);
       // What waits to go to them goes unsent; what the server keeps of it is not brought back (`historyFrom`).
       const pair = pairs.get(friend);
       if (pair) {
@@ -346,8 +275,6 @@ export function createPrivates(opts: {
       posthog.capture('private_forgotten', { mine });
     },
     whereIs,
-    /** Whether a conversation's history has been read, so an empty log is an empty conversation. */
-    isRead: (friend: string): boolean => read().has(friend),
     /** The rooms where I see the friend now, connected ones only: a room down still lists who was there before. */
     onlineIn: (friend: string): string[] => whereIs(friend).filter((w) => w.room.status().kind === 'connected').map((w) => w.name),
     /** Why I cannot write to this friend now, or null when I can: once our room of two is made, whether they are online or not. */
@@ -361,8 +288,8 @@ export function createPrivates(opts: {
       const there = whereIs(friend);
       if (there.length && !there.some((w) => w.person.privateTexts)) return "their app can't take private texts (out of date?)";
       if (there.length) return 'getting ready…';
-      // A conversation from before rooms of two: their key comes with them, the next time we share a room online.
-      return threads().some((t) => t.friend.publicKey === friend && t.at > 0) || archives()[friend]?.length ? 'you can write once you both are online in one of your rooms' : 'not met in any of your rooms yet';
+      // A conversation listed from before: their key comes with them, the next time we share a room online.
+      return threads().some((t) => t.friend.publicKey === friend && t.at > 0) ? 'you can write once you both are online in one of your rooms' : 'not met in any of your rooms yet';
     },
     /** Where a file in a conversation is, in this browser (client/room.ts, `Attachment`). */
     attachment: (hash: string, friend: string) => pairOf(friend)?.room.attachment(hash),

@@ -39,7 +39,8 @@ come. The conversation shows the friend by their own key and fingerprint, not th
 - Saved state: conversations from before stay readable from this browser's history (`private:<friendKey>`), which nothing
   writes to any more; their new texts come after them. Private texts that waited to go (`unsentPrivate`) go through the
   room of two instead, and leave that list. Unread counts of private conversations from before (`unreadPrivate`) are
-  not carried over: a badge from before this deploy is gone once.
+  not carried over: a badge from before this deploy is gone once. Four weeks after the deploy (2026-12-07) every conversation
+  from before read as empty, and all three keys are deleted from the browser as the app starts (server-history ticket 05).
 - Identity is per browser, as before: a friend's new device is a new identity, so a new conversation, with nothing of
   the old one.
 

@@ -20,7 +20,7 @@ import { parseRejoinMarker } from './rejoin';
 import { parseStoredRooms } from './rooms';
 import { parseHistory, parsePrivateThreads } from './chatlog';
 import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
-import { parseUnsent, parseUnsentPrivate } from './unsent';
+import { parseUnsent } from './unsent';
 import { parseCounts, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
 import { parseAudioSettings, parseNoiseRemovalPick, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
@@ -76,12 +76,6 @@ export const LOCAL = {
     parse: parseCounts,
     map: true,
     fixtures: { '2026-10-24, unread kept': '{"roomA":3}' },
-  },
-  unreadPrivate: {
-    about: "Private texts that came while their conversation was not on screen, by friend key, kept over a reload (core/unread.ts, client/privates.ts).",
-    parse: parseCounts,
-    map: true,
-    fixtures: { '2026-10-24, unread kept': '{"pkA":2}' },
   },
   unreadSince: {
     about: "When the oldest text counted in `unreadRooms` was written, by room id, the Room's clock: the log folds nothing from there on when the room is read (core/chatlog.ts, client/room.ts). A room of two is a room here.",
@@ -159,12 +153,6 @@ export const LOCAL = {
     parse: parseUnsent,
     map: true,
     fixtures: { '2026-10-14, unsent texts': '{"roomA":[{"id":"0a1b2c3d4e5f60718293a4b5","text":"hi","at":1760450000000}]}' },
-  },
-  unsentPrivate: {
-    about: 'My own private texts (ADR 0007) the Room has not brought back yet, per room id, with their friend, sent again after a reload once the Room lists them (core/unsent.ts, client/history.ts).',
-    parse: parseUnsentPrivate,
-    map: true,
-    fixtures: { '2026-10-20, private texts': '{"roomA":[{"id":"0a1b2c3d4e5f60718293a4b5","to":{"publicKey":"pkB","fingerprint":"DEF456","name":"Ben","picture":"🦕"},"text":"hi","at":1760900000000},{"id":"1a1b2c3d4e5f60718293a4b5","to":{"publicKey":"pkC","fingerprint":"GHI789","name":"Cleo"},"text":"yo","at":1760900001000,"out":true}]}' },
   },
   theme: { about: 'The look picked before rooms had their own, a file name in client/themes/; none is the default look. Read once on the update: it becomes the pick of each room there is, in `roomThemes`, and is removed (client/theme.ts).', parse: text, fixtures: { '2026-10-15': 'fd-walkie' } },
   roomThemes: {
@@ -285,59 +273,6 @@ export const IDB = {
       ],
     },
   },
-  'private:<friendKey>': {
-    about: 'My private conversation with one friend (ADR 0007), texts and files both ways, whichever room carried them; like a room\'s history (core/chatlog.ts, client/history.ts).',
-    parse: parseHistory,
-    fixtures: {
-      '2026-10-21, private conversations': [
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna', picture: '🦕' }, text: 'just between us', at: 1761000000000, id: '0a1b2c3d4e5f60718293a4b5' },
-        { from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'ok', at: 1761000001000, id: '1a1b2c3d4e5f60718293a4b5' },
-      ],
-      '2026-10-21, private files': [
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna', picture: '🦕' }, text: 'just between us', at: 1761000000000, id: '0a1b2c3d4e5f60718293a4b5' },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'cat.jpg', at: 1761000001000, id: '1a1b2c3d4e5f60718293a4b5',
-          file: { name: 'cat.jpg', type: 'image/jpeg', size: 123456, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 4032, height: 3024 },
-        },
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'notes.zip', at: 1761000002000, id: '2a1b2c3d4e5f60718293a4b5', file: { name: 'notes.zip', type: 'application/zip', size: 2048, hash: 'AAAAgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg' } },
-      ],
-      '2026-11-13, YouTube cards': [
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna', picture: '🦕' }, text: 'just between us', at: 1761000000000, id: '0a1b2c3d4e5f60718293a4b5' },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'cat.jpg', at: 1761000001000, id: '1a1b2c3d4e5f60718293a4b5',
-          file: { name: 'cat.jpg', type: 'image/jpeg', size: 123456, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 4032, height: 3024 },
-        },
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'notes.zip', at: 1761000002000, id: '2a1b2c3d4e5f60718293a4b5', file: { name: 'notes.zip', type: 'application/zip', size: 2048, hash: 'AAAAgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg' } },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'youtube-rFZHOHl-L8A.jpg', at: 1763000000000, id: '3a1b2c3d4e5f60718293a4b5',
-          file: {
-            name: 'youtube-rFZHOHl-L8A.jpg', type: 'image/jpeg', size: 65324, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 1280, height: 720,
-            youtube: { id: 'rFZHOHl-L8A', title: 'lofi hip hop radio 📚 beats to relax/study to', channel: 'Lofi Girl' },
-          },
-        },
-      ],
-      '2026-11-19, GIFs': [
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna', picture: '🦕' }, text: 'just between us', at: 1761000000000, id: '0a1b2c3d4e5f60718293a4b5' },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'cat.jpg', at: 1761000001000, id: '1a1b2c3d4e5f60718293a4b5',
-          file: { name: 'cat.jpg', type: 'image/jpeg', size: 123456, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 4032, height: 3024 },
-        },
-        { from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'notes.zip', at: 1761000002000, id: '2a1b2c3d4e5f60718293a4b5', file: { name: 'notes.zip', type: 'application/zip', size: 2048, hash: 'AAAAgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg' } },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'youtube-rFZHOHl-L8A.jpg', at: 1763000000000, id: '3a1b2c3d4e5f60718293a4b5',
-          file: {
-            name: 'youtube-rFZHOHl-L8A.jpg', type: 'image/jpeg', size: 65324, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 1280, height: 720,
-            youtube: { id: 'rFZHOHl-L8A', title: 'lofi hip hop radio 📚 beats to relax/study to', channel: 'Lofi Girl' },
-          },
-        },
-        { from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: '/gif rick roll', at: 1763500000000, id: '4a1b2c3d4e5f60718293a4b5' },
-        {
-          from: { publicKey: 'pkMe', fingerprint: 'XYZ789', name: 'Me' }, text: 'rickroll-roll.webp', at: 1763500002000, id: '5a1b2c3d4e5f60718293a4b5',
-          file: { name: 'rickroll-roll.webp', type: 'image/webp', size: 346970, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 498, height: 498, gif: true },
-        },
-      ],
-    },
-  },
   privateThreads: {
     about: 'My private conversations, most recent first: the friend and when the last text came or went (core/chatlog.ts, client/history.ts).',
     parse: parsePrivateThreads,
@@ -380,7 +315,20 @@ export const IDB = {
     fixtures: { '2026-09-08, before rooms': [{ from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'hi', at: 1757500000000 }] },
   },
 } satisfies Record<string, StoredKey<unknown>>;
-export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'private:<friendKey>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `private:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
+export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
+
+/**
+ * Keys no app reads any more, deleted as the app starts (client/storage.ts, `dropGone`): listed here so the deletes are
+ * in one place, not in the registry above, which is what is still read.
+ * - `unsentPrivate`, `unreadPrivate` (localStorage) and `private:<friendKey>` (IndexedDB): private texts waiting to go,
+ *   unread counts and conversations from before rooms of two (ADR 0011), from 2026-10-20 on. Nothing wrote them since
+ *   #126 (2026-11-09), and four weeks later (HISTORY_KEEP_MS) every such conversation read as empty (server-history
+ *   ticket 05).
+ */
+export const GONE = {
+  local: ['unsentPrivate', 'unreadPrivate'],
+  idbPrefixes: ['private:'],
+} as const;
 
 /** sessionStorage, per tab and gone with it, so a changed shape meets old values only across one reload. Read in place. */
 export const SESSION = {
