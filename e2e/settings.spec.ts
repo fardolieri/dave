@@ -111,7 +111,8 @@ test('every friend moves onto Light once, those who had picked Full or Off too, 
     localStorage.removeItem('dave.noiseRemovalChoice');
   }, [day, back]);
   await alice.page.reload();
-  const mode = () => alice.hook<Audio>('audio').then((a) => a.mode);
+  // Nothing until the page has its hooks: just after a reload the new page may not have made them yet (ticket 107)
+  const mode = async () => ((await alice.hasHooks()) ? (await alice.hook<Audio>('audio')).mode : null);
   await expect.poll(mode).toBe('light');
   await alice.join();
   await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();

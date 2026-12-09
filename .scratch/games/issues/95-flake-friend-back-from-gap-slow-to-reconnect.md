@@ -45,3 +45,8 @@ matches the test's other `toHaveCount` steps, which `carol.connected()` (a fixtu
   a page socket the page has closed but whose close the test has not heard of yet (`_apiSendToPage` in playwright-core
   1.64.1). The wire guards frames going up for this (ticket 41), not those coming down. Chromium itself drops such a
   frame without a word: the line is the harness's, not the app's.
+
+2026-12-09: seen again, the gate of #238 at 0d766b0 (run 48418353033, attempt 1, Chromium shard 8), first try only: the
+retry passed, and so did the re-run. It failed at the same step, `game.spec.ts:231`, `carol.connected()` after
+`carol.wire.restore()` with the banner still up after 20 s: the backoff of the first try above, whose fix is named there.
+#238 adds a theme and touches no game or socket code.
