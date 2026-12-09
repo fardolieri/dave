@@ -103,7 +103,7 @@ function draw(canvas: HTMLCanvasElement, g: CanvasRenderingContext2D, m: Overlay
   const titleEl = look?.querySelector('.room-title');
   const t = titleEl ? getComputedStyle(titleEl) : null;
   const titleFont = `${t?.fontStyle ?? 'normal'} ${t?.fontWeight ?? 'bold'} 12px ${t?.fontFamily || family}`;
-  const titleCase = (s: string) => (t?.textTransform === 'uppercase' ? s.toUpperCase() : s);
+  const titleCase = (s: string) => (t?.textTransform === 'uppercase' ? s.toUpperCase() : t?.textTransform === 'lowercase' ? s.toLowerCase() : s);
   const spacing = t && t.letterSpacing !== 'normal' ? t.letterSpacing : '0px';
   const fonts = { title: titleFont, name: `14px ${family}`, tag: `italic 12px ${family}` };
   const spaced = g as CanvasRenderingContext2D & { letterSpacing?: string };
