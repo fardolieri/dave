@@ -212,7 +212,7 @@ for (let k = 1; k <= REPEAT; k++) {
           if (!noiseRemoval) {
             await f.context.addInitScript(() => {
               localStorage.setItem('dave.audioSettings', JSON.stringify({ noiseRemoval: false }));
-              localStorage.setItem('dave.noiseRemovalPick', JSON.stringify({ mode: 'off', oldOn: false })); // ticket 104
+              localStorage.setItem('dave.noiseRemovalChoice', JSON.stringify({ mode: 'off', oldOn: false })); // ticket 104
             });
           }
         }
