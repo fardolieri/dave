@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-09T12:56 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-09T20:04 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 154, branch 182.
+Runs recorded: preview 153, branch 183.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -58,5 +58,3 @@ Runs recorded: preview 154, branch 182.
 | 1 | 1 | preview 1 | youtube.spec.ts › a YouTube link pasted in waits above the composer as its card, goes above the text, and plays only once pressed | console warnings, errors or exceptions nobody expected: Bob: warning: [JavaScript Warning: \"Layout was forced before the page was fully loaded. If stylesheets  | [11-12](https://github.com/fardolieri/dave/actions/runs/43331954046/attempts/1) | [11-12](https://github.com/fardolieri/dave/actions/runs/43331954046/attempts/1) |  |
 | 1 | 1 | branch 1 | update.spec.ts › ticket 33: Reload moves only its own tab; a tab waiting behind it is asked once it takes over | page.waitForEvent: Target page, context or browser has been closed | [11-10](https://github.com/fardolieri/dave/actions/runs/42872632962/attempts/1) | [11-10](https://github.com/fardolieri/dave/actions/runs/42872632962/attempts/1) |  |
 | 1 | 1 | preview 1 | attachment.spec.ts › a picture that could not be pulled while its sender was briefly away comes by itself once she answers | console warnings, errors or exceptions nobody expected: Alice: error: [JavaScript Error: \"WebRTC: ICE failed, see about:webrtc for more details\"] | [11-10](https://github.com/fardolieri/dave/actions/runs/42857212958/attempts/1) | [11-10](https://github.com/fardolieri/dave/actions/runs/42857212958/attempts/1) | 79 |
-| 1 | 1 | preview 1 | resilience.spec.ts › an offer stuck for a friend who then reloads leaves their new connection alone (the polite side reloads, the last to join) | expect(locator).toHaveText(expected) failed | [11-09](https://github.com/fardolieri/dave/actions/runs/42654887559/attempts/1) | [11-09](https://github.com/fardolieri/dave/actions/runs/42654887559/attempts/1) |  |
-| 1 | 1 | preview 1 | settings.spec.ts › About shows the relay this month and the free plan today, the figure nearest its limit first, and nothing where that is not known | TimeoutError: apiRequestContext.get: Timeout 15000ms exceeded. | [11-09](https://github.com/fardolieri/dave/actions/runs/42654887559/attempts/1) | [11-09](https://github.com/fardolieri/dave/actions/runs/42654887559/attempts/1) | 76 |
