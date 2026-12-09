@@ -53,3 +53,19 @@ Alice: error: Failed to load resource: net::ERR_SOCKET_NOT_CONNECTED (https://yt
 Another host and kind: the 68 px channel picture YouTube's player shows over the video, not the video. Seen once, not in
 CI. The same question as above, wider: whether `open` expects any `net::ERR_*` for a resource of YouTube's own hosts
 inside its frame, since the test's own checks say whether the player played.
+
+### 2026-12-09: the QUIC timeout again; `open` now expects any failed load from that host
+The gate of #239 at 952c93b (run 48422358934, attempt 1, Chromium shard 8): `party.spec.ts:256` "a friend who joins a
+paused party finds it paused, …", its first try, on its console check alone:
+
+```
+Alice: error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR.QUIC_NETWORK_IDLE_TIMEOUT (https://rr1---sn-uphho-hqae.googlevideo.com/videoplayback?…)
+```
+
+The host and the error of 2026-11-22. The try after it passed in the same job, and so did the gate's second attempt.
+#239 changes a settings test and tickets only.
+
+Decided, as the comment of 2026-11-22 asked: `open` expects any `net::ERR_…` for a resource of `*.googlevideo.com`, not
+the refused connection alone. On every sighting the test's own steps had passed before its console check, so the player
+played each time; a player that does not play still fails the test on those steps. The channel picture of 2026-12-06
+(`yt3.ggpht.com`) stays unexpected: seen once, and not in CI.
