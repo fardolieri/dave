@@ -179,9 +179,11 @@ aside.side > section.room:first-of-type.selected:not(.folded):has(.room-menu:hov
 .plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .plist li { display: flex; align-items: center; gap: 8px; }
 .avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--panel2); font-weight: 600; flex: none; }
-/* In the lists the avatar is a button that opens the profile card; it keeps the look of the plain badge. */
+/* In the lists the avatar is a button that opens the profile card; it keeps the look of the plain badge, and no hover of
+   its own: the row around it (picture and name) is the handle and does the same. Only my big avatar, which does something
+   else (the emoji picker), rings on hover. */
 button.avatar { padding: 0; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-button.avatar:hover:not(.speaking) { box-shadow: 0 0 0 2px var(--line); }
+button.avatar.own:hover { box-shadow: 0 0 0 2px var(--line); }
 button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 /* A profile picture (issue #8) fills the circle instead of the initial; colour emoji, so no weight. */
 .avatar.pic { font-weight: 400; font-size: 18px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; }

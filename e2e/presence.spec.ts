@@ -148,6 +148,21 @@ test('a new name reaches everyone', async ({ crowd }) => {
   await expect.poll(() => bob.online()).toContain('Alicia');
 });
 
+test('a hovered avatar has no ring of its own: the picture and name around it light up together, as the one handle', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const ring = (el: Element) => getComputedStyle(el).boxShadow;
+  for (const who of [alice.page.locator('aside.side .side-me .who'), alice.selectedRoom.locator('.plist .who', { hasText: '(you)' })]) {
+    await who.locator('button.avatar').hover();
+    await expect.poll(() => who.evaluate(ring), 'the row lights up').not.toBe('none');
+    expect(await who.locator('button.avatar').evaluate(ring), 'the avatar adds nothing').toBe('none');
+  }
+  // My big avatar in my card does something else, the emoji picker, and still rings.
+  await alice.page.locator('aside.side .side-me button.avatar').click();
+  const own = alice.page.locator('.profile button.avatar.own');
+  await own.hover();
+  await expect.poll(() => own.evaluate(ring)).not.toBe('none');
+});
+
 test('the cross on your own picture takes it off, and focus stays in the card', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { picture: '😀' });
   await alice.page.locator('aside.side .side-me button.avatar').click();
