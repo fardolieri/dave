@@ -43,7 +43,7 @@ a:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][da
 :is(.panel, .share, .warn, .banner, .chat-new, .plist.callbox, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], .unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
 :is(.room, .room > .room-head, .room-more, .room-menu button.link, .side-foot button.link, .themes .theme-choice, .who, .plist li, .plist em, .staged > li):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
 .avatar:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; color: var(--pg-pool); }
-button.avatar.own:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { border-radius: 0; }
+button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
 
 /* the colours styles.css writes for its own page, each taken from this palette */
 /* the update bar keeps nagging in the accent, as in every look: a tab stays on the old app until it is reloaded */

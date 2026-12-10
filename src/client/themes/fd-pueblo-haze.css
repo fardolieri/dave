@@ -25,7 +25,7 @@ a:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][da
 /* shape: square cut everywhere, faces too */
 :is(button, input, select.picker, textarea, .chat-field > textarea, .avatar, .unread, .new, .conn i, .plist em) { border-radius: 0; }
 select.picker::picker(select), select.picker option { border-radius: 0; }
-button.avatar.own::after, .own-avatar button.remove-picture { border-radius: 0; }
+button.avatar.own .own-edit, .own-avatar button.remove-picture { border-radius: 0; }
 :is(.room:where(:scope), .room:where(:scope) > .room-head, .room-more, :is(.side-me, .side-top) .gear, .who, .away li, .room-menu[popover], .side-foot[popover], .side-foot > button.link, .room-menu button.link) { border-radius: 0; }
 :is(.panel, .share, .warn, .banner, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .consent .bubble):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { border-radius: 0; }
 

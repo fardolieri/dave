@@ -151,10 +151,10 @@ test('a watched share\'s sound is set from its tile without going fullscreen, an
   // The speaker mutes, and gives the 40 % back.
   await bar.locator('button.share-mute').click();
   await expect.poll(async () => (await ofAlice())?.shareView).toBe(0);
-  await expect(bar.locator('button.share-mute')).toHaveText('🔇');
+  await expect(bar.locator('button.share-mute .icon-speaker-off'), 'the speaker is crossed out').toBeVisible();
   await bar.locator('button.share-mute').click();
   await expect.poll(async () => (await ofAlice())?.shareView).toBeCloseTo(0.4);
-  await expect(bar.locator('button.share-mute')).toHaveText('🔊');
+  await expect(bar.locator('button.share-mute .icon-speaker'), 'the speaker plays').toBeVisible();
   await expect(alice.page.locator('.share .share-vol')).toHaveCount(0); // my own share plays nothing for me
 });
 

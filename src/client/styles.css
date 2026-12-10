@@ -42,6 +42,17 @@ button:disabled { opacity: .5; cursor: default; }
 :where(button:is(.on, .join, .leave, .unblock):not(:disabled):hover) { filter: brightness(1.08); }
 :where(button:not(:disabled):active) { translate: 0 1px; }
 :where(button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible) { outline: 2px solid var(--acc); outline-offset: 2px; }
+/* The app's icons (client/icons.tsx), one set drawn as the two lines of the phone's menu button are: lines 2 px wide on
+   a 24 px grid, round at their ends and corners, in the colour of the words around them. As tall as a line of those
+   words, and sitting on it as a letter does, unless the button they are in gives them a size. Never the click's own
+   target: that is their button. */
+.icon { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.28em; pointer-events: none; }
+.icon-play { fill: currentColor; }
+.icon-more { stroke-width: 2.75; } /* its dots, as heavy as the lines of the others look */
+/* A button that is nothing but its icon, on a disc: the phone's menu button, ⚙ beside it, ⚙ at the sidebar's foot.
+   Lighter under a pointer; not after a finger's tap, which a phone would leave it at. */
+.app.topmenu .menu-button, :is(.side-me, .side-top) .gear { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
+@media (hover: hover) { .app.topmenu .menu-button:hover, :is(.side-me, .side-top) .gear:hover { background: color-mix(in srgb, var(--fg) 12%, var(--panel2)); } }
 :where(input:focus-visible, textarea:focus-visible) { outline: 2px solid color-mix(in srgb, var(--acc) 60%, transparent); outline-offset: 0; border-color: var(--acc); }
 /* The parts the browser draws, in the palette too: placeholders, selected text, scrollbars */
 :where(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
@@ -79,8 +90,9 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .side-me .who { flex: 0 1 auto; margin-right: auto; } /* my picture and name, one handle; the ⚙ at the end */
 .side-me .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-me .nm.pending { opacity: .45; }
-:is(.side-me, .side-top) .gear { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 0; background: none; color: var(--dim); font-size: 17px; line-height: 1; }
-:is(.side-me, .side-top) .gear:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
+:is(.side-me, .side-top) .gear { width: 32px; height: 32px; color: var(--dim); }
+:is(.side-me, .side-top) .gear .icon { width: 20px; height: 20px; }
+:is(.side-me, .side-top) .gear:is(:hover, :focus-visible) { color: var(--fg); }
 .side-foot[popover] { position: fixed; inset: auto; margin: 0; overflow: auto; padding: 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .side-foot[popover]:popover-open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .side-foot > button.link, .side-foot .about-link button.link { text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--fg); font-size: 14px; text-decoration: none; }
@@ -158,7 +170,8 @@ aside.side > section.room:first-of-type.selected:not(.folded):has(.room-menu:hov
 :where(.room.folded) > .room-head { padding-bottom: 8px; border-radius: 12px; }
 /* The ⋯ menu of the room open on screen: put on top, invite, themes, clear chat history, leave */
 .room.folded button.room-name { flex: 0 1 auto; } /* its faces right after its name */
-.room-more { flex: none; margin-left: auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); font-size: 16px; line-height: 1; }
+.room-more { flex: none; margin-left: auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
+.room-more .icon { width: 18px; height: 18px; }
 :where(aside.side > section.room:not(:first-of-type)) .room-more { background: color-mix(in srgb, var(--panel) 85%, transparent); } /* below the top: on a disc of its own, so its box's scenery cannot hide it */
 .room-more:hover, .room-more:focus-visible { color: var(--fg); background: var(--panel2); }
 /* The chat of a room whose look is not the page's: on its own ground, its scenery if its theme has one */
@@ -296,10 +309,12 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .att-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--acc); border-radius: inherit; transition: width .2s linear; }
 .att-state button, .att-get { font-size: 12px; padding: 3px 10px; border-radius: 999px; }
 .att-media .att-get { background: rgba(17,19,24,.8); }
-.att-state .att-cancel { padding: 0 6px; line-height: 18px; border-radius: 999px; background: none; border-color: transparent; color: var(--dim); }
+.att-state .att-cancel { display: inline-grid; place-items: center; height: 20px; padding: 0 5px; vertical-align: middle; border-radius: 999px; background: none; border-color: transparent; color: var(--dim); }
+.att-state .att-cancel .icon { width: 12px; height: 12px; }
 .att-state .att-cancel:hover { color: var(--fg); border-color: var(--line); }
 .att-card { display: inline-flex; align-items: center; gap: 10px; max-width: min(420px, 100%); padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
-.att-card .att-icon { font-size: 20px; }
+.att-card .att-icon { display: grid; color: var(--dim); }
+.att-card .att-icon .icon { width: 24px; height: 24px; }
 .att-card .att-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .att-card .att-size { color: var(--dim); font-size: 12px; white-space: nowrap; }
 .att-card .att-state { background: none; padding: 0; }
@@ -310,7 +325,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .att-video .att-media > img:not(.att-preview) { object-fit: cover; cursor: pointer; }
 .att-video .att-media > iframe { display: block; width: 100%; height: 100%; border: 0; }
 .att-video .play { position: absolute; inset: 0; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
-.att-video .play > span { display: grid; place-items: center; width: 56px; height: 40px; border-radius: 12px; background: rgba(17,19,24,.75); color: #fff; font-size: 20px; line-height: 1; }
+.att-video .play > span { display: grid; place-items: center; width: 56px; height: 40px; border-radius: 12px; background: rgba(17,19,24,.75); color: #fff; }
+.att-video .play > span .icon { width: 24px; height: 24px; }
 .att-video .play:hover > span, .att-video .play:focus-visible > span { background: #e62117; }
 .att-video figcaption { z-index: 1; }
 /* A Short's card: upright, as its thumbnail and its player are. Not narrower than 300 px where the screen allows, or
@@ -321,6 +337,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 /* The title keeps 120 px at least: on a narrow card (a Short's) the buttons go below it, one under the other if need be */
 .att-video-about .about { flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .att-big { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; }
+.att-big .icon { width: 18px; height: 18px; }
 /* On a video, in its top right corner, clear of a video's controls */
 .att-big.over { position: absolute; top: 6px; right: 6px; z-index: 1; width: 30px; height: 30px; border: 0; border-radius: 999px; background: rgba(17,19,24,.6); color: #fff; }
 .att-big.over:hover, .att-big.over:focus-visible { background: rgba(17,19,24,.85); }
@@ -367,7 +384,8 @@ dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-f
 .staged .meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .staged .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .staged .size { color: var(--dim); font-size: 12px; white-space: nowrap; }
-.staged .unstage { flex: none; align-self: flex-start; padding: 2px 8px; background: none; border-color: transparent; color: var(--dim); }
+.staged .unstage { flex: none; align-self: flex-start; display: grid; place-items: center; min-height: 24px; padding: 2px 7px; background: none; border-color: transparent; color: var(--dim); }
+.staged .unstage .icon { width: 14px; height: 14px; }
 .staged .unstage:hover { color: var(--fg); border-color: var(--line); }
 .chat-field { position: relative; flex: 1; min-width: 0; display: flex; } /* min-width lets it shrink on a narrow phone instead of pushing the page wider */
 /* The text field is the visible box, styled by the themes; the emoji and attach buttons sit over its two ends, at its
@@ -485,7 +503,9 @@ button.unblock { background: #4a3a12; color: var(--warn); border-color: transpar
 .party .party-queue { position: relative; flex: none; max-height: 35%; overflow: auto; margin: 0; padding: 2px 0; list-style: none; font-size: 13px; background: rgba(0,0,0,.25); cursor: default; }
 .party .party-queue li { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 10px; }
 .party .party-queue .queued-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.party .party-queue .queued-move { flex: none; width: 26px; height: 24px; padding: 0; font-size: 13px; line-height: 1; }
+.party .party-queue .queued-move { flex: none; display: grid; place-items: center; width: 26px; height: 24px; padding: 0; }
+.party .party-queue .queued-move .icon { width: 14px; height: 14px; }
+.party .party-title .icon { width: .85em; height: .85em; vertical-align: -.06em; }
 .party .party-queue .queued-move[aria-disabled="true"] { opacity: .35; cursor: default; }
 .party .share-head .skip { margin-left: auto; }
 .party .share-head .skip + .stop { margin-left: 0; }
@@ -652,7 +672,8 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 /* stats bar: rates and formats on the left, fullscreen where players keep it, bottom right */
 .share-bar { display: flex; align-items: center; gap: 10px; padding: 3px 8px; font-family: monospace; font-size: 11px; color: var(--dim); background: rgba(0,0,0,.35); cursor: default; }
 .share-bar .share-stats { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.share-bar .fs { padding: 0 6px; line-height: 1.4; font-family: system-ui, sans-serif; }
+.share-bar .fs { display: grid; place-items: center; padding: 0 6px; min-height: 1.4em; }
+:is(.share-bar, .share-head) .fs .icon { width: 1.15em; height: 1.15em; }
 /* who watches, before the numbers: small overlapping pictures like a folded room's faces, no taller than the bar's text. On my
    own share each says on hover what goes to that viewer, above the bar (the tile clips below it) */
 .share-faces { display: flex; flex: none; padding-left: 2px; }
@@ -670,8 +691,9 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 /* the share's own sound: always a short slider, no taller than the bar's text, so the bar keeps its height; the percentage only in
    fullscreen. The speaker before it mutes, a bare icon like the chat's emoji button, without the frame a theme gives buttons. */
 .share-vol { display: flex; flex-shrink: 0; align-items: center; gap: 4px; font-family: system-ui, sans-serif; line-height: 1; }
-.share-vol .share-mute, .share-vol .share-mute:hover { padding: 0 2px; font-size: 12px; line-height: 1; background: none !important; border-color: transparent !important; box-shadow: none !important; transform: none !important; filter: grayscale(1); opacity: .7; }
-.share-vol .share-mute:hover:not(:disabled) { filter: none; opacity: 1; }
+.share-vol .share-mute, .share-vol .share-mute:hover { display: grid; place-items: center; padding: 0 2px; font-size: 12px; line-height: 1; background: none !important; border-color: transparent !important; box-shadow: none !important; transform: none !important; opacity: .7; }
+.share-vol .share-mute .icon { width: 1.35em; height: 1.35em; }
+.share-vol .share-mute:hover:not(:disabled) { opacity: 1; }
 .share-vol.share-vol-none { opacity: .45; }
 .share-vol.share-vol-none .share-mute { opacity: 1; }
 .share-vol input[type=range] { width: 72px; height: 12px; margin: 0; padding: 0; accent-color: var(--acc); }
@@ -708,7 +730,8 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 /* settings panels */
 .actions .row { display: flex; gap: 6px; }
 .actions .row button:first-child { flex: 1; }
-.actions .gear { width: 38px; flex: none; }
+.actions .gear { display: grid; place-items: center; width: 38px; flex: none; padding-inline: 0; }
+.actions .gear .icon { width: 18px; height: 18px; }
 .panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font-size: 13px; }
 .panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 /* Every select and its open list in the palette's own ground and text, so no theme gets a browser's white list with its
@@ -757,6 +780,7 @@ select.picker option::checkmark { order: 1; margin-left: auto; }
 
 /* local volume per participant */
 .vol { padding: 2px 6px; font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+.vol .icon { width: 15px; height: 15px; }
 .vol small { font-size: 10px; }
 .volrow { display: flex; align-items: center; gap: 8px; padding-left: 36px; }
 /* Firefox keeps a range input at its intrinsic width unless told it may shrink. */
@@ -776,25 +800,28 @@ button.link { background: none; border: 0; color: var(--dim); font-size: 11px; p
 .themes .theme-choice { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); text-align: left; font: inherit; }
 .themes .theme-choice:hover { background: var(--panel2); }
 .themes .theme-choice[aria-pressed='true'] { background: color-mix(in srgb, var(--acc) 18%, transparent); font-weight: 600; }
-.themes .theme-choice .check { flex: none; width: 1em; color: var(--acc); }
+.themes .theme-choice .check { flex: none; display: grid; width: 1em; color: var(--acc); }
+.themes .theme-choice .check .icon { width: 1em; height: 1em; stroke-width: 2.5; }
 .profile[popover] { position: fixed; inset: auto; margin: 0; width: 280px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; padding: 14px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 14px; }
 .profile-head { display: flex; align-items: center; gap: 12px; }
 .avatar.big { width: 56px; height: 56px; font-size: 22px; }
 .avatar.big.pic { font-size: 34px; }
 /* your own big avatar opens the emoji picker; a pencil in the corner says so */
 button.avatar.own { position: relative; }
-button.avatar.own::after, .own-avatar .remove-picture { position: absolute; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); font: 11px system-ui, sans-serif; color: var(--dim); }
-button.avatar.own::after { content: '✎'; right: -2px; bottom: -2px; }
-button.avatar.own:hover::after { color: var(--fg); }
+button.avatar.own .own-edit, .own-avatar .remove-picture { position: absolute; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }
+button.avatar.own .own-edit { right: -2px; bottom: -2px; box-sizing: border-box; padding: 3px; }
+button.avatar.own:hover .own-edit { color: var(--fg); }
 /* with a picture, a cross in the opposite corner takes it off again; a button, so the themes' button skin is undone */
 .own-avatar { position: relative; display: inline-flex; flex: none; }
-.own-avatar .remove-picture { left: -2px; top: -2px; padding: 0; box-shadow: none; text-transform: none; letter-spacing: normal; transition: none; font-size: 10px; line-height: 1; }
+.own-avatar .remove-picture { left: -2px; top: -2px; padding: 0; box-shadow: none; transition: none; }
+.own-avatar .remove-picture .icon { width: 10px; height: 10px; stroke-width: 2.5; }
 .own-avatar .remove-picture:is(:hover, :focus-visible) { color: var(--fg); }
 .profile-names { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .profile-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .profile-name strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the one edit the card offers sits right by the name it changes */
-:is(.profile, .private-head) button.edit { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; background: none; border: 0; border-radius: 6px; padding: 0 4px; color: var(--dim); font-size: 13px; line-height: 1; flex: none; }
+:is(.profile, .private-head) button.edit { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; background: none; border: 0; border-radius: 6px; padding: 0 4px; color: var(--dim); flex: none; }
+:is(.profile, .private-head) button.edit .icon { width: 15px; height: 15px; }
 :is(.profile, .private-head) button.edit:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
 .profile-names .dim { font-size: 12px; }
 .profile-head > input { flex: 1; min-width: 0; } /* the name field only; the emoji picker's search field lives in the head too */
@@ -840,8 +867,9 @@ button.avatar.own:hover::after { color: var(--fg); }
 .emoji-grid button:hover, .emoji-grid button:focus-visible { background: var(--panel2); }
 .emoji-picker .hint { margin: 8px 2px; }
 /* the button in the composer is quiet until hovered: the input and Send are what the row is about */
-.chat-input .emoji-open { padding: 8px 10px; font-size: 16px; line-height: 1; background: none; border-color: transparent; filter: grayscale(1); opacity: .7; }
-.chat-input .emoji-open:hover:not(:disabled) { filter: none; opacity: 1; border-color: var(--line); }
+.chat-input .emoji-open { display: grid; place-items: center; padding: 8px 10px; background: none; border-color: transparent; opacity: .7; }
+.chat-input .emoji-open .icon { width: 20px; height: 20px; }
+.chat-input .emoji-open:hover:not(:disabled) { opacity: 1; border-color: var(--line); }
 
 /* problem reports */
 dialog.report, dialog.about { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(480px, 92vw); font-size: 14px; }
@@ -943,11 +971,13 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 .app.topmenu > .topbar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 10px; height: 52px; padding: 0 10px; background: var(--panel); }
 .topbar .room-title { text-align: center; font-size: 14px; color: var(--fg); }
 .topbar .room-title.person { letter-spacing: normal; text-transform: none; } /* a friend's name, as they write it */
-.app.topmenu .menu-button { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
-.topbar .menu-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.app.topmenu .menu-button { position: relative; width: 40px; height: 40px; }
+.app.topmenu .menu-button .icon { width: 24px; height: 24px; }
 .topbar .menu-button .unread { position: absolute; top: -4px; right: -6px; pointer-events: none; }
 .topbar .menu-button .in-call-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
-.topbar .gear { justify-self: end; width: 40px; height: 40px; font-size: 20px; }
+/* ⚙ in the bar is the menu button's twin: its size, its disc, in every look (a look's own corners are for ⚙ in the sidebar) */
+.app.topmenu .topbar .gear { justify-self: end; width: 40px; height: 40px; border-radius: 50%; color: var(--fg); }
+.topbar .gear .icon { width: 22px; height: 22px; }
 /* A bar and a row in a look that is not the page's (their room's, as its chat): the type back, as the chat takes it */
 :where(.topbar[data-theme], .callstrip[data-theme]) { font: 14px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
 /* The call's row: the faces of who is in it, overlapping as beside a folded room's name, a word on it, and Join, or
@@ -961,7 +991,7 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 .strip-note { flex: 0 1 auto; min-width: 0; height: var(--strip-h); display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; font-size: 13px; }
 .strip-note::before { content: ''; width: 0; height: var(--strip-h); }
 .strip-note > span { flex: none; height: var(--strip-h); display: flex; align-items: center; white-space: nowrap; }
-.strip-fold { flex: none; font-size: 11px; transition: rotate .2s ease-out; }
+.strip-fold { width: 14px; height: 14px; transition: rotate .2s ease-out; }
 .callstrip.open .strip-fold { rotate: 180deg; }
 .callstrip.in-call .strip-note { color: var(--ok); }
 .callstrip .roomfaces { flex: none; padding: 0 2px 0 3px; }

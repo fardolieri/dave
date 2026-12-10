@@ -13,6 +13,7 @@ import { FOLD_OLDER_MS, OLDER_STEP, foldedCount } from '../core/chatlog';
 import type { Label } from './Sidebar';
 import { QueueButtons } from './ShareTile';
 import { sameItems } from './same';
+import { Icon } from './icons';
 
 /** Clock time on a 24-hour clock; older than a day also says which day. */
 const when = (at: number): string => new Date(at).toLocaleString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(Date.now() - at > 20 * 3600 * 1000 ? { day: '2-digit', month: 'short' } : {}) });
@@ -198,7 +199,7 @@ export function ChatLog(props: {
           )}
         </For>
       </div>
-      <Show when={unseen()}><button class="chat-new" onClick={jump} title="Scroll to the newest message">new messages ↓</button></Show>
+      <Show when={unseen()}><button class="chat-new" onClick={jump} title="Scroll to the newest message">new messages <Icon name="arrow-down" /></button></Show>
       <dialog class="viewer" ref={viewer} onClick={() => viewer?.close()} onClose={() => setViewing(null)} onKeyDown={onViewerKey}>
         <Show when={viewing()} keyed>{(v) => <Picture src={v.url} type={v.type} alt={v.name} />}</Show>
       </dialog>
@@ -296,7 +297,7 @@ function FileView(props: { file: FileMeta; title: string | undefined; attachment
   /** The button that makes it big, in the chat. */
   const enlarger = (cls: string) => (
     <button type="button" class={cls} onClick={(e) => { e.stopPropagation(); enlarge(); }} title="Big picture" aria-label="Big picture">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <Icon name="expand" />
     </button>
   );
   const state = () => {
@@ -309,14 +310,14 @@ function FileView(props: { file: FileMeta; title: string | undefined; attachment
             <span style={{ width: `${(100 * now.received) / Math.max(1, props.file.size)}%` }} />
           </span>
           {Math.floor((100 * now.received) / Math.max(1, props.file.size))}% of {formatSize(props.file.size)}
-          <button type="button" class="att-cancel" onClick={(e) => { e.stopPropagation(); props.onCancel(); }} title="Stop loading it" aria-label="Cancel">✕</button>
+          <button type="button" class="att-cancel" onClick={(e) => { e.stopPropagation(); props.onCancel(); }} title="Stop loading it" aria-label="Cancel"><Icon name="close" /></button>
         </span>
       );
       case 'waiting': return <span class="att-state">Waiting for {props.holder ?? 'a friend who has it'} to come online</span>;
       case 'failed': return <span class="att-state">{PULL_FAILED[now.reason](props.holder, props.file)}.{now.retryAt ? ' Trying again soon.' : ''} <button type="button" onClick={(e) => { e.stopPropagation(); props.onPull(); }}>Try again</button></span>;
       case 'idle': return (
-        <button type="button" class="att-get" onClick={(e) => { e.stopPropagation(); props.onPull(); }}>
-          ⬇ {now.partial ? `Resume, ${Math.floor((100 * now.partial) / Math.max(1, props.file.size))}% of ${formatSize(props.file.size)}` : formatSize(props.file.size)}
+        <button type="button" class="att-get" title="Load it" onClick={(e) => { e.stopPropagation(); props.onPull(); }}>
+          <Icon name="download" /> {now.partial ? `Resume, ${Math.floor((100 * now.partial) / Math.max(1, props.file.size))}% of ${formatSize(props.file.size)}` : formatSize(props.file.size)}
         </button>
       );
       default: return null;
@@ -325,7 +326,7 @@ function FileView(props: { file: FileMeta; title: string | undefined; attachment
   return (
     <Switch fallback={
       <div class="att att-card" data-status={a().status} title={props.title}>
-        <span class="att-icon" aria-hidden="true">📄</span>
+        <span class="att-icon" aria-hidden="true"><Icon name="file" /></span>
         <span class="att-name" title={props.file.name}>{props.file.name}</span>
         <span class="att-size">{formatSize(props.file.size)}</span>
         <Show when={url()} fallback={state()}>{(u) => <a class="att-save" href={u()} download={props.file.name}>Save</a>}</Show>
@@ -341,7 +342,7 @@ function FileView(props: { file: FileMeta; title: string | undefined; attachment
                 <Show when={url()} fallback={<Show when={props.file.preview}>{(p) => <img class="att-preview" src={p()} alt="" />}</Show>}>
                   {(u) => <img src={u()} alt={video().title ?? props.file.name} />}
                 </Show>
-                <button type="button" class="play" onClick={() => setPlaying(true)} aria-label={`Play ${video().title ?? 'the video'}`}><span aria-hidden="true">▶</span></button>
+                <button type="button" class="play" onClick={() => setPlaying(true)} aria-label={`Play ${video().title ?? 'the video'}`}><span aria-hidden="true"><Icon name="play" /></span></button>
                 <Show when={!url()}><figcaption>{state()}</figcaption></Show>
               </>
             }>

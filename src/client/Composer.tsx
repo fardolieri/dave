@@ -10,6 +10,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { holding } from './update';
 import { sameItems } from './same';
 import { Picture } from './ChatLog';
+import { Icon } from './icons';
 
 /**
  * A file waiting above the composer: `original` while a pasted picture's original may still come (or a YouTube link's
@@ -289,21 +290,21 @@ export function Composer(props: {
               }>{(video) => (
                 <span class="meta"><span class="name" title={stagedName(x())}>{stagedName(x())}</span><span class="size">{x().state === 'original' ? 'Getting the video…' : STAGED_STATE[x().state] || (video.channel ?? 'YouTube')}</span></span>
               )}</Show>
-              <button type="button" class="unstage" onClick={() => unstage(x())} title={`Don't send ${stagedName(x())}`} aria-label={`Remove ${stagedName(x())}`}>✕</button>
+              <button type="button" class="unstage" onClick={() => unstage(x())} title={`Don't send ${stagedName(x())}`} aria-label={`Remove ${stagedName(x())}`}><Icon name="close" /></button>
             </li>
           )}</For>
         </ul>
       </Show>
       {/* The text field with its two buttons over its edges, as messengers do; the field itself keeps the theme's look */}
       <div class="chat-field">
-        <button type="button" class="emoji-open" ref={emojiButton} popovertarget="composer-emoji" disabled={!props.writable} title="Emoji" aria-label="Emoji">🙂</button>
+        <button type="button" class="emoji-open" ref={emojiButton} popovertarget="composer-emoji" disabled={!props.writable} title="Emoji" aria-label="Emoji"><Icon name="smile" /></button>
         <EmojiPicker id="composer-emoji" anchor={() => emojiButton} onPick={insert} />
         <textarea ref={input} rows={1} value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} onPaste={onPaste} onKeyDown={onKeyDown}
                onScroll={() => { if (mirror && input) mirror.scrollTop = input.scrollTop; }} disabled={!props.writable} maxlength={MAX_TEXT_LENGTH} enterkeyhint={matchMedia('(pointer: coarse)').matches ? 'enter' : 'send'}
                placeholder={placeholder()} />
         <div class="chat-mirror" ref={mirror} aria-hidden="true"><MarkdownMirror text={draft()} placeholder={placeholder()} /></div>
         {/* Looks like the emoji button, in every theme: the themes style that one by its class */}
-        <button type="button" class="emoji-open attach-open" disabled={!props.writable || !!privateHeld()} onClick={() => picker?.click()} title={props.privateTo ? `Send ${props.privateTo.name} a picture, a video or a file` : 'Send a picture, a video or a file'} aria-label="Attach a file">📎</button>
+        <button type="button" class="emoji-open attach-open" disabled={!props.writable || !!privateHeld()} onClick={() => picker?.click()} title={props.privateTo ? `Send ${props.privateTo.name} a picture, a video or a file` : 'Send a picture, a video or a file'} aria-label="Attach a file"><Icon name="clip" /></button>
         {/* Wrapped, so the field's own children are its text field and the buttons over it */}
         <span hidden><input ref={picker} type="file" multiple data-testid="attach" onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; for (const f of files) props.onStage(f); }} /></span>
       </div>

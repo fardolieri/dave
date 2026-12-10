@@ -9,6 +9,7 @@ import type { Face } from './gamekit';
 import { GAME_NAMES, type GameName } from '../core/game';
 import type { GameLinks } from './gamelinks';
 import { canFullscreen, exitFullscreenSafely, fullscreenElement, requestFullscreenSafely } from './fullscreen';
+import { Icon } from './icons';
 
 /** The games, as the call offers them. */
 const TITLES: Record<GameName, { title: string; icon: string; blurb: string }> = {
@@ -80,7 +81,7 @@ export function GameTile(props: { name: GameName; game: GameHandle; inCall: bool
         <span class="game-title">{t.icon} {t.title}</span>
         <Show when={joined() && canFullscreen()}>
           <button class="stop fs" title={fullscreen() ? 'Leave fullscreen' : 'Fullscreen'} aria-label={fullscreen() ? 'Leave fullscreen' : 'Fullscreen'}
-                  onClick={(e) => { e.stopPropagation(); if (fullscreen()) exitFullscreenSafely(); else if (root) requestFullscreenSafely(root); }}>{fullscreen() ? '⤡' : '⛶'}</button>
+                  onClick={(e) => { e.stopPropagation(); if (fullscreen()) exitFullscreenSafely(); else if (root) requestFullscreenSafely(root); }}><Icon name={fullscreen() ? 'fullscreen-exit' : 'fullscreen'} /></button>
         </Show>
         <Show when={joined()}><button class="stop" title="Leave the game; it goes on for the others" onClick={(e) => { e.stopPropagation(); props.game.leave(); }}>Leave game</button></Show>
       </div>

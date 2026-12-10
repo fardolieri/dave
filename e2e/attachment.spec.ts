@@ -564,7 +564,7 @@ test('a file that does not show inline waits for a click, then saves under its o
   const card = bob.page.locator('.chat-log .att-card');
   await expect(card.locator('.att-name')).toHaveText('notes.svg');
   await expect(card.locator('a.att-save')).toHaveCount(0);
-  await card.getByRole('button', { name: /⬇/ }).click();
+  await card.locator('button.att-get').click();
   const save = card.locator('a.att-save');
   await expect(save).toHaveAttribute('download', 'notes.svg', { timeout: 30_000 });
   const url = (await save.getAttribute('href'))!;
@@ -662,7 +662,7 @@ test('a file sent again by a second friend comes from her while the first is awa
 
   // Bob asks for Carol's copy: Carol is online and has it.
   const carols = cards.nth(1);
-  await carols.getByRole('button', { name: /⬇/ }).click();
+  await carols.locator('button.att-get').click();
   await expect(carols).not.toContainText('Waiting for Carol');
   const save = carols.locator('a.att-save');
   await expect(save).toHaveAttribute('download', 'meme.zip', { timeout: 30_000 });
@@ -844,7 +844,7 @@ test('regression: a pull asked while the socket is being replaced is not left wa
   await expect(card).toHaveCount(1);
   // His socket is gone and not back yet: he asks all the same.
   await bob.wire.cut();
-  await card.getByRole('button', { name: /⬇/ }).click();
+  await card.locator('button.att-get').click();
   bob.wire.restore();
   await bob.connected();
   // Well inside the 20 s a pull waits for an answer: the ask did not wait for one that could never come.
@@ -865,7 +865,7 @@ test('a file comes from a friend who pulled it once its sender is gone, past one
   alice.wire.up = (frame) => (frame.startsWith('{"t":"piece"') ? null : frame);
   await alice.attach({ name: 'notes.zip', mimeType: 'application/zip', buffer: notes });
   const bobs = bob.page.locator('.chat-log .att-card');
-  await bobs.getByRole('button', { name: /⬇/ }).click();
+  await bobs.locator('button.att-get').click();
   await expect(bobs.locator('a.att-save')).toHaveAttribute('download', 'notes.zip', { timeout: 30_000 });
   await expect(dave.page.locator('.chat-log .att-card')).toHaveCount(1);
   const keyOf = (f: Friend) => (JSON.parse(f.wire.log.find((x) => x.dir === 'down' && x.frame.startsWith('{"t":"welcome"'))!.frame) as { you: { publicKey: string } }).you.publicKey;
@@ -878,7 +878,7 @@ test('a file comes from a friend who pulled it once its sender is gone, past one
   await bob.page.close();
   await expect.poll(async () => (await carol.online()).sort()).toEqual(['Carol', 'Dave']);
   const carols = carol.page.locator('.chat-log .att-card');
-  await carols.getByRole('button', { name: /⬇/ }).click();
+  await carols.locator('button.att-get').click();
   await expect(carols).toContainText('Waiting for Alice', { timeout: 30_000 });
   expect(offersTo(daveKey), 'Dave was asked, and said it is not there').toBeGreaterThanOrEqual(1);
 

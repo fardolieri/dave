@@ -6,6 +6,7 @@ import { knownAgo } from '../core/names';
 import { EmojiPicker } from './EmojiPicker';
 import { place } from './place';
 import { THEME_GROUPS, setRoomTheme, theme, themeOf } from './theme';
+import { Icon } from './icons';
 
 /** How a friend is shown here, computed by the Workspace from the address book and who else is around. */
 export type Label = { shown: string; known: boolean; title: string; picture?: string };
@@ -120,7 +121,7 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
   const picked = () => (props.open ? themeOf(props.open.roomId) : theme());
   const choice = (name: string, label: string) => (
     <button type="button" class="theme-choice" data-theme-name={name} aria-pressed={picked() === name ? 'true' : 'false'} onClick={() => { if (props.open) setRoomTheme(props.open.roomId, name); }}>
-      <span class="check" aria-hidden="true">{picked() === name ? '✓' : ''}</span>{label}
+      <span class="check" aria-hidden="true"><Show when={picked() === name}><Icon name="check" /></Show></span>{label}
     </button>
   );
   return (
@@ -246,15 +247,15 @@ function Profile(props: { person: Identity; me: string; label: (id: Identity) =>
         <div class="profile-head">
           <Show when={isMe()} fallback={<BigAvatar />}>
             <span class="own-avatar">
-              <button class={['avatar big own', { pic: !!picture() }]} ref={ownAvatar} popovertarget="profile-emoji" title="Choose a profile picture" aria-label="Choose a profile picture">{picture() ?? props.label(props.person).shown[0]}</button>
-              <Show when={picture()}><button class="remove-picture" type="button" title="Remove the picture" aria-label="Remove the picture" onClick={() => { props.onPictureSelf(null); ownAvatar?.focus(); }}>✕</button></Show>
+              <button class={['avatar big own', { pic: !!picture() }]} ref={ownAvatar} popovertarget="profile-emoji" title="Choose a profile picture" aria-label="Choose a profile picture">{picture() ?? props.label(props.person).shown[0]}<Icon name="pencil" class="own-edit" /></button>
+              <Show when={picture()}><button class="remove-picture" type="button" title="Remove the picture" aria-label="Remove the picture" onClick={() => { props.onPictureSelf(null); ownAvatar?.focus(); }}><Icon name="close" /></button></Show>
             </span>
             <EmojiPicker id="profile-emoji" anchor={() => ownAvatar} onPick={(c) => props.onPictureSelf(c)} closeOnPick />
           </Show>
           <div class="profile-names">
             <span class="profile-name">
               <strong>{props.label(props.person).shown}{isMe() ? ' (you)' : ''}</strong>
-              <button class="edit" title={editTitle()} aria-label={editTitle()} onClick={startEdit}>✎</button>
+              <button class="edit" title={editTitle()} aria-label={editTitle()} onClick={startEdit}><Icon name="pencil" /></button>
             </span>
             <Show when={!isMe() && contact()?.nick}><span class="dim">calls themselves {props.person.name}</span></Show>
           </div>
@@ -291,7 +292,7 @@ function Profile(props: { person: Identity; me: string; label: (id: Identity) =>
 export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void }) {
   return (
     <header class="private-head ph-no-capture">
-      <button type="button" class="link private-back" onClick={props.onBack} title={`Back to ${props.back}`}>← {props.back}</button>
+      <button type="button" class="link private-back" onClick={props.onBack} title={`Back to ${props.back}`}><Icon name="arrow-left" /> {props.back}</button>
       <div class="private-who">
         {/* Keyed by the friend: another conversation starts out not editing, so a nickname typed for one is never saved on another */}
         <Show when={props.friend.publicKey} keyed>{(_key) => <Profile person={props.friend} me={props.me} label={props.label} onRenameSelf={() => {}} onPictureSelf={() => {}} />}</Show>

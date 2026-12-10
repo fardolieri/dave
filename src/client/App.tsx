@@ -36,6 +36,7 @@ import { ChatLog } from './ChatLog';
 import { settled, thumbnailUrl, Composer, type Staged } from './Composer';
 import { UpdateBar, UpdateLine, Notice, NameForm, JoinLinkForm, Banner, TelemetryNotice } from './Notices';
 import { ClearDialog, CallControls, InvitePanel, type ClearAsk } from './RoomControls';
+import { Icon } from './icons';
 
 export default function App() {
   // An invite link is consumed before anything else renders, so it never stays in the address bar.
@@ -810,7 +811,7 @@ function Workspace(props: WorkspaceProps) {
               </span>
             </Show>
             <span class="strip-note"><span>{note()}</span></span>
-            <span class="strip-fold" aria-hidden="true">▾</span>
+            <Icon name="chevron-down" class="strip-fold" />
           </button>
           {/* Open, the box under it has every control: none twice */}
           <Show when={!stripOpen()}>
@@ -850,12 +851,12 @@ function Workspace(props: WorkspaceProps) {
           <header class="topbar side-top" data-theme={privateFriend() ? undefined : chatLook()}>
             <button class="menu-button" ref={menuButton} aria-expanded={menuOpen() ? 'true' : 'false'} title="Rooms, direct messages and you"
               aria-label={`Rooms and direct messages${menuUnread() > 0 ? `, ${menuUnread()} new messages` : ''}${callAway() ? `, in the call in ${callAway()!.saved.name}` : ''}`} onClick={() => setMenuOpen(true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9h15M4.5 15.5h9" /></svg>
+              <Icon name="menu" />
               <Show when={menuUnread() > 0}><b class="unread" title="New messages in another room or conversation">{menuUnread()}</b></Show>
               <Show when={callAway()}>{(a) => <i class="in-call-dot" title={`You are in the call in ${a().saved.name}`} />}</Show>
             </button>
             <span class={['room-title', { 'ph-no-capture person': !!privateFriend() }]}>{privateFriend() ? labelOf(privateFriend()!.friend).shown : cur().saved.name}</span>
-            <button class="gear" ref={(el) => { topGear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="This room's invite link, look and history, new room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
+            <button class="gear" ref={(el) => { topGear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="This room's invite link, look and history, new room, join by link, report a problem, and more" aria-label="Settings and more"><Icon name="gear" /></button>
           </header>
           <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
         </Show>
@@ -958,7 +959,7 @@ function Workspace(props: WorkspaceProps) {
                     {/* The ⋯ of the room open on screen, the top one or not: folded, a room's row is its handle (and, for my
                         call's room, its Unmute, Hear and Leave). Its menu wears the room's look, as everything in its box */}
                     <Show when={expanded()}>
-                      <button class="room-more" ref={roomMenu.anchor} popovertarget={menuId} title={`${top() ? 'Invite' : 'Put on top, invite'}${overlaySupported ? ', overlay' : ''}, themes, clear chat history, leave`} aria-label={`More for ${l.saved.name}`}>⋯</button>
+                      <button class="room-more" ref={roomMenu.anchor} popovertarget={menuId} title={`${top() ? 'Invite' : 'Put on top, invite'}${overlaySupported ? ', overlay' : ''}, themes, clear chat history, leave`} aria-label={`More for ${l.saved.name}`}><Icon name="more" /></button>
                       <div class="room-menu" id={menuId} popover="auto" ref={roomMenu.menu} onBeforeToggle={roomMenu.beforeToggle} onToggle={roomMenu.toggle}>
                         {roomItems(l, roomMenu.close, (clicked) => clicked.closest('section.room')?.querySelector<HTMLElement>('.room-more') ?? clicked)}
                       </div>
@@ -1002,7 +1003,7 @@ function Workspace(props: WorkspaceProps) {
                 <Avatar initial={selfLabel().shown[0]!} picture={selfLabel().picture} title="Your profile" onOpen={(el) => openProfile(withMe().find((p) => p.publicKey === me)!, el.parentElement ?? el)} />
                 <span class={['nm', { pending: !connected() }]} title={connected() ? undefined : 'Connecting…'}>{selfLabel().shown}</span>
               </span>
-              <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
+              <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more"><Icon name="gear" /></button>
             </div>
           </aside>
           {/* The ⚙ menu, beside the sidebar and not in it: the phone layout opens it from the bar at the

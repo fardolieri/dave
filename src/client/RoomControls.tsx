@@ -4,6 +4,7 @@ import { encodeQr, qrPath } from '../core/qr';
 import type { GameHandle } from './game';
 import { GameButtons } from './Game';
 import { SharePanel, AudioPanel, type Call } from './CallPanels';
+import { Icon } from './icons';
 
 /** What the Clear dialog asks about: a room's history, or a private conversation. */
 export type ClearAsk = { title: string; text: string; action: string; onConfirm: (mine: boolean) => void };
@@ -44,14 +45,14 @@ export function CallControls(props: { call: Call; game: GameHandle; panel: 'audi
       </Show>
       <div class="row">
         <button class={{ on: props.call.muted() }} onClick={() => void props.call.setMuted(!props.call.muted())}>{props.call.muted() ? 'Unmute' : 'Mute'}</button>
-        <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" onClick={() => { toggle('audio'); void props.call.refreshDevices(); }}>⚙</button>
+        <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" aria-label="Audio settings" onClick={() => { toggle('audio'); void props.call.refreshDevices(); }}><Icon name="gear" /></button>
       </div>
       <Show when={props.call.micProblem()}>{(p) => <div class="hint">{p()} You can listen; Unmute asks for the microphone again.</div>}</Show>
       <Show when={props.panel === 'audio'}><AudioPanel call={props.call} /></Show>
       <Show when={props.canShare} fallback={<div class="hint">Screen sharing is not available on this device</div>}>
         <div class="row">
           <button class={{ on: !!props.call.sharing() }} onClick={() => void (props.call.sharing() ? props.call.stopShare() : props.call.startShare())}>{props.call.sharing() ? 'Stop sharing' : 'Share screen'}</button>
-          <button class={['gear', { on: props.panel === 'share' }]} title="Share settings" onClick={() => toggle('share')}>⚙</button>
+          <button class={['gear', { on: props.panel === 'share' }]} title="Share settings" aria-label="Share settings" onClick={() => toggle('share')}><Icon name="gear" /></button>
         </div>
       </Show>
       <Show when={props.panel === 'share'}><SharePanel call={props.call} /></Show>

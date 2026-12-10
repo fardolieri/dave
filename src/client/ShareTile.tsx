@@ -13,6 +13,7 @@ import { relaySaving } from './relay';
 import { shareTileState } from '../core/invariants';
 import { sameLabel, type Label } from './Sidebar';
 import { CONN_LABEL } from './CallPanels';
+import { Icon } from './icons';
 
 type ShareTileProps = {
   /** The sharer as this browser names them. */
@@ -200,12 +201,12 @@ export function ShareTile(props: ShareTileProps) {
               the bar does not jump when it comes. */}
           <Show when={!props.isMe && props.onVolume}>
             <div class={['share-vol', { 'share-vol-none': !props.view?.shareSound }]} title={props.view?.shareSound ? `${percent()}%. Double-click the slider to reset.` : NO_SHARE_SOUND}>
-              <button class="share-mute" disabled={!props.view?.shareSound} onClick={toggleMute} aria-label={percent() === 0 ? "Unmute this share's sound" : "Mute this share's sound"}>{percent() === 0 ? '🔇' : '🔊'}</button>
+              <button class="share-mute" disabled={!props.view?.shareSound} onClick={toggleMute} aria-label={percent() === 0 ? "Unmute this share's sound" : "Mute this share's sound"}><Icon name={percent() === 0 ? 'speaker-off' : 'speaker'} /></button>
               <input type="range" min="0" max={MAX_VOLUME * 100} step="5" value={percent()} disabled={!props.view?.shareSound} aria-label="This share's sound" title={props.view?.shareSound ? undefined : NO_SHARE_SOUND} onInput={(e) => props.onVolume?.(Number(e.currentTarget.value) / 100)} onDblClick={() => props.onVolume?.(1)} />
               <span class="share-vol-pct">{percent()}%</span>
             </div>
           </Show>
-          <button class="fs" title={fullscreen() ? 'Leave fullscreen' : 'Fullscreen'} onClick={(e) => { e.stopPropagation(); if (fullscreen()) exitFullscreenSafely(); else enterFullscreen(); }}>{fullscreen() ? '⤡' : '⛶'}</button>
+          <button class="fs" title={fullscreen() ? 'Leave fullscreen' : 'Fullscreen'} onClick={(e) => { e.stopPropagation(); if (fullscreen()) exitFullscreenSafely(); else enterFullscreen(); }}><Icon name={fullscreen() ? 'fullscreen-exit' : 'fullscreen'} /></button>
         </div>
       </Show>
     </div>
@@ -227,7 +228,7 @@ export function PartyTile(props: { party: PartyHandle; title: string | undefined
   return (
     <div class={['share', 'party', joined() ? 'share-live' : props.inCall ? 'share-closed' : 'share-locked']} onClick={() => { if (!joined() && props.inCall) props.party.join(); }}>
       <div class="share-head">
-        <span class="party-title" title={title()}>▶ {title()}</span>
+        <span class="party-title" title={title()}><Icon name="play" /> {title()}</span>
         <Show when={joined() && props.party.queue().length > 0}><button class="stop skip" title="Play the next video of the queue now" onClick={(e) => { e.stopPropagation(); props.party.skip(); }}>Skip</button></Show>
         <Show when={joined()}><button class="stop" title="Leave the watch party; it goes on for the others" onClick={(e) => { e.stopPropagation(); props.party.leave(); }}>Stop watching</button></Show>
       </div>
@@ -268,7 +269,7 @@ function PartyVolume() {
   };
   return (
     <div class="share-vol" title={`${shown()}%. Double-click the slider to reset.`}>
-      <button class="share-mute" onClick={toggleMute} aria-label={shown() === 0 ? "Unmute the video's sound" : "Mute the video's sound"}>{shown() === 0 ? '🔇' : '🔊'}</button>
+      <button class="share-mute" onClick={toggleMute} aria-label={shown() === 0 ? "Unmute the video's sound" : "Mute the video's sound"}><Icon name={shown() === 0 ? 'speaker-off' : 'speaker'} /></button>
       <input type="range" min="0" max="100" step="5" value={shown()} aria-label="The video's sound" onInput={(e) => setPartyVolume(Number(e.currentTarget.value))} onDblClick={() => setPartyVolume(100)} />
       <span class="share-vol-pct">{shown()}%</span>
     </div>
@@ -293,9 +294,9 @@ function PartyQueue(props: { party: PartyHandle; faceOf: (publicKey: string) => 
             <span class="queued-title" title={title()}>{title()}</span>
             <Show when={by()}>{(k) => <ShareFaces keys={[k()]} label={props.faceOf} />}</Show>
             {/* Not disabled at the ends, which would drop the keyboard's focus from a row just moved there: no change */}
-            <button type="button" class="queued-move" aria-disabled={at() === 0 ? 'true' : 'false'} onClick={() => props.party.move(id, -1)} title="Earlier" aria-label={`Move ${title()} up`}>↑</button>
-            <button type="button" class="queued-move" aria-disabled={at() === queue().length - 1 ? 'true' : 'false'} onClick={() => props.party.move(id, 1)} title="Later" aria-label={`Move ${title()} down`}>↓</button>
-            <button type="button" class="queued-move" onClick={() => props.party.unqueue(id)} title="Take it out of the queue" aria-label={`Remove ${title()}`}>✕</button>
+            <button type="button" class="queued-move" aria-disabled={at() === 0 ? 'true' : 'false'} onClick={() => props.party.move(id, -1)} title="Earlier" aria-label={`Move ${title()} up`}><Icon name="arrow-up" /></button>
+            <button type="button" class="queued-move" aria-disabled={at() === queue().length - 1 ? 'true' : 'false'} onClick={() => props.party.move(id, 1)} title="Later" aria-label={`Move ${title()} down`}><Icon name="arrow-down" /></button>
+            <button type="button" class="queued-move" onClick={() => props.party.unqueue(id)} title="Take it out of the queue" aria-label={`Remove ${title()}`}><Icon name="close" /></button>
           </li>
         );
       }}</For>
@@ -347,7 +348,7 @@ export function QueueButtons(props: { party: PartyHandle; file: FileMeta; onPlay
       {/* Both words in one place, one shown: the button keeps its width, so Play now beside it does not move under the pointer */}
       <button type="button" class={['att-together', 'att-queue', { done: took() }]} aria-disabled={full() ? 'true' : 'false'} onClick={add}
               title={full() ? `The watch party's queue is full (${MAX_QUEUE} videos)` : "Add it to the watch party's queue"}>
-        <span class="att-queue-words"><span aria-hidden={took() ? 'true' : 'false'}>Add to queue</span><span aria-hidden={took() ? 'false' : 'true'}>Added ✓</span></span>
+        <span class="att-queue-words"><span aria-hidden={took() ? 'true' : 'false'}>Add to queue</span><span aria-hidden={took() ? 'false' : 'true'}>Added <Icon name="check" /></span></span>
       </button>
     </>
   );

@@ -459,7 +459,7 @@ test('a watch party\'s queue: cards queued by anyone in it, moved and taken out,
 
   // Bob queues the other video, Alice this one, twice: the button says each took.
   await card(bob, ZOO_TITLE).getByRole('button', { name: 'Add to queue' }).click();
-  await expect(card(bob, ZOO_TITLE).getByRole('button', { name: 'Added ✓' })).toBeVisible();
+  await expect(card(bob, ZOO_TITLE).getByRole('button', { name: 'Added', exact: true })).toBeVisible();
   await expect(queue(alice)).toHaveText([ZOO_TITLE]);
   await card(alice, TITLE).getByRole('button', { name: 'Add to queue' }).click();
   await expect(queue(bob)).toHaveText([ZOO_TITLE, TITLE]);

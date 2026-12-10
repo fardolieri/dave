@@ -9,6 +9,7 @@ import {
 import { formatDelay, lagLevel } from '../core/lowvoice';
 import { VOICE_REPAIRS, type VoiceRepair } from '../core/voicerepair';
 import { Avatar, type Label } from './Sidebar';
+import { Icon } from './icons';
 
 export type Call = ReturnType<typeof createCall>;
 
@@ -243,7 +244,7 @@ export function ParticipantRow(props: { p: Person; isMe: boolean; label: Label; 
         <Show when={props.view && props.view.rttMs !== null}><Lag ms={props.view!.rttMs!} /></Show>
         <Show when={props.onVolume && props.view}>
           <button class={['vol', { on: percent() !== 100 }]} title={`Their voice for you: ${percent()}%`} onClick={(e) => { e.stopPropagation(); setSliderOpen(!sliderOpen()); }}>
-            {percent() === 0 ? '🔇' : '🔊'}<Show when={percent() !== 100}><small>{percent()}%</small></Show>
+            <Icon name={percent() === 0 ? 'speaker-off' : 'speaker'} /><Show when={percent() !== 100}><small>{percent()}%</small></Show>
           </button>
         </Show>
       </span>
