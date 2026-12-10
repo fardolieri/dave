@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, newSecret, test } from './fixtures';
 
-// The phone layout being tried out (client/layout.ts): a bar with the menu's button, the room's name and ⚙; the call in
-// one row under it; the sidebar a menu that comes down from the top. Off until switched on behind ⚙, at a phone's width.
+// The phone layout (client/layout.ts), in a window as narrow as a phone's: a bar with the menu's button, the room's name
+// and ⚙; the call in one row under it; the sidebar a menu that comes down from the top.
 const PHONE = { width: 390, height: 780 };
 const menuButton = (page: Page) => page.locator('.topbar .menu-button');
 const menu = (page: Page) => page.locator('aside.side');
@@ -11,28 +11,18 @@ const title = (page: Page) => page.locator('.topbar .room-title');
 const scale = (page: Page) => page.locator('.app').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
 const openMenu = async (page: Page) => { await menuButton(page).click(); await expect(menu(page)).toBeVisible(); };
 
-test('the phone layout being tried out is switched on behind ⚙, gives the chat the screen, survives a reload, and is switched off there again', async ({ crowd }) => {
+test('on a phone the chat has the screen under a bar and the call\'s row, the composer at its foot; ⚙ in the bar lists what is the room\'s first; the switch from while it was tried out changes nothing', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   const bob = await crowd.open('Bob');
   const { page } = alice;
   for (let i = 0; i < 15; i++) await bob.say(`line ${i}`);
   await expect.poll(async () => (await alice.chatTexts()).length).toBe(15);
-  // As it was: dave heads the sidebar, which is on the page above the chat.
-  await expect(page.locator('aside.side .side-top .brand')).toHaveText('dave');
-  await expect(page.locator('.topbar')).toHaveCount(0);
-  const chatTop = async () => (await page.locator('.chat-log').boundingBox())!.y;
-  const before = await chatTop();
-
-  await page.locator('aside.side .side-top button.gear').click();
-  await page.locator('#side-menu').getByRole('button', { name: 'Try the new phone layout' }).click();
   await expect(page.locator('.topbar')).toBeVisible();
   await expect(menu(page), 'the sidebar is the menu, put away').toBeHidden();
   await expect(title(page)).toHaveText('Room');
   await expect(page.locator('.callstrip .strip-note')).toHaveText('nobody in the call');
-  expect(await page.evaluate(() => localStorage.getItem('dave.topMenu'))).toBe('true');
   // The bar and the call's row are all there is above the chat, and nothing scrolls sideways; the composer is at the foot.
-  expect(await chatTop()).toBeLessThan(130);
-  expect(await chatTop()).toBeLessThan(before);
+  expect((await page.locator('.chat-log').boundingBox())!.y).toBeLessThan(130);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
   const box = (await alice.composer.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height);
@@ -40,31 +30,37 @@ test('the phone layout being tried out is switched on behind ⚙, gives the chat
   await alice.say('from the phone');
   await expect.poll(() => bob.chatTexts()).toContain('from the phone');
 
+  // A browser that switched the layout off again while it was tried out (`dave.topMenu`, which nothing reads now) has
+  // it as every other, and keeps what it stored: a rollback finds it.
+  await page.evaluate(() => localStorage.setItem('dave.topMenu', 'false'));
   await page.reload();
   await alice.connected();
   await expect(page.locator('.topbar')).toBeVisible();
   await expect(menu(page)).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('dave.topMenu'))).toBe('false');
 
-  // ⚙: what is the room's first, under its name, a line, then what is the app's.
-  await page.locator('.topbar button.gear').click();
+  // ⚙: its menu opens under it, right edges in line, inside the window.
+  const gear = page.locator('.topbar button.gear');
+  await gear.click();
   const gearMenu = page.locator('#side-menu');
   await expect(gearMenu).toBeVisible();
+  await expect.poll(async () => {
+    const g = (await gear.boundingBox())!, m = (await gearMenu.boundingBox())!;
+    return m.y >= g.y + g.height && m.y - (g.y + g.height) < 20 && Math.abs(m.x + m.width - (g.x + g.width)) < 2 && m.y + m.height <= PHONE.height;
+  }).toBe(true);
+  // What is the room's first, under its name, a line, then what is the app's. Nothing there switches the layout.
   await expect(gearMenu.locator('.menu-head')).toHaveText('Room');
   const entries = await gearMenu.locator(':scope > :is(button.link, .menu-line), :scope > .about-link button.link').evaluateAll((els) => els.map((e) => (e.matches('.menu-line') ? '—' : e.textContent!.trim())));
   const line = entries.indexOf('—');
   expect(entries.slice(0, line)).toEqual(expect.arrayContaining(['Invite', 'Clear chat history', 'Leave Room']));
-  expect(entries.slice(line + 1)).toEqual(expect.arrayContaining(['New room', 'Join by link', 'Back to the old phone layout']));
+  expect(entries.slice(line + 1)).toEqual(expect.arrayContaining(['New room', 'Join by link', 'About']));
   expect(entries.slice(line + 1)).not.toContain('Invite');
-
-  await gearMenu.getByRole('button', { name: 'Back to the old phone layout' }).click();
-  await expect(page.locator('.topbar')).toHaveCount(0);
-  await expect(page.locator('aside.side .side-top .brand')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('dave.topMenu'))).toBe('false');
+  expect(entries.filter((e) => /phone layout/.test(e))).toEqual([]);
 });
 
-test('phone layout tried out: the menu comes down from the top while the page steps back, and a room picked, its cross, Escape, a swipe up or a tap on the page behind puts it away', async ({ crowd }) => {
+test('on a phone: the menu comes down from the top while the page steps back, and a room picked, its cross, Escape, a swipe up or a tap on the page behind puts it away', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
-  const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE, hasTouch: true, topMenu: true });
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE, hasTouch: true });
   const bob = await crowd.open('Bob');
   const { page } = alice;
   await expect(menu(page)).toBeHidden();
@@ -130,9 +126,9 @@ test('phone layout tried out: the menu comes down from the top while the page st
   await expect.poll(() => alice.chatTexts()).toContain('while you were away');
 });
 
-test('phone layout tried out: the call is one row of faces with Join, then Mute and Leave; a tap opens the lists and controls under it, and a tap on the chat or the composer puts them away', async ({ crowd }) => {
+test('on a phone: the call is one row of faces with Join, then Mute and Leave; a tap opens the lists and controls under it, and a tap on the chat or the composer puts them away', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
-  const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE, topMenu: true });
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE });
   const bob = await crowd.open('Bob');
   const { page } = alice;
   const strip = page.locator('.callstrip');
@@ -244,8 +240,8 @@ test('phone layout tried out: the call is one row of faces with Join, then Mute 
   await expect(box.locator('button.join')).toBeVisible();
 });
 
-test('phone layout tried out: a conversation is named by its friend in the bar, with no call row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
-  const alice = await crowd.open('Alice', { viewport: PHONE, topMenu: true });
+test('on a phone: a conversation is named by its friend in the bar, with no call row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
   await crowd.open('Bob');
   const { page } = alice;
   // Bob's profile from his row in the box, and from there our conversation.
@@ -286,16 +282,17 @@ test('phone layout tried out: a conversation is named by its friend in the bar, 
   await expect(title(page)).toHaveText('Room');
 });
 
-test('phone layout tried out: a wide window keeps the sidebar and does not offer the switch, and a phone turned with the menu open has the sidebar in its place', async ({ crowd }) => {
-  const alice = await crowd.open('Alice', { viewport: { width: 1100, height: 700 }, topMenu: true });
+test('a wide window has the sidebar beside the chat, and a phone turned with the menu open has the sidebar in its place', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: { width: 1100, height: 700 } });
   const { page } = alice;
   const inPlace = async () => { const b = (await menu(page).boundingBox())!; return b.x === 0 && b.y === 0 && b.width < 400 && Math.round(b.height) === 700; };
   await expect(menu(page)).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
   expect(await inPlace()).toBe(true);
+  // ⚙ is at the foot of the sidebar there, by my name, and lists nothing of a room: each has its ⋯.
   await page.locator('aside.side .side-me button.gear').click();
   await expect(page.locator('#side-menu')).toBeVisible();
-  await expect(page.locator('#side-menu').getByRole('button', { name: /phone layout/ })).toHaveCount(0);
+  await expect(page.locator('#side-menu .menu-head')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await page.setViewportSize(PHONE);

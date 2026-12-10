@@ -206,8 +206,6 @@ export type FriendOptions = {
   plainUserAgent?: boolean;
   /** This browser's answer to the PostHog question (ticket 32); null leaves it unasked, so the notice shows. Default: on. */
   telemetry?: 'on' | 'off' | null;
-  /** The phone layout being tried out is switched on (client/layout.ts); it shows at a phone's width only. */
-  topMenu?: boolean;
   /** Records this friend's pages as video into this folder, at the viewport's size (CSS pixels: the screencast ignores the density). For showing a change, not for asserting. */
   video?: string;
   /**
@@ -267,8 +265,7 @@ export class Friend {
       if (seed.muted) localStorage.setItem('dave.muted', 'true');
       if (seed.picture) localStorage.setItem('dave.picture', seed.picture);
       if (seed.telemetry) localStorage.setItem('dave.telemetry', seed.telemetry);
-      if (seed.topMenu) localStorage.setItem('dave.topMenu', 'true');
-    }, { topMenu: !!this.options.topMenu, telemetry: this.options.telemetry === undefined ? 'on' : this.options.telemetry, rooms: this.options.rooms, name: this.options.name === undefined ? this.name : this.options.name, muted: !!this.options.muted, picture: this.options.picture ?? null });
+    }, { telemetry: this.options.telemetry === undefined ? 'on' : this.options.telemetry, rooms: this.options.rooms, name: this.options.name === undefined ? this.name : this.options.name, muted: !!this.options.muted, picture: this.options.picture ?? null });
     // Solid's diagnostics say what went wrong but not where: each gets the stack it was warned from, read against the build's
     // source maps afterwards.
     if (SOLID_DEV) {
@@ -533,9 +530,26 @@ export class Friend {
     await expect(open).toHaveText(name);
   }
 
+  /** The phone layout is on screen (a window as narrow as a phone's): the call is a row under the bar, the sidebar a menu. */
+  private async phone(): Promise<boolean> { return (await this.page.locator('.app.topmenu').count()) > 0; }
+  /** The call's row of the phone layout: Join, or Mute and Leave, in the row, or in the box under it while that is open. */
+  private get strip(): Locator { return this.page.locator('.callstrip'); }
+
+  /**
+   * Where the call's controls of the room on screen are (Mute, Share screen, the games, the lists): the room's box in
+   * the sidebar, or on a phone the box under the call's row, opened first. A tap outside that box puts it away again.
+   */
+  async callControls(): Promise<Locator> {
+    if (!(await this.phone())) return this.selectedRoom;
+    if (await this.strip.locator('.strip-box').count() === 0) await this.strip.locator('.strip-who').click();
+    await expect(this.strip.locator('.strip-box')).toBeVisible();
+    return this.strip.locator('.strip-box');
+  }
+
   async join(): Promise<void> {
-    await this.press(this.selectedRoom.locator('button.join'));
-    await expect(this.selectedRoom.locator('button.leave')).toBeVisible();
+    const at = (await this.phone()) ? this.strip : this.selectedRoom;
+    await this.press(at.locator('button.join'));
+    await expect(at.locator('button.leave, button.room-leave')).toBeVisible();
     await this.noiseFilterLoaded();
   }
 
@@ -567,8 +581,9 @@ export class Friend {
   }
 
   async leave(): Promise<void> {
-    await this.press(this.selectedRoom.locator('button.leave'));
-    await expect(this.selectedRoom.locator('button.join')).toBeVisible();
+    const at = (await this.phone()) ? this.strip : this.selectedRoom;
+    await this.press(at.locator('button.leave, button.room-leave'));
+    await expect(at.locator('button.join')).toBeVisible();
   }
 
   /**
@@ -832,10 +847,10 @@ async function writeSolidDiagnostics(friends: Friend[], testInfo: TestInfo): Pro
   writeFileSync(`e2e-solid/${testInfo.testId}-${testInfo.retry}.json`, JSON.stringify({ test: testInfo.titlePath.slice(1), project: testInfo.project.name, status: testInfo.status, friends: report }, null, 1));
 }
 
-/** Opens the sidebar's ⚙ menu (new room, join by link, theme, report a problem…), if it is not open already. */
+/** Opens the ⚙ menu (new room, join by link, theme, report a problem…), if it is not open already. */
 export async function openMenu(page: Page): Promise<void> {
   if (await page.locator('#side-menu:popover-open').count()) return;
-  await page.locator('aside.side button.gear[popovertarget="side-menu"]:visible').click(); // at the bottom on a desktop, at the top on a phone
+  await page.locator('button.gear[popovertarget="side-menu"]:visible').click(); // at the foot of the sidebar on a desktop, in the bar on a phone
   await expect(page.locator('#side-menu')).toBeVisible();
 }
 

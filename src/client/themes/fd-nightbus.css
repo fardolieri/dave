@@ -148,8 +148,7 @@ body:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-
 @media (max-width: 700px) {
 @scope ([data-theme="fd-nightbus"]) to ([data-theme]) {
 
-  .side:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-right: 0; border-bottom: 1px solid var(--line); }
-  /* on a phone the sign and buttons fill the top half: four lights, none of them the cyan of a badge, pass in the strip of window below them */
+  /* on a phone four lights, none of them the cyan of a badge, pass in the lower half (the strip of window left when the sidebar filled a phone's top half, and kept) */
   .ambient > i:nth-child(n+5):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { display: none; }
   .ambient > i:nth-child(1):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { --y: 52%; --s: 7vw; --t: 80s; --n: 2400; }
   .ambient > i:nth-child(2):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { --y: 57%; --s: 6vw; --t: 90s; --n: 2700; }

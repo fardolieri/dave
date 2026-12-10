@@ -66,12 +66,15 @@ const outbox = new Outbox<[string, Props | undefined, number]>((held) => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') outbox.flush(); });
 addEventListener('pagehide', () => outbox.flush());
 
-/** What the app adds to every event besides the build, as it changes (`posthog.register`): the theme on screen, the phone layout picked. */
+/** What the app adds to every event besides the build, as it changes (`posthog.register`): the theme on screen. */
 const appProps: Props = {};
 
 /** The super properties: on every event the SDK sends from here on. */
 function register(ph: PostHog): void {
   ph.register({ ...buildProps, ...appProps, ...(isTestAccount ? { is_test_account: true } : {}) });
+  // The phone layout's switch of 2026-12-10 registered which layout was on; the SDK keeps a super property in its own
+  // storage, so it would ride on every event of those browsers for good. To go once they have been here.
+  ph.unregister('top_menu');
 }
 
 function start(): void {

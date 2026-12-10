@@ -142,15 +142,14 @@ dialog.report textarea:is([data-theme="fd-riso"][data-theme], [data-theme="fd-ri
 @media (max-width: 700px) {
 @scope ([data-theme="fd-riso"]) to ([data-theme]) {
 
-  /* the phone shows only the chat's own strip of paper, under the room's panel, and every line of it crosses a sun:
-     three of them, low down and a shade lighter */
+  /* on a phone every line of the chat crosses a sun: three of them, low down (the chat was a strip under the sidebar
+     when they were put there, and they are kept) and a shade lighter */
   .ambient > i:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { --o: .28; }
   .ambient > i:nth-child(even):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { --o: .26; }
   .ambient > i:is(:nth-child(1), :nth-child(4), :nth-child(6), :nth-child(7), :nth-child(8)):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { display: none; }
   .ambient > i:nth-child(2):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { --s: 44vmin; top: 56vh; right: -10vw; }
   .ambient > i:nth-child(3):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { --s: 30vmin; top: 64vh; left: 6vw; }
   .ambient > i:nth-child(5):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { --s: 56vmin; bottom: -22vmin; right: -14vmin; }
-  .side:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-right: 0; border-bottom: 2px solid var(--blue); box-shadow: 0 4px 0 var(--pink); }
 
 }
 

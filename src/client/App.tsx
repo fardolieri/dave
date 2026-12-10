@@ -25,7 +25,7 @@ import { createTabLock } from './tablock';
 import { dropGone } from './storage';
 import { THEMES, adoptOldTheme, forgetRoomTheme, lookApart, showTopTheme, theme, themeOf } from './theme';
 import { closeOverlay, openOverlay, overlayRoom, overlaySupported } from './overlay';
-import { setTopMenu, smallScreen, topMenu, topMenuOn } from './layout';
+import { topMenu } from './layout';
 import type { OverlayModel, OverlayRow } from '../core/overlay';
 import { downloadProgress, holding, tabSettled, updateReady } from './update';
 import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileCard, PrivateHead, type Label } from './Sidebar';
@@ -567,7 +567,7 @@ function Workspace(props: WorkspaceProps) {
   // The room whose invite panel is open. A room started in this browser opens with it: sending the link is the next step.
   const [inviteFor, setInviteFor] = createSignal<string | null>(untrack(() => props.created));
   const toggleInvite = (l: Link) => setInviteFor(inviteFor() === l.saved.secret ? null : l.saved.secret);
-  // The phone layout being tried out (client/layout.ts). The sidebar is its menu: put away, it comes down from the top
+  // The phone layout (client/layout.ts). The sidebar is its menu: put away, it comes down from the top
   // over the page, which steps back a little; a room picked in it, a conversation opened or a tap on the page behind
   // puts it away again. Out of the page's flow as a popover (styles.css), shown and hidden from here, so its slide can
   // finish before it goes.
@@ -619,7 +619,7 @@ function Workspace(props: WorkspaceProps) {
       if (menu.contains(document.activeElement)) menuButton?.focus({ preventScroll: true });
       // My card, open from my row in the menu, goes with it: a swipe is no tap, which would have put it away first.
       setProfile((p) => (p && menu.contains(p.anchor) ? null : p));
-      if (!menu.matches(':popover-open')) return; // the layout itself went (a turned phone, the switch): hidden with it
+      if (!menu.matches(':popover-open')) return; // the layout itself went (a turned phone): hidden with it
       if (still) { menu.hidePopover(); return; }
       const out = menu.animate([{ transform: 'none' }, { transform: 'translateY(-100%)' }], { duration: MENU_OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
       sliding = out;
@@ -666,7 +666,7 @@ function Workspace(props: WorkspaceProps) {
   };
   /**
    * Who is in a room's call: its box in the sidebar lists them, the faces beside its name show them, and so does its row
-   * in the phone layout being tried out.
+   * in the phone layout.
    */
   const callOf = (l: Link) => {
     // Call list: you first, then by join order. Participants whose server socket dropped stay listed, dimmed, for the grace period.
@@ -705,7 +705,7 @@ function Workspace(props: WorkspaceProps) {
   };
   /**
    * What the room on screen lists and offers: its invite link while that is asked for, who is here and not in its call,
-   * its call in full, and the call's controls. In its box in the sidebar; in the phone layout being tried out, in the box
+   * its call in full, and the call's controls. In its box in the sidebar; in the phone layout, in the box
    * that opens under its call's row.
    */
   const roomBody = (l: Link, call: CallOf, here: () => Person[], hereKeys: () => string[]) => {
@@ -753,7 +753,7 @@ function Workspace(props: WorkspaceProps) {
   /** Opens or closes each room's overlay, as its box in the sidebar knows how: that box is the look the overlay wears. */
   const overlays = new Map<Link, () => void>();
   /**
-   * What a room's menu offers: behind its ⋯ in the sidebar, and first behind ⚙ in the phone layout being tried out.
+   * What a room's menu offers: behind its ⋯ in the sidebar, and first behind ⚙ in the phone layout.
    * `close` puts that menu away; `themesFrom` is the button the themes card hangs from, given the one clicked.
    */
   const roomItems = (l: Link, close: () => void, themesFrom: (clicked: HTMLElement) => HTMLElement) => (
@@ -782,7 +782,7 @@ function Workspace(props: WorkspaceProps) {
     </>
   );
   /**
-   * The phone layout being tried out: the call of the room on screen as one row under its name. Everyone in it as faces
+   * The phone layout: the call of the room on screen as one row under its name. Everyone in it as faces
    * (a green ring, brighter while they talk), then who else is here, and the one thing to do next: Join, or Mute and
    * Leave. A tap on the row opens the box under it, over the chat: the lists and the controls as the sidebar has them.
    */
@@ -843,7 +843,7 @@ function Workspace(props: WorkspaceProps) {
            }}
            onDragLeave={(e) => { if (hasFiles(e) && --depth <= 0) endDrag(); }}
            onDrop={(e) => { endDrag(); if (!hasFiles(e)) return; e.preventDefault(); if ((privateFriend() ? !privateFriend()!.blocked : writable()) && !onTop(e.target)) for (const f of e.dataTransfer?.files ?? []) stageFile(f); }}>
-        {/* The phone layout being tried out (client/layout.ts): where dave was, the way to the menu, with what waits
+        {/* The phone layout (client/layout.ts): at the top left, the way to the menu, with what waits
             there on it; the room on screen named between it and ⚙ (a conversation by its friend, out of PostHog's
             recordings); under them the room's call in one row. They wear the room's look, as its chat does. */}
         <Show when={topMenu()}>
@@ -860,22 +860,20 @@ function Workspace(props: WorkspaceProps) {
           <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
         </Show>
         <div class="scroll">
-          {/* In the phone layout being tried out it is the menu: a popover, out of the page until it is opened (styles.css) */}
+          {/* In the phone layout it is the menu: a popover, out of the page until it is opened (styles.css) */}
           <aside class="side" ref={side} popover={topMenu() ? 'manual' : undefined} tabindex={topMenu() ? -1 : undefined} aria-label={topMenu() ? 'Rooms, direct messages and you' : undefined} onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
-            {/* On a phone only: dave, and ⚙ at the top, where a thumb finds it; my own row is in the room there, so no row of me at the bottom */}
-            <div class="side-top">
-              {/* The menu of the phone layout being tried out is headed by the button that puts it away, where the one
-                  that brought it down is: its two lines, crossed (styles.css) */}
-              <Show when={topMenu()} fallback={<span class="brand">dave</span>}>
+            {/* The phone's menu is headed by the button that puts it away, where the one that brought it down is: its two
+                lines, crossed (styles.css) */}
+            <Show when={topMenu()}>
+              <div class="side-top">
                 <button class="menu-button menu-close" title="Put the menu away" aria-label="Close the menu" onClick={() => setMenuOpen(false)}><i /><i /></button>
-              </Show>
-              <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
-            </div>
+              </div>
+            </Show>
             <For each={links()}>{(l) => {
               const selected = () => l === cur();
               // The first in the list: its look is the page's
               const top = () => links()[0] === l;
-              // Open in the sidebar. Never in the phone layout being tried out: there every room is a row of the menu,
+              // Open in the sidebar. Never in the phone layout: there every room is a row of the menu,
               // and the lists of the room on screen are under its call's row.
               const expanded = () => !topMenu() && expandedRoom() === l;
               const inThis = () => l.call.inCall();
@@ -1007,7 +1005,7 @@ function Workspace(props: WorkspaceProps) {
               <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
             </div>
           </aside>
-          {/* The ⚙ menu, beside the sidebar and not in it: the phone layout being tried out opens it from the bar at the
+          {/* The ⚙ menu, beside the sidebar and not in it: the phone layout opens it from the bar at the
               top while the sidebar, its menu, is put away */}
           <div class="side-foot" id="side-menu" popover="auto" ref={gearMenu.menu} onBeforeToggle={gearMenu.beforeToggle} onToggle={(e) => {
             gearMenu.toggle(e);
@@ -1015,7 +1013,7 @@ function Workspace(props: WorkspaceProps) {
             // Put away, a half-filled form goes with it: opened again for something else, it would take the focus (and a phone's keyboard).
             if (!open) { setCreating(false); setJoining(false); }
           }}>
-            {/* The phone layout being tried out: what the room on screen offers comes first, under its name, as its ⋯
+            {/* The phone layout: what the room on screen offers comes first, under its name, as its ⋯
                 is gone with its box; a line, then what is the app's */}
             <Show when={topMenu() && privates.openWith() === null ? cur() : null} keyed>{(l) => (
               <>
@@ -1037,10 +1035,6 @@ function Workspace(props: WorkspaceProps) {
             <button class={['link', { on: askingConsent() }]} title={telemetryOn() ? 'This browser sends usage events, errors and a masked screen recording to PostHog. Click to read what is sent, or to stop.' : 'Send usage events, errors and a masked screen recording to PostHog, so bugs can be found. Click to read what is sent.'} onClick={() => { setAskingConsent((a) => !a); closeMenu(); }}>{telemetryOn() ? 'Stop helping find bugs' : 'Help find bugs'}</button>
             <ReportDialog collect={() => collectReport({ status: () => cur().room.status().kind, people: everyone, me: () => me, call: (active() ?? cur()).call.diagnostics })} />
             <VersionDialog />
-            {/* Only where it changes something: in a phone's one column */}
-            <Show when={smallScreen()}>
-              <button class="link" title="Being tried out: the rooms in a menu that comes down from the top, and the call in one row under the room's name, so the chat gets the screen" onClick={() => { closeMenu(); setTopMenu(!topMenuOn()); }}>{topMenuOn() ? 'Back to the old phone layout' : 'Try the new phone layout'}</button>
-            </Show>
           </div>
           {/* A card opened from a room wears that room's look, where it is not the page's (styles.css, `.look`) */}
           <div class="look" data-theme={lookOf(themesAt()?.roomId)} data-apart={lookOf(themesAt()?.roomId) ? '' : undefined}><ThemesCard open={themesAt()} onClose={() => setThemesAt(null)} /></div>
@@ -1128,7 +1122,7 @@ const MENU_W = 260;
 const FACES_SHOWN = 6;
 /** A room's ⋯ menu's width, at most. */
 const ROOM_MENU_W = 200;
-/** Faces in the call's row of the phone layout being tried out, at most; the rest are counted. */
+/** Faces in the call's row of the phone layout, at most; the rest are counted. */
 const STRIP_FACES = 7;
 /** The phone's menu comes down in this long and goes a little faster; a swipe up this far over it puts it away. */
 const MENU_IN_MS = 340;

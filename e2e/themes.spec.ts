@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { expect, newSecret, openRoomMenu, test, pickTheme, pickedTheme, themeNames } from './fixtures';
 
 // Every look of the theme picker (client/theme.ts), on one app in a lived-in state: a room with a friend in the call and
@@ -85,6 +85,27 @@ async function endless(page: Page): Promise<string[]> {
   return running;
 }
 
+/**
+ * Sizes the window and waits for the layout that goes with its width. The app hears of a new width a frame later
+ * (client/layout.ts), and until then the page is still the other layout's: its rooms folded into the phone's menu, or
+ * the call's row gone, under a helper that has just looked for them.
+ */
+async function resize(page: Page, size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await expect(page.locator('.app.topmenu')).toHaveCount(size.width <= 700 ? 1 : 0);
+}
+
+/** Photographs the page into the themes' folder, by name, and into the test's report. */
+function shooter(page: Page, testInfo: TestInfo): (name: string) => Promise<void> {
+  const dir = join(SHOTS, testInfo.project.name);
+  mkdirSync(dir, { recursive: true });
+  return async (name) => {
+    const body = await page.screenshot({ path: join(dir, `${name}.png`), animations: 'disabled' });
+    // As a body, not a path: a path is copied into e2e-results, which e2e.yml would then keep as a flaky test's leftovers.
+    await testInfo.attach(name, { body, contentType: 'image/png' });
+  };
+}
+
 test('every theme applies, loads its fonts and keeps the console quiet, at desktop and phone width; the pick survives a reload', async ({ crowd }, testInfo) => {
   const room = { secret: newSecret(), name: 'Friday night' };
   const other = { secret: newSecret(), name: 'Board games' };
@@ -114,19 +135,13 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
   page.on('response', (r) => { if (/\.woff2(\?|$)/.test(r.url()) && r.status() >= 400) badFonts.push(`${r.status()} ${r.url()}`); });
   page.on('requestfailed', (r) => { if (/\.woff2(\?|$)/.test(r.url())) badFonts.push(`${r.failure()?.errorText} ${r.url()}`); });
 
-  const dir = join(SHOTS, testInfo.project.name);
-  mkdirSync(dir, { recursive: true });
-  const shoot = async (name: string) => {
-    const body = await page.screenshot({ path: join(dir, `${name}.png`), animations: 'disabled' });
-    // As a body, not a path: a path is copied into e2e-results, which e2e.yml would then keep as a flaky test's leftovers.
-    await testInfo.attach(name, { body, contentType: 'image/png' });
-  };
+  const shoot = shooter(page, testInfo);
   /** Back to the top of whatever scrolls: picking scrolls the sidebar down to the picker. */
   const toTop = () => page.evaluate(() => { for (const el of document.querySelectorAll('.side, .scroll')) el.scrollTop = 0; });
 
   for (const value of themes) {
     const name = value || 'default';
-    await page.setViewportSize(DESKTOP);
+    await resize(page, DESKTOP);
     await pickTheme(page, value);
     if (value) await expect(page.locator('html')).toHaveAttribute('data-theme', value);
     else await expect(page.locator('html')).not.toHaveAttribute('data-theme');
@@ -151,8 +166,9 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
       els.forEach((e, i) => { if (!e) return; if (before[i] === null) e.removeAttribute('data-theme'); else e.setAttribute('data-theme', before[i]!); });
     }, was);
 
-    // Phone width (styles.css, max-width: 700px): one column that scrolls as a whole, the composer pinned below it.
-    await page.setViewportSize(PHONE);
+    // Phone width (styles.css, max-width: 700px): the bar, the call's row, what scrolls, the composer pinned below it.
+    // The call's box and the menu from the top: the test below, which has its own two minutes.
+    await resize(page, PHONE);
     await expect.poll(() => fontTrouble(page), { message: `${name}: every font on screen loaded at phone width` }).toEqual({ failed: [], notLoaded: [] });
     await toTop();
     await shoot(`${name}-phone`);
@@ -175,7 +191,7 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
   // The pick is kept in this browser (localStorage `dave.theme`): after a reload the theme is on and the menu says so.
   // Out of the call first: what a reload does to a call is other tests' business.
   const kept = themes[themes.length - 1]!;
-  await page.setViewportSize(DESKTOP);
+  await resize(page, DESKTOP);
   await alice.leave();
   await pickTheme(page, kept);
   await page.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready; }); // as below: a reload must not cut off a font download
@@ -183,6 +199,43 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
   await alice.connected();
   await expect(page.locator('html')).toHaveAttribute('data-theme', kept);
   await expect.poll(() => pickedTheme(page)).toBe(kept);
+});
+
+// The phone's two other faces (client/layout.ts), in every look: the lists and the call's controls in the box under the
+// call's row, and the rooms in the menu from the top. A test of its own beside the tour above, which fills its two minutes.
+test('every theme at phone width: the call\'s box and the menu from the top load their fonts and scroll nowhere sideways', async ({ crowd }, testInfo) => {
+  const room = { secret: newSecret(), name: 'Friday night' };
+  const other = { secret: newSecret(), name: 'Board games' };
+  const alice = await crowd.open('Alice', { rooms: [room, other], viewport: DESKTOP });
+  const bob = await crowd.open('Bob', { rooms: [room] });
+  await alice.say('evening! who is around?');
+  await bob.say('me, give me a minute to find my headphones');
+  await alice.join();
+  await bob.join();
+  await alice.connectedTo('Bob');
+
+  const page = alice.page;
+  const shoot = shooter(page, testInfo);
+  for (const value of await themeNames(page)) {
+    const name = value || 'default';
+    // Picked where the picker is within reach, as the tour does.
+    await resize(page, DESKTOP);
+    await pickTheme(page, value);
+    await resize(page, PHONE);
+    await page.locator('.callstrip .strip-who').click();
+    await expect(page.locator('.callstrip .strip-box')).toBeVisible();
+    await expect.poll(() => fontTrouble(page), { message: `${name}: every font in the call's box loaded` }).toEqual({ failed: [], notLoaded: [] });
+    await shoot(`${name}-phone-call`);
+    await expect.poll(() => sideways(page), { message: `${name}: nothing scrolls sideways with the call's box open` }).toEqual([]);
+    await page.locator('.topbar .menu-button').click();
+    await expect(page.locator('aside.side')).toBeVisible();
+    await expect(page.locator('.callstrip .strip-box'), `${name}: the box went as the menu came`).toHaveCount(0);
+    await expect.poll(() => fontTrouble(page), { message: `${name}: every font in the menu loaded` }).toEqual({ failed: [], notLoaded: [] });
+    await shoot(`${name}-phone-menu`);
+    await expect.poll(() => sideways(page), { message: `${name}: nothing scrolls sideways with the menu open` }).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('aside.side')).toBeHidden();
+  }
 });
 
 test('each room wears its own look: the page the top room\'s, a room\'s box and its chat their own, kept over a reload', async ({ crowd }) => {

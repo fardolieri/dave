@@ -120,7 +120,7 @@ body:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-them
 @media (max-width: 700px) {
 @scope ([data-theme="fd-lounge"]) to ([data-theme]) {
 
-  /* the sidebar covers the top of a phone: the lamp and its dust sit over the right of the chat instead */
+  /* on a phone the lamp and its dust sit over the right of the chat (put there when the sidebar covered a phone's top, and kept) */
   body:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *)::before { background: radial-gradient(90vmax 50vmax at 100% 62%, rgba(255,208,138,.07), transparent 65%); }
   .ambient:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { top: 55%; }
   .ambient > i:nth-child(n+5):not(:nth-child(6)):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { display: none; }
@@ -168,14 +168,6 @@ select.picker option:checked:is([data-theme="fd-lounge"][data-theme], [data-them
 dialog.report textarea:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.report .field select:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 14px; border-color: transparent; background: var(--panel2); }
 .consent:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { --bubble: #4A3358; --bubble-dim: #CDBBD3; --bubble-link: var(--acc); }
 
-
-}
-@media (max-width: 700px) {
-@scope ([data-theme="fd-lounge"]) to ([data-theme]) {
-
-  .side:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { box-shadow: 0 8px 24px rgba(0,0,0,.25); padding-left: 14px; padding-right: 14px; }
-
-}
 
 }
 @scope ([data-theme="fd-lounge"]) to ([data-theme]) {

@@ -130,7 +130,7 @@ test('Puff Puff Pow on a phone: picked and started by touch, the stick and butto
   const alice = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
   await needHooks(alice);
   await alice.join();
-  await alice.page.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await (await alice.callControls()).getByRole('button', { name: /Play Puff Puff Pow/ }).click();
   await tile(alice).getByRole('radio', { name: /Cloud Chad/ }).tap();
   await expect(tile(alice).getByRole('radio', { name: /Cloud Chad/ })).toHaveAttribute('aria-checked', 'true');
   await shot(alice, 'phone-1-pick');

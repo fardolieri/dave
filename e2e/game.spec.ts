@@ -365,7 +365,7 @@ test('regression: Bonk in fullscreen on a phone fills the whole screen, not the 
   const phone = { width: 360, height: 755 };
   const alice = await open(crowd, 'Alice', phone);
   await alice.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await (await alice.callControls()).getByRole('button', { name: /Play Bonk/ }).click();
   const game = tile(alice).locator('.bonk');
   await expect(game).toBeVisible();
   await tile(alice).getByRole('button', { name: 'Fullscreen' }).click();
@@ -385,7 +385,7 @@ test('regression: Bonk in fullscreen on a phone is as clear as in the page, not 
   const alice = await open(crowd, 'Alice', { width: 360, height: 755 });
   await needHooks(alice);
   await alice.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await (await alice.callControls()).getByRole('button', { name: /Play Bonk/ }).click();
   await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000 }).toBe('wait');
   // A spot on the floe away from my ball, as the screen shows it: its colour, from a screenshot (the canvas keeps no frame to read).
   const floe = async () => {

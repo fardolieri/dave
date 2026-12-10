@@ -66,12 +66,7 @@ input:focus-visible:is([data-theme="tf-tech-innovation"][data-theme], [data-them
 .side:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-right-color: #0066ff55; }
 
 }
-@media (max-width: 700px) {
 @scope ([data-theme="tf-tech-innovation"]) to ([data-theme]) {
- .side:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-bottom-color: #0066ff55; } 
-}
-
-}@scope ([data-theme="tf-tech-innovation"]) to ([data-theme]) {
 
 
 /* ambient extra: a lit circuit board. A faint neon-cyan dot grid spreads in from the bottom-right corner under an

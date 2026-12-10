@@ -156,7 +156,7 @@ export function ProfileCard(props: { open: { publicKey: string; anchor: HTMLElem
   });
   // Beside its row as the lists move (a friend comes online above it, the sidebar scrolls); its row gone (the friend
   // joined the call, left the room), put away: it would point at whoever is there now. The lists are the sidebar's, or
-  // the ones under the call's row of the phone layout being tried out.
+  // the ones under the call's row of the phone layout.
   createEffect(() => props.open, (o) => {
     if (!o) return;
     const lists = o.anchor.closest('aside.side, .callstrip');
