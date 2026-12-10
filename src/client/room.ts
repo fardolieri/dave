@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import posthog, { onConsentChange, telemetryOn } from './posthog';
 import { buildAuthMessage, fromBase64Url, randomHex, toBase64Url } from '../core/identity';
-import { openFile, openPiece, openProfile, openText, sealFile, sealPiece, sealProfile, sealText, type Profile } from '../core/sealed';
+import { openFile, openPiece, openProfile, openReaction, openText, sealFile, sealPiece, sealProfile, sealReaction, sealText, type Profile } from '../core/sealed';
+import { chipsOf, isLineRef, isReactionEmoji, mergeReaction, reactionKey, toggled, type Chip, type Reaction, type StoredReaction } from '../core/reaction';
 import { MAX_FILE_BYTES, MAX_FILE_NAME, PIECED_FROM, PIECE_BYTES, PULLS_AT_ONCE, formatSize, inlineKind, pullsByItself, type FileMeta } from '../core/attachment';
 import type { VideoCard } from '../core/youtube';
 import { createLinks, PullFailed, type PullError } from './links';
@@ -27,7 +28,7 @@ import { pieceTagOf } from '../core/rooms';
 import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince } from '../core/kept';
 import { CHALLENGE_TIMEOUT_MS, PIECE_RATE_PER_SECOND } from '../core/room';
 import { dayEnds } from '../core/relayusage';
-import { appendHistory, clearHistory, doneForgetting, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepUnsent, lineKey, loadHistory, loadUnsent, type StoredText } from './history';
+import { appendHistory, clearHistory, doneForgetting, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
 
 export type ServerStatus =
   | { kind: 'connecting' }
@@ -380,6 +381,43 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     // An older picture this browser no longer keeps is pulled on a click: every start would pull them all again.
     for (const m of stored) if (m.file) void arrived(m.file, m.from.publicKey, now - m.at < PULL_HISTORY_MS);
   });
+  /**
+   * Friends' reactions to this room's lines (ADR 0015), mine among them: each one's newest set on each line, by
+   * `reactionKey`, as kept here (`reactions:<roomId>`) and as the Room brings them, live or from its history. Changed only
+   * once what was kept here is read, so a write never leaves out what was.
+   */
+  const reactionsHeld = new Map<string, StoredReaction>();
+  const [reactionsChanged, setReactionsChanged] = createSignal(0);
+  const reactionsLoaded: Promise<void> = loadReactions(opts.roomId).then((list) => {
+    // Cleared before they were read (a conversation deleted as its room of two is made): what was kept is gone.
+    if (clears) return;
+    for (const r of list) reactionsHeld.set(reactionKey(r), r);
+    setReactionsChanged((n) => n + 1);
+  }, (e: unknown) => console.warn('reactions not read', e));
+  /**
+   * My reactions not back from the Room yet, by line, each with its sealed frame once sealed: shown at once over what the
+   * Room has of mine, and sent again on every socket until they come back. A newer one on a line replaces the one before,
+   * which its set holds. Not kept over a reload.
+   */
+  const myReactions = new Map<string, { id: TextId; reaction: Reaction; sealed?: string }>();
+  /** Mine go again after the Room refused some as too many at once (`sendMyReactions`): one timer for every refusal. */
+  let reactRetry: ReturnType<typeof setTimeout> | undefined;
+  /** My reaction of this id came back from the Room, or can never: it is no longer waiting. */
+  const reactionBack = (id: string): void => {
+    for (const [on, r] of myReactions) if (r.id === id) { myReactions.delete(on); setReactionsChanged((n) => n + 1); }
+  };
+  /** Reactions the Room brought, opened: kept where later than what was here, and written once. */
+  function tookReactions(got: ReadonlyArray<{ from: Identity; reaction: Reaction; kept: number }>): void {
+    let changed = false;
+    for (const g of got) {
+      const key = reactionKey({ from: g.from, on: g.reaction.on });
+      const next = mergeReaction(reactionsHeld.get(key), g);
+      if (next) { reactionsHeld.set(key, next); changed = true; }
+    }
+    if (!changed) return;
+    setReactionsChanged((n) => n + 1);
+    void keepReactions(opts.roomId, [...reactionsHeld.values()]);
+  }
   /** Me as the Room has me, or before it does, as I declare myself. */
   const myIdentity = (): Identity => {
     const { name, picture } = carried(latest);
@@ -437,6 +475,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       send({ t: 'sealed', sealed, id: u.id });
     }).catch((e: unknown) => console.error('sealing a text failed', e));
   };
+  /** My reactions not back from the Room yet, sealed, on the socket let in; those still sealing go once sealed. */
+  const sendMyReactions = (): void => { for (const r of myReactions.values()) if (r.sealed) send({ t: 'react', sealed: r.sealed, id: r.id }); };
   /** A file of mine going out: kept, held for pulls, and shown here from its own bytes. */
   const holdOwnFile = ({ picked, file, list }: PreparedFile): void => {
     holdSent(file.hash, picked);
@@ -515,12 +555,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const entries = frame.entries.filter((m) => typeof m.from?.profile === 'string' && typeof m.from.publicKey === 'string');
     const opened = await Promise.all(entries.map(async (m) => {
       const where = { key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed };
-      const o = m.t === 'file' ? await openFile(where) : await openText(where);
+      const o = m.t === 'file' ? await openFile(where) : m.t === 'react' ? await openReaction(where) : await openText(where);
       // The writer's name as it was then, sealed in the entry's tag (ADR 0010), for an entry that opens.
       const from = o.ok ? await fromOf(m.from) : null;
       return { m, o, from };
     }));
     await historyLoaded.catch(() => {});
+    await reactionsLoaded;
     // A tag WebCrypto failed to open is not cached (openProfileOf): shown now, its fallback name would be kept for good.
     const failed = opened.some((x) => x.from && !profiles.has(profileKey(x.m.from)));
     if (stopped || welcomed !== socket || asked.clears !== clears || failed) { asked.dropped = true; return; }
@@ -541,9 +582,10 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       keepHistorySynced(opts.roomId, frame.upTo);
     }
   }
-  function showKept(opened: Array<{ m: KeptEntry; o: Awaited<ReturnType<typeof openText>> | Awaited<ReturnType<typeof openFile>>; from: Identity | null }>, asked: Asked): void {
+  function showKept(opened: Array<{ m: KeptEntry; o: Awaited<ReturnType<typeof openText>> | Awaited<ReturnType<typeof openFile>> | Awaited<ReturnType<typeof openReaction>>; from: Identity | null }>, asked: Asked): void {
     const lines_: ChatLine[] = [];
     const stored: StoredText[] = [];
+    const reactions: Array<{ from: Identity; reaction: Reaction; kept: number }> = [];
     let confirmed = false;
     let news = 0;
     let newsFrom = Infinity;
@@ -553,11 +595,15 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       const i = own && m.t === 'sealed' ? unconfirmed.findIndex((u) => u.id === m.id) : -1;
       if (i >= 0) { unconfirmed.splice(i, 1); confirmed = true; }
       if (own && m.t === 'file') setPendingFiles((p) => p.filter((f) => f.id !== m.id));
+      if (own && m.t === 'react') reactionBack(m.id);
       if (!o.ok) {
-        console.warn(`${m.t === 'file' ? 'file' : 'text'} rejected: ${o.reason}`);
-        posthog.capture('text_rejected', { reason: o.reason, writer: m.from.fingerprint, own, sealed_length: m.sealed.length, ...(m.t === 'file' ? { kind: 'file' } : {}), kept: true });
+        const kind = m.t === 'file' ? 'file' : m.t === 'react' ? 'reaction' : 'text';
+        console.warn(`${kind} rejected: ${o.reason}`);
+        posthog.capture('text_rejected', { reason: o.reason, writer: m.from.fingerprint, own, sealed_length: m.sealed.length, ...(kind !== 'text' ? { kind } : {}), kept: true });
         continue;
       }
+      // A reaction is no line of its own, nor news: it goes under its line, should that be here or come.
+      if ('reaction' in o) { if (from) reactions.push({ from, reaction: o.reaction, kept: m.at }); continue; }
       if (!from || seen(m.from.publicKey, m.id)) continue;
       const id = lineKey({ from, at: m.at, id: m.id });
       if ('file' in o) {
@@ -572,6 +618,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if (!own) { news++; newsFrom = Math.min(newsFrom, m.at); }
     }
     if (confirmed) unconfirmedChanged();
+    tookReactions(reactions);
     if (!lines_.length) return;
     setLines((l) => mergeByAt(l, lines_));
     void appendHistory(opts.roomId, ...stored);
@@ -610,6 +657,27 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       countUnread(1, m.at);
       for (const l of textListeners) l(text);
     }
+  }
+
+  /**
+   * A friend's reactions to a line, from the Room (ADR 0015): kept and shown under the line if they open and are later than
+   * what was here of them. Never news: no count, no cue.
+   */
+  async function receivedReaction(m: Extract<ServerMessage, { t: 'react' }>): Promise<void> {
+    const opened = await openReaction({ key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed });
+    if (stopped) return;
+    const own = m.from.publicKey === opts.identity.publicKey;
+    // Mine came back: the Room took it, whether or not it opens here, so sending it again cannot help.
+    if (own) reactionBack(m.id);
+    if (!opened.ok) {
+      console.warn(`reaction rejected: ${opened.reason}`);
+      posthog.capture('text_rejected', { reason: opened.reason, writer: m.from.fingerprint, own, sealed_length: m.sealed.length, kind: 'reaction' });
+      return;
+    }
+    await reactionsLoaded;
+    const from = await fromOf(m.from);
+    if (stopped) return;
+    tookReactions([{ from, reaction: opened.reaction, kept: m.at }]);
   }
 
   /** An attachment's announcement from the Room: shown like a text, then its bytes are looked for (`arrived`). */
@@ -660,7 +728,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // On from where an answer stopped short: exactly there, with no overlap, which a long absence could fill alone.
       if (on) {
         asks.set(socket, { came: on.came, clears });
-        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0) });
+        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0), reactions: true });
         return;
       }
       const from = historyFromAt(opts.roomId);
@@ -674,7 +742,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // Marked before it is asked: should no answer come in full, a text that comes live (newestAt) must not move the next
       // ask past what the server kept before it. 1 for 0, which the mark cannot hold, and asks from 0 all the same.
       if (synced === null) keepHistorySynced(opts.roomId, Math.max(since, 1));
-      send({ t: 'sync', since });
+      send({ t: 'sync', since, reactions: true });
     });
   }
   /** Asks the server to delete what I wrote here (`forgetMine`), should that wait to be done: up to a time, always. */
@@ -1252,6 +1320,10 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           dropTooOld();
           for (const u of unconfirmed) sendText(u);
           for (const f of pendingFiles()) if (f.sealed) send({ t: 'file', sealed: f.sealed, id: f.id });
+          // All of mine go now: a retry the last socket waited for is this one's to wait for, should it refuse some too.
+          clearTimeout(reactRetry);
+          reactRetry = undefined;
+          sendMyReactions();
           retryDue();
           askHistory(socket);
           void pumpUploads();
@@ -1277,6 +1349,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           return;
         case 'file':
           opening = opening.then(() => receivedFile(m)).catch((e: unknown) => console.error('opening a file failed', e)).then(() => liveKept(socket, m.at));
+          return;
+        case 'react':
+          opening = opening.then(() => receivedReaction(m)).catch((e: unknown) => console.error('opening a reaction failed', e)).then(() => liveKept(socket, m.at));
           return;
         case 'history': {
           // What the server kept while this browser was away (ADR 0009), opened in turn with what comes live.
@@ -1327,6 +1402,14 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
             if (m.ref === 'forget') {
               // Asked again so soon after another (a second Clear), or too many frames at once: asked again once it may be.
               setTimeout(() => { if (welcomed === socket) askForget(); }, m.reason === 'rate limited' ? RATE_RETRY_MS : SYNC_COOLDOWN_MS);
+              return;
+            }
+            if (m.ref === 'react') {
+              // Too many frames at once (a reconnect sends all that waited first): mine go again in a moment, all of them
+              // once, however many were refused. Refused for anything else, they would be again: they go, and show as
+              // before. (A Room from before reactions names no frame it does not know, ADR 0015: they wait, as for a socket.)
+              if (m.reason === 'rate limited') reactRetry ??= setTimeout(() => { reactRetry = undefined; if (welcomed === socket) sendMyReactions(); }, RATE_RETRY_MS);
+              else if (myReactions.size) { console.warn('reaction dropped', m.reason); myReactions.clear(); setReactionsChanged((n) => n + 1); }
               return;
             }
             if (m.ref === 'file') {
@@ -1472,6 +1555,21 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     ws?.close(1000, 'bye');
   });
 
+  /** The chips under every line (core/reaction.ts), mine not back from the Room yet in place of what it has of mine. */
+  const chips = createMemo((): Map<string, Chip[]> => {
+    reactionsChanged();
+    if (!myReactions.size) return chipsOf(reactionsHeld.values(), opts.identity.publicKey);
+    const all = new Map(reactionsHeld);
+    const me = myIdentity();
+    for (const [on, { reaction }] of myReactions) {
+      const key = reactionKey({ from: me, on });
+      // Taken by the Room about when I made it, as near as its clock is known here.
+      const mine = mergeReaction(all.get(key), { from: me, reaction, kept: reaction.at + (roomClock ?? 0) });
+      if (mine) all.set(key, mine);
+    }
+    return chipsOf(all.values(), opts.identity.publicKey);
+  });
+
   return {
     roomId: opts.roomId,
     status,
@@ -1490,6 +1588,34 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       ].sort((a, b) => a.at - b.at);
       return [...lines(), ...mine];
     }, { equals: (a, b) => a.length === b.length && a.every((l, i) => l === b[i]) }),
+    /** The reactions under a line (ADR 0015), by its id (`lineKey`): mine not back from the Room yet in place of what it has of mine. */
+    reactions: (line: string): Chip[] => chips().get(line) ?? [],
+    /**
+     * Puts my reaction with `emoji` under a line, by its id, or takes it back when it is there (ADR 0015): it shows at once,
+     * and goes as my whole set on that line, which friends take over what they had of mine. Like a text, it waits for a
+     * socket, and goes again on the next one should the last take it without bringing it back; a reload forgets it.
+     */
+    react: (line: string, emoji: string): void => {
+      if (stopped || !isLineRef(line) || !isReactionEmoji(emoji)) return;
+      const waiting = myReactions.get(line)?.reaction;
+      const kept = reactionsHeld.get(reactionKey({ from: opts.identity, on: line }));
+      const had = waiting ? waiting.emoji : (kept?.emoji.map(([e]) => e) ?? []);
+      const emojiNow = toggled(had, emoji);
+      if (emojiNow.length === had.length) return; // full: nothing changes
+      // Later than any set of mine before it, by this clock, should it have gone back since.
+      const reaction: Reaction = { on: line, emoji: emojiNow, at: Math.max(Date.now(), (waiting?.at ?? kept?.at ?? 0) + 1) };
+      const mine: { id: TextId; reaction: Reaction; sealed?: string } = { id: randomHex(12), reaction };
+      myReactions.set(line, mine);
+      setReactionsChanged((n) => n + 1);
+      sealing = sealing.then(async () => {
+        const sealed = await sealReaction({ key: opts.textKey, privateKey: opts.identity.keys.privateKey, roomId: opts.roomId, id: mine.id, from: opts.identity.publicKey, reaction });
+        // A later one took its place while it was sealed, or it was dropped (`dropUnsent`): that one goes, or none.
+        if (myReactions.get(line) !== mine) return;
+        mine.sealed = sealed;
+        send({ t: 'react', sealed, id: mine.id });
+      }).catch((e: unknown) => console.error('sealing a reaction failed', e));
+      posthog.capture('reaction_sent', { added: emojiNow.length > had.length });
+    },
     /** Where an attachment's bytes are (`Attachment`); undefined before its announcement is shown. */
     attachment: (hash: string): Attachment | undefined => attachments()[hash],
     /** The same, read at once, for a decision made in the moment it changed (signal writes are batched). */
@@ -1579,6 +1705,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       uploads.clear();
       if (unconfirmed.length) { unconfirmed.length = 0; unconfirmedChanged(); }
       setPendingFiles([]);
+      if (myReactions.size) { myReactions.clear(); setReactionsChanged((n) => n + 1); }
       // Up to the next welcome's clock, should this page close or lose its socket first; or, with a socket, up to the Room's
       // clock once what this one still has to send is out, and a moment more for it to arrive (FORGET_MARGIN_MS): an end of
       // its own, so an ask repeated after a lost answer deletes nothing written since.
@@ -1596,7 +1723,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     clearHistory: async () => {
       // The newest text's time, by the Room's clock, which a sync asks by: this browser's own may run ahead or behind.
       clears++;
-      await clearHistory(opts.roomId, newestAt() ?? Date.now());
+      // Its reactions too, here first: one that comes meanwhile is on a line gone, and goes with the window.
+      const at = newestAt() ?? Date.now();
+      reactionsHeld.clear();
+      myReactions.clear();
+      setReactionsChanged((n) => n + 1);
+      await clearHistory(opts.roomId, at);
       setLines([]);
       noneUnread();
     },
@@ -1604,6 +1736,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     dropUnsent: (): void => {
       if (unconfirmed.length) { unconfirmed.length = 0; unconfirmedChanged(); }
       setPendingFiles([]);
+      if (myReactions.size) { myReactions.clear(); setReactionsChanged((n) => n + 1); }
     },
     /** The time of the newest text or file shown, by the Room's clock; null for none. */
     newestAt,

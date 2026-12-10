@@ -1106,11 +1106,13 @@ function Workspace(props: WorkspaceProps) {
           <ChatLog me={me} now={roomNow} lines={cur().room.lines()} openedAt={openedAt()} readFrom={cur().room.readFrom()} jumpToken={jumpToken()} label={labelOf} hidden={!!privateFriend()} look={chatLook()}
                    party={active() === cur() ? cur().party : undefined}
                    holder={(from) => (from.publicKey === me ? null : labelOf(from).shown)}
-                   attachment={(hash) => cur().room.attachment(hash)} onPull={(hash) => cur().room.pull(hash)} onCancel={(hash) => cur().room.cancelPull(hash)} />
+                   attachment={(hash) => cur().room.attachment(hash)} onPull={(hash) => cur().room.pull(hash)} onCancel={(hash) => cur().room.cancelPull(hash)}
+                   reactions={(line) => cur().room.reactions(line)} onReact={(line, emoji) => cur().room.react(line, emoji)} />
           <Show when={privateFriend()}>{(pf) => (
             <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private
                      empty={`Only ${labelOf(pf().friend).shown} gets what you write here.`}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
+                     reactions={(line) => privates.reactions(pf().key, line)} onReact={(line, emoji) => privates.react(pf().key, line, emoji)}
                      holder={(from) => (from.publicKey === me ? labelOf(pf().friend).shown : labelOf(from).shown)}
                      head={<PrivateHead friend={pf().friend} me={me} label={labelOf} where={privates.onlineIn(pf().key)} blocked={pf().blocked}
                                         back={cur().saved.name} onBack={() => privates.close()}

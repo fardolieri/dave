@@ -14,6 +14,9 @@ import type { Label } from './Sidebar';
 import { QueueButtons } from './ShareTile';
 import { sameItems } from './same';
 import { Icon } from './icons';
+import { EmojiPicker } from './EmojiPicker';
+import { reactionBar, type Chip } from '../core/reaction';
+import { recentReactions, rememberReaction } from './reactions';
 
 /** Clock time on a 24-hour clock; older than a day also says which day. */
 const when = (at: number): string => new Date(at).toLocaleString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(Date.now() - at > 20 * 3600 * 1000 ? { day: '2-digit', month: 'short' } : {}) });
@@ -40,6 +43,12 @@ export function ChatLog(props: {
   look?: string;
   /** The watch party of this room's call (client/party.ts), while I am in the call: a YouTube card starts it, or is queued in it. */
   party?: PartyHandle;
+  /**
+   * The reactions under a line (ADR 0015), by the line's id, and mine put there or taken back with one of its bar's emoji
+   * or a chip. Without them, the log shows none and has no bar.
+   */
+  reactions?: (line: string) => Chip[];
+  onReact?: (line: string, emoji: string) => void;
 }) {
   let log: HTMLDivElement | undefined;
   let viewer: HTMLDialogElement | undefined;
@@ -72,6 +81,76 @@ export function ChatLog(props: {
     <FileView file={m.file} title={title} attachment={props.attachment(m.file.hash)} holder={props.holder ? props.holder(m.from) : props.label(m.from).shown}
               onPull={() => props.onPull(m.file.hash)} onCancel={() => props.onCancel(m.file.hash)} onView={(url, name, type) => view({ id: m.id, url, name, type })}
               party={m.file.youtube ? props.party : undefined} />
+  );
+  // Reactions (ADR 0015). A line's bar shows while a pointer is over it, or, on a touch screen, from a tap anywhere on the
+  // line but its links, pictures and buttons until a tap elsewhere (owner, 2026-12-10). A chip held on a touch screen says
+  // who put it there, as its tooltip does under a pointer.
+  const [acting, setActing] = createSignal<string | null>(null);
+  const [whoOf, setWhoOf] = createSignal<{ line: string; emoji: string } | null>(null);
+  /** The kind of pointer that last went down in the log: a mouse has hover for the bar. */
+  let pointer = 'mouse';
+  const pickerId = `react-picker-${++pickers}`;
+  let pickerFor: { line: string; anchor: HTMLElement } | null = null;
+  const chipsOf = (line: string): Chip[] => props.reactions?.(line) ?? [];
+  const mineOn = (line: string, emoji: string): boolean => chipsOf(line).some((c) => c.emoji === emoji && c.mine);
+  /** A tap on an emoji for a line: mine there, or taken back if it was; from the picker, only ever put there. */
+  const react = (line: string, emoji: string, only?: 'add') => {
+    const had = mineOn(line, emoji);
+    if (!had) rememberReaction(emoji);
+    if (!had || only !== 'add') props.onReact?.(line, emoji);
+    setActing(null);
+  };
+  const tapLine = (e: MouseEvent, line: string) => {
+    if (pointer === 'mouse' || !props.onReact) return;
+    // Its own controls do what they do, and a big picture over the page is no line (a tap beside it shrinks it); a text
+    // being selected is no tap.
+    if ((e.target as Element).closest('a, button, input, textarea, select, summary, label, img, video, audio, iframe, canvas, [role="button"], [popover]')) return;
+    if (getSelection()?.toString()) return;
+    e.stopPropagation();
+    setWhoOf(null);
+    setActing((was) => (was === line ? null : line));
+  };
+  /** Who put an emoji under a line, in the order they did: "You, Anna". */
+  const names = (who: Identity[]): string => who.map((w, i) => (w.publicKey === props.me ? (i ? 'you' : 'You') : props.label(w).shown)).join(', ');
+  // A chip held down on a touch screen shows its names; the click that ends the hold changes nothing.
+  let holding: ReturnType<typeof setTimeout> | undefined;
+  let held = false;
+  const holdChip = (e: PointerEvent, line: string, emoji: string) => {
+    held = false;
+    clearTimeout(holding);
+    if (e.pointerType === 'mouse') return;
+    holding = setTimeout(() => { held = true; setWhoOf({ line, emoji }); }, HOLD_MS);
+  };
+  const letGo = () => clearTimeout(holding);
+  onCleanup(letGo);
+  const Reactions = (p: { line: string }) => (
+    <Show when={chipsOf(p.line).length > 0}>
+      <div class="msg-reacts">
+        <For each={chipsOf(p.line)} keyed={(c) => c.emoji}>
+          {(c) => (
+            <button type="button" class={['react-chip', { mine: c().mine }]} aria-pressed={c().mine ? 'true' : 'false'} title={names(c().who)} aria-label={`${c().emoji} ${c().who.length}: ${names(c().who)}`}
+                    onPointerDown={(e) => holdChip(e, p.line, c().emoji)} onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo} onContextMenu={(e) => e.preventDefault()}
+                    onClick={(e) => { e.stopPropagation(); if (held) { held = false; return; } setWhoOf(null); react(p.line, c().emoji); }}>
+              <span class="react-emoji">{c().emoji}</span><span class="react-count">{c().who.length}</span>
+            </button>
+          )}
+        </For>
+        <Show when={whoOf()?.line === p.line && chipsOf(p.line).find((c) => c.emoji === whoOf()?.emoji)}>
+          {(c) => <div class="react-who" role="status">{c().emoji} {names(c().who)}</div>}
+        </Show>
+      </div>
+    </Show>
+  );
+  /** A line's bar: the quick emoji and my recent ones, then the picker for any other. */
+  const Bar = (p: { line: string }) => (
+    <Show when={props.onReact}>
+      <div class="msg-acts" onClick={(e) => e.stopPropagation()}>
+        <For each={reactionBar(recentReactions())}>
+          {(emoji) => <button type="button" class={{ mine: mineOn(p.line, emoji) }} aria-pressed={mineOn(p.line, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.line, emoji)}>{emoji}</button>}
+        </For>
+        <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
+      </div>
+    </Show>
   );
   // How many older lines the reader unfolded, and in which opening of the room: OLDER_STEP more each time, so four weeks
   // of a busy room do not all come on screen at once.
@@ -132,6 +211,11 @@ export function ChatLog(props: {
     if (!log || prev === undefined || untrack(() => props.hidden)) return;
     if (atBottom()) restore(); else measure();
   });
+  // Chips that come or go under the lines change the log's height, as a die that stops rolling does.
+  createEffect(() => (props.reactions ? lines().reduce((n, l) => n + (l.kind === 'system' ? 0 : chipsOf(l.id).length), 0) : 0), (_now, prev) => {
+    if (!log || prev === undefined || untrack(() => props.hidden)) return;
+    if (atBottom()) restore(); else measure();
+  });
   createEffect(() => props.jumpToken, (t, prev) => { if (prev !== undefined && t !== prev) jump(); });
   // Hidden behind a private conversation and shown again: back where the reader was, counted from the top, which lines
   // arriving meanwhile do not move; the pill says when some came. One at the newest line stays at the newest line.
@@ -158,7 +242,7 @@ export function ChatLog(props: {
     // A private conversation is kept out of PostHog's autocapture too (`ph-no-capture`): a click on a link would carry it.
     <div class={['chat', { 'private ph-no-capture': !!props.private }]} hidden={props.hidden} data-theme={props.look}>
       {props.head}
-      <div class="chat-log" ref={log} onScroll={onScroll}>
+      <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); }}>
         <Show when={props.empty && props.lines.length === 0}><p class="chat-empty">{props.empty}</p></Show>
         <Show when={folded() > 0}>
           <button class="chat-older" onClick={() => setUnfolded({ openedAt: props.openedAt, lines: shownOlder() + OLDER_STEP })} title="Messages from more than 18 hours before you opened this room">
@@ -173,24 +257,34 @@ export function ChatLog(props: {
               <Match when={ofKind(l(), 'text')}>
                 {(m) => (
                   <Show when={!continues(lines(), i())} fallback={
-                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending }]}><div class="msg-text" title={m().pending ? 'Not sent yet' : when(m().at)}><Markdown text={m().text} /></div>{rolling(m().id)}</div>
+                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                      <div class="msg-text" title={m().pending ? 'Not sent yet' : when(m().at)}><Markdown text={m().text} /></div>{rolling(m().id)}
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                    </div>
                   }>
-                    <div class={['msg', { 'msg-pending': !!m().pending }]}>
+                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
                       <span class="msg-from" title={props.label(m().from).title}>{props.label(m().from).shown}</span>
                       <span class="msg-at">{when(m().at)}</span>
                       <div class="msg-text" title={m().pending ? 'Not sent yet' : undefined}><Markdown text={m().text} /></div>
                       {rolling(m().id)}
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
                     </div>
                   </Show>
                 )}
               </Match>
               <Match when={ofKind(l(), 'file')}>
                 {(m) => (
-                  <Show when={!continues(lines(), i())} fallback={<div class={['msg msg-cont', { 'msg-pending': !!m().pending }]}>{file(m(), m().pending ? 'Not sent yet' : when(m().at))}</div>}>
-                    <div class={['msg', { 'msg-pending': !!m().pending }]}>
+                  <Show when={!continues(lines(), i())} fallback={
+                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                      {file(m(), m().pending ? 'Not sent yet' : when(m().at))}
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                    </div>
+                  }>
+                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
                       <span class="msg-from" title={props.label(m().from).title}>{props.label(m().from).shown}</span>
                       <span class="msg-at">{when(m().at)}</span>
                       {file(m(), m().pending ? 'Not sent yet' : undefined)}
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
                     </div>
                   </Show>
                 )}
@@ -200,12 +294,20 @@ export function ChatLog(props: {
         </For>
       </div>
       <Show when={unseen()}><button class="chat-new" onClick={jump} title="Scroll to the newest message">new messages <Icon name="arrow-down" /></button></Show>
+      <Show when={props.onReact}>
+        <EmojiPicker id={pickerId} anchor={() => pickerFor?.anchor} closeOnPick onPick={(emoji) => { if (pickerFor) react(pickerFor.line, emoji, 'add'); }} />
+      </Show>
       <dialog class="viewer" ref={viewer} onClick={() => viewer?.close()} onClose={() => setViewing(null)} onKeyDown={onViewerKey}>
         <Show when={viewing()} keyed>{(v) => <Picture src={v.url} type={v.type} alt={v.name} />}</Show>
       </dialog>
     </div>
   );
 }
+
+/** Logs made so far, each one's reaction picker named by it. */
+let pickers = 0;
+/** How long a finger holds a chip down before it says who put it there. */
+const HOLD_MS = 450;
 
 /** The picture in a log's viewer: its line, and what shows it. */
 type Viewed = { id: string; url: string; name: string; type: string };

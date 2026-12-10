@@ -19,6 +19,7 @@ import { normalisePicture } from './protocol';
 import { parseRejoinMarker } from './rejoin';
 import { parseStoredRooms } from './rooms';
 import { parseHistory, parsePrivateThreads } from './chatlog';
+import { parseRecentReactions, parseStoredReactions } from './reaction';
 import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
 import { parseUnsent } from './unsent';
 import { parseCounts, parseRoomThemes } from './unread';
@@ -70,6 +71,11 @@ export const LOCAL = {
   room: { about: 'The secret of the selected room (client/rooms.ts).', parse: text, fixtures: { '2026-09-16, rooms': 's3cr3t' } },
   secret: { about: 'The one room secret from before rooms; folded into `rooms` on load and removed (client/rooms.ts).', parse: text, fixtures: { '2026-09-06': 's3cr3t' } },
   emojiRecent: { about: 'Emoji picked last, newest first (client/EmojiPicker.tsx).', parse: parseRecentEmoji, fixtures: { '2026-09-10': '["🎉","😀"]' } },
+  reactionRecent: {
+    about: "Emoji I reacted with last, newest first: a line's reaction bar shows the newest two not among its own (core/reaction.ts, client/reactions.ts).",
+    parse: parseRecentReactions,
+    fixtures: { '2026-12-11, reactions': '["🎉","👍","🙏"]' },
+  },
   test: { about: 'Set by the e2e fixtures: this browser is a test account (client/posthog.ts).', parse: flag, fixtures: { '2026-09-10, e2e seed': 'true' } },
   unreadRooms: {
     about: "Texts that came while a room was not on screen, by room id, kept over a reload (core/unread.ts, client/room.ts).",
@@ -289,6 +295,16 @@ export const IDB = {
       ],
     },
   },
+  'reactions:<roomId>': {
+    about: "Friends' reactions to the lines of one room (ADR 0015): each friend's newest set on each line, a set taken back to none too, gone with the window as texts are (core/reaction.ts, client/history.ts).",
+    parse: parseStoredReactions,
+    fixtures: {
+      '2026-12-11, reactions': [
+        { from: { publicKey: 'BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', fingerprint: 'ABC123', name: 'Anna', picture: '🦕' }, on: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:0a1b2c3d4e5f60718293a4b5', emoji: [['👍', 1765440000000], ['🎉', 1765440005000]], at: 1765440005000, kept: 1765440005100 },
+        { from: { publicKey: 'BCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC', fingerprint: 'DEF456', name: 'Ben' }, on: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:0a1b2c3d4e5f60718293a4b5', emoji: [], at: 1765440009000, kept: 1765440009100 },
+      ],
+    },
+  },
   files: {
     about: 'The files this browser keeps, oldest first, with their size, within a budget (core/attachment.ts, client/files.ts).',
     parse: parseFileIndex,
@@ -320,7 +336,7 @@ export const IDB = {
     fixtures: { '2026-09-08, before rooms': [{ from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'hi', at: 1757500000000 }] },
   },
 } satisfies Record<string, StoredKey<unknown>>;
-export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
+export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'reactions:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `reactions:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
 
 /**
  * Keys no app reads any more, deleted as the app starts (client/storage.ts, `dropGone`): listed here so the deletes are

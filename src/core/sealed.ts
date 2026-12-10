@@ -20,12 +20,16 @@
 // way under `dave watch party v1`, under the id `party`, and the game a friend plays (core/game.ts) under `dave game v1`,
 // under the id `game`.
 //
+// A friend's reactions to a line (ADR 0015, core/reaction.ts) are sealed as a text is, under `dave reaction v1` and an id
+// of their own: the line and the emoji are inside, so the server learns that someone reacted, not to what or with what.
+//
 // WebCrypto only; runs unchanged in browsers, workerd and Node.
 import { fromBase64Url, importPublicKey, signBytes, toBase64Url, verifyBytes } from './identity';
 import { MAX_TEXT_LENGTH, normaliseName, normalisePicture } from './protocol';
 import { MAX_FILE_BODY_BYTES, parseFileMeta, type FileMeta } from './attachment';
 import { parseParty, partyText, type Party } from './party';
 import { gameText, parseGame, type Game } from './game';
+import { parseReaction, reactionText, type Reaction } from './reaction';
 
 const DOMAIN = 'dave text v1';
 const FILE_DOMAIN = 'dave file v1';
@@ -38,6 +42,7 @@ const PROFILE_ID = 'profile';
 const PARTY_ID = 'party';
 const GAME_DOMAIN = 'dave game v1';
 const GAME_ID = 'game';
+const REACTION_DOMAIN = 'dave reaction v1';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const SIGNATURE_BYTES = 64; // ECDSA P-256 as WebCrypto writes it: r || s
@@ -76,6 +81,21 @@ export function sealText(input: { key: CryptoKey; privateKey: CryptoKey; roomId:
 /** Writer side: a file's announcement sealed for this room, signed by `from`. */
 export function sealFile(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; file: FileMeta }): Promise<string> {
   return seal({ ...input, text: JSON.stringify(input.file) }, FILE_DOMAIN);
+}
+
+/** Writer side: my reactions to a line (core/reaction.ts), sealed for this room under their own id, signed by `from`. */
+export function sealReaction(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; reaction: Reaction }): Promise<string> {
+  return seal({ ...input, text: reactionText(input.reaction) }, REACTION_DOMAIN);
+}
+
+export type OpenedReaction = { ok: true; reaction: Reaction } | { ok: false; reason: 'unreadable' | 'bad signature' | 'bad key' | 'invalid reaction' };
+
+/** Reader side: a friend's reactions, on the same terms as a text's. One the app would not send is refused. */
+export async function openReaction(input: { key: CryptoKey; roomId: string; id: string; from: string; sealed: string }): Promise<OpenedReaction> {
+  const opened = await open(input, REACTION_DOMAIN);
+  if (!opened.ok) return { ok: false, reason: opened.reason === 'invalid text' ? 'invalid reaction' : opened.reason };
+  const reaction = parseReaction(opened.text);
+  return reaction ? { ok: true, reaction } : { ok: false, reason: 'invalid reaction' };
 }
 
 async function seal(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; to?: string; text: string }, domain: string): Promise<string> {

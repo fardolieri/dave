@@ -15,6 +15,15 @@ type Totals = { bytes: number; entries: number; day: string; written: number; re
 /** The writer the pieces of files were kept under before they were kept under their sender's key (`piece`). */
 const PIECES = '';
 /**
+ * What a row is (the column `piece`): a text or a file announcement, a piece of a file, or a reaction (ADR 0015). A
+ * reaction is a text to every Room and app since, but not to a Store from before it: rolled back to one, the site keeps
+ * reactions out of syncs (it asks for `piece = 0`), and an app from before them never takes one for a text that does not
+ * open.
+ */
+const TEXT = 0;
+const PIECE = 1;
+const REACTION = 2;
+/**
  * What SQLite writes to drop one entry, at most: its row, its two indexes and, for a piece, the pieces' index. A `forget`
  * drops no more at once than today's share of writes has room for.
  */
@@ -148,7 +157,7 @@ export class Store extends DurableObject<Env> {
    */
   keep(room: string, entry: KeptEntry, budget = HISTORY_BUDGET_BYTES, now = Date.now()): boolean {
     const json = JSON.stringify(entry);
-    return this.put(room, entry.from.publicKey, entry.id, entry.at, entryBytes(json), json, budget, now);
+    return this.put(room, entry.from.publicKey, entry.id, entry.at, entryBytes(json), json, budget, now, entry.t === 'react' ? REACTION : TEXT);
   }
 
   /**
@@ -156,17 +165,17 @@ export class Store extends DurableObject<Env> {
    * the same window, dropping its oldest.
    */
   keepPiece(room: string, writer: string, id: string, sealed: Uint8Array, at: number, budget = HISTORY_BUDGET_BYTES, now = Date.now()): boolean {
-    return this.put(room, writer, id, at, pieceBytes(sealed.length), sealed, budget, now, 1);
+    return this.put(room, writer, id, at, pieceBytes(sealed.length), sealed, budget, now, PIECE);
   }
 
-  private put(room: string, writer: string, id: string, at: number, bytes: number, entry: string | Uint8Array, budget: number, now: number, piece = 0): boolean {
+  private put(room: string, writer: string, id: string, at: number, bytes: number, entry: string | Uint8Array, budget: number, now: number, piece: typeof TEXT | typeof PIECE | typeof REACTION): boolean {
     const sql = this.ctx.storage.sql;
     return this.ctx.storage.transactionSync(() => {
       const t = this.totals(now);
       // A piece of mine kept from an earlier send (a file I sent again in this room has the same ids) is not this one: it
       // goes, and this one is kept at the end of the window, so it stays four weeks from now. A text kept is kept.
-      if (t.written >= this.shares.written) return sql.exec('SELECT 1 FROM entries WHERE room = ? AND writer = ? AND id = ? AND (piece = 0 OR at >= ?)', room, writer, id, at).toArray().length > 0;
-      if (piece) {
+      if (t.written >= this.shares.written) return sql.exec(`SELECT 1 FROM entries WHERE room = ? AND writer = ? AND id = ? AND (piece != ${PIECE} OR at >= ?)`, room, writer, id, at).toArray().length > 0;
+      if (piece === PIECE) {
         const older = sql.exec<{ bytes: number }>('DELETE FROM entries WHERE room = ? AND writer = ? AND id = ? AND at < ? RETURNING bytes', room, writer, id, at);
         for (const o of older) { t.bytes -= o.bytes; t.entries -= 1; }
         t.written += older.rowsWritten;
@@ -224,11 +233,11 @@ export class Store extends DurableObject<Env> {
   since(room: string, since: number, now = Date.now(), max = SYNC_MAX, maxBytes = SYNC_BYTES_MAX): { entries: KeptEntry[]; more: boolean } | null {
     const t = this.totals(now);
     if (t.read >= this.shares.read || t.syncs >= this.shares.syncs) return null;
-    // Texts and file announcements: not the pieces of files, which a browser asks for one by one (`piece`).
+    // Texts, file announcements and reactions: not the pieces of files, which a browser asks for one by one (`piece`).
     // Nothing older than the window, though today's prune may not have dropped it yet.
     const from = Math.max(since, now - HISTORY_KEEP_MS);
     // Read lazily: one row past what fits says there is more, and no more rows are read than that.
-    const cursor = this.ctx.storage.sql.exec<{ entry: string }>('SELECT entry FROM entries WHERE room = ? AND at > ? AND piece = 0 ORDER BY at, seq', room, from);
+    const cursor = this.ctx.storage.sql.exec<{ entry: string }>(`SELECT entry FROM entries WHERE room = ? AND at > ? AND piece != ${PIECE} ORDER BY at, seq`, room, from);
     const entries: KeptEntry[] = [];
     let bytes = 0;
     let more = false;

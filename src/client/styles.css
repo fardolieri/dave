@@ -235,6 +235,26 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .msg-text s { opacity: .7; }
 .msg-cont { margin-top: -8px; } /* a follow-on line from the same writer sits under their name: 2px apart instead of the log's 10px */
 .msg-sys { font-size: 12px; color: var(--dim); font-style: italic; } .msg-sys .msg-text { display: inline; }
+/* Reactions (ADR 0015). A line's bar floats over its top right corner, over the line above if need be: while a pointer is
+   over the line, after a tap on it on a touch screen (`acting`), or while a key moved the focus into it. The chips go
+   under what the line holds, mine in the accent; one held on a touch screen says who put it there, over the chips. */
+.msg { position: relative; }
+.msg-acts { display: none; position: absolute; top: -18px; right: 4px; z-index: 2; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
+@media (hover: hover) { .msg:hover > .msg-acts { display: flex; } }
+.msg.acting > .msg-acts, .msg:has(:focus-visible) > .msg-acts { display: flex; }
+/* Above the first line there is no room: the log would cut it off. */
+.chat-log > .msg:first-of-type > .msg-acts { top: 2px; }
+.msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; }
+.msg-acts button.mine { background: color-mix(in srgb, var(--acc) 22%, transparent); }
+@media (hover: hover) { .msg-acts button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
+.msg-acts .react-more { color: var(--dim); }
+.msg-reacts { position: relative; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.react-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 13px; line-height: 20px; background: var(--panel2); border: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.react-chip .react-emoji { font-size: 15px; }
+.react-chip .react-count { color: var(--dim); font-variant-numeric: tabular-nums; }
+.react-chip.mine { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 18%, var(--panel2)); }
+.react-chip.mine .react-count { color: var(--fg); }
+.react-who { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 3; max-width: min(320px, 90vw); padding: 4px 8px; border-radius: 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
 /* A private conversation (ADR 0007). One column, centred on a wide screen, the composer under it lined up the same: a
    conversation between two reads as a page, where a room's chat runs the whole width. Its head is the friend's profile,
    centred: the face and the name first, the facts in one quiet line, then where they are. Colours and the header face

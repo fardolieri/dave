@@ -257,7 +257,8 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
       // Normally answered by the hibernation auto-response before reaching here.
       return { state: next, replies: [{ t: 'pong' }] };
     case 'sealed':
-    case 'file': {
+    case 'file':
+    case 'react': {
       const m: KeptEntry = { t: msg.t, from: wireIdentityOf(state.person), sealed: msg.sealed, at: ctx.now, id: msg.id };
       return { state: next, replies: [], broadcast: [m], keep: m };
     }
@@ -290,14 +291,16 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
     case 'sync': {
       // One per welcome is all a client asks; more often is a loop, or a friend reading the free plan's rows away.
       if (state.syncAt !== undefined && ctx.now - state.syncAt < SYNC_COOLDOWN_MS) return { state: next, replies: [error('asked too soon', 'sync')] };
-      const { since } = msg;
+      const { since, reactions } = msg;
       const history = ctx.history;
       const now = ctx.now;
       return { state: { ...next, syncAt: now }, replies: [], after: async () => {
         const got = history ? await history(since) : { entries: [], more: false };
-        // Stopped short: up to its last entry, and the browser asks on from there.
+        // Stopped short: up to its last entry, and the browser asks on from there. Its last entry, kept for this app or not.
         const last = got?.more ? got.entries.at(-1) : undefined;
-        return { replies: got === null ? historyFrames(null, now) : historyFrames(got.entries, last ? last.at : now, !!last), minted: null };
+        // An app from before reactions (ADR 0015) would open one as a text, fail, and report a server that tampers: it gets none.
+        const entries = got === null || reactions ? got?.entries : got.entries.filter((e) => e.t !== 'react');
+        return { replies: entries === undefined ? historyFrames(null, now) : historyFrames(entries, last ? last.at : now, !!last), minted: null };
       } };
     }
     case 'text':

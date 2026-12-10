@@ -59,6 +59,20 @@ describe('the Store', () => {
     });
   });
 
+  it('keeps a reaction in the same window as the texts and syncs it, marked so that a Store from before reactions would not (ADR 0015)', async () => {
+    await runInDurableObject(store('reactions'), (s: Store, state) => {
+      s.keep('roomA', entry(1));
+      s.keep('roomA', entry(2, { t: 'react' }));
+      expect(ids(s.since('roomA', 0))).toEqual(['id1', 'id2']);
+      // A Store from before reactions asks for `piece = 0`: rolled back to it, the site gives an app from before them no
+      // reaction to fail to open as a text, and to report as tampering.
+      expect(state.storage.sql.exec<{ id: string }>('SELECT id FROM entries WHERE piece = 0').toArray().map((r) => r.id)).toEqual(['id1']);
+      expect(s.usage().entries).toBe(2);
+      expect(s.forget('roomA', entry(2).from.publicKey, T0 + 10), 'my reactions go with my texts').toBe(true);
+      expect(ids(s.since('roomA', 0))).toEqual(['id1']);
+    });
+  });
+
   // Nov 2026, review of #126: a file sent again in the same room has the same piece ids (its tag is the file's), and the
   // pieces kept the first send's time: four weeks after that they went, the second send's announcement still kept.
   it('a file I send again in the same room keeps its pieces four weeks from the second send', async () => {
@@ -353,6 +367,23 @@ describe('a sync', () => {
     const sent = await onMessage(state, JSON.stringify({ t: 'file', sealed: 'c2Vh', id: 'f1' }), ctx);
     expect(sent.keep).toEqual({ t: 'file', from: { publicKey: 'pkA', fingerprint: 'abc234', profile: 'cHJvZmlsZQ' }, sealed: 'c2Vh', at: 1000, id: 'f1' });
     expect(sent.broadcast).toEqual([sent.keep]);
+  });
+
+  it('passes reactions on and keeps them as texts, and gives them only to an app that asks for them (ADR 0015)', async () => {
+    const person = { publicKey: 'pkA', fingerprint: 'abc234', profile: 'cHJvZmlsZQ', role: 'visitor' as const, joinSeq: null, sharing: false, muted: false };
+    const state: SocketState = { stage: 'attached', person, bucket: newBucket(0), attachedAt: 0 };
+    const ctx = { authKey: 'a', now: 1000, others: [], mintIce: async () => ({ iceServers: [], turnUser: null }) };
+    const sent = await onMessage(state, JSON.stringify({ t: 'react', sealed: 'c2Vh', id: 'r1' }), ctx);
+    expect(sent.keep).toEqual({ t: 'react', from: { publicKey: 'pkA', fingerprint: 'abc234', profile: 'cHJvZmlsZQ' }, sealed: 'c2Vh', at: 1000, id: 'r1' });
+    expect(sent.broadcast).toEqual([sent.keep]);
+    const kept = [entry(1), entry(2, { t: 'react' }), entry(3), entry(4, { t: 'react' })];
+    const sync = async (m: object, more = false) => (await (await onMessage(state, JSON.stringify(m), { ...ctx, history: async () => ({ entries: kept, more }) })).after!()).replies;
+    expect(await sync({ t: 'sync', since: 0, reactions: true })).toEqual([{ t: 'history', entries: kept, last: true, upTo: 1000 }]);
+    // An app from before them would open one as a text and report a server that tampers: it gets the texts alone.
+    expect(await sync({ t: 'sync', since: 0 })).toEqual([{ t: 'history', entries: [entry(1), entry(3)], last: true, upTo: 1000 }]);
+    // An answer cut short goes on from its last entry, a reaction left out or not: else that app would ask for it again,
+    // and the next answer could be reactions alone, all left out.
+    expect(await sync({ t: 'sync', since: 0 }, true)).toEqual([{ t: 'history', entries: [entry(1), entry(3)], last: true, upTo: entry(4).at, more: true }]);
   });
 });
 

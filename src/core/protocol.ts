@@ -125,6 +125,11 @@ export type ClientMessage =
   | { t: 'sealed'; sealed: string; id: TextId }
   /** A file's announcement, sealed like a text under its own domain (ADR 0006); its bytes never come this way. */
   | { t: 'file'; sealed: string; id: TextId }
+  /**
+   * My reactions to a line of the chat (ADR 0015, core/reaction.ts), sealed like a text under its own domain: the Room
+   * passes it on and keeps it as it does a text, and learns neither which line nor which emoji. `id`: the reaction's own.
+   */
+  | { t: 'react'; sealed: string; id: TextId }
   | { t: 'text'; text: string; id?: TextId }
   /**
    * A piece of a file I sent (ADR 0009), sealed with the room's text key (core/sealed.ts, `sealPiece`), for the server to
@@ -142,9 +147,10 @@ export type ClientMessage =
   /**
    * Ask for the room's texts and file announcements the server keeps (ADR 0009) that it took after `since` (the Room's
    * clock, ms), oldest first, SYNC_MAX of them at most. Asked after every welcome, and on from where an answer with
-   * `more` ended; the answer is one or more `history` frames.
+   * `more` ended; the answer is one or more `history` frames. `reactions`: the app takes reactions (ADR 0015) too; an app
+   * from before them, which would take one for a text it cannot open, gets none.
    */
-  | { t: 'sync'; since: number }
+  | { t: 'sync'; since: number; reactions?: true }
   /** Enter the Call (or re-declare after a server reconnect). */
   /** `sharing` lets a re-join after a server reconnect keep an ongoing share visible to everyone. */
   /** `id` names the request; the answer repeats it (see RequestId). */
@@ -176,8 +182,11 @@ export type ClientMessage =
   /** The game I play, sealed (core/game.ts), which everyone learns through presence; without it, I play none. */
   | { t: 'game'; sealed?: string };
 
-/** A text or a file's announcement as the Room broadcast it, and as the server keeps it for those who were away (ADR 0009). */
-export type KeptEntry = { t: 'sealed' | 'file'; from: WireIdentity; sealed: string; at: number; id: TextId };
+/**
+ * A text, a file's announcement or a reaction (ADR 0015) as the Room broadcast it, and as the server keeps it for those who
+ * were away (ADR 0009).
+ */
+export type KeptEntry = { t: 'sealed' | 'file' | 'react'; from: WireIdentity; sealed: string; at: number; id: TextId };
 
 export type ServerMessage =
   /** `fresh`: nobody has entered this room yet, so the answer must carry the auth key derived from the secret. */
@@ -192,6 +201,8 @@ export type ServerMessage =
   | { t: 'sealed'; from: WireIdentity; sealed: string; at: number; id: TextId }
   /** A file's announcement, tagged like a sealed text. */
   | { t: 'file'; from: WireIdentity; sealed: string; at: number; id: TextId }
+  /** A friend's reactions to a line (ADR 0015), tagged like a sealed text. An app from before them lets it pass unread. */
+  | { t: 'react'; from: WireIdentity; sealed: string; at: number; id: TextId }
   /**
    * What the server keeps of this room (ADR 0009), as each frame was broadcast, oldest first: the answer to a `sync`, in
    * frames of at most SYNC_FRAME_BYTES. On the answer's last frame, `upTo`: the Room's clock when it asked; everything
@@ -265,6 +276,13 @@ export const APP_OUT_OF_DATE = 'this app is out of date, reload the page';
  * character escaped at worst to six bytes, and the JSON around them.
  */
 export const MAX_SEALED_PROFILE_LENGTH = Math.ceil(((12 + Math.ceil((64 + 6 * (MAX_NAME_LENGTH + MAX_PICTURE_LENGTH) + 32 + 1) / 256) * 256 + 16) * 4) / 3);
+/**
+ * The most a reaction's JSON holds (core/reaction.ts): the line it is on, MAX_REACTIONS emoji of MAX_PICTURE_LENGTH UTF-16
+ * units, three UTF-8 bytes each at worst, and the time, with room to spare.
+ */
+export const MAX_REACTION_BODY_BYTES = 1536;
+/** The longest sealed reaction a client writes, as MAX_SEALED_LENGTH. */
+export const MAX_SEALED_REACTION_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_REACTION_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 /** The longest sealed watch party a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_PARTY_BODY_BYTES at most. */
 export const MAX_SEALED_PARTY_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_PARTY_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 /** The longest sealed game a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_GAME_BODY_BYTES at most. */
@@ -326,7 +344,7 @@ export type RefType = ClientMessage['t'] | 'name' | 'picture' | 'private';
 export type Invalid = { t: 'invalid'; reason: string; ref?: RefType; id?: TextId };
 const invalid = (reason: string): Invalid => ({ t: 'invalid', reason });
 
-const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game']);
+const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game']);
 /** A file's tag, its hash keyed with the room's secret (core/rooms.ts, `pieceTagOf`): an HMAC-SHA256, base64url. */
 const isFileTag = (v: unknown): v is string => typeof v === 'string' && v.length === 43 && B64URL.test(v);
 const isPieceIndex = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < KEPT_PIECES_MAX;
@@ -460,6 +478,9 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed)) return invalid('unrecognised message');
       if (m.sealed.length > MAX_SEALED_FILE_LENGTH) return invalid('file description too long');
       return { t: 'file', sealed: m.sealed, id: m.id };
+    case 'react':
+      if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed) || m.sealed.length > MAX_SEALED_REACTION_LENGTH) return invalid('unrecognised message');
+      return { t: 'react', sealed: m.sealed, id: m.id };
     case 'private':
       // A private text routed to one friend by key: an app from before ADR 0011, whose rooms of two carry them now.
       return { ...invalid(APP_OUT_OF_DATE), ref: 'private' };
@@ -495,7 +516,8 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       if (m.before === undefined) return { t: 'forget' };
       return Number.isSafeInteger(m.before) && (m.before as number) >= 0 ? { t: 'forget', before: m.before as number } : invalid('unrecognised message');
     case 'sync':
-      return Number.isSafeInteger(m.since) && (m.since as number) >= 0 ? { t: 'sync', since: m.since as number } : invalid('unrecognised message');
+      if (!Number.isSafeInteger(m.since) || (m.since as number) < 0) return invalid('unrecognised message');
+      return m.reactions === true ? { t: 'sync', since: m.since as number, reactions: true } : { t: 'sync', since: m.since as number };
     case 'text':
       return invalid(OUT_OF_DATE);
     default:

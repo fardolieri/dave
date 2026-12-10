@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { exportPublicKey, fromBase64Url, generateIdentityKeyPair, toBase64Url } from '../src/core/identity';
-import { MAX_NAME_LENGTH, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_TEXT_LENGTH } from '../src/core/protocol';
+import { MAX_NAME_LENGTH, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_REACTION_LENGTH, MAX_TEXT_LENGTH } from '../src/core/protocol';
+import { MAX_REACTIONS, type Reaction } from '../src/core/reaction';
 import { KEPT_PIECE_BYTES } from '../src/core/kept';
 import { MAX_FILE_NAME, MAX_PREVIEW_LENGTH, type FileMeta } from '../src/core/attachment';
 import { roomIdOf, textKeyOf } from '../src/core/rooms';
-import { generatePrivateTextKeyPair, openFile, openGame, openParty, openPiece, openProfile, openText, pairSecret, sealFile, sealGame, sealParty, sealPiece, sealProfile, sealText, signPrivateTextKey, verifyPrivateTextKey } from '../src/core/sealed';
+import { generatePrivateTextKeyPair, openFile, openGame, openParty, openPiece, openProfile, openReaction, openText, pairSecret, sealFile, sealGame, sealParty, sealPiece, sealProfile, sealReaction, sealText, signPrivateTextKey, verifyPrivateTextKey } from '../src/core/sealed';
 import type { Party } from '../src/core/party';
 import type { Game } from '../src/core/game';
 
@@ -115,6 +116,50 @@ describe('sealed file announcements (ADR 0006)', async () => {
     const sealed = await sealFile({ ...base, file: longest });
     expect(sealed.length).toBeLessThanOrEqual(MAX_SEALED_FILE_LENGTH);
     expect(await openFile({ ...base, sealed })).toEqual({ ok: true, file: longest });
+  });
+});
+
+describe('sealed reactions (ADR 0015)', async () => {
+  const key = await textKeyOf('a secret');
+  const roomId = await roomIdOf('a secret');
+  const alice = await writer();
+  const bob = await writer();
+  const reaction: Reaction = { on: `${bob.from}:0a1b2c3d4e5f60718293a4b5`, emoji: ['👍', '👨‍👩‍👧‍👦'], at: 1765440000000 };
+  const base = { key, roomId, id: 'r0ffee', ...alice };
+
+  it('round-trips a reaction, and shows neither the line nor the emoji on the wire', async () => {
+    const sealed = await sealReaction({ ...base, reaction });
+    expect(await openReaction({ ...base, sealed })).toEqual({ ok: true, reaction });
+    expect(new TextDecoder().decode(fromBase64Url(sealed)!)).not.toContain('0a1b2c3d');
+    expect(sealed.length, 'as long as a short text: the server cannot tell them apart by size').toBe((await sealText({ ...base, text: 'ok' })).length);
+  });
+
+  it('cannot be passed off as a text, nor a text as one, nor moved to another id, nor written in the name of another', async () => {
+    expect(await openText({ ...base, sealed: await sealReaction({ ...base, reaction }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openReaction({ ...base, sealed: await sealText({ ...base, text: JSON.stringify(reaction) }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openReaction({ ...base, id: 'other', sealed: await sealReaction({ ...base, reaction }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openReaction({ ...base, sealed: await sealReaction({ ...base, privateKey: bob.privateKey, reaction }) })).toEqual({ ok: false, reason: 'bad signature' });
+  });
+
+  it('refuses one the app would not send: no line, a double, one longer than an emoji is, no time', async () => {
+    for (const bad of [{ ...reaction, on: 'nope' }, { ...reaction, emoji: ['👍', '👍'] }, { ...reaction, emoji: ['👍'.repeat(9)] }, { ...reaction, at: -1 }]) {
+      expect(await openReaction({ ...base, sealed: await sealReaction({ ...base, reaction: bad }) })).toEqual({ ok: false, reason: 'invalid reaction' });
+    }
+  });
+
+  // Review of the reactions: a friend's newer phone has emoji this browser does not know yet. Refused, the set took the
+  // friend's other emoji on the line with it, and said the server tampers.
+  it('leaves out what this browser does not know as one emoji, and shows the rest of the set', async () => {
+    const sealed = await sealReaction({ ...base, reaction: { ...reaction, emoji: ['👍👍', '👍', 'a'] } });
+    expect(await openReaction({ ...base, sealed })).toEqual({ ok: true, reaction: { ...reaction, emoji: ['👍'] } });
+  });
+
+  it('the longest set a client can write stays within what the Room takes', async () => {
+    const longest: Reaction = { ...reaction, emoji: ['👨🏻‍❤️‍💋‍👨🏼', '👩🏻‍❤️‍💋‍👩🏼', '🧑🏻‍❤️‍💋‍🧑🏼', '👨🏽‍❤️‍💋‍👨🏾', '👩🏽‍❤️‍💋‍👩🏾', '🧑🏽‍❤️‍💋‍🧑🏾', '👨🏿‍❤️‍💋‍👨🏻', '👩🏿‍❤️‍💋‍👩🏻', '🧑🏿‍❤️‍💋‍🧑🏻', '👨🏼‍❤️‍💋‍👨🏽', '👩🏼‍❤️‍💋‍👩🏽', '🧑🏼‍❤️‍💋‍🧑🏽', '👨🏾‍❤️‍💋‍👨🏿', '👩🏾‍❤️‍💋‍👩🏿', '🧑🏾‍❤️‍💋‍🧑🏿', '👨🏻‍❤️‍💋‍👨🏽', '👩🏻‍❤️‍💋‍👩🏽', '🧑🏻‍❤️‍💋‍🧑🏽', '👨🏼‍❤️‍💋‍👨🏾', '👩🏼‍❤️‍💋‍👩🏾'], at: Number.MAX_SAFE_INTEGER };
+    expect(longest.emoji).toHaveLength(MAX_REACTIONS);
+    const sealed = await sealReaction({ ...base, reaction: longest });
+    expect(sealed.length).toBeLessThanOrEqual(MAX_SEALED_REACTION_LENGTH);
+    expect(await openReaction({ ...base, sealed })).toEqual({ ok: true, reaction: longest });
   });
 });
 

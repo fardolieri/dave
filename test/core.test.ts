@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseName, normalisePicture, parseClientMessage, MAX_MESSAGE_BYTES, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, APP_OUT_OF_DATE, OUT_OF_DATE, type WirePerson as Person } from '../src/core/protocol';
+import { normaliseName, normalisePicture, parseClientMessage, MAX_MESSAGE_BYTES, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_REACTION_LENGTH, APP_OUT_OF_DATE, OUT_OF_DATE, type WirePerson as Person } from '../src/core/protocol';
 import { onMessage, presenceSnapshot, type SocketState } from '../src/core/room';
 import { newBucket } from '../src/core/ratelimit';
 
@@ -24,6 +24,13 @@ describe('protocol', () => {
     for (const sealed of [undefined, '', 'not base64!', 7]) {
       expect(parseClientMessage(JSON.stringify({ t: 'sealed', sealed, id: 'a1b2' }))).toEqual({ t: 'invalid', reason: 'unrecognised message', ref: 'sealed' });
     }
+    // A reaction (ADR 0015) as a text, no longer than the longest a client seals; a sync says whether it wants them.
+    expect(parseClientMessage(JSON.stringify({ t: 'react', sealed: 'c2Vh_-', id: 'a1b2' }))).toEqual({ t: 'react', sealed: 'c2Vh_-', id: 'a1b2' });
+    for (const m of [{ t: 'react', sealed: 'c2Vh' }, { t: 'react', sealed: 'not base64!', id: 'a1b2' }, { t: 'react', sealed: 'x'.repeat(MAX_SEALED_REACTION_LENGTH + 1), id: 'a1b2' }]) {
+      expect(parseClientMessage(JSON.stringify(m))).toEqual({ t: 'invalid', reason: 'unrecognised message', ref: 'react' });
+    }
+    expect(parseClientMessage(JSON.stringify({ t: 'sync', since: 5, reactions: true }))).toEqual({ t: 'sync', since: 5, reactions: true });
+    expect(parseClientMessage(JSON.stringify({ t: 'sync', since: 5, reactions: 'yes' }))).toEqual({ t: 'sync', since: 5 });
     // ADR 0011: a private text routed to one friend by key is from an app before rooms of two, however it is made.
     for (const m of [{ t: 'private', to: 'pkB', sealed: 'c2Vh', id: 'a1b2' }, { t: 'private', to: 'pkB', sealed: 'c2Vh', id: 'a1b2', file: true }, { t: 'private' }]) {
       expect(parseClientMessage(JSON.stringify(m))).toEqual({ t: 'invalid', reason: APP_OUT_OF_DATE, ref: 'private' });

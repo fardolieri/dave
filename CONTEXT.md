@@ -52,6 +52,12 @@ _Avoid_: Encryption key, DM key
 A file sent into the chat: a picture, a GIF, a video or anything else. Its announcement travels like a sealed text, with a small preview; its bytes go from friend to friend and never through the server (ADR 0006).
 _Avoid_: Upload, media, image (unless it is one)
 
+**Reaction**:
+An emoji a friend puts under a text or a file, several per friend if they like; a chip under the line counts who put it
+there. Sealed like a text, and kept and synced like one; it names its line inside, so the server cannot tell which
+(ADR 0015). Never news: no unread count, no chime.
+_Avoid_: Like, emote, react (as a noun)
+
 **Pull**:
 Fetching an attachment's bytes from a friend who has them, over a file link. Pictures and videos up to 16 MB are pulled by themselves; anything else on a click. A running pull can be cancelled.
 _Avoid_: Download (what the browser does with a pulled file), fetch, sync

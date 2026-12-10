@@ -5,6 +5,7 @@ import { IDB } from '../core/storedstate';
 import { FROM_JOIN, withinKeep } from '../core/kept';
 import { UNSENT_MAX, type UnsentText } from '../core/unsent';
 import type { Identity } from '../core/protocol';
+import type { StoredReaction } from '../core/reaction';
 
 /** A delete from the server's history asked up to when the Room gets the ask (`forgettingOf`), not up to a time. */
 export const FORGET_NOW = Number.MAX_SAFE_INTEGER;
@@ -105,6 +106,21 @@ function appendTo(key: HistoryKey, items: StoredText[]): Promise<void> {
   return chain;
 }
 
+const reactionsKeyFor = (roomId: string): `reactions:${string}` => `reactions:${roomId}`;
+/**
+ * A room's reactions (ADR 0015, core/reaction.ts) as this browser keeps them, without what is older than the window, as
+ * texts: one per friend and line, so few and small, and out of the budget the texts count against (client/budget.ts).
+ */
+export async function loadReactions(roomId: string): Promise<StoredReaction[]> {
+  const now = Date.now();
+  return IDB['reactions:<roomId>'].parse(await idbGet<unknown>(reactionsKeyFor(roomId))).filter((r) => withinKeep(r.kept, now));
+}
+/** Keeps a room's reactions, all of them, after the history's writes queued before. */
+export function keepReactions(roomId: string, list: readonly StoredReaction[]): Promise<void> {
+  chain = chain.then(() => idbSet(reactionsKeyFor(roomId), list)).catch((e) => console.warn('reactions write failed', e));
+  return chain;
+}
+
 /** Deletes a private conversation's place in the list; its texts are its room of two's (client/privates.ts). */
 export function forgetPrivate(friend: string): Promise<void> {
   chain = chain.then(async () => {
@@ -133,12 +149,12 @@ export function touchPrivateThread(friend: Identity, at: number): Promise<void> 
 }
 
 /**
- * Empties a room's history in this browser. Its history starts at `at` from now on (`historyFrom`): the server's (ADR
- * 0009) is asked for what came after it only, so what was cleared stays cleared.
+ * Empties a room's history in this browser, its reactions too. Its history starts at `at` from now on (`historyFrom`):
+ * the server's (ADR 0009) is asked for what came after it only, so what was cleared stays cleared.
  */
 export function clearHistory(roomId: string, at = Date.now()): Promise<void> {
   keepHistoryFrom(roomId, at);
-  chain = chain.then(() => write(keyFor(roomId), [])).catch((e) => console.warn('history clear failed', e));
+  chain = chain.then(async () => { await write(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); }).catch((e) => console.warn('history clear failed', e));
   return chain;
 }
 
@@ -195,7 +211,7 @@ export function forgetHistory(roomId: string): Promise<void> {
     if (Object.keys(all).length) local.set(key, JSON.stringify(all));
     else local.remove(key);
   }
-  chain = chain.then(async () => { await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); }).catch((e) => console.warn('history delete failed', e));
+  chain = chain.then(async () => { await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); }).catch((e) => console.warn('history delete failed', e));
   return chain;
 }
 

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createRoot, createSignal, getOwner, onCleanup
 import posthog from './posthog';
 import { identityOf, sameIdentity, type Identity, type Person } from '../core/protocol';
 import type { PrivateThread } from '../core/chatlog';
+import type { Chip } from '../core/reaction';
 import type { PairKey } from '../core/pairs';
 import { pairSecret, verifyPrivateTextKey } from '../core/sealed';
 import { authKeyOf, pieceKeyOf, roomIdOf, textKeyOf } from '../core/rooms';
@@ -171,12 +172,15 @@ export function createPrivates(opts: {
     if (l.kind === 'system') return l;
     let shown = shownLines.get(l);
     if (!shown) {
-      const mine = l.from.publicKey === pair.mine;
-      const from: Identity = { publicKey: mine ? me : pair.friend, fingerprint: mine ? opts.identity.fingerprint : pair.fingerprint, name: l.from.name, ...(l.from.picture ? { picture: l.from.picture } : {}) };
-      shown = { ...l, from };
+      shown = { ...l, from: shownAs(pair, l.from) };
       shownLines.set(l, shown);
     }
     return shown;
+  };
+  /** Who wrote or reacted in a room of two, as the conversation shows them: by the friend's own key, or mine. */
+  const shownAs = (pair: Pair, from: Identity): Identity => {
+    const mine = from.publicKey === pair.mine;
+    return { publicKey: mine ? me : pair.friend, fingerprint: mine ? opts.identity.fingerprint : pair.fingerprint, name: from.name, ...(from.picture ? { picture: from.picture } : {}) };
   };
 
   /** Keeps the conversation list in step with a room of two: listed once it has a line, at its newest, and its cue. */
@@ -251,6 +255,13 @@ export function createPrivates(opts: {
       const pair = pairOf(friend);
       return pair ? pair.room.lines().map((l) => asShown(pair, l)) : [];
     },
+    /** The reactions under a line of the conversation (ADR 0015), by who reacted as the conversation shows them. */
+    reactions: (friend: string, line: string): Chip[] => {
+      const pair = pairOf(friend);
+      return pair ? pair.room.reactions(line).map((c) => ({ ...c, who: c.who.map((w) => shownAs(pair, w)) })) : [];
+    },
+    /** Puts my reaction under a line of the conversation, or takes it back (client/room.ts, `react`). */
+    react: (friend: string, line: string, emoji: string): void => { pairs.get(friend)?.room.react(line, emoji); },
     /** Whether a text to this friend would go out now: our room of two is connected. */
     connected: (friend: string): boolean => pairOf(friend)?.room.status().kind === 'connected',
     /** Our room of two, if made: its state is the conversation's. */
