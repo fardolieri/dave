@@ -74,6 +74,23 @@ worker keeps it with the rest of the build, so a tab left open across a deploy s
   `test/clink.fun.test.ts`), a kit the next game can use too. A friend whose app still knows Splotch can start one that
   updated apps do not show, as above. A renderer without a GPU, or one that turns out slow, draws Clink plainly (no
   reflections or shadows, fewer pixels and frames).
+- **Puff Puff Pow** came fourth (2026-12-09, ticket 109): a beat 'em up in the manner of the arcade brawlers, played
+  together, alone too. Each app moves its own fighter and its shots, and works out what they hit as it sees the foes;
+  its hits go to the leader in its frames, each with an id of its own and repeated for 600 ms, since the channel may
+  drop any frame and a hit lost is damage lost. The leader runs the round and the world (core/brawl.ts, `stepWorld`):
+  the foes, what lies on the ground, the foes' shots, the arenas and the boss, sent ten times a second; a foe's blow goes
+  out in it for 600 ms, and each app judges whether it hit its own fighter, once. A friend who comes in during a round
+  says it knows only the round before until the leader's first world frame reaches it, and for 2.5 s after, while its
+  links to the others open, so it never leads a round it would start over from its first arena or run without some of
+  the players. An app back from a gap of more than 2.5 s (a phone put away) says so too, and runs nothing for as long,
+  so a round that went on under another leader is not taken back to where it stood. A leader in a background tab steps
+  about once a second; its world goes out every quarter of a second of each step, so no foe's blow is gone unsent. An item picked up is the picker's at once and gone from the ground once the
+  leader hears; two who pick the same at once both have it. A follower keeps every hit and pick-up it hears until a
+  world frame that came well after it, so a leader that leaves (noticed only some 2.5 s on) loses none of them: the new
+  leader applies those after the newest of each player's the old leader's world frame says it had applied, so a handover
+  with the old leader still there counts none twice. What the world frame does not carry starts over at a new leader:
+  a foe's daze and timers, and the fall of one sent through a portal. How long a stage takes is checked by bots, as Clink's balance
+  is (test/brawlsim.ts). It draws in a 2D canvas, not three.js: its chunk is its own and small.
 - **Games side by side** (2026-11-22): the owner wanted more than one game going at once. The call has one game of each
   kind (`currents`), each with its tile, and a friend joins any of them, which takes them out of the one they played: a
   player still declares one game, so presence, the links and the Room stay as they were. What is said above of moving

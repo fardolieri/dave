@@ -491,6 +491,8 @@ button.unblock { background: #4a3a12; color: var(--warn); border-color: transpar
 .party .share-head .skip + .stop { margin-left: 0; }
 /* the call's game (client/Game.tsx): its own colours whatever the theme, the sky and the sea of the game itself */
 button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.actions .row.games { flex-wrap: wrap; }
+.actions .row.games button.play { flex: 1 1 auto; width: auto; }
 .game .game-title { font-weight: 600; }
 .game .share-head .stop { margin-left: auto; }
 .game .share-head .fs + .stop { margin-left: 0; }
@@ -591,6 +593,58 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
   .clink-buy { padding: 2px 4px; font-size: 11px; }
   .clink-help { display: none; }
 }
+/* Puff Puff Pow (client/brawl.ts): the scene in a canvas, the picking screen over it, a stick and three buttons on a
+   touch screen, under the scene when a phone held upright leaves room there (--scene, set by the game), else over it */
+.game .bonk.brawl { background: #1d1420; }
+.brawl [hidden] { display: none !important; }
+.brawl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.brawl-hud { position: absolute; inset: 0; pointer-events: none; font-family: system-ui, sans-serif; }
+.brawl-banner { position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%); max-width: 90%; padding: 4px 16px; border-radius: 999px; background: rgba(20,14,22,.72); color: #fff; font-size: 16px; font-weight: 900; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brawl-banner:empty, .brawl-toast:empty { display: none; }
+.brawl-banner.big { padding: 6px 24px; font-size: clamp(26px, 7vw, 56px); color: #ffd23f; background: rgba(20,14,22,.45); text-shadow: 0 3px 0 #23161c, 0 0 18px #ff6a00; letter-spacing: .03em; }
+.brawl-toast { position: absolute; top: 56%; left: 50%; transform: translateX(-50%); max-width: 92%; padding: 3px 12px; border-radius: 999px; background: rgba(255,255,255,.88); color: #23161c; font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brawl-select { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-y: auto; padding: 10px 10px 14px; background: radial-gradient(ellipse at 50% 0%, rgba(124,92,255,.55), rgba(29,20,32,.94) 70%); color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+.brawl-select[data-phase="play"], .brawl-select[data-phase="over"] { background: rgba(29,20,32,.82); }
+.brawl-title { font-size: clamp(20px, 5vw, 34px); font-weight: 900; color: #ffd23f; text-shadow: 0 3px 0 #23161c, 0 0 14px #ff6a00; }
+.brawl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; width: 100%; max-width: 720px; }
+.brawl-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border-radius: 12px; border: 3px solid transparent; background: rgba(255,255,255,.1); color: #fff; font: 800 11px system-ui, sans-serif; cursor: pointer; }
+.brawl-card:hover { background: rgba(255,255,255,.2); }
+.brawl-card.on { border-color: #ffd23f; background: rgba(255,210,63,.25); box-shadow: 0 0 14px rgba(255,210,63,.6); }
+.brawl-card span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brawl-info { display: flex; flex-direction: column; gap: 2px; max-width: 560px; font-size: 13px; line-height: 1.35; }
+.brawl-stats { color: #ffd9a0; font-weight: 700; }
+.brawl-crew { white-space: pre-line; font-size: 12px; color: #e8dff0; }
+.brawl-start { position: sticky; bottom: 4px; z-index: 1; padding: 8px 34px; border: 3px solid #23161c; border-radius: 999px; background: linear-gradient(#ffd23f, #ff9f1a); color: #23161c; font: 900 18px system-ui, sans-serif; box-shadow: 0 4px 0 #23161c; cursor: pointer; }
+.brawl-start:disabled { opacity: .7; cursor: default; }
+.brawl-keys { font-size: 11px; color: #bfb3c8; }
+/* A phone held upright: the nine in three rows of three, small enough that Start stays in sight (and sticks there) */
+@media (max-width: 600px) {
+  .brawl-grid { grid-template-columns: repeat(3, 1fr); max-width: 330px; gap: 4px; }
+  .brawl-card { flex-direction: row; justify-content: center; gap: 4px; padding: 2px 4px; }
+  .brawl-card canvas { width: 40px !important; height: 40px !important; }
+  .brawl-card span { font-size: 10px; white-space: normal; text-align: left; line-height: 1.1; }
+}
+/* With the buttons under the scene, the words over the scene stay on it */
+.brawl.brawl-below .brawl-banner { top: calc(var(--scene) * .38); }
+.brawl.brawl-below .brawl-toast { top: calc(var(--scene) * .8); }
+.brawl-pad { position: absolute; inset: 0; pointer-events: none; display: none; }
+.brawl.brawl-touch .brawl-pad { display: block; }
+.brawl.brawl-below .brawl-pad { top: var(--scene); background: linear-gradient(#2a1d2e, #1d1420); }
+.brawl-btn { position: absolute; width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 3px solid #fff; pointer-events: auto; touch-action: none; font-size: 28px; line-height: 1; color: #fff; background: rgba(255,79,79,.75); box-shadow: 0 4px 0 rgba(0,0,0,.35); -webkit-user-select: none; user-select: none; }
+.brawl-btn.on { transform: translateY(3px); box-shadow: none; filter: brightness(1.2); }
+.brawl-hit { right: 18px; bottom: 22px; width: 76px; height: 76px; }
+.brawl-jump { right: 104px; bottom: 14px; background: rgba(64,196,255,.75); }
+.brawl-special { right: 30px; bottom: 108px; background: rgba(124,92,255,.6); filter: grayscale(.7); }
+.brawl-special.ready { filter: none; background: rgba(170,92,255,.9); box-shadow: 0 0 16px #c77dff; }
+.brawl.brawl-below .brawl-hit { bottom: auto; top: 50%; transform: translateY(-30%); }
+.brawl.brawl-below .brawl-jump { bottom: auto; top: 50%; transform: translateY(10%); }
+.brawl.brawl-below .brawl-special { bottom: auto; top: 50%; right: 32px; transform: translateY(-120%); }
+.brawl.brawl-below .brawl-btn.on { filter: brightness(1.3); }
+.brawl-stick { display: none; position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8); background: rgba(255,255,255,.18); }
+.brawl-stick.on { display: block; }
+/* Under the scene, where the left thumb goes, before it does */
+.brawl.brawl-below .brawl-stick:not(.on) { display: block; left: 76px; top: 50%; opacity: .45; }
+.brawl-stick > div { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255,255,255,.75); }
 .bonk-banner.clock { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 2.5em; }
 .share-note { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: 13px; }
 /* the browser refused to start the video without a gesture: the note sits over the black picture, clicks fall through to the tile */

@@ -14,6 +14,7 @@ import { canFullscreen, exitFullscreenSafely, fullscreenElement, requestFullscre
 const TITLES: Record<GameName, { title: string; icon: string; blurb: string }> = {
   bonk: { title: 'Bonk', icon: '🧊', blurb: 'Bonk your friends off a shrinking ice floe. Last one on it wins.' },
   clink: { title: 'Clink', icon: '🪙', blurb: 'A tower of coins, everyone\'s chips on it. Grab before it falls. Most chips after ten climbs wins.' },
+  brawl: { title: 'Puff Puff Pow', icon: '🚬', blurb: 'Pick a fighter (a bong, a lighter, a pack of smokes …) and beat your way through the stages together, boss and all.' },
 };
 
 /** Each game, as loaded when someone plays it: a chunk of its own, three.js shared. */
@@ -21,6 +22,7 @@ type Mount = (host: HTMLElement, opts: { me: string; links: GameLinks; faceOf: (
 const LOAD: Record<GameName, () => Promise<Mount>> = {
   bonk: () => import('./bonk').then((m) => m.mountBonk),
   clink: () => import('./clink').then((m) => m.mountClink),
+  brawl: () => import('./brawl').then((m) => m.mountBrawl),
 };
 
 /**
@@ -30,7 +32,7 @@ const LOAD: Record<GameName, () => Promise<Mount>> = {
 export function GameButtons(props: { game: GameHandle }) {
   return (
     <Show when={!props.game.playing()}>
-      <div class="row">
+      <div class="row games">
         <For each={[...GAME_NAMES]}>{(name) => (
           <Show when={props.game.of(name)} fallback={
             <button class="play" title={TITLES[name].blurb} aria-label={`Play ${TITLES[name].title}`} onClick={() => { props.game.start(name); posthog.capture('game_started', { game: name }); }}>{TITLES[name].icon} {TITLES[name].title}</button>

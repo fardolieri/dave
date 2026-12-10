@@ -112,6 +112,18 @@ The first game: every player is a ball with their face on it, on an ice floe in 
 A game of chance and nerve: a tower of coins in the middle of the table, everyone's stake on it. Coin by coin it grows, and with it what a stake pays; any coin may topple it, the next one's odds shown to all. Grab before it falls and the stake comes back multiplied; ride it down and it is gone. Golden coins pay the pot to everyone still on. Between climbs, winnings buy things that make the next climbs pay (a piggy bank, a lucky charm, a safety net, a magnet). A match is ten climbs; most chips at the end wins it. Replaced Splotch, the second game, which the owner did not take to (2026-11-22). Skid, a kart race, came third and was taken out the same day, not ready to play.
 _Avoid_: Casino, bet (UI copy says stake), crash game
 
+**Puff Puff Pow**:
+The fourth game, a beat 'em up: everyone picks one of nine fighters, all of them smoking goods with fists (a pack of
+cigarettes, a bong, a lighter, a joint, a grinder, an ashtray, a pipe, a hookah, a vape pen), each with a special, and
+the friends fight their way from left to right through a stage's arenas, foes coming in from the sides and weapons
+falling from the sky. Enough foes down and an arrow shows; once everyone still standing walks to it, the next arena
+comes. The last arena holds the stage's boss. A round is one stage, three to four minutes; alone works too, and a friend
+who comes in during one jumps in.
+_Avoid_: Level (in UI copy, a stage or an arena), enemy (UI copy says foe)
+
+**Arena** (in Puff Puff Pow):
+One screen-and-a-half of a stage, fought through until enough foes are down; four to a stage, the last the boss's.
+
 **Climb** (in Clink):
 One tower, from the stakes closing to its fall or its top. A match of Clink is ten; while one waits alone for a friend, climbs go on for practice.
 
