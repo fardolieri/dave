@@ -379,7 +379,7 @@ export class Friend {
   get selectedRoom(): Locator { return this.page.locator('section.room.selected'); }
   /**
    * Names of everyone in the room on screen and not in its call, as the sidebar lists them (a friend in another room's call
-   * too): friends newest first, then me, unless I am in a call (or this tab holds no place in the room). Another room's
+   * too): me first, unless I am in a call, then friends newest first (or this tab holds no place in the room). Another room's
    * people are faces beside its name, not listed.
    */
   async online(): Promise<string[]> {

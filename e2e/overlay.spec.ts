@@ -22,7 +22,7 @@ test('the overlay shows the room\'s friends in picture-in-picture, and follows w
   // What it says, the speaking rings left out: the fake microphone beeps on and off
   const lines = async () => (await overlay())?.lines.map((l) => l.replace(' (speaking)', '')) ?? null;
   await expect.poll(async () => (await overlay())?.pip).toBe(true);
-  await expect.poll(lines).toEqual(['Room', '🦎 Bob', 'A Alice (you)', 'nobody in the call']);
+  await expect.poll(lines).toEqual(['Room', 'A Alice (you)', '🦎 Bob', 'nobody in the call']);
   // It follows the room as it changes
   await bob.join();
   await expect.poll(lines).toEqual(['Room', 'A Alice (you)', 'call:', '🦎 Bob']);

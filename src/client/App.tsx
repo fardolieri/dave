@@ -322,8 +322,8 @@ function Workspace(props: WorkspaceProps) {
     return !active() ? [...others, self] : others;
   }, { equals: sameItems });
   /**
-   * Who is in a room and not in its call, ready to join: listed at the top of the room on screen, above its call; me last,
-   * unless I am in a call. A friend in a call of another room of mine is here too, and listed (`callElsewhere`): being
+   * Who is in a room and not in its call, ready to join: listed at the top of the room on screen, above its call; me
+   * first, as in the call's list, unless I am in a call. A friend in a call of another room of mine is here too, and listed (`callElsewhere`): being
    * in a call there is no reason to leave them out here (report of 2026-10-23: a friend in both rooms showed for a split
    * second, until the other room's presence came). In the order they came, the newest on top, those in a call elsewhere
    * after them. Not me while this tab holds no place there (another tab has it, or the Room refused it). Another room
@@ -335,7 +335,7 @@ function Workspace(props: WorkspaceProps) {
     const others = l.room.people().filter((p) => p.publicKey !== me && p.role !== 'participant');
     others.sort((a, b) => (cameAt.get(b.publicKey) ?? -1) - (cameAt.get(a.publicKey) ?? -1));
     const self = holds ? shown.find((p) => p.publicKey === me) : undefined;
-    return self ? [...others, self] : others;
+    return self ? [self, ...others] : others;
   };
   /** The other room of mine whose call a friend is in, if any: said beside their row in a room where they are not in it. */
   const callElsewhere = (l: Link, key: string): Link | undefined =>

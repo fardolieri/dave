@@ -11,7 +11,7 @@ test('first visit through an invite link: pick a name, land in the room, the sec
   expect(vicky.page.url()).not.toContain(secret);
   // A second friend with the same link lands in the same room.
   const walt = await crowd.open('Walt', { rooms: [{ secret, name: 'Friends' }] });
-  await expect.poll(() => walt.online()).toEqual(['Vicky', 'Walt']);
+  await expect.poll(() => walt.online()).toEqual(['Walt', 'Vicky']);
 });
 
 test('the invite panel puts itself away once its link is copied, and stays open when the copy fails', async ({ crowd }) => {
@@ -55,11 +55,11 @@ test('presence lists everyone online and drops a friend who closes the page', as
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   const carol = await crowd.open('Carol');
-  // Friends in the order they came, the newest on top; you last.
-  await expect.poll(() => alice.online()).toEqual(['Carol', 'Bob', 'Alice']);
+  // You first, as in a call's list; then friends in the order they came, the newest on top.
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Carol', 'Bob']);
   await carol.close();
-  await expect.poll(() => alice.online()).toEqual(['Bob', 'Alice']);
-  await expect.poll(() => bob.online()).toEqual(['Alice', 'Bob']);
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
+  await expect.poll(() => bob.online()).toEqual(['Bob', 'Alice']);
 });
 
 test('rooms are separate: presence and text do not cross', async ({ crowd }) => {
@@ -83,13 +83,13 @@ test('the sidebar lists who is in the room on screen, and shows another room\'s 
   const faces = () => alice.page.locator('aside.side section.room:not(.selected) .room-head .roomfaces .face').evaluateAll((els) =>
     els.map((e) => `${e.querySelector('.avatar')!.getAttribute('title')!.split(/[.,]/)[0]}${e.classList.contains('in-call') ? ' [call]' : ''}`));
   // Bob and I are here, ready to join the call; Carol and Dave are in Other, as faces beside its name, the newest first.
-  await expect.poll(here).toEqual(['Bob', 'Alice']);
+  await expect.poll(here).toEqual(['Alice', 'Bob']);
   await expect.poll(faces).toEqual(['Dave', 'Carol']);
   await expect(alice.page.locator('aside.side h2'), 'no list of other rooms').toHaveCount(0);
   // In Other's call, Carol comes first, in the call's ring.
   await carol.join();
   await expect.poll(faces).toEqual(['Carol [call]', 'Dave']);
-  expect(await here()).toEqual(['Bob', 'Alice']);
+  expect(await here()).toEqual(['Alice', 'Bob']);
   // Out of it, she is back as the newest.
   await carol.leave();
   await expect.poll(faces).toEqual(['Carol', 'Dave']);
