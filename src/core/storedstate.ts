@@ -163,6 +163,11 @@ export const LOCAL = {
   },
   viewerSettings: { about: 'Low latency for shares I watch (core/settings.ts, client/call.ts).', parse: parseViewerSettings, fixtures: { '2026-09-06, low latency': '{"jitterBufferTargetMs":100}' } },
   partyVolume: { about: "The watch party's volume, YouTube's 0 to 100, set by the slider under its player or by the player's own (core/settings.ts, client/party.ts).", parse: parsePartyVolume, fixtures: { '2026-12-04, the party\'s slider': '60' } },
+  topMenu: {
+    about: "The phone layout being tried out, switched on and off behind ⚙ on a phone: the rooms in a menu that comes down from the top, the call in a row under the room's name (client/layout.ts). Off until switched on.",
+    parse: flag,
+    fixtures: { '2026-12-10, switched on': 'true', '2026-12-10, switched off again': 'false' },
+  },
 } satisfies Record<string, StoredKey<string | null>>;
 export type LocalKey = keyof typeof LOCAL;
 

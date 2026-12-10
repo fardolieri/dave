@@ -31,6 +31,7 @@ export const STORED_STATE: Record<string, unknown> = {
   "localStorage dave.theme": {"default":null,"shape":"string","fixtures":{"2026-10-15":"fd-walkie"}},
   "localStorage dave.viewerSettings": {"default":{"jitterBufferTargetMs":0},"shape":{"jitterBufferTargetMs":"number"},"fixtures":{"2026-09-06, low latency":{"jitterBufferTargetMs":100}}},
   "localStorage dave.partyVolume": {"default":100,"shape":"number","fixtures":{"2026-12-04, the party's slider":60}},
+  "localStorage dave.topMenu": {"default":false,"shape":"boolean","fixtures":{"2026-12-10, switched on":true,"2026-12-10, switched off again":false}},
   "IndexedDB identity": "not parsed",
   "IndexedDB pairIdentity:<friendKey>": "not parsed",
   "IndexedDB privateTextKey": "not parsed",

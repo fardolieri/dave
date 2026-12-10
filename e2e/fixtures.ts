@@ -206,6 +206,8 @@ export type FriendOptions = {
   plainUserAgent?: boolean;
   /** This browser's answer to the PostHog question (ticket 32); null leaves it unasked, so the notice shows. Default: on. */
   telemetry?: 'on' | 'off' | null;
+  /** The phone layout being tried out is switched on (client/layout.ts); it shows at a phone's width only. */
+  topMenu?: boolean;
   /** Records this friend's pages as video into this folder, at the viewport's size (CSS pixels: the screencast ignores the density). For showing a change, not for asserting. */
   video?: string;
   /**
@@ -265,7 +267,8 @@ export class Friend {
       if (seed.muted) localStorage.setItem('dave.muted', 'true');
       if (seed.picture) localStorage.setItem('dave.picture', seed.picture);
       if (seed.telemetry) localStorage.setItem('dave.telemetry', seed.telemetry);
-    }, { telemetry: this.options.telemetry === undefined ? 'on' : this.options.telemetry, rooms: this.options.rooms, name: this.options.name === undefined ? this.name : this.options.name, muted: !!this.options.muted, picture: this.options.picture ?? null });
+      if (seed.topMenu) localStorage.setItem('dave.topMenu', 'true');
+    }, { topMenu: !!this.options.topMenu, telemetry: this.options.telemetry === undefined ? 'on' : this.options.telemetry, rooms: this.options.rooms, name: this.options.name === undefined ? this.name : this.options.name, muted: !!this.options.muted, picture: this.options.picture ?? null });
     // Solid's diagnostics say what went wrong but not where: each gets the stack it was warned from, read against the build's
     // source maps afterwards.
     if (SOLID_DEV) {

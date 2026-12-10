@@ -932,6 +932,92 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
   .emoji-picker[popover] { width: calc(100vw - 16px); } /* the whole width: the finger is the pointer here */
 }
 
+/* The phone layout being tried out (client/layout.ts): `.app.topmenu`, set only in a phone's one column and behind its
+   switch in the ⚙ menu, so every rule here leaves the layouts above as they are. Top to bottom: the bar (the menu's
+   button, the name of the room on screen, ⚙), the room's call in one row, what scrolls (the shares, the chat), the
+   composer. The sidebar is the menu: out of the page until its button brings it down from the top. */
+.app.topmenu { --head-h: 52px; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
+.app.topmenu:has(> .callstrip) { --head-h: 99px; }
+.app.topmenu > .topbar { grid-row: 1; }
+.app.topmenu > .callstrip { grid-row: 2; }
+.app.topmenu > .scroll { grid-row: 3; grid-template-rows: auto minmax(180px, 1fr); }
+.app.topmenu .shares { grid-row: 1; }
+.app.topmenu .chat { grid-row: 2; }
+.app.topmenu > .chat-input { grid-row: 4; }
+.app.topmenu .banner { top: var(--head-h); } /* under the bar and the call's row: over them it would cover Mute and Leave */
+/* The bar. The name is the room's, in the type its box in the sidebar names it in, centred between two buttons of one
+   size. The menu's button is the two lines of a drawer's, the second shorter; on it, how much waits unread elsewhere,
+   and a green dot while the call I am in is not the one on screen. */
+.app.topmenu > .topbar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 10px; height: 52px; padding: 0 10px; background: var(--panel); }
+.topbar .room-title { text-align: center; font-size: 14px; color: var(--fg); }
+.topbar .room-title.person { letter-spacing: normal; text-transform: none; } /* a friend's name, as they write it */
+.app.topmenu .menu-button { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
+.topbar .menu-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.topbar .menu-button .unread { position: absolute; top: -4px; right: -6px; pointer-events: none; }
+.topbar .menu-button .in-call-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
+.topbar .gear { justify-self: end; width: 40px; height: 40px; font-size: 20px; }
+/* A bar and a row in a look that is not the page's (their room's, as its chat): the type back, as the chat takes it */
+:where(.topbar[data-theme], .callstrip[data-theme]) { font: 14px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
+/* The call's row: the faces of who is in it, overlapping as beside a folded room's name, a word on it, and Join, or
+   Mute and Leave. All of it but those buttons opens the box under it, which lies over the chat and scrolls by itself.
+   The word is there whole or not at all: with no room for all of it beside the faces (a narrow phone, many in the
+   call, a wide type) it wraps onto a second line, which the row cuts off. */
+.callstrip { position: relative; z-index: 30; background: var(--panel); border-bottom: 1px solid var(--line); }
+.strip-row { --strip-h: 46px; display: flex; align-items: center; gap: 8px; height: var(--strip-h); padding: 0 10px 0 0; }
+.strip-who { flex: 1; min-width: 0; height: var(--strip-h); display: flex; align-items: center; gap: 10px; overflow: hidden; padding: 0 0 0 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--dim); text-align: left; }
+:where(.strip-who:active) { translate: none; } /* pressed, it opens; it does not move */
+.strip-note { flex: 0 1 auto; min-width: 0; height: var(--strip-h); display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; font-size: 13px; }
+.strip-note::before { content: ''; width: 0; height: var(--strip-h); }
+.strip-note > span { flex: none; height: var(--strip-h); display: flex; align-items: center; white-space: nowrap; }
+.strip-fold { flex: none; font-size: 11px; transition: rotate .2s ease-out; }
+.callstrip.open .strip-fold { rotate: 180deg; }
+.callstrip.in-call .strip-note { color: var(--ok); }
+.callstrip .roomfaces { flex: none; padding: 0 2px 0 3px; }
+.callstrip .roomfaces .face { margin-left: -7px; }
+.callstrip .roomfaces .face:first-child { margin-left: 0; }
+.callstrip .roomfaces .avatar { width: 28px; height: 28px; font-size: 13px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--line); }
+.callstrip .roomfaces .avatar.pic { font-size: 17px; }
+.callstrip .roomfaces .face.in-call .avatar { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ok); }
+.callstrip .roomfaces .face .avatar.speaking { box-shadow: 0 0 0 2px var(--ok), 0 0 0 5px color-mix(in srgb, var(--ok) 45%, transparent); } /* talking: the ring filled, and a glow around it */
+.strip-row > button:not(.strip-who) { flex: none; width: auto; min-height: 32px; margin: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1; }
+.callstrip > .warn { margin: 0 14px 10px; }
+.strip-box { position: absolute; top: calc(100% + 1px); left: 0; right: 0; max-height: calc(100dvh - var(--head-h) - 72px); overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 16px 32px rgba(0,0,0,.45); animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes strip-open { from { opacity: 0; translate: 0 -10px; } }
+@media (prefers-reduced-motion: reduce) { .strip-box { animation: none; } .app.topmenu, .menu-scrim, .strip-fold { transition: none; } }
+/* Stale while the room's socket is down, as its box in the sidebar is */
+.callstrip.frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
+.callstrip.frozen .actions { opacity: .45; pointer-events: none; transition: opacity .2s; }
+/* The menu: the sidebar as a sheet from the top edge, as wide as the screen and as tall as what is in it, short of the
+   screen's foot so the page behind stays in reach: a tap there puts it away. A popover, so it lies over everything and
+   is out of the page while put away; the script slides it (App.tsx). At its head, where the button that brought it
+   down is, the one that puts it away: the same two lines, crossing as it arrives. No dave and no ⚙ there (the bar has
+   it); then every room as a row, Direct messages, and my own row; a grip at its foot says it goes back up. */
+.app.topmenu aside.side[popover] { position: fixed; inset: 0 0 auto; width: auto; height: auto; max-width: none; max-height: min(86dvh, 100dvh - 84px); margin: 0; padding: 0 14px; overflow: auto; overscroll-behavior: contain; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 0 22px 22px; color: inherit; outline: none; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
+.app.topmenu aside.side[popover]:not(:popover-open) { display: none; }
+.app.topmenu aside.side::after { content: ''; flex: none; align-self: center; width: 40px; height: 4px; margin: 12px 0 8px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.app.topmenu aside.side .side-top { margin: 0 -4px; padding: 6px 0; }
+.menu-close i { position: absolute; left: 11.5px; width: 17px; height: 2px; border-radius: 1px; background: currentColor; animation: .3s cubic-bezier(.22, 1, .36, 1) .1s backwards; }
+.menu-close i:first-child { top: 16px; transform: translateY(3px) rotate(45deg); animation-name: menu-cross-a; }
+.menu-close i:last-child { top: 22.5px; transform: translateY(-3.5px) rotate(-45deg); animation-name: menu-cross-b; }
+@keyframes menu-cross-a { from { transform: none; } }
+@keyframes menu-cross-b { from { width: 11px; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-close i:is(:first-child, :last-child) { animation: none; } }
+.app.topmenu aside.side :is(.side-top, .side-me) .gear { display: none; }
+.app.topmenu aside.side .side-me { display: flex; margin-top: 10px; }
+/* The page behind the open menu steps back into the screen a little: smaller about its middle, its corners rounded,
+   dimmed, and what is around it darker still. What dims it takes the tap that puts the menu away, and says so with
+   its cursor: an iPhone sends no click for a tap on what nothing listens on, and the page under it is inert. */
+.app.topmenu.menu-open { transform: scale(.94); border-radius: 22px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55); }
+.menu-scrim { position: absolute; inset: 0; z-index: 60; pointer-events: none; background: rgba(0,0,0,.4); opacity: 0; transition: opacity .3s ease-out; }
+.app.menu-open > .menu-scrim { opacity: 1; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* The strip around the smaller page takes that tap too, the same way; the page and the menu in it keep their own cursors. */
+#app:has(> .app.topmenu.menu-open) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.app.topmenu.menu-open { cursor: auto; -webkit-tap-highlight-color: initial; }
+/* The ⚙ menu there: the room on screen named over what is its own, a line, then what is the app's */
+.side-foot .menu-head { padding: 6px 10px 2px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-foot .menu-line { flex: none; height: 1px; margin: 4px 6px; background: var(--line); }
+.side-foot > button.link.danger { color: var(--bad); }
+
 /* "About": among the sidebar's rare actions and on the front page; its dialog shares the report dialog's frame. */
 .about-link { display: contents; }
 .notice .about-link { display: block; margin-top: 2rem; }

@@ -66,7 +66,7 @@ const outbox = new Outbox<[string, Props | undefined, number]>((held) => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') outbox.flush(); });
 addEventListener('pagehide', () => outbox.flush());
 
-/** What the app adds to every event besides the build, as it changes (`posthog.register`): the theme on screen. */
+/** What the app adds to every event besides the build, as it changes (`posthog.register`): the theme on screen, the phone layout picked. */
 const appProps: Props = {};
 
 /** The super properties: on every event the SDK sends from here on. */

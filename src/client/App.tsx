@@ -25,6 +25,7 @@ import { createTabLock } from './tablock';
 import { dropGone } from './storage';
 import { THEMES, adoptOldTheme, forgetRoomTheme, lookApart, showTopTheme, theme, themeOf } from './theme';
 import { closeOverlay, openOverlay, overlayRoom, overlaySupported } from './overlay';
+import { setTopMenu, smallScreen, topMenu, topMenuOn } from './layout';
 import type { OverlayModel, OverlayRow } from '../core/overlay';
 import { downloadProgress, holding, tabSettled, updateReady } from './update';
 import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileCard, PrivateHead, type Label } from './Sidebar';
@@ -292,6 +293,7 @@ function Workspace(props: WorkspaceProps) {
   const openPrivate = (friend: Identity) => {
     if (!isKnown(friend.publicKey)) { markKnown(friend.publicKey, friend.name); posthog.capture('new_key_acknowledged'); }
     privates.open(friend);
+    setMenuOpen(false);
     setPrivateJump((n) => n + 1);
     // On a phone the log is below the lists, in the one column that scrolls: the conversation comes into view.
     queueMicrotask(() => document.querySelector('.private-head')?.scrollIntoView({ block: 'start' }));
@@ -565,6 +567,82 @@ function Workspace(props: WorkspaceProps) {
   // The room whose invite panel is open. A room started in this browser opens with it: sending the link is the next step.
   const [inviteFor, setInviteFor] = createSignal<string | null>(untrack(() => props.created));
   const toggleInvite = (l: Link) => setInviteFor(inviteFor() === l.saved.secret ? null : l.saved.secret);
+  // The phone layout being tried out (client/layout.ts). The sidebar is its menu: put away, it comes down from the top
+  // over the page, which steps back a little; a room picked in it, a conversation opened or a tap on the page behind
+  // puts it away again. Out of the page's flow as a popover (styles.css), shown and hidden from here, so its slide can
+  // finish before it goes.
+  const [menuOpen, setMenuOpen] = createSignal(() => { topMenu(); return false; });
+  /**
+   * The call's row under the room's name, opened into the room's lists and controls. Shut whenever another room comes on
+   * screen; open for a room whose invite link is being shown, as that is where the link shows. The room's saved entry
+   * is read apart: it follows the room list, which a join reorders, and the box must not shut under the call it began.
+   */
+  const [stripOpen, setStripOpen] = createSignal(() => { const c = current(); topMenu(); privates.openWith(); const asked = inviteFor(); return !!c && asked !== null && untrack(() => c.saved.secret) === asked; });
+  /** Puts the box away, and the invite link it showed with it: with the box shut nothing shows it, and ⚙ would still offer to hide it. */
+  const shutStrip = () => { const c = current(); if (c && inviteFor() === c.saved.secret) setInviteFor(null); setStripOpen(false); };
+  let app: HTMLDivElement | undefined;
+  let side: HTMLElement | undefined;
+  let menuButton: HTMLButtonElement | undefined;
+  let topGear: HTMLButtonElement | undefined;
+  let sliding: Animation | null = null;
+  createEffect(() => topMenu() && menuOpen(), (open) => {
+    const menu = side;
+    if (!open || !menu) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    sliding?.cancel(); // one still on its way out stays
+    sliding = null;
+    if (!menu.matches(':popover-open')) menu.showPopover();
+    menu.scrollTop = 0;
+    if (!still) menu.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: MENU_IN_MS, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    // The page behind takes no key and no click while the menu is over it: a tap there only puts the menu away.
+    const behind = [...(app?.querySelectorAll<HTMLElement>(':scope > :is(.topbar, .callstrip, .chat-input), :scope > .scroll > :is(.chat, .shares, .banner)') ?? [])];
+    for (const el of behind) el.inert = true;
+    menu.focus({ preventScroll: true }); // off the composer, so a phone's keyboard goes too
+    const away = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('aside.side, [popover], dialog')) return;
+      e.preventDefault(); e.stopPropagation();
+      setMenuOpen(false);
+    };
+    document.addEventListener('click', away, true);
+    // Escape and a phone's back button put it away, after whatever is open over it (a profile card): the browser's
+    // close watcher does both in that order; without one, Escape alone.
+    const Watcher = (window as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy: () => void } }).CloseWatcher;
+    const watcher = Watcher ? new Watcher() : null;
+    if (watcher) watcher.onclose = () => setMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector(':popover-open:not(aside.side), dialog[open]')) setMenuOpen(false); };
+    if (!watcher) document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', away, true);
+      document.removeEventListener('keydown', onKey);
+      watcher?.destroy();
+      for (const el of behind) el.inert = false;
+      if (menu.contains(document.activeElement)) menuButton?.focus({ preventScroll: true });
+      // My card, open from my row in the menu, goes with it: a swipe is no tap, which would have put it away first.
+      setProfile((p) => (p && menu.contains(p.anchor) ? null : p));
+      if (!menu.matches(':popover-open')) return; // the layout itself went (a turned phone, the switch): hidden with it
+      if (still) { menu.hidePopover(); return; }
+      const out = menu.animate([{ transform: 'none' }, { transform: 'translateY(-100%)' }], { duration: MENU_OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+      sliding = out;
+      out.finished.then(() => { if (sliding === out) sliding = null; if (menu.matches(':popover-open')) menu.hidePopover(); out.cancel(); }, () => {});
+    };
+  });
+  // A swipe up over the menu puts it away, once its own list has no further to scroll.
+  let swipe: { y: number; atEnd: boolean } | null = null;
+  const swipeStart = (e: TouchEvent) => { const t = e.touches[0]; swipe = t && side && topMenu() ? { y: t.clientY, atEnd: side.scrollTop + side.clientHeight >= side.scrollHeight - 1 } : null; };
+  const swipeEnd = (e: TouchEvent) => { const t = e.changedTouches[0]; if (swipe?.atEnd && t && t.clientY - swipe.y < -SWIPE_UP_PX) setMenuOpen(false); swipe = null; };
+  // The box under the call's row is put away by a tap on, or the keyboard's way into, anything but itself: the chat,
+  // the composer. Not by what opened from it and lies over the page: a profile card, a menu, a dialog.
+  createEffect(() => topMenu() && stripOpen(), (open) => {
+    if (!open) return;
+    const away = (e: Event) => { if (e.target instanceof Element && !e.target.closest('.callstrip, [popover], dialog')) shutStrip(); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('focusin', away, true);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('focusin', away, true); };
+  });
+  /** What waits for me where I am not looking, on the menu's button: every room's unread texts and every private one. */
+  const menuUnread = createMemo(() => links().reduce((n, l) => n + l.room.unread(), 0) + dmsUnread());
+  /** The room whose call I am in while something else is on screen: said on the menu's button, its controls on its row in the menu. */
+  const callAway = () => { const a = active(); return a && (a !== current() || privates.openWith() !== null) ? a : null; };
   const [roomDraft, setRoomDraft] = createSignal('');
   const createRoomFromDraft = (e: Event) => {
     e.preventDefault();
@@ -586,10 +664,175 @@ function Workspace(props: WorkspaceProps) {
     closeMenu();
     props.onForget(l.saved.secret); // disposing the room closes its socket
   };
+  /**
+   * Who is in a room's call: its box in the sidebar lists them, the faces beside its name show them, and so does its row
+   * in the phone layout being tried out.
+   */
+  const callOf = (l: Link) => {
+    // Call list: you first, then by join order. Participants whose server socket dropped stay listed, dimmed, for the grace period.
+    // You are listed from this browser's call state, like in Online, so your row and the buttons change together.
+    const participants = createMemo(() => {
+      const all = l.room.people().filter((p) => p.role === 'participant');
+      const self = l.call.inCall() ? all.find((p) => p.publicKey === me) ?? l.room.people().find((p) => p.publicKey === me) : undefined;
+      const others = all.filter((p) => p.publicKey !== me).sort((a, b) => (a.joinSeq ?? 0) - (b.joinSeq ?? 0));
+      return { self, others };
+    });
+    // Apart from the call's views, which change with every stats tick and with the presence they follow (call.ts)
+    const lost = createMemo(() => l.call.views().filter((v) => v.serverLost && !participants().others.some((p) => p.publicKey === v.publicKey)), { equals: sameItems });
+    // Who is in the call but me, by key: the call box's rows are keyed by friend, as a row made anew on each presence
+    // frame would lose focus, its tooltip, its open slider and the card it holds open.
+    const faceKeys = createMemo<string[]>(() => participants().others.map((p) => p.publicKey), { equals: sameItems });
+    return { participants, lost, faceKeys };
+  };
+  type CallOf = ReturnType<typeof callOf>;
+  /**
+   * One of a room's faces, beside its name or in its call's row: a green ring for one in its call. Out of PostHog's
+   * recordings with its name (its list is `ph-no-capture`); it carries its friend's unread private texts. A picture, no
+   * button: a click on it is a click on what it is in. `speaking`: where the call's row shows who talks.
+   */
+  const roomFace = (l: Link, key: string, faces: () => Person[], speaking?: () => boolean) => {
+    let last = untrack(() => faces().find((p) => p.publicKey === key)!);
+    const p = () => (last = faces().find((q) => q.publicKey === key) ?? last);
+    const label = labelFor(p);
+    const inCall = () => p().role === 'participant' || (key === me && l.call.inCall());
+    return (
+      <span class={['face', { 'in-call': inCall() }]}>
+        <span class={['avatar', { pic: !!label().picture, speaking: !!speaking?.() }]} title={`${label().shown}${key === me ? ' (you)' : ''}${inCall() ? ', in the call' : ''}${label().known || key === me ? '' : ', a new key'}`}>{label().picture ?? label().shown[0]}</span>
+        <Show when={privates.unread(key) > 0}><b class="unread" title="New private messages">{privates.unread(key)}</b></Show>
+        <Show when={!label().known}><b class="newdot" title="new" /></Show>
+      </span>
+    );
+  };
+  /**
+   * What the room on screen lists and offers: its invite link while that is asked for, who is here and not in its call,
+   * its call in full, and the call's controls. In its box in the sidebar; in the phone layout being tried out, in the box
+   * that opens under its call's row.
+   */
+  const roomBody = (l: Link, call: CallOf, here: () => Person[], hereKeys: () => string[]) => {
+    const { participants, lost, faceKeys } = call;
+    const inThis = () => l.call.inCall();
+    const elsewhere = () => { const a = active(); return a && a !== l ? a : null; };
+    return (
+      <>
+        <Show when={inviteFor() === l.saved.secret}><InvitePanel link={inviteLinkFor(l.saved)} name={l.saved.name} onClose={() => setInviteFor(null)} /></Show>
+        {/* Who is here and not in the call, me too, ready to join: at the top of the room on screen */}
+        <Show when={hereKeys().length > 0}>
+          <ul class="plist visitors here">
+            {/* Keyed by friend: a presence frame replaces every Person, and a row made anew slides in again */}
+            <For each={hereKeys()}>{(key) => {
+              let last = untrack(() => here().find((p) => p.publicKey === key)!);
+              const p = () => (last = here().find((q) => q.publicKey === key) ?? last);
+              const label = labelFor(p);
+              return <PersonRow p={p()} isMe={key === me} label={label()} arrive={key !== me && justCame(key)} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} inCallOf={callElsewhere(l, key)?.saved.name} />;
+            }}</For>
+          </ul>
+        </Show>
+        {/* The room on screen: its call in full, in a box of its own */}
+        <ul class={['plist', { callbox: !!participants().self || participants().others.length > 0 || lost().length > 0 }]}>
+          <Show when={participants().self}>{(s) => { const label = labelFor(s); return <ParticipantRow p={s()} isMe label={label()} onProfile={(el) => openProfile(s(), el, l.saved.id)} speaking={l.call.speakingSelf()} />; }}</Show>
+          {/* Keyed by friend: a row made anew on each presence frame would lose its open slider, and the card it holds open */}
+          <For each={faceKeys()}>{(key) => {
+            let last = untrack(() => participants().others.find((p) => p.publicKey === key)!);
+            const p = () => (last = participants().others.find((q) => q.publicKey === key) ?? last);
+            const label = labelFor(p);
+            return <ParticipantRow p={p()} isMe={false} label={label()} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
+          }}</For>
+          <For each={lost()}>{(v) => <li class="lost"><span class="avatar">{displayName(v.name, contactOf(v.publicKey))[0]}</span><span class="pname">{displayName(v.name, contactOf(v.publicKey))} <em>connection to server lost</em></span></li>}</For>
+          <Show when={!participants().self && participants().others.length === 0 && lost().length === 0}><li class="dim">nobody in the call</li></Show>
+        </ul>
+        <div class="actions">
+          <Show when={!inThis()} fallback={<CallControls call={l.call} game={l.game} panel={panel()} onPanel={setPanel} canShare={canShare} />}>
+            <button class="join" disabled={l.room.status().kind !== 'connected'} title={holding() ? 'A new version of dave is loading' : elsewhere() ? `Leaves the call in ${elsewhere()!.saved.name}` : undefined} onClick={() => joinCall(l)}>Join</button>
+          </Show>
+          <Show when={l.call.joinError()}>{(e) => <div class="warn">{e()}</div>}</Show>
+          <Show when={l.call.shareError()}>{(e) => <div class="warn">{e()}</div>}</Show>
+        </div>
+      </>
+    );
+  };
+  /** Opens or closes each room's overlay, as its box in the sidebar knows how: that box is the look the overlay wears. */
+  const overlays = new Map<Link, () => void>();
+  /**
+   * What a room's menu offers: behind its ⋯ in the sidebar, and first behind ⚙ in the phone layout being tried out.
+   * `close` puts that menu away; `themesFrom` is the button the themes card hangs from, given the one clicked.
+   */
+  const roomItems = (l: Link, close: () => void, themesFrom: (clicked: HTMLElement) => HTMLElement) => (
+    <>
+      {/* Every room but the top one: up to the top, its look the page's. Not while in a call: the call's room
+          is the top one */}
+      <Show when={links()[0] !== l}>
+        <button class="link" disabled={!!active()} title={active() ? 'The room of your call stays on top while you are in the call' : `Put ${l.saved.name} on top`}
+          onClick={() => { close(); const i = links().indexOf(l); if (i > 0) moveRooms(i, 0); }}>Put on top</button>
+      </Show>
+      <button class="link" title="The link that gets a friend into this room" onClick={() => { close(); toggleInvite(l); }}>{inviteFor() === l.saved.secret ? 'Hide invite link' : 'Invite'}</button>
+      <Show when={overlaySupported}>
+        <button class="link" title="Who is here and who is in the call, in a small window over other apps"
+          onClick={() => { close(); overlays.get(l)?.(); }}>{overlayRoom() === l.saved.id ? 'Close overlay' : 'Overlay'}</button>
+      </Show>
+      <Show when={THEMES.length > 0}><button class="link" title="This room's look, in this browser" onClick={(e) => { close(); openThemes(themesFrom(e.currentTarget), l.saved.id); }}>Themes</button></Show>
+      <button class="link" title="This browser's copy, and if you like, what you wrote from the server" onClick={() => {
+        close();
+        setClearAsk({
+          title: `Clear chat history of ${l.saved.name}?`, action: 'Clear',
+          text: "This browser's copy goes, and the server does not bring it back here. Friends keep theirs.",
+          onConfirm: (mine) => { if (mine) l.room.forgetMine(); void l.room.clearHistory(); posthog.capture('history_cleared', { mine }); },
+        });
+      }}>Clear chat history</button>
+      <button class="link danger" title="Forget this room in this browser" onClick={() => { close(); leaveRoom(l); }}>Leave {l.saved.name}</button>
+    </>
+  );
+  /**
+   * The phone layout being tried out: the call of the room on screen as one row under its name. Everyone in it as faces
+   * (a green ring, brighter while they talk), then who else is here, and the one thing to do next: Join, or Mute and
+   * Leave. A tap on the row opens the box under it, over the chat: the lists and the controls as the sidebar has them.
+   */
+  const callStrip = (l: Link) => {
+    const call = callOf(l);
+    const inThis = () => l.call.inCall();
+    const here = createMemo(() => hereIn(l), { equals: sameItems });
+    const hereKeys = createMemo<string[]>(() => here().map((p) => p.publicKey), { equals: sameItems });
+    const inCall = createMemo(() => { const { self, others } = call.participants(); return self ? [self, ...others] : others; }, { equals: sameItems });
+    // Those in the call first, me among them; then who else is here, the newest first. Not me, here and in no call.
+    const faces = createMemo(() => [...inCall(), ...here().filter((p) => p.publicKey !== me)], { equals: sameItems });
+    const shown = createMemo<string[]>(() => faces().slice(0, STRIP_FACES).map((p) => p.publicKey), { equals: sameItems });
+    const elsewhere = () => { const a = active(); return a && a !== l ? a : null; };
+    const note = () => (inCall().length === 0 ? 'nobody in the call' : `${inCall().length} in the call`);
+    return (
+      <section class={['callstrip', { open: stripOpen(), 'in-call': inThis(), frozen: l.room.status().kind !== 'connected' }]} data-theme={chatLook()} aria-label={`The call in ${l.saved.name}`}>
+        <div class="strip-row">
+          <button class="strip-who" aria-expanded={stripOpen() ? 'true' : 'false'} title={`${stripOpen() ? 'Hide' : 'Show'} who is here and the call's controls`} onClick={() => { if (stripOpen()) shutStrip(); else setStripOpen(true); }}>
+            <Show when={shown().length > 0}>
+              {/* The names are on the faces, out of PostHog's recordings and of what it reads from a tap (`ph-no-capture`), as the
+                  sidebar's are: the row around them names nobody. */}
+              <span class="roomfaces ph-no-capture" title={faces().map((p) => `${labelOf(p).shown}${p.role === 'participant' || p.publicKey === me ? ' (in the call)' : ''}`).join(', ')}>
+                <For each={shown()}>{(key) => roomFace(l, key, faces, () => (key === me ? l.call.speakingSelf() : viewOf(l, key)?.speaking ?? false))}</For>
+                <Show when={faces().length > STRIP_FACES}><span class="more">+{faces().length - STRIP_FACES}</span></Show>
+              </span>
+            </Show>
+            <span class="strip-note"><span>{note()}</span></span>
+            <span class="strip-fold" aria-hidden="true">▾</span>
+          </button>
+          {/* Open, the box under it has every control: none twice */}
+          <Show when={!stripOpen()}>
+            <Show when={inThis()} fallback={
+              <button class="join" disabled={l.room.status().kind !== 'connected'} title={holding() ? 'A new version of dave is loading' : elsewhere() ? `Leaves the call in ${elsewhere()!.saved.name}` : undefined} onClick={() => joinCall(l)}>Join</button>
+            }>
+              <Show when={l.call.audioBlocked()}><button class="room-hear" title="The browser held back the call's sound until you click" onClick={() => l.call.unblockAudio()}>Hear</button></Show>
+              <button class={['strip-mute', { on: l.call.muted() }]} onClick={() => void l.call.setMuted(!l.call.muted())}>{l.call.muted() ? 'Unmute' : 'Mute'}</button>
+              <button class="room-leave" title={`Leave the call in ${l.saved.name}`} onClick={() => l.call.leave()}>Leave</button>
+            </Show>
+          </Show>
+        </div>
+        {/* A join from the row that failed says why under it; open, the box does */}
+        <Show when={!stripOpen() && (l.call.joinError() || l.call.shareError())}>{(e) => <div class="warn">{e()}</div>}</Show>
+        <Show when={stripOpen()}><div class="strip-box">{roomBody(l, call, here, hereKeys)}</div></Show>
+      </section>
+    );
+  };
 
   return (
     <Show when={current()}>{(cur) => (
-      <div class={['app', { split: sharers().length > 0 || !!stage()?.party.now() || !!stage()?.game.names().length, dropping: dragging() }]}
+      <div ref={app} class={['app', { split: sharers().length > 0 || !!stage()?.party.now() || !!stage()?.game.names().length, dropping: dragging(), topmenu: topMenu(), 'menu-open': topMenu() && menuOpen() }]}
            onDragEnter={(e) => { if (hasFiles(e)) { depth++; if (!onTop(e.target)) overPage(); } }}
            onDragOver={(e) => {
              if (!hasFiles(e)) return;
@@ -600,36 +843,47 @@ function Workspace(props: WorkspaceProps) {
            }}
            onDragLeave={(e) => { if (hasFiles(e) && --depth <= 0) endDrag(); }}
            onDrop={(e) => { endDrag(); if (!hasFiles(e)) return; e.preventDefault(); if ((privateFriend() ? !privateFriend()!.blocked : writable()) && !onTop(e.target)) for (const f of e.dataTransfer?.files ?? []) stageFile(f); }}>
+        {/* The phone layout being tried out (client/layout.ts): where dave was, the way to the menu, with what waits
+            there on it; the room on screen named between it and ⚙ (a conversation by its friend, out of PostHog's
+            recordings); under them the room's call in one row. They wear the room's look, as its chat does. */}
+        <Show when={topMenu()}>
+          <header class="topbar side-top" data-theme={privateFriend() ? undefined : chatLook()}>
+            <button class="menu-button" ref={menuButton} aria-expanded={menuOpen() ? 'true' : 'false'} title="Rooms, direct messages and you"
+              aria-label={`Rooms and direct messages${menuUnread() > 0 ? `, ${menuUnread()} new messages` : ''}${callAway() ? `, in the call in ${callAway()!.saved.name}` : ''}`} onClick={() => setMenuOpen(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9h15M4.5 15.5h9" /></svg>
+              <Show when={menuUnread() > 0}><b class="unread" title="New messages in another room or conversation">{menuUnread()}</b></Show>
+              <Show when={callAway()}>{(a) => <i class="in-call-dot" title={`You are in the call in ${a().saved.name}`} />}</Show>
+            </button>
+            <span class={['room-title', { 'ph-no-capture person': !!privateFriend() }]}>{privateFriend() ? labelOf(privateFriend()!.friend).shown : cur().saved.name}</span>
+            <button class="gear" ref={(el) => { topGear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="This room's invite link, look and history, new room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
+          </header>
+          <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
+        </Show>
         <div class="scroll">
-          <aside class="side">
+          {/* In the phone layout being tried out it is the menu: a popover, out of the page until it is opened (styles.css) */}
+          <aside class="side" ref={side} popover={topMenu() ? 'manual' : undefined} tabindex={topMenu() ? -1 : undefined} aria-label={topMenu() ? 'Rooms, direct messages and you' : undefined} onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
             {/* On a phone only: dave, and ⚙ at the top, where a thumb finds it; my own row is in the room there, so no row of me at the bottom */}
             <div class="side-top">
-              <span class="brand">dave</span>
+              {/* The menu of the phone layout being tried out is headed by the button that puts it away, where the one
+                  that brought it down is: its two lines, crossed (styles.css) */}
+              <Show when={topMenu()} fallback={<span class="brand">dave</span>}>
+                <button class="menu-button menu-close" title="Put the menu away" aria-label="Close the menu" onClick={() => setMenuOpen(false)}><i /><i /></button>
+              </Show>
               <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
             </div>
             <For each={links()}>{(l) => {
               const selected = () => l === cur();
               // The first in the list: its look is the page's
               const top = () => links()[0] === l;
-              const expanded = () => expandedRoom() === l;
+              // Open in the sidebar. Never in the phone layout being tried out: there every room is a row of the menu,
+              // and the lists of the room on screen are under its call's row.
+              const expanded = () => !topMenu() && expandedRoom() === l;
               const inThis = () => l.call.inCall();
-              // Call list: you first, then by join order. Participants whose server socket dropped stay listed, dimmed, for the grace period.
-              // You are listed from this browser's call state, like in Online, so your row and the buttons change together.
-              const participants = createMemo(() => {
-                const all = l.room.people().filter((p) => p.role === 'participant');
-                const self = inThis() ? all.find((p) => p.publicKey === me) ?? l.room.people().find((p) => p.publicKey === me) : undefined;
-                const others = all.filter((p) => p.publicKey !== me).sort((a, b) => (a.joinSeq ?? 0) - (b.joinSeq ?? 0));
-                return { self, others };
-              });
-              // Apart from the call's views, which change with every stats tick and with the presence they follow (call.ts)
-              const lost = createMemo(() => l.call.views().filter((v) => v.serverLost && !participants().others.some((p) => p.publicKey === v.publicKey)), { equals: sameItems });
-              const elsewhere = () => { const a = active(); return a && a !== l ? a : null; };
+              const call = callOf(l);
+              const { participants, lost } = call;
               // Only the room on screen lists them: the others need not work them out on every presence frame.
               const here = createMemo(() => (expanded() ? hereIn(l) : []), { equals: sameItems });
               const hereKeys = createMemo<string[]>(() => here().map((p) => p.publicKey), { equals: sameItems });
-              // Who is in the call but me, by key: the call box's rows are keyed by friend, as a row made anew on each presence
-              // frame would lose focus, its tooltip, its open slider and the card it holds open.
-              const faceKeys = createMemo<string[]>(() => participants().others.map((p) => p.publicKey), { equals: sameItems });
               // Another room, beside its name: everyone in it as faces, those in its call first (a green ring), then the rest (a
               // plain one). Me only when I am in its call: a room not on screen is folded even then, its controls on screen in it.
               // At most FACES_SHOWN, then a count of the rest, so a busy room keeps its name. Only rooms not on screen need them.
@@ -645,7 +899,6 @@ function Workspace(props: WorkspaceProps) {
                 return [...inCall, ...rest];
               }, { equals: sameItems });
               const roomFaceKeys = createMemo<string[]>(() => faces().slice(0, FACES_SHOWN).map((p) => p.publicKey), { equals: sameItems });
-              const inviteOpen = () => inviteFor() === l.saved.secret;
               // The room's ⋯ menu: below its button, else above it when there is more room there.
               const menuId = `room-menu-${++roomMenus}`;
               const roomMenu = sidebarMenu({ width: ROOM_MENU_W, prefer: 'below' });
@@ -671,16 +924,18 @@ function Workspace(props: WorkspaceProps) {
                   ],
                 };
               };
-              onCleanup(() => { if (untrack(overlayRoom) === l.saved.id) closeOverlay(); }); // the room forgotten
+              overlays.set(l, () => { if (overlayRoom() === l.saved.id) closeOverlay(); else void openOverlay(l.saved.id, overlayModel, () => box ?? null); });
+              onCleanup(() => { overlays.delete(l); if (untrack(overlayRoom) === l.saved.id) closeOverlay(); }); // the room forgotten
               return (
                 <section ref={box} data-theme={themeOf(l.saved.id) || 'default'} data-apart={lookApart(l.saved.id) ? '' : undefined} class={['room', { selected: selected(), folded: !expanded(), 'in-call': inThis(), behind: selected() && !!privates.openWith(), frozen: l.room.status().kind !== 'connected' }]}>
                   {/* The top row is the room's handle (the area its hover shades the box for, styles.css): its name (a button,
                       for the keyboard) and its faces included, it opens the room, back from a private conversation too, or
                       folds the room on screen. The ⋯ and its menu do their own. */}
                   <div class="room-head" onClick={(e) => {
-                    if ((e.target as Element).closest('.room-more, .room-leave, .room-hear, .room-unmute, [popover]')) return;
+                    if ((e.target as Element).closest('.room-more, .room-leave, .room-hear, .room-unmute, .room-menu')) return; // not `[popover]`: the phone's menu is one, around every row
                     if (expanded()) { setFolded(true); return; }
                     privates.close(); setFolded(false); props.onSelect(l.saved.secret);
+                    setMenuOpen(false); // the phone's menu: the room picked is on screen
                   }}>
                     <button class="room-name" aria-expanded={expanded() ? 'true' : 'false'}>
                       <span class="room-title">{l.saved.name}</span>
@@ -690,18 +945,7 @@ function Workspace(props: WorkspaceProps) {
                       {/* Out of PostHog's recordings with its names (`ph-no-capture`); a face carries its friend's unread private texts.
                           Only pictures, no buttons: a click on them is a click on the room, which opens it */}
                       <div class="roomfaces ph-no-capture" title={faces().map((p) => `${labelOf(p).shown}${p.role === 'participant' ? ' (in the call)' : ''}`).join(', ')}>
-                        <For each={roomFaceKeys()}>{(key) => {
-                          let last = untrack(() => faces().find((p) => p.publicKey === key)!);
-                          const p = () => (last = faces().find((q) => q.publicKey === key) ?? last);
-                          const label = labelFor(p);
-                          return (
-                            <span class={['face', { 'in-call': p().role === 'participant' || (key === me && inThis()) }]}>
-                              <span class={['avatar', { pic: !!label().picture }]} title={`${label().shown}${key === me ? ' (you)' : ''}${p().role === 'participant' || (key === me && inThis()) ? ', in the call' : ''}${label().known || key === me ? '' : ', a new key'}`}>{label().picture ?? label().shown[0]}</span>
-                              <Show when={privates.unread(key) > 0}><b class="unread" title="New private messages">{privates.unread(key)}</b></Show>
-                              <Show when={!label().known}><b class="newdot" title="new" /></Show>
-                            </span>
-                          );
-                        }}</For>
+                        <For each={roomFaceKeys()}>{(key) => roomFace(l, key, faces)}</For>
                         <Show when={faces().length > FACES_SHOWN}><span class="more">+{faces().length - FACES_SHOWN}</span></Show>
                       </div>
                     </Show>
@@ -718,67 +962,11 @@ function Workspace(props: WorkspaceProps) {
                     <Show when={expanded()}>
                       <button class="room-more" ref={roomMenu.anchor} popovertarget={menuId} title={`${top() ? 'Invite' : 'Put on top, invite'}${overlaySupported ? ', overlay' : ''}, themes, clear chat history, leave`} aria-label={`More for ${l.saved.name}`}>⋯</button>
                       <div class="room-menu" id={menuId} popover="auto" ref={roomMenu.menu} onBeforeToggle={roomMenu.beforeToggle} onToggle={roomMenu.toggle}>
-                        {/* Every room but the top one: up to the top, its look the page's. Not while in a call: the call's room
-                            is the top one */}
-                        <Show when={!top()}>
-                          <button class="link" disabled={!!active()} title={active() ? 'The room of your call stays on top while you are in the call' : `Put ${l.saved.name} on top`}
-                            onClick={() => { roomMenu.close(); const i = links().indexOf(l); if (i > 0) moveRooms(i, 0); }}>Put on top</button>
-                        </Show>
-                        <button class="link" title="The link that gets a friend into this room" onClick={() => { roomMenu.close(); toggleInvite(l); }}>{inviteOpen() ? 'Hide invite link' : 'Invite'}</button>
-                        <Show when={overlaySupported}>
-                          <button class="link" title="Who is here and who is in the call, in a small window over other apps"
-                            onClick={() => { roomMenu.close(); if (overlayRoom() === l.saved.id) closeOverlay(); else void openOverlay(l.saved.id, overlayModel, () => box ?? null); }}>{overlayRoom() === l.saved.id ? 'Close overlay' : 'Overlay'}</button>
-                        </Show>
-                        <Show when={THEMES.length > 0}><button class="link" title="This room's look, in this browser" onClick={(e) => { roomMenu.close(); openThemes(e.currentTarget.closest('section.room')?.querySelector<HTMLElement>('.room-more') ?? e.currentTarget, l.saved.id); }}>Themes</button></Show>
-                        <button class="link" title="This browser's copy, and if you like, what you wrote from the server" onClick={() => {
-                          roomMenu.close();
-                          setClearAsk({
-                            title: `Clear chat history of ${l.saved.name}?`, action: 'Clear',
-                            text: "This browser's copy goes, and the server does not bring it back here. Friends keep theirs.",
-                            onConfirm: (mine) => { if (mine) l.room.forgetMine(); void l.room.clearHistory(); posthog.capture('history_cleared', { mine }); },
-                          });
-                        }}>Clear chat history</button>
-                        <button class="link danger" title="Forget this room in this browser" onClick={() => { roomMenu.close(); leaveRoom(l); }}>Leave {l.saved.name}</button>
+                        {roomItems(l, roomMenu.close, (clicked) => clicked.closest('section.room')?.querySelector<HTMLElement>('.room-more') ?? clicked)}
                       </div>
                     </Show>
                   </div>
-                  <Show when={expanded() && inviteOpen()}><InvitePanel link={inviteLinkFor(l.saved)} name={l.saved.name} onClose={() => setInviteFor(null)} /></Show>
-                  {/* Who is here and not in the call, me too, ready to join: at the top of the room on screen */}
-                  <Show when={expanded() && hereKeys().length > 0}>
-                    <ul class="plist visitors here">
-                      {/* Keyed by friend: a presence frame replaces every Person, and a row made anew slides in again */}
-                      <For each={hereKeys()}>{(key) => {
-                        let last = untrack(() => here().find((p) => p.publicKey === key)!);
-                        const p = () => (last = here().find((q) => q.publicKey === key) ?? last);
-                        const label = labelFor(p);
-                        return <PersonRow p={p()} isMe={key === me} label={label()} arrive={key !== me && justCame(key)} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} inCallOf={callElsewhere(l, key)?.saved.name} />;
-                      }}</For>
-                    </ul>
-                  </Show>
-                  {/* The room on screen: its call in full, in a box of its own */}
-                  <Show when={expanded()}>
-                  <ul class={['plist', { callbox: !!participants().self || participants().others.length > 0 || lost().length > 0 }]}>
-                    <Show when={participants().self}>{(s) => { const label = labelFor(s); return <ParticipantRow p={s()} isMe label={label()} onProfile={(el) => openProfile(s(), el, l.saved.id)} speaking={l.call.speakingSelf()} />; }}</Show>
-                    {/* Keyed by friend: a row made anew on each presence frame would lose its open slider, and the card it holds open */}
-                    <For each={faceKeys()}>{(key) => {
-                      let last = untrack(() => participants().others.find((p) => p.publicKey === key)!);
-                      const p = () => (last = participants().others.find((q) => q.publicKey === key) ?? last);
-                      const label = labelFor(p);
-                      return <ParticipantRow p={p()} isMe={false} label={label()} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
-                    }}</For>
-                    <For each={lost()}>{(v) => <li class="lost"><span class="avatar">{displayName(v.name, contactOf(v.publicKey))[0]}</span><span class="pname">{displayName(v.name, contactOf(v.publicKey))} <em>connection to server lost</em></span></li>}</For>
-                    <Show when={!participants().self && participants().others.length === 0 && lost().length === 0}><li class="dim">nobody in the call</li></Show>
-                  </ul>
-                  </Show>
-                  <Show when={expanded()}>
-                    <div class="actions">
-                      <Show when={!inThis()} fallback={<CallControls call={l.call} game={l.game} panel={panel()} onPanel={setPanel} canShare={canShare} />}>
-                        <button class="join" disabled={l.room.status().kind !== 'connected'} title={holding() ? 'A new version of dave is loading' : elsewhere() ? `Leaves the call in ${elsewhere()!.saved.name}` : undefined} onClick={() => joinCall(l)}>Join</button>
-                      </Show>
-                      <Show when={l.call.joinError()}>{(e) => <div class="warn">{e()}</div>}</Show>
-                      <Show when={l.call.shareError()}>{(e) => <div class="warn">{e()}</div>}</Show>
-                    </div>
-                  </Show>
+                  <Show when={expanded()}>{roomBody(l, call, here, hereKeys)}</Show>
                 </section>
               );
             }}</For>
@@ -818,27 +1006,42 @@ function Workspace(props: WorkspaceProps) {
               </span>
               <button class="gear" ref={gearMenu.anchor} popovertarget="side-menu" title="New room, join by link, report a problem, and more" aria-label="Settings and more">⚙</button>
             </div>
-            <div class="side-foot" id="side-menu" popover="auto" ref={gearMenu.menu} onBeforeToggle={gearMenu.beforeToggle} onToggle={(e) => {
-              gearMenu.toggle(e);
-              const open = (e as ToggleEvent).newState === 'open';
-              // Put away, a half-filled form goes with it: opened again for something else, it would take the focus (and a phone's keyboard).
-              if (!open) { setCreating(false); setJoining(false); }
-            }}>
-              <Show when={creating()} fallback={<button class="link" onClick={() => setCreating(true)}>New room</button>}>
-                <form class="newroom" onSubmit={createRoomFromDraft}>
-                  <input value={roomDraft()} onInput={(e) => setRoomDraft(e.currentTarget.value)} maxlength={MAX_NAME_LENGTH} autofocus placeholder="Room name" aria-label="Name of the new room" />
-                  <button class="on" disabled={normaliseRoomName(roomDraft()) === null}>Start</button>
-                  <button type="button" onClick={() => setCreating(false)}>Cancel</button>
-                </form>
-              </Show>
-              <Show when={joining()} fallback={<button class="link" title="Enter a room from a pasted invite link" onClick={() => setJoining(true)}>Join by link</button>}>
-                <JoinLinkForm autofocus onJoin={(link) => { setJoining(false); closeMenu(); props.onJoin(link); }} onCancel={() => setJoining(false)} />
-              </Show>
-              <button class={['link', { on: askingConsent() }]} title={telemetryOn() ? 'This browser sends usage events, errors and a masked screen recording to PostHog. Click to read what is sent, or to stop.' : 'Send usage events, errors and a masked screen recording to PostHog, so bugs can be found. Click to read what is sent.'} onClick={() => { setAskingConsent((a) => !a); closeMenu(); }}>{telemetryOn() ? 'Stop helping find bugs' : 'Help find bugs'}</button>
-              <ReportDialog collect={() => collectReport({ status: () => cur().room.status().kind, people: everyone, me: () => me, call: (active() ?? cur()).call.diagnostics })} />
-              <VersionDialog />
-            </div>
           </aside>
+          {/* The ⚙ menu, beside the sidebar and not in it: the phone layout being tried out opens it from the bar at the
+              top while the sidebar, its menu, is put away */}
+          <div class="side-foot" id="side-menu" popover="auto" ref={gearMenu.menu} onBeforeToggle={gearMenu.beforeToggle} onToggle={(e) => {
+            gearMenu.toggle(e);
+            const open = (e as ToggleEvent).newState === 'open';
+            // Put away, a half-filled form goes with it: opened again for something else, it would take the focus (and a phone's keyboard).
+            if (!open) { setCreating(false); setJoining(false); }
+          }}>
+            {/* The phone layout being tried out: what the room on screen offers comes first, under its name, as its ⋯
+                is gone with its box; a line, then what is the app's */}
+            <Show when={topMenu() && privates.openWith() === null ? cur() : null} keyed>{(l) => (
+              <>
+                <div class="menu-head">{l.saved.name}</div>
+                {roomItems(l, closeMenu, (clicked) => topGear ?? clicked)}
+                <div class="menu-line" role="separator" />
+              </>
+            )}</Show>
+            <Show when={creating()} fallback={<button class="link" onClick={() => setCreating(true)}>New room</button>}>
+              <form class="newroom" onSubmit={createRoomFromDraft}>
+                <input value={roomDraft()} onInput={(e) => setRoomDraft(e.currentTarget.value)} maxlength={MAX_NAME_LENGTH} autofocus placeholder="Room name" aria-label="Name of the new room" />
+                <button class="on" disabled={normaliseRoomName(roomDraft()) === null}>Start</button>
+                <button type="button" onClick={() => setCreating(false)}>Cancel</button>
+              </form>
+            </Show>
+            <Show when={joining()} fallback={<button class="link" title="Enter a room from a pasted invite link" onClick={() => setJoining(true)}>Join by link</button>}>
+              <JoinLinkForm autofocus onJoin={(link) => { setJoining(false); closeMenu(); props.onJoin(link); }} onCancel={() => setJoining(false)} />
+            </Show>
+            <button class={['link', { on: askingConsent() }]} title={telemetryOn() ? 'This browser sends usage events, errors and a masked screen recording to PostHog. Click to read what is sent, or to stop.' : 'Send usage events, errors and a masked screen recording to PostHog, so bugs can be found. Click to read what is sent.'} onClick={() => { setAskingConsent((a) => !a); closeMenu(); }}>{telemetryOn() ? 'Stop helping find bugs' : 'Help find bugs'}</button>
+            <ReportDialog collect={() => collectReport({ status: () => cur().room.status().kind, people: everyone, me: () => me, call: (active() ?? cur()).call.diagnostics })} />
+            <VersionDialog />
+            {/* Only where it changes something: in a phone's one column */}
+            <Show when={smallScreen()}>
+              <button class="link" title="Being tried out: the rooms in a menu that comes down from the top, and the call in one row under the room's name, so the chat gets the screen" onClick={() => { closeMenu(); setTopMenu(!topMenuOn()); }}>{topMenuOn() ? 'Back to the old phone layout' : 'Try the new phone layout'}</button>
+            </Show>
+          </div>
           {/* A card opened from a room wears that room's look, where it is not the page's (styles.css, `.look`) */}
           <div class="look" data-theme={lookOf(themesAt()?.roomId)} data-apart={lookOf(themesAt()?.roomId) ? '' : undefined}><ThemesCard open={themesAt()} onClose={() => setThemesAt(null)} /></div>
           <div class="look" data-theme={lookOf(profile()?.roomId)} data-apart={lookOf(profile()?.roomId) ? '' : undefined}><ProfileCard open={profile()} people={withMe()} me={me} label={labelOf} onClose={() => setProfile(null)} onRenameSelf={renameSelf} onPictureSelf={pictureSelf} onMessage={(p) => { setProfile(null); openPrivate(p); }} /></div>
@@ -908,6 +1111,8 @@ function Workspace(props: WorkspaceProps) {
           {/* Anchored to the composer's top edge, whatever its height on this device (ticket 32) */}
           <Show when={consent() === null || askingConsent()}><TelemetryNotice onAnswer={(c) => { setConsent(c); setAskingConsent(false); }} /></Show>
         </Composer>
+        {/* Over the page while the phone's menu is over it: it dims, and takes no tap (the menu's effect, above) */}
+        <Show when={topMenu()}><div class="menu-scrim" /></Show>
         <Show when={dragging()}><div class="drop-hint">Drop to send to {privateFriend() ? labelOf(privateFriend()!.friend).shown : cur().saved.name}</div></Show>
         <Show when={clearAsk()}>{(ask) => <ClearDialog ask={ask()} onClose={() => setClearAsk(null)} />}</Show>
       </div>
@@ -923,6 +1128,12 @@ const MENU_W = 260;
 const FACES_SHOWN = 6;
 /** A room's ⋯ menu's width, at most. */
 const ROOM_MENU_W = 200;
+/** Faces in the call's row of the phone layout being tried out, at most; the rest are counted. */
+const STRIP_FACES = 7;
+/** The phone's menu comes down in this long and goes a little faster; a swipe up this far over it puts it away. */
+const MENU_IN_MS = 340;
+const MENU_OUT_MS = 220;
+const SWIPE_UP_PX = 48;
 /** Numbers the rooms' ⋯ menus, for the ids their buttons point at (a room's secret is not for the page's markup). */
 let roomMenus = 0;
 /** How long the first connection may take before the room shows the "Connecting…" pill. */
