@@ -197,7 +197,8 @@ function measureLine(line: HTMLElement): { fits: boolean; whoFloor: (tight: bool
   };
 }
 
-export function ParticipantRow(props: { p: Person; isMe: boolean; label: Label; view?: PeerView; speaking: boolean; onVolume?: (v: number) => void; onProfile: (anchor: HTMLElement) => void; unread?: number; onUnread?: () => void }) {
+/** `vt`: in the box under the phone's call row, the name its avatar shares with the friend's face on the row (stripmove.ts). */
+export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; label: Label; view?: PeerView; speaking: boolean; onVolume?: (v: number) => void; onProfile: (anchor: HTMLElement) => void; unread?: number; onUnread?: () => void }) {
   const [sliderOpen, setSliderOpen] = createSignal(false);
   let row: HTMLLIElement | undefined;
   const volume = () => props.view?.volume ?? 1;
@@ -225,7 +226,7 @@ export function ParticipantRow(props: { p: Person; isMe: boolean; label: Label; 
     return () => { resize.disconnect(); mutation.disconnect(); document.fonts.removeEventListener('loadingdone', check); };
   });
   return (
-    <li class="prow ph-no-autocapture" ref={row}>
+    <li class="prow ph-no-autocapture" ref={row} style={{ '--vt': props.vt }}>
       {/* Who it is (picture, unread count, name) opens the profile card, beside the row, but for the count, which goes
           straight to the private conversation it counts; the rest of the line is the room's. One handler for both, not
           a count that stops the click: it goes on to the window, where the first one unlocks the cues (sound.ts) */}

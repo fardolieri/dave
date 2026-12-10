@@ -35,18 +35,29 @@ export function ClearDialog(props: { ask: ClearAsk; onClose: () => void }) {
   );
 }
 
-/** The controls while in a call: mute and audio settings, share and share settings, leave. */
-export function CallControls(props: { call: Call; game: GameHandle; panel: 'audio' | 'share' | null; onPanel: (p: 'audio' | 'share' | null) => void; canShare: boolean }) {
+/**
+ * The controls while in a call: mute and audio settings, share and share settings, leave. `onRow`: under the call's row
+ * of the phone layout, which has Hear, Mute and Leave (App.tsx, `callStrip`): the audio settings alone, on a button of
+ * their own.
+ */
+export function CallControls(props: { call: Call; game: GameHandle; panel: 'audio' | 'share' | null; onPanel: (p: 'audio' | 'share' | null) => void; canShare: boolean; onRow?: boolean }) {
   const toggle = (p: 'audio' | 'share') => props.onPanel(props.panel === p ? null : p);
+  const audio = () => { toggle('audio'); void props.call.refreshDevices(); };
   return (
     <>
-      <Show when={props.call.audioBlocked()}>
-        <button class="unblock" title="The browser held back the call's sound until you click" onClick={props.call.unblockAudio}>Click to hear the call</button>
+      <Show when={props.onRow} fallback={
+        <>
+          <Show when={props.call.audioBlocked()}>
+            <button class="unblock" title="The browser held back the call's sound until you click" onClick={props.call.unblockAudio}>Click to hear the call</button>
+          </Show>
+          <div class="row">
+            <button class={{ on: props.call.muted() }} onClick={() => void props.call.setMuted(!props.call.muted())}>{props.call.muted() ? 'Unmute' : 'Mute'}</button>
+            <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" aria-label="Audio settings" onClick={audio}><Icon name="gear" /></button>
+          </div>
+        </>
+      }>
+        <button class={{ on: props.panel === 'audio' }} onClick={audio}>Audio settings</button>
       </Show>
-      <div class="row">
-        <button class={{ on: props.call.muted() }} onClick={() => void props.call.setMuted(!props.call.muted())}>{props.call.muted() ? 'Unmute' : 'Mute'}</button>
-        <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" aria-label="Audio settings" onClick={() => { toggle('audio'); void props.call.refreshDevices(); }}><Icon name="gear" /></button>
-      </div>
       <Show when={props.call.micProblem()}>{(p) => <div class="hint">{p()} You can listen; Unmute asks for the microphone again.</div>}</Show>
       <Show when={props.panel === 'audio'}><AudioPanel call={props.call} /></Show>
       <Show when={props.canShare} fallback={<div class="hint">Screen sharing is not available on this device</div>}>
@@ -57,7 +68,7 @@ export function CallControls(props: { call: Call; game: GameHandle; panel: 'audi
       </Show>
       <Show when={props.panel === 'share'}><SharePanel call={props.call} /></Show>
       <GameButtons game={props.game} />
-      <button class="leave" onClick={props.call.leave}>Leave</button>
+      <Show when={!props.onRow}><button class="leave" onClick={props.call.leave}>Leave</button></Show>
     </>
   );
 }

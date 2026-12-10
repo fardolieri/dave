@@ -532,12 +532,13 @@ export class Friend {
 
   /** The phone layout is on screen (a window as narrow as a phone's): the call is a row under the bar, the sidebar a menu. */
   private async phone(): Promise<boolean> { return (await this.page.locator('.app.topmenu').count()) > 0; }
-  /** The call's row of the phone layout: Join, or Mute and Leave, in the row, or in the box under it while that is open. */
+  /** The call's row of the phone layout, with Join, or Mute and Leave, the box under it open or not; and that box. */
   private get strip(): Locator { return this.page.locator('.callstrip'); }
 
   /**
-   * Where the call's controls of the room on screen are (Mute, Share screen, the games, the lists): the room's box in
-   * the sidebar, or on a phone the box under the call's row, opened first. A tap outside that box puts it away again.
+   * Where the call's controls of the room on screen are (Share screen, the games, the lists): the room's box in the
+   * sidebar, or on a phone the box under the call's row, opened first, whose Mute and Leave are on the row. A tap
+   * outside that box puts it away again.
    */
   async callControls(): Promise<Locator> {
     if (!(await this.phone())) return this.selectedRoom;

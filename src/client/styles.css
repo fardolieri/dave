@@ -1003,12 +1003,39 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 .callstrip .roomfaces .face .avatar.speaking { box-shadow: 0 0 0 2px var(--ok), 0 0 0 5px color-mix(in srgb, var(--ok) 45%, transparent); } /* talking: the ring filled, and a glow around it */
 .strip-row > button:not(.strip-who) { flex: none; width: auto; min-height: 32px; margin: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1; }
 .callstrip > .warn { margin: 0 14px 10px; }
-.strip-box { position: absolute; top: calc(100% + 1px); left: 0; right: 0; max-height: calc(100dvh - var(--head-h) - 72px); overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 16px 32px rgba(0,0,0,.45); animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); }
+.strip-box { position: absolute; top: calc(100% + 1px); left: 0; right: 0; max-height: calc(100dvh - var(--head-h) - 72px); overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 16px 32px rgba(0,0,0,.45); }
+/* Where a view transition opens it (below), none: one would start as the transition's class goes, and show it again */
+@supports not (view-transition-name: none) { .strip-box { animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes strip-open { from { opacity: 0; translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .strip-box { animation: none; } .app.topmenu, .menu-scrim, .strip-fold { transition: none; } }
 /* Stale while the room's socket is down, as its box in the sidebar is */
 .callstrip.frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
 .callstrip.frozen .actions { opacity: .45; pointer-events: none; transition: opacity .2s; }
+/* The box opening and shutting as a view transition (client/stripmove.ts). Only what moves has a name, so only it is
+   captured: the rest of the page, the row's buttons too, goes on live under it, and takes taps. Each face on the row
+   has the name of the avatar in its friend's row (`--vt`). The box unfolds from under the row, its shadow with it, and
+   folds back up. */
+html.strip-moving { view-transition-name: none; }
+html.strip-moving::view-transition { pointer-events: none; }
+html.strip-moving .callstrip :is(.roomfaces .face, .strip-box .plist li .avatar) { view-transition-name: var(--vt, none); } /* a face with its badges */
+html.strip-moving .callstrip .roomfaces .more { view-transition-name: strip-more; }
+html.strip-moving .callstrip .strip-note { view-transition-name: strip-note; }
+html.strip-moving .callstrip .strip-fold { view-transition-name: strip-fold; }
+html.strip-moving .callstrip .strip-box { view-transition-name: strip-box; }
+/* The faces (every name but the ones below) go a little past their place and come back to it, one after the other
+   (the script); the rest glides. */
+html.strip-moving::view-transition-group(*) { z-index: 1; animation-duration: .4s; animation-timing-function: cubic-bezier(.34, 1.36, .64, 1); }
+html.strip-moving::view-transition-group(strip-box) { z-index: 0; } /* under the faces flying in and out of it */
+html.strip-moving::view-transition-group(strip-box), html.strip-moving::view-transition-group(strip-note),
+html.strip-moving::view-transition-group(strip-fold), html.strip-moving::view-transition-group(strip-more) { animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+/* The fold's arrow turns by its own transition, live: no second arrow fading out beside it */
+html.strip-moving::view-transition-old(strip-fold) { animation: none; opacity: 0; }
+html.strip-moving::view-transition-new(strip-fold) { animation: none; }
+html.strip-moving::view-transition-new(strip-box) { animation: box-unfold .4s cubic-bezier(.2, .8, .2, 1) both; }
+/* Folding away it starts at once, fast, and slows into the row: the opening's run backwards would linger first */
+html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes box-unfold { from { clip-path: inset(0 -64px 100% -64px); } to { clip-path: inset(0 -64px -64px -64px); } }
+@keyframes box-fold { from { clip-path: inset(0 -64px -64px -64px); } to { clip-path: inset(0 -64px 100% -64px); } }
 /* The menu: the sidebar as a sheet from the top edge, as wide as the screen and as tall as what is in it, short of the
    screen's foot so the page behind stays in reach: a tap there puts it away. A popover, so it lies over everything and
    is out of the page while put away; the script slides it (App.tsx). At its head, where the button that brought it
