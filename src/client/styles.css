@@ -537,11 +537,17 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .game .share-head .stop { margin-left: auto; }
 .game .share-head .fs + .stop { margin-left: 0; }
 .share.game.share-fs { cursor: default; }
-/* Fullscreen, the tile's head and bar lie over the game: its HUD keeps clear of them */
+/* Fullscreen, the tile's head and bar lie over the game: its HUD keeps clear of them. Not over Puff Puff Pow, which lies
+   between them as in the page: its bars are along the top of its scene, its buttons at its foot, and its picking
+   screen fills it */
 .share.game.share-fs .bonk-hud { inset: 36px 0 34px; }
+.share.game.share-fs[data-game="brawl"] :is(.share-head, .share-bar) { position: static; }
 .game > .share-note { padding: 0 16px; text-align: center; line-height: 1.5; color: #0b2033; background: radial-gradient(ellipse 38% 22% at 50% 62%, #f4fbff 96%, #6fb6dd 97%, #6fb6dd 100%, transparent 101%), linear-gradient(#bfe6ff 0 34%, #1f7fb8 34% 100%); }
 .game > .share-note > span { padding: 8px 16px; border-radius: 12px; background: rgba(255,255,255,.85); }
-.game .bonk { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; background: #bfe6ff; cursor: default; }
+/* A stack of its own (`isolation`): no layer of a game's, whatever its z-index, lies over the tile's head and bar, which
+   take every tap on them (report of 11 Dec: Puff Puff Pow's picking screen lay over both in fullscreen, and neither
+   Leave fullscreen nor Leave game could be tapped) */
+.game .bonk { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; background: #bfe6ff; cursor: default; }
 .bonk .bonk-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .bonk-hud { position: absolute; inset: 0; container-type: size; pointer-events: none; color: #0b2033; font-family: system-ui, sans-serif; }
 .bonk-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: 90%; padding: 4px 14px; border-radius: 999px; background: rgba(255,255,255,.8); font-size: 14px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
