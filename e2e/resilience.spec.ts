@@ -278,6 +278,42 @@ test('sockets that wait their turn to open behind the page\'s others are not giv
   expect(alice.wire.asked, 'one socket a room').toHaveLength(rooms.length);
 });
 
+test('a hidden page lets the room on screen in again at once, and the others once it is shown or a socket has stayed', async ({ crowd }) => {
+  // Live site, 2026-12-10 (ticket 111): a hidden Android phone with 21 rooms got the network back for seconds to a minute
+  // or two every few minutes, and let all 21 rooms in each time, to lose them again with the network: 560 sockets let in
+  // that day, each a request to a Room. Here the page is hidden as in the soak run (the browser does not throttle it
+  // as it would a real background tab), and the server goes away and comes back.
+  const rooms = Array.from({ length: 4 }, (_, i) => ({ secret: newSecret(), name: `Room ${i + 1}` }));
+  const alice = await crowd.open('Alice', { rooms });
+  const welcomed = (from: number) => new Set(alice.wire.log.slice(from).filter((l) => l.dir === 'down' && l.frame.startsWith('{"t":"welcome"')).map((l) => l.url)).size;
+  await expect.poll(() => welcomed(0), { message: 'every room let in' }).toBe(rooms.length);
+  const hide = (hidden: boolean) => alice.page.evaluate((hidden) => {
+    Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+  await hide(true);
+  await alice.wire.cut();
+  let from = alice.wire.log.length;
+  alice.wire.restore();
+  await alice.connected();
+  // Every room's first try comes within 2 s of its loss (client/room.ts, the backoff): time enough for the others.
+  await alice.page.waitForTimeout(5_000);
+  expect(welcomed(from), 'only the room on screen let in again while the page is hidden').toBe(1);
+  await hide(false);
+  await expect.poll(() => welcomed(from), { message: 'the others let in once the page is shown' }).toBe(rooms.length);
+
+  if (!(await alice.hasHooks())) return;
+  // A desktop's tab in the background on a network that holds: the others come back once the room on screen has stayed.
+  await alice.page.evaluate(() => { (window as unknown as { __daveSteadyMs: number }).__daveSteadyMs = 3_000; });
+  await hide(true);
+  await alice.wire.cut();
+  from = alice.wire.log.length;
+  alice.wire.restore();
+  await expect.poll(() => welcomed(from), { timeout: 20_000, message: 'every room let in again, the page still hidden' }).toBe(rooms.length);
+});
+
 test('an app script cut off on the first load is loaded again, and the room connects', async ({ crowd }) => {
   // Preview run of PR #72, 2026-10-16 (presence.spec.ts, Chromium, run 38939823521): the connection was reset under the
   // app's script, nothing ran, and Alice's page stayed empty (ticket 58). Here the first fetch of the script is reset.
