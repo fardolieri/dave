@@ -84,26 +84,33 @@ const tap = async (sel, what = sel) => {
 
 /** What Android and Firefox put over the page (a first-run screen, a dialog), tapped away until the page has the screen. */
 const ui = () => { try { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); return String(adb('shell', 'cat', '/sdcard/ui.xml')); } catch (e) { return ''; } };
+const BUTTONS = /^(Wait|Continue|Not now|Skip|Start browsing|Save and continue|Save and start browsing|Got it|No thanks|Dismiss|OK)$/i;
+/** One look at the screen: whether Android or Firefox has something over the page, and a tap on the button that puts it away. */
+const lookAndTap = () => {
+  const xml = ui();
+  const texts = [...xml.matchAll(/text="([^"]+)"/g)].map((m) => m[1]);
+  const dialog = texts.some((t) => /isn't responding|keeps stopping|has stopped/.test(t));
+  let tapped = null;
+  for (const m of xml.matchAll(/<node[^>]*>/g)) {
+    const text = /text="([^"]*)"/.exec(m[0])?.[1] || /content-desc="([^"]*)"/.exec(m[0])?.[1] || '';
+    const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
+    if (b && BUTTONS.test(text)) {
+      adb('shell', 'input', 'tap', String(Math.round((Number(b[1]) + Number(b[3])) / 2)), String(Math.round((Number(b[2]) + Number(b[4])) / 2)));
+      tapped = text;
+      break;
+    }
+  }
+  return { texts, dialog, tapped };
+};
 const clearTheWay = async () => {
   for (let i = 0; i < 14; i++) {
-    if (await exec('return innerWidth') > 0) return true;
-    const xml = ui();
-    note('in the way:', [...xml.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).slice(0, 24));
-    let tapped = null;
-    for (const m of xml.matchAll(/<node[^>]*>/g)) {
-      const text = /text="([^"]*)"/.exec(m[0])?.[1] || /content-desc="([^"]*)"/.exec(m[0])?.[1] || '';
-      const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
-      if (b && /^(Wait|Continue|Not now|Skip|Start browsing|Save and continue|Save and start browsing|Got it|No thanks|Dismiss|OK)$/i.test(text)) {
-        adb('shell', 'input', 'tap', String(Math.round((Number(b[1]) + Number(b[3])) / 2)), String(Math.round((Number(b[2]) + Number(b[4])) / 2)));
-        tapped = text;
-        break;
-      }
-    }
-    note('tapped', tapped);
+    const { texts, dialog, tapped } = lookAndTap();
+    if (!dialog && !tapped && await exec('return innerWidth') > 0) return true;
+    note('in the way:', texts.slice(0, 24), 'tapped', tapped);
     screen(`way-${i}`);
     await sleep(2500);
   }
-  return await exec('return innerWidth') > 0;
+  return false;
 };
 
 const FS = '.shares .game .share-head .fs', LEAVE = '.shares .game .share-head .stop:not(.fs)';
@@ -140,6 +147,7 @@ try {
     }
   `);
   await calibrate('page');
+  if (off.y === 0) note('the calibration tap did not reach the page');
 
   await tap('.callstrip button.join', 'Join');
   await waitFor('.callstrip button.room-leave');
@@ -155,6 +163,7 @@ try {
     note(`\n==== ${game} ====`);
     const slug = game.toLowerCase().replace(/ /g, '-');
     if (!await exec('return !!document.querySelector(".strip-box")')) { await tap('.callstrip .strip-who', 'the call row'); await waitFor('.strip-box', 5000); await sleep(800); }
+    await clearTheWay();
     await tap(`.strip-box button[aria-label="Play ${game}"]`, `Play ${game}`);
     await waitFor('.shares .game .bonk');
     await sleep(3000);
@@ -164,6 +173,7 @@ try {
     await events('up to here');
 
     // Fullscreen by its button.
+    await clearTheWay();
     await tap(FS, 'Fullscreen');
     await sleep(2500);
     await events('after the tap on Fullscreen');
@@ -180,6 +190,7 @@ try {
     }
 
     // Leave game by its button.
+    await clearTheWay();
     await tap(LEAVE, 'Leave game');
     await sleep(2000);
     await events('after the tap on Leave game');
