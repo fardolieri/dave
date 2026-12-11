@@ -21,6 +21,8 @@ const wd = async (method, path, body) => {
 
 const session = await wd('POST', '/session', { capabilities: { alwaysMatch: { 'moz:firefoxOptions': {
   androidPackage: 'org.mozilla.firefox',
+  // As Mozilla's own page tests start it: no first-run screens over the page.
+  androidIntentArguments: ['-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'performancetest', 'true'],
   prefs: {
     // The call's microphone with no prompt, Android's or Firefox's, and no real one.
     'media.navigator.permission.disabled': true,
@@ -80,6 +82,30 @@ const tap = async (sel, what = sel) => {
   return true;
 };
 
+/** What Android and Firefox put over the page (a first-run screen, a dialog), tapped away until the page has the screen. */
+const ui = () => { try { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); return String(adb('shell', 'cat', '/sdcard/ui.xml')); } catch (e) { return ''; } };
+const clearTheWay = async () => {
+  for (let i = 0; i < 14; i++) {
+    if (await exec('return innerWidth') > 0) return true;
+    const xml = ui();
+    note('in the way:', [...xml.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).slice(0, 24));
+    let tapped = null;
+    for (const m of xml.matchAll(/<node[^>]*>/g)) {
+      const text = /text="([^"]*)"/.exec(m[0])?.[1] || /content-desc="([^"]*)"/.exec(m[0])?.[1] || '';
+      const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
+      if (b && /^(Wait|Continue|Not now|Skip|Start browsing|Save and continue|Save and start browsing|Got it|No thanks|Dismiss|OK)$/i.test(text)) {
+        adb('shell', 'input', 'tap', String(Math.round((Number(b[1]) + Number(b[3])) / 2)), String(Math.round((Number(b[2]) + Number(b[4])) / 2)));
+        tapped = text;
+        break;
+      }
+    }
+    note('tapped', tapped);
+    screen(`way-${i}`);
+    await sleep(2500);
+  }
+  return await exec('return innerWidth') > 0;
+};
+
 const FS = '.shares .game .share-head .fs', LEAVE = '.shares .game .share-head .stop:not(.fs)';
 try {
   await go(`${ORIGIN}/`);
@@ -95,7 +121,9 @@ try {
   note('user agent', await exec('return navigator.userAgent'));
   const ready = await waitFor('.callstrip button.join:not([disabled])', 60_000);
   await sleep(1500);
+  if (!await clearTheWay()) note('the page never got the screen');
   screen('loaded');
+  await state('loaded');
   if (!ready) { await state('not ready'); throw new Error('the room did not connect'); }
 
   // What every tap does on its way through the page: heard first, on the window, changing nothing.

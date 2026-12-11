@@ -24,6 +24,9 @@ main() {
   /tmp/geckodriver --port 4444 --android-storage internal -v > out/geckodriver.log 2>&1 &
   sleep 2
 
+  # An emulator this slow says its launcher does not answer, over everything: no such dialogs.
+  adb shell settings put global hide_error_dialogs 1
+  sleep 20
   adb logcat -c
   adb logcat -v time > out/logcat-all.txt 2>&1 &
   timeout 900 node probe/drive.mjs
