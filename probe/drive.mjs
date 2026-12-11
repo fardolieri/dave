@@ -1,6 +1,6 @@
 // Drives Firefox for Android in the emulator: geckodriver reads the page and runs script in it; every tap is a real
 // one on the screen, by adb, so it goes the way a finger's does (Android's input, the browser's own tap detection).
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 
@@ -159,11 +159,15 @@ try {
   screen('box');
   await state('box open');
 
-  for (const game of ['Bonk', 'Puff Puff Pow', 'Clink']) {
+  for (const game of ['Puff Puff Pow', 'Bonk', 'Clink']) {
     note(`\n==== ${game} ====`);
     const slug = game.toLowerCase().replace(/ /g, '-');
-    if (!await exec('return !!document.querySelector(".strip-box")')) { await tap('.callstrip .strip-who', 'the call row'); await waitFor('.strip-box', 5000); await sleep(800); }
     await clearTheWay();
+    await calibrate('page');
+    // A film of it, as the screen shows it.
+    const film = spawn('adb', ['shell', 'screenrecord', '--time-limit', '120', '--bit-rate', '2000000', `/sdcard/${slug}.mp4`], { stdio: 'ignore' });
+    await sleep(1000);
+    if (!await exec('return !!document.querySelector(".strip-box")')) { await tap('.callstrip .strip-who', 'the call row'); await waitFor('.strip-box', 5000); await sleep(800); }
     await tap(`.strip-box button[aria-label="Play ${game}"]`, `Play ${game}`);
     await waitFor('.shares .game .bonk');
     await sleep(3000);
@@ -172,13 +176,13 @@ try {
     await state('playing');
     await events('up to here');
 
-    // Fullscreen by its button.
-    await clearTheWay();
+    // Fullscreen by its button, and out of it by the same.
     await tap(FS, 'Fullscreen');
     await sleep(2500);
+    await clearTheWay(); // Android's word on how to leave fullscreen, the first time
     await events('after the tap on Fullscreen');
     let s = await state('after the tap on Fullscreen');
-    screen(`${slug}-after-fullscreen-tap`);
+    screen(`${slug}-fullscreen`);
     if (s.fsEl) {
       await calibrate('fullscreen');
       await tap(FS, 'Leave fullscreen');
@@ -186,35 +190,34 @@ try {
       await events('after the tap on Leave fullscreen');
       s = await state('after the tap on Leave fullscreen');
       screen(`${slug}-after-leave-fullscreen-tap`);
+      note(`RESULT ${game}: Leave fullscreen ${s.fsEl ? 'DID NOTHING' : 'left fullscreen'}`);
+      if (s.fsEl) { await exec('document.exitFullscreen()'); await sleep(1500); }
       await calibrate('page again');
-    }
-
-    // Leave game by its button.
-    await clearTheWay();
+      // Fullscreen once more, and out of the game from there.
+      await tap(FS, 'Fullscreen');
+      await sleep(2500);
+      await clearTheWay();
+      s = await state('fullscreen again');
+      if (s.fsEl) await calibrate('fullscreen again');
+    } else note(`RESULT ${game}: Fullscreen DID NOTHING`);
+    await events();
     await tap(LEAVE, 'Leave game');
-    await sleep(2000);
+    await sleep(2500);
     await events('after the tap on Leave game');
     s = await state('after the tap on Leave game');
     screen(`${slug}-after-leave-tap`);
+    note(`RESULT ${game}: Leave game ${s.game ? 'DID NOTHING' : 'left the game'}${s.fsEl ? ', still in fullscreen' : ''}`);
     if (s.game) {
-      // Still in it. Some play first, then once more; then the button's own click, by script, to get out for the next game.
-      const g = s.game;
-      const at = (x, y) => [Math.round((x + off.x) * off.dpr), Math.round((y + off.y) * off.dpr)];
-      const [x1, y1] = at(g[0] + g[2] * 0.3, g[1] + g[3] * 0.7), [x2, y2] = at(g[0] + g[2] * 0.45, g[1] + g[3] * 0.6);
-      adb('shell', 'input', 'swipe', String(x1), String(y1), String(x2), String(y2), '900');
-      await sleep(1000);
-      await events('a drag in the game');
-      await tap(LEAVE, 'Leave game, again');
-      await sleep(2000);
-      await events('after the second tap on Leave game');
-      s = await state('after the second tap on Leave game');
-      screen(`${slug}-after-second-leave-tap`);
-      if (s.game) {
-        await exec('document.querySelector(arguments[0]).click()', [LEAVE]);
-        await sleep(1000);
-        await state('after a click by script on Leave game');
-      }
+      // Out of it by script, for the next game.
+      await exec('document.querySelector(arguments[0]).click()', [LEAVE]);
+      await sleep(1500);
+      if (await exec('return !!document.fullscreenElement')) { await exec('document.exitFullscreen()'); await sleep(1500); }
+      await state('after a click by script on Leave game');
     }
+    try { adb('shell', 'pkill', '-INT', 'screenrecord'); } catch { /* ended by itself */ }
+    await sleep(2500);
+    film.kill();
+    try { adb('pull', `/sdcard/${slug}.mp4`, `out/${slug}.mp4`); } catch (e) { note('no film', String(e).slice(0, 200)); }
   }
 } catch (e) {
   note('failed:', String(e?.stack ?? e));

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 env:
   # The app under the probe: a branch, a tag or a commit of this repository.
-  APP_REF: master
+  APP_REF: t3/firefox-mobile-fullscreen-leave-game
 jobs:
   probe:
     runs-on: ubuntu-latest
