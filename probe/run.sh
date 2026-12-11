@@ -21,7 +21,7 @@ main() {
   gh release download --repo mozilla/geckodriver --pattern 'geckodriver-*-linux64.tar.gz' -D /tmp/gd || { echo "no geckodriver"; return; }
   tar xzf /tmp/gd/geckodriver-*-linux64.tar.gz -C /tmp
   /tmp/geckodriver --version | head -1
-  /tmp/geckodriver --port 4444 -v > out/geckodriver.log 2>&1 &
+  /tmp/geckodriver --port 4444 --android-storage internal -v > out/geckodriver.log 2>&1 &
   sleep 2
 
   adb logcat -c

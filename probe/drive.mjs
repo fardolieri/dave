@@ -21,7 +21,6 @@ const wd = async (method, path, body) => {
 
 const session = await wd('POST', '/session', { capabilities: { alwaysMatch: { 'moz:firefoxOptions': {
   androidPackage: 'org.mozilla.firefox',
-  androidStorage: 'internal',
   prefs: {
     // The call's microphone with no prompt, Android's or Firefox's, and no real one.
     'media.navigator.permission.disabled': true,
