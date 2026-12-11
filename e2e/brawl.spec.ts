@@ -180,3 +180,32 @@ test('Puff Puff Pow on a phone: picked and started by touch, the stick and butto
   await touch('end', at.x + 50);
   await shot(alice, 'phone-3-fight');
 });
+
+test('regression: Puff Puff Pow in fullscreen: the tile\'s buttons take a tap while a fighter is picked, and the game lies between its head and its bar', async ({ crowd, browserName }) => {
+  // Report of 11 Dec 2026, Firefox for Android: in fullscreen neither Leave fullscreen nor Leave game did anything. The
+  // tile's head and bar lie over the game there, and the picking screen, a layer of the game's above them in the stack,
+  // lay over both: a tap on a button of theirs was a tap on it. In every browser; a phone has no Escape to leave by.
+  test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
+  const alice = await crowd.open('Alice', { viewport: { width: 414, height: 851 }, hasTouch: true });
+  await alice.join();
+  await (await alice.callControls()).getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await expect(tile(alice).getByRole('button', { name: 'Start!' })).toBeVisible();
+  const full = () => alice.page.evaluate(() => document.fullscreenElement?.matches('.game') ?? false);
+  await tile(alice).getByRole('button', { name: 'Fullscreen' }).tap();
+  await expect.poll(full).toBe(true);
+  await tile(alice).getByRole('button', { name: 'Leave fullscreen' }).tap();
+  await expect.poll(full).toBe(false);
+
+  // All of the game is in sight between the two: the picking screen's title, the bars along the top of its scene, the
+  // buttons at its foot.
+  await tile(alice).getByRole('button', { name: 'Fullscreen' }).tap();
+  await expect.poll(full).toBe(true);
+  await expect.poll(async () => {
+    const [head, bar, game] = await Promise.all(['.share-head', '.share-bar', '.brawl'].map(async (part) => (await tile(alice).locator(part).boundingBox())!));
+    return game!.y >= head!.y + head!.height - 1 && game!.y + game!.height <= bar!.y + 1;
+  }, { message: 'the game lies between the head and the bar' }).toBe(true);
+  await shot(alice, 'fullscreen-pick');
+  await tile(alice).getByRole('button', { name: 'Leave game' }).tap();
+  await expect(tile(alice)).toHaveCount(0);
+  await expect.poll(full).toBe(false);
+});
