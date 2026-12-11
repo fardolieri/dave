@@ -183,7 +183,9 @@ function Workspace(props: WorkspaceProps) {
   const links = mapArray(() => props.rooms.map((r) => r.secret), (secret): Link => {
     let last = untrack(() => props.rooms.find((r) => r.secret === secret)!);
     // A deliberate one-time snapshot of name and picture: the socket is created once; changes go through `rename` and `setPicture`.
-    const room: ReturnType<typeof createRoom> = createRoom({ identity, roomId: last.id, authKey: last.authKey, textKey: last.textKey, pieceKey: last.pieceKey, name: untrack(() => props.name), picture: getPicture(), hold: holding, shown: () => current()?.room === room && privates.openWith() === null });
+    const shown = () => current()?.room === room && privates.openWith() === null;
+    // On a hidden page the rooms out of sight wait to try again (ticket 111), but not the one whose call I am in.
+    const room: ReturnType<typeof createRoom> = createRoom({ identity, roomId: last.id, authKey: last.authKey, textKey: last.textKey, pieceKey: last.pieceKey, name: untrack(() => props.name), picture: getPicture(), hold: holding, shown, eager: () => shown() || call.inCall() });
     const call = createCall(room, identity, { mayRejoin: untrack(() => props.mayRejoin) });
     const party = createParty(room, identity, last.textKey, call.inCall);
     const game = createGame(room, identity, last.textKey, call.inCall);

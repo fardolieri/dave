@@ -125,6 +125,46 @@ const sockets = new Set<WebSocket>();
 const probes = new Set<() => void>();
 const probeAll = (but?: () => void): void => { for (const p of probes) if (p !== but) p(); };
 if (typeof window !== 'undefined') window.addEventListener('online', () => probeAll());
+/**
+ * A hidden page tries its rooms out of sight again only once one of its sockets has been let in and stayed this long, or
+ * once it is shown (`heldBack`). The network a phone gives a page in the background comes for seconds to a minute or two
+ * at a time: on 2026-12-10 one hidden phone let 21 rooms in every few minutes, all cut again within those minutes, 560
+ * sockets in a day, each a request to a Room (ticket 111).
+ */
+const STEADY_MS = 120_000;
+/** STEADY_MS, or what a test set for it (`window.__daveSteadyMs`). */
+const steadyMs = (): number => (exposeHooks && (window as unknown as { __daveSteadyMs?: number }).__daveSteadyMs) || STEADY_MS;
+/** When each of this tab's sockets the Room let in was let in, by `performance.now()`. */
+const letIn = new Map<WebSocket, number>();
+/**
+ * Rooms out of sight on a hidden page, waiting to try again: each one's `open`. Let go all at once when the page is shown,
+ * or when one of the tab's sockets has stayed let in for STEADY_MS: the room on screen, or the one whose call I am in,
+ * which try again as always.
+ */
+const heldBack = new Set<() => void>();
+/**
+ * Each room's say in whether it tries again at once on a hidden page (`leads` below). With none that does, none would start
+ * the clock that lets the others go (a room on screen refused, a private conversation with no room open): they go at once.
+ */
+const leaders = new Set<() => boolean>();
+/** Lets the rooms held back go when no room of the tab tries again by itself any more. */
+function leaderless(): void { if (heldBack.size && ![...leaders].some((l) => l())) letGo(); }
+let steadyTimer: ReturnType<typeof setTimeout> | undefined;
+function letGo(): void {
+  clearTimeout(steadyTimer);
+  const all = [...heldBack];
+  heldBack.clear();
+  for (const open of all) open();
+}
+/** Lets the rooms held back go once a socket let in has stayed STEADY_MS, checked when that is due. */
+function watchSteady(): void {
+  clearTimeout(steadyTimer);
+  if (!heldBack.size || !letIn.size) return;
+  const due = Math.min(...letIn.values()) + steadyMs() - performance.now();
+  if (due <= 0) letGo();
+  else steadyTimer = setTimeout(watchSteady, due);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') letGo(); });
 /** One socket's life, for `server_socket_closed`: when the Room let it in, when its last frame came. */
 type Life = { welcomedAt: number | null; frameAt: number | null };
 
@@ -179,7 +219,7 @@ export async function prepareFile(picked: File, youtube?: VideoCard, gif?: true)
  * the room: a room of two (ADR 0011) is new to this browser only once, when its first texts are news indeed.
  * `shown`: whether the room is the one on screen, where what comes is read as it comes.
  */
-export function createRoom(opts: { identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; name: string; picture: string | null; hold?: () => boolean; allNews?: boolean; shown?: () => boolean }) {
+export function createRoom(opts: { identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; name: string; picture: string | null; hold?: () => boolean; allNews?: boolean; shown?: () => boolean; eager?: () => boolean }) {
   /**
    * The latest of everything this friend declares (core/declarations.ts): the auth of every socket carries her name,
    * picture and opt-in, the welcome is followed by what changed meanwhile, her join by what she declared in the call.
@@ -1304,6 +1344,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           // apart, and a recording that kept console lines would not have the room.
           if (attempt > 0) console.info(`[recovered] room ${opts.roomId.slice(0, 8)}: let in after ${attempt} lost socket${attempt === 1 ? '' : 's'}`);
           attempt = 0;
+          letIn.set(socket, performance.now());
+          watchSteady();
           setYou(m.you);
           // The Room's clock, as near as this browser can tell it: a delete from the server asks up to it (`forgetMine`).
           if (typeof m.at === 'number') roomClock = m.at - Date.now();
@@ -1466,8 +1508,14 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
 
   /** A socket is gone, closed or given up: try again after a while, unless the close says that cannot help. */
   function lost(socket: WebSocket, code: number, life: Life, reason?: string) {
+    lostHere(socket, code, life, reason);
+    // A room that led the others back on a hidden page (`leads`) and stops here leaves them to wait for nothing.
+    if (stopped) leaderless();
+  }
+  function lostHere(socket: WebSocket, code: number, life: Life, reason?: string) {
     const rooms = sockets.size;
     sockets.delete(socket);
+    letIn.delete(socket);
     clearInterval(pingTimer);
     clearTimeout(probeTimer);
     if (ws === socket) { ws = null; probeSocket = null; }
@@ -1522,7 +1570,25 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     setStatus(down >= UNAVAILABLE_AFTER_MS ? { kind: 'unavailable', since: downSince } : { kind: 'reconnecting', since: downSince });
     const delay = Math.min(BACKOFF_MAX_MS, 1000 * 2 ** attempt) * (0.5 + Math.random() / 2);
     attempt++;
-    reconnectTimer = setTimeout(open, delay);
+    reconnectTimer = setTimeout(again, delay);
+  }
+
+  const eager = opts.eager ?? opts.shown;
+  /**
+   * Whether this room tries again at once on a hidden page: the one on screen, or the one whose call I am in (`eager`),
+   * every room without either option, and one with texts of mine still to go out.
+   */
+  const leads = (): boolean => !stopped && (!eager || untrack(eager) || unconfirmed.length > 0);
+  leaders.add(leads);
+  /**
+   * Tries again, unless the page is hidden, this room out of sight, and no socket of the tab has stayed (`heldBack`). With
+   * no other room to try again by itself, this one does.
+   */
+  function again(): void {
+    if (stopped) return;
+    if (document.visibilityState !== 'hidden' || leads() || ![...leaders].some((l) => l !== leads && l())) return open();
+    heldBack.add(open);
+    watchSteady();
   }
 
   // The first connection waits while `hold` says so: a new version downloading as the app opens (ticket 36) would only
@@ -1551,7 +1617,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     clearInterval(pingTimer);
     clearTimeout(probeTimer);
     probes.delete(probeHere);
-    if (ws) sockets.delete(ws);
+    heldBack.delete(open);
+    leaders.delete(leads);
+    // After the rest of a disposal: every room of a workspace going away (another tab took over) leaves `heldBack` first,
+    // and none of them is opened only to be closed again in the same pass.
+    queueMicrotask(leaderless);
+    if (ws) { sockets.delete(ws); letIn.delete(ws); }
     ws?.close(1000, 'bye');
   });
 
