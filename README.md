@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-10T15:05 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-11T00:04 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 157, branch 189.
+Runs recorded: preview 149, branch 176.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -58,5 +58,3 @@ Runs recorded: preview 157, branch 189.
 | 1 | 1 | preview 1 | party.spec.ts › a friend who joins a paused party finds it paused, where it is, and it plays on from there for everyone, a newcomer to the room too | expect(received).toBe(expected) // Object.is equality | [11-15](https://github.com/fardolieri/dave/actions/runs/43757068217/attempts/1) | [11-15](https://github.com/fardolieri/dave/actions/runs/43757068217/attempts/1) |  |
 | 1 | 1 | preview 1 | text.spec.ts › ADR 0009: Clear with "Also delete my messages from the server" takes all I wrote in the room off it, files too; friends keep theirs | console warnings, errors or exceptions nobody expected: Bob: warning: [JavaScript Warning: \"“danielmittereder.workers.dev” has been classified as a bounce trac | [11-13](https://github.com/fardolieri/dave/actions/runs/43480133149/attempts/1) | [11-13](https://github.com/fardolieri/dave/actions/runs/43480133149/attempts/1) | 80 |
 | 1 | 1 | preview 1 | youtube.spec.ts › a YouTube link pasted in waits above the composer as its card, goes above the text, and plays only once pressed | console warnings, errors or exceptions nobody expected: Bob: warning: [JavaScript Warning: \"Layout was forced before the page was fully loaded. If stylesheets  | [11-12](https://github.com/fardolieri/dave/actions/runs/43331954046/attempts/1) | [11-12](https://github.com/fardolieri/dave/actions/runs/43331954046/attempts/1) |  |
-| 1 | 1 | branch 1 | update.spec.ts › ticket 33: Reload moves only its own tab; a tab waiting behind it is asked once it takes over | page.waitForEvent: Target page, context or browser has been closed | [11-10](https://github.com/fardolieri/dave/actions/runs/42872632962/attempts/1) | [11-10](https://github.com/fardolieri/dave/actions/runs/42872632962/attempts/1) |  |
-| 1 | 1 | preview 1 | attachment.spec.ts › a picture that could not be pulled while its sender was briefly away comes by itself once she answers | console warnings, errors or exceptions nobody expected: Alice: error: [JavaScript Error: \"WebRTC: ICE failed, see about:webrtc for more details\"] | [11-10](https://github.com/fardolieri/dave/actions/runs/42857212958/attempts/1) | [11-10](https://github.com/fardolieri/dave/actions/runs/42857212958/attempts/1) | 79 |
