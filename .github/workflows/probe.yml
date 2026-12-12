@@ -20,11 +20,17 @@ concurrency:
   cancel-in-progress: true
 env:
   # The app under the probe: a branch, a tag or a commit of this repository.
-  APP_REF: telemetry/page-back
+  APP_REF: master
   # The scenarios to run (probe/drive.mjs), comma separated; empty runs them all.
-  SCENARIOS: ${{ inputs.scenarios || 'call-6min-cellular,call-6min-wifi-again,call-20s' }}
+  SCENARIOS: ${{ inputs.scenarios || 'call-baseline-60s,call-6min,call-home-6min,call-20s' }}
 jobs:
   probe:
+    # The emulator with no sound device (as before) and with its default one: Chrome may treat a page that cannot play
+    # sound differently in the background.
+    strategy:
+      fail-fast: false
+      matrix:
+        sound: [none, default]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -60,11 +66,11 @@ jobs:
           profile: pixel_6
           cores: 3
           ram-size: 4096M
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect ${{ matrix.sound == 'none' && '-noaudio' || '' }} -no-boot-anim -camera-back none
           disable-animations: true
           script: bash probe/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe
+          name: probe-sound-${{ matrix.sound }}
           path: out/

@@ -96,12 +96,39 @@ const RECORDER = `(() => {
     constructor(...a) {
       super(...a);
       const id = ++p;
+      (window.__probePcs ??= []).push(this);
       add('pc-new', { id });
       this.addEventListener('connectionstatechange', () => add('pc', { id, state: this.connectionState, visible: document.visibilityState }));
       this.addEventListener('iceconnectionstatechange', () => add('ice', { id, state: this.iceConnectionState }));
     }
   };
 })();`;
+
+/** Voice packets so far, of the page's connections still open: sent and received. */
+const VOICE = `(async () => {
+  let sent = 0, received = 0;
+  for (const pc of window.__probePcs ?? []) {
+    if (pc.connectionState === 'closed') continue;
+    for (const r of (await pc.getStats()).values()) {
+      if (r.kind !== 'audio') continue;
+      if (r.type === 'outbound-rtp') sent += r.packetsSent ?? 0;
+      if (r.type === 'inbound-rtp') received += r.packetsReceived ?? 0;
+    }
+  }
+  return { sent, received };
+})()`;
+const PC_KEEPER = () => {
+  const PC = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends PC { constructor(...a) { super(...a); (window.__probePcs ??= []).push(this); } };
+};
+/** Voice packets each way over `ms`, Alice's own count and Bob's: does her voice reach him, and his her? */
+async function voiceFlow(ms = 5000) {
+  const a0 = await evaluate(VOICE).catch(() => null), b0 = await bob.evaluate(VOICE).catch(() => null);
+  await sleep(ms);
+  const a1 = await evaluate(VOICE).catch(() => null), b1 = await bob.evaluate(VOICE).catch(() => null);
+  const d = (x, y, k) => (x && y ? y[k] - x[k] : null);
+  return { aliceSent: d(a0, a1, 'sent'), bobReceived: d(b0, b1, 'received'), bobSent: d(b0, b1, 'sent'), aliceReceived: d(a0, a1, 'received'), ms };
+}
 
 const STATE = `(() => {
   const banner = document.querySelector('.banner')?.textContent?.trim() ?? null;
@@ -133,6 +160,9 @@ async function until(what, check, ms = 60_000) {
 
 // ---- the scenarios: what happens while the screen is off, by second.
 const SCENARIOS = [
+  // A call with the page in view all along: what the voice does when nothing happens.
+  { name: 'call-baseline-60s', call: true, off: 60, how: 'none' },
+  { name: 'call-home-6min', call: true, off: 360, how: 'home' },
   { name: 'idle-1min', call: false, off: 60 },
   { name: 'idle-6min', call: false, off: 360 },
   { name: 'call-6min', call: true, off: 360 },
@@ -167,6 +197,7 @@ const room = randomBytes(16).toString('base64url');
 note('room', room.slice(0, 8), 'Chrome', adb('shell', 'dumpsys', 'package', 'com.android.chrome').match(/versionName=\S+/)?.[0] ?? '?');
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const bobContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+await bobContext.addInitScript(PC_KEEPER);
 await bobContext.addInitScript((seed) => {
   if (localStorage.getItem('dave.probe-seeded')) return;
   localStorage.setItem('dave.probe-seeded', '1');
@@ -224,23 +255,28 @@ for (const sc of SCENARIOS) {
   const mark = Date.now();
   await evaluate(`window.__probeLog.push({ t: Date.now(), m: Math.round(performance.now()), type: 'mark', name: ${JSON.stringify(sc.name)} }); window.__davePageBack = []; true`);
   note('before', before);
+  if (sc.call) note('voice before', await voiceFlow());
   screen(`${sc.name}-before`);
   detach();
 
-  adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
-  note('screen off', adb('shell', 'dumpsys', 'power').match(/mWakefulness=\S+/)?.[0] ?? '');
+  const how = sc.how ?? 'sleep';
+  if (how === 'sleep') adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
+  if (how === 'home') adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  note(how === 'sleep' ? 'screen off' : how === 'home' ? 'home screen, Chrome in the background' : 'nothing done', adb('shell', 'dumpsys', 'power').match(/mWakefulness=\S+/)?.[0] ?? '');
+  const bobVoice = () => bob.evaluate(VOICE).catch(() => null);
   for (let t = 0; t < sc.off; t += 10) {
     const act = sc.at?.[t];
     if (act) ACTIONS[act]();
     if (t % 60 === 0) {
       const bobPeers = await bob.evaluate(() => window.__dave?.peers?.().map((p) => `${p.name} ${p.conn} ${p.ice}`) ?? null).catch(() => null);
-      note(`off ${t} s`, adb('shell', 'dumpsys', 'deviceidle', 'get', 'deep'), 'Bob sees', bobPeers);
+      const v0 = await bobVoice(); await sleep(2000); const v1 = await bobVoice();
+      note(`off ${t} s`, adb('shell', 'dumpsys', 'deviceidle', 'get', 'deep'), 'Bob sees', bobPeers, 'Bob received in 2 s', v0 && v1 ? v1.received - v0.received : null);
     }
     await sleep(10_000);
   }
   if (!sc.teardown) undoAll();
-  adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
-  adb('shell', 'wm', 'dismiss-keyguard');
+  if (how === 'sleep') { adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); adb('shell', 'wm', 'dismiss-keyguard'); }
+  if (how === 'home') adb('shell', 'am', 'start', '-n', 'com.android.chrome/com.google.android.apps.chrome.Main');
   const woke = Date.now();
   note('screen on');
   await sleep(3000);
@@ -249,14 +285,18 @@ for (const sc of SCENARIOS) {
   if (!cdp) { note('the page is gone after the screen came on'); results.push({ name: sc.name, gone: true }); break; }
   const atWake = await state().catch((e) => ({ error: String(e) }));
   note('at wake', atWake);
+  const voiceAtWake = sc.call ? await voiceFlow() : null;
+  if (voiceAtWake) note('voice at wake', voiceAtWake);
   // The minute after the page is shown, and the time the app takes to tell it.
-  await sleep(75_000);
+  await sleep(65_000);
+  const voiceAfter = sc.call ? await voiceFlow() : null;
+  if (voiceAfter) note('voice a minute after', voiceAfter);
   const after = await state().catch((e) => ({ error: String(e) }));
   const pageBack = await evaluate('window.__davePageBack ?? null').catch((e) => String(e));
   const log = await evaluate(`(window.__probeLog ?? []).filter((e) => e.t >= ${mark})`).catch(() => null)
     ?? await evaluate(`JSON.parse(localStorage.getItem('probe.log') ?? '[]').filter((e) => e.t >= ${mark})`).catch((e) => String(e));
   const bobPeers = await bob.evaluate(() => window.__dave?.peers?.().map((p) => ({ name: p.name, conn: p.conn, generation: p.generation, iceRestarts: p.iceRestarts })) ?? null).catch(() => null);
-  const result = { name: sc.name, scenario: sc, before, atWake, after, pageBack, bobPeers, wokeAfterMs: woke - mark, log };
+  const result = { name: sc.name, scenario: sc, before, atWake, after, voiceAtWake, voiceAfter, pageBack, bobPeers, wokeAfterMs: woke - mark, log };
   results.push(result);
   writeFileSync(`${OUT}/${sc.name}.json`, JSON.stringify(result, null, 2));
   note('after', after);
