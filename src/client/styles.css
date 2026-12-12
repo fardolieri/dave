@@ -239,11 +239,15 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    over the line, after a tap on it on a touch screen (`acting`), or while a key moved the focus into it. The chips go
    under what the line holds, mine in the accent; one held on a touch screen says who put it there, over the chips. */
 .msg { position: relative; }
-.msg-acts { display: none; position: absolute; top: -18px; right: 4px; z-index: 2; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
-@media (hover: hover) { .msg:hover > .msg-acts { display: flex; } }
-.msg.acting > .msg-acts, .msg:has(:focus-visible) > .msg-acts { display: flex; }
+/* The bar's row spans the line: the bar comes up just past the words of the line and the line above
+   (`--acts-at`, client/ChatLog.tsx), or as far along as it fits, at the far side for a line as wide as the log. Only
+   the bar takes the pointer. */
+.msg-acts-row { display: none; position: absolute; top: -18px; left: 0; right: 4px; z-index: 2; grid-template-columns: minmax(0, var(--acts-at, 100%)) max-content; pointer-events: none; }
+.msg-acts { grid-column: 2; display: flex; pointer-events: auto; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
+@media (hover: hover) { .msg:hover > .msg-acts-row { display: grid; } }
+.msg.acting > .msg-acts-row, .msg:has(:focus-visible) > .msg-acts-row { display: grid; }
 /* Above the first line there is no room: the log would cut it off. */
-.chat-log > .msg:first-of-type > .msg-acts { top: 2px; }
+.chat-log > .msg:first-of-type > .msg-acts-row { top: 2px; }
 .msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; }
 .msg-acts button.mine { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 @media (hover: hover) { .msg-acts button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }

@@ -100,6 +100,19 @@ export function ChatLog(props: {
     if (!had || only !== 'add') props.onReact?.(line, emoji);
     setActing(null);
   };
+  /**
+   * Where a line's bar comes up: just past the words of the line and of the line above, whose foot it reaches over (their
+   * names and times, texts, files and chips), so on a wide window it is not a screen away from a short line and covers no
+   * words. The bar's row keeps it inside the line (styles.css, `.msg-acts-row`).
+   */
+  const placeBar = (row: Element | null) => {
+    if (!(row instanceof HTMLElement) || !row.classList.contains('msg')) return;
+    const left = row.getBoundingClientRect().left + row.clientLeft;
+    const above = row.previousElementSibling;
+    const end = Math.max(wordsEnd(row, left), above?.classList.contains('msg') ? wordsEnd(above, left) : 0);
+    const at = `${Math.ceil(end) + BAR_GAP}px`;
+    if (row.style.getPropertyValue('--acts-at') !== at) row.style.setProperty('--acts-at', at);
+  };
   const tapLine = (e: MouseEvent, line: string) => {
     if (pointer === 'mouse' || !props.onReact) return;
     // Its own controls do what they do, and a big picture over the page is no line (a tap beside it shrinks it); a text
@@ -107,6 +120,7 @@ export function ChatLog(props: {
     if ((e.target as Element).closest('a, button, input, textarea, select, summary, label, img, video, audio, iframe, canvas, [role="button"], [popover]')) return;
     if (getSelection()?.toString()) return;
     e.stopPropagation();
+    placeBar((e.target as Element).closest('.msg'));
     setWhoOf(null);
     setActing((was) => (was === line ? null : line));
   };
@@ -144,11 +158,13 @@ export function ChatLog(props: {
   /** A line's bar: the quick emoji and my recent ones, then the picker for any other. */
   const Bar = (p: { line: string }) => (
     <Show when={props.onReact}>
-      <div class="msg-acts" onClick={(e) => e.stopPropagation()}>
-        <For each={reactionBar(recentReactions())}>
-          {(emoji) => <button type="button" class={{ mine: mineOn(p.line, emoji) }} aria-pressed={mineOn(p.line, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.line, emoji)}>{emoji}</button>}
-        </For>
-        <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
+      <div class="msg-acts-row">
+        <div class="msg-acts" onClick={(e) => e.stopPropagation()}>
+          <For each={reactionBar(recentReactions())}>
+            {(emoji) => <button type="button" class={{ mine: mineOn(p.line, emoji) }} aria-pressed={mineOn(p.line, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.line, emoji)}>{emoji}</button>}
+          </For>
+          <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
+        </div>
       </div>
     </Show>
   );
@@ -242,7 +258,8 @@ export function ChatLog(props: {
     // A private conversation is kept out of PostHog's autocapture too (`ph-no-capture`): a click on a link would carry it.
     <div class={['chat', { 'private ph-no-capture': !!props.private }]} hidden={props.hidden} data-theme={props.look}>
       {props.head}
-      <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); }}>
+      <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); }}
+           onPointerOver={(e) => placeBar((e.target as Element).closest('.msg'))} onFocusIn={(e) => placeBar((e.target as Element).closest('.msg'))}>
         <Show when={props.empty && props.lines.length === 0}><p class="chat-empty">{props.empty}</p></Show>
         <Show when={folded() > 0}>
           <button class="chat-older" onClick={() => setUnfolded({ openedAt: props.openedAt, lines: shownOlder() + OLDER_STEP })} title="Messages from more than 18 hours before you opened this room">
@@ -308,6 +325,24 @@ export function ChatLog(props: {
 let pickers = 0;
 /** How long a finger holds a chip down before it says who put it there. */
 const HOLD_MS = 450;
+/** Between the end of a line's words and its reaction bar, in CSS pixels. */
+const BAR_GAP = 8;
+/**
+ * How far right a line's words reach, in CSS pixels from `left`: its name and time, text, file and chips, by what they
+ * take on screen, not by the boxes they sit in (the chips' row and a die's are as wide as the line). Its bar is not counted.
+ */
+function wordsEnd(row: Element, left: number): number {
+  const range = document.createRange();
+  let end = 0;
+  for (const el of row.children) {
+    // A picture gone big over the page is as wide as the window, its place in the line held by another as it was.
+    if (el.classList.contains('msg-acts-row') || el.matches(':popover-open')) continue;
+    let box = el.getBoundingClientRect();
+    if (el.matches('.msg-reacts, .msg-roll')) { range.selectNodeContents(el); box = range.getBoundingClientRect(); }
+    end = Math.max(end, box.right - left);
+  }
+  return end;
+}
 
 /** The picture in a log's viewer: its line, and what shows it. */
 type Viewed = { id: string; url: string; name: string; type: string };
