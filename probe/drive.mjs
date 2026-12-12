@@ -139,10 +139,19 @@ const SCENARIOS = [
   { name: 'call-doze-10min', call: true, off: 600, at: { 30: 'doze' } },
   { name: 'idle-doze-10min', call: false, off: 600, at: { 30: 'doze' } },
   { name: 'call-network-cut', call: true, off: 300, at: { 60: 'net-off', 150: 'net-on' } },
+  // Is the call's loss with the screen off the emulated Wi-Fi's (its power saving as the screen goes) or Chrome's? The
+  // same 6 minutes on the emulated mobile network, then on Wi-Fi again.
+  { name: 'call-6min-cellular', call: true, off: 360, setup: ['wifi-off'], teardown: ['wifi-on'] },
+  { name: 'call-6min-wifi-again', call: true, off: 360 },
+  // A call whose page is shown but whose screen merely dims would keep its wake lock: the screen off by the power button
+  // for only 20 s, the length of a glance away.
+  { name: 'call-20s', call: true, off: 20 },
 ];
 const ACTIONS = {
   doze: () => { note('battery unplugged, Doze forced', adb('shell', 'dumpsys', 'battery', 'unplug'), adb('shell', 'dumpsys', 'deviceidle', 'force-idle')); },
   'net-off': () => { note('Wi-Fi and mobile data off', adb('shell', 'svc', 'wifi', 'disable'), adb('shell', 'svc', 'data', 'disable')); },
+  'wifi-off': () => { note('Wi-Fi off', adb('shell', 'svc', 'wifi', 'disable')); },
+  'wifi-on': () => { note('Wi-Fi on', adb('shell', 'svc', 'wifi', 'enable')); },
   'net-on': () => { note('Wi-Fi and mobile data on', adb('shell', 'svc', 'wifi', 'enable'), adb('shell', 'svc', 'data', 'enable')); },
 };
 const undoAll = () => {
@@ -202,6 +211,8 @@ for (const sc of SCENARIOS) {
   note(`==== ${sc.name}`);
   cdp ??= await attach();
   if (!cdp) { note('the page is gone'); break; }
+  for (const act of sc.setup ?? []) ACTIONS[act]();
+  if (sc.setup) await sleep(15_000);
   // In or out of the call as the scenario has it, settled.
   const s0 = await state();
   if (sc.call && !s0.inCall) { await press('.callstrip button.join, section.room.selected button.join'); }
@@ -227,7 +238,7 @@ for (const sc of SCENARIOS) {
     }
     await sleep(10_000);
   }
-  undoAll();
+  if (!sc.teardown) undoAll();
   adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
   adb('shell', 'wm', 'dismiss-keyguard');
   const woke = Date.now();
@@ -253,6 +264,8 @@ for (const sc of SCENARIOS) {
   const summary = Array.isArray(log) ? log.filter((e) => e.type !== 'ice').map((e) => `${Math.round((e.t - mark) / 1000)}s ${e.type}${e.state ? ` ${e.state}` : ''}${e.code ? ` ${e.code}` : ''}${e.room ? ` ${e.room}` : ''}${e.wall ? ` wall ${e.wall} mono ${e.mono}` : ''}`) : log;
   note('log', ...(Array.isArray(summary) ? summary.map((l) => `\n    ${l}`) : [summary]));
   screen(`${sc.name}-after`);
+  for (const act of sc.teardown ?? []) ACTIONS[act]();
+  if (sc.teardown) { undoAll(); await sleep(15_000); }
 }
 
 writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));

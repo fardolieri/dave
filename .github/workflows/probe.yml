@@ -21,11 +21,12 @@ concurrency:
 env:
   # The app under the probe: a branch, a tag or a commit of this repository.
   APP_REF: telemetry/page-back
-  SCENARIOS: ${{ inputs.scenarios }}
+  # The scenarios to run (probe/drive.mjs), comma separated; empty runs them all.
+  SCENARIOS: ${{ inputs.scenarios || 'call-6min-cellular,call-6min-wifi-again,call-20s' }}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
