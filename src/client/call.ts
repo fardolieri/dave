@@ -2283,7 +2283,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const exposeDevHook = () => {
     if (!exposeHooks) return;
     (window as unknown as { __dave?: unknown }).__dave = {
-      peers: () => [...peers.values()].map((p) => ({ name: p.name, ice: p.pc.iceConnectionState, conn: p.view.conn, relayOnly: p.relayOnly, generation: p.generation, iceRestarts: p.iceRestarts, stuck: attempts.get(p.key)?.stalled ?? 0, audioBytesIn: p.view.audioBytesIn, videoBytesIn: p.videoBytesIn, watching: p.view.watching, shareLive: p.view.shareLive, subscribedToMe: p.viewsMyShare, transceivers: p.pc.getTransceivers().length, rttMs: p.view.rttMs, asksLowVoice: p.asksLowVoice, sendsRed: p.sendsRed,
+      peers: () => [...peers.values()].map((p) => ({ name: p.name, ice: p.pc.iceConnectionState, conn: p.view.conn, relayOnly: p.relayOnly, generation: p.generation, iceRestarts: p.iceRestarts, stuck: attempts.get(p.key)?.stalled ?? 0, audioBytesIn: p.view.audioBytesIn, speaking: p.view.speaking, videoBytesIn: p.videoBytesIn, watching: p.view.watching, shareLive: p.view.shareLive, subscribedToMe: p.viewsMyShare, transceivers: p.pc.getTransceivers().length, rttMs: p.view.rttMs, asksLowVoice: p.asksLowVoice, sendsRed: p.sendsRed,
         signaling: p.pc.signalingState, remoteUfrag: /a=ice-ufrag:(\S+)/.exec(p.pc.remoteDescription?.sdp ?? '')?.[1] ?? null,
         voiceBufferMs: (p.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null, adaptiveMs: bufferMs(p.buffer), lastWindow: p.lastWindow })),
       share: () => untrack(() => ({
@@ -2383,6 +2383,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       },
       /** My share ends as from the browser's own "stop sharing" control, which no frozen room can hold back. */
       endShare: () => { if (!shareVideo) return 'not sharing'; shareVideo.dispatchEvent(new Event('ended')); return 'ended'; },
+      /** My microphone ends under the call, as Chrome's on Android once the phone froze it in the background (ticket 112). */
+      endMicrophone: () => { const t = voiceTrack; if (!t) return 'no microphone'; t.stop(); t.dispatchEvent(new Event('ended')); return 'ended'; },
       /** What the invariant watchdog reported in this tab (quality ticket 04). */
       invariants: () => invariants.violations(),
       /** Sets a gain node of `name` off what their controls say, as a path that forgot applyGain would: 'voice' or 'share'. */

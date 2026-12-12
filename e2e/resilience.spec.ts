@@ -1055,3 +1055,108 @@ test('ADR 0010: a Room that cannot read this app\'s auth, as one rolled back to 
   await alice.say('still here');
   await expect.poll(() => bob.chatTexts()).toEqual(['still here']);
 });
+
+// Probe of ticket 112: Chrome on Android, put away in a call for some minutes, came back with its microphone ended. The
+// call came back, but the voice friends got stayed silent until a rejoin: nothing opened the microphone again.
+test('regression: a microphone that ends in a call is opened again, and friends hear me again', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  // Her microphone goes out as it is: an ended one sends nothing at all, and the fake one's beep reaches Bob as a ring
+  // where an AudioContext runs (noise removal takes the beep for noise). With noise removal on, the same opening again
+  // gives the processing its new input, as a changed setting does.
+  await alice.pickNoiseRemoval('off');
+  await alice.connected();
+  await alice.join();
+  await bob.join();
+  await alice.connectedTo('Bob');
+  await needHooks(alice);
+  await needHooks(bob);
+  // Headless Firefox on a runner gets no running AudioContext (settings.spec.ts): no ring there, the bytes still tell.
+  const rings = await bob.hook<{ context: string | null }>('playback').then((p) => p.context === 'running');
+  if (!rings) test.info().annotations.push({ type: 'not checked', description: "Bob's ring for Alice: no running AudioContext here" });
+  const aliceSpeaking = async () => (await bob.hook<Array<{ name: string; speaking: boolean }>>('peers')).find((p) => p.name === 'Alice')?.speaking;
+  // The fake microphone beeps on and off: Bob sees Alice speak now and then.
+  if (rings) await expect.poll(aliceSpeaking, { message: 'Bob hears Alice', timeout: 15_000, intervals: [100] }).toBe(true);
+  await bob.hearing('Alice');
+
+  expect(await alice.hook('endMicrophone')).toBe('ended');
+  // Past the ring's hold and the packets under way, nothing from before the end still counts.
+  await alice.page.waitForTimeout(1000);
+  if (rings) await expect.poll(aliceSpeaking, { message: 'Bob hears Alice again', timeout: 15_000, intervals: [100] }).toBe(true);
+  await bob.hearing('Alice');
+  await expect(alice.page.getByText('Unmute asks for the microphone again'), 'no microphone problem shown').toHaveCount(0);
+});
+
+test('a microphone that ends and cannot be opened again leaves me in the call, until Unmute opens it again', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  await alice.pickNoiseRemoval('off'); // as above: an ended microphone sends nothing
+  await alice.connected();
+  await alice.join();
+  await bob.join();
+  await alice.connectedTo('Bob');
+  await needHooks(alice);
+  alice.expectWarning(/microphone reopen failed/);
+  await alice.page.evaluate(() => {
+    const md = navigator.mediaDevices;
+    (window as unknown as { __gum: typeof md.getUserMedia }).__gum = md.getUserMedia.bind(md);
+    md.getUserMedia = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+  });
+  expect(await alice.hook('endMicrophone')).toBe('ended');
+  await expect(alice.page.getByText('The microphone stopped.')).toBeVisible();
+  await expect(alice.badge('Bob'), 'still in the call').toHaveText('direct');
+
+  await alice.page.evaluate(() => { navigator.mediaDevices.getUserMedia = (window as unknown as { __gum: MediaDevices['getUserMedia'] }).__gum; });
+  await alice.selectedRoom.getByRole('button', { name: 'Unmute', exact: true }).click();
+  await expect(alice.page.getByText('The microphone stopped.')).toHaveCount(0);
+  await alice.page.waitForTimeout(1000);
+  await bob.hearing('Alice');
+});
+
+// A hidden page may be refused the microphone; it asks again once shown, also when shown while the refusal was on its way.
+for (const shownWhileAsking of [false, true]) {
+  test(`a microphone that ends while the page is hidden and is refused there is opened again once the page is shown${shownWhileAsking ? ', while still asking' : ''}`, async ({ crowd }) => {
+    const alice = await crowd.open('Alice');
+    const bob = await crowd.open('Bob');
+    await alice.pickNoiseRemoval('off'); // an ended microphone sends nothing (above)
+    await alice.connected();
+    await alice.join();
+    await bob.join();
+    await alice.connectedTo('Bob');
+    await needHooks(alice);
+    await needHooks(bob);
+    alice.expectWarning(/microphone reopen failed/);
+    const hide = (hidden: boolean) => alice.page.evaluate((hidden) => {
+      Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    // The first ask is refused, after a moment; the ones after it get the microphone.
+    await alice.page.evaluate((ms) => {
+      const md = navigator.mediaDevices;
+      const real = md.getUserMedia.bind(md);
+      md.getUserMedia = () => {
+        md.getUserMedia = real;
+        return new Promise((_, reject) => setTimeout(() => { reject(new DOMException('Permission denied', 'NotAllowedError')); (window as unknown as { __refused: boolean }).__refused = true; }, ms));
+      };
+    }, shownWhileAsking ? 2000 : 0);
+    const refused = () => alice.page.evaluate(() => (window as unknown as { __refused?: boolean }).__refused === true);
+
+    await hide(true);
+    expect(await alice.hook('endMicrophone')).toBe('ended');
+    if (shownWhileAsking) {
+      await alice.page.waitForTimeout(500);
+      await hide(false);
+    } else {
+      await expect.poll(refused, { message: 'the hidden page was refused' }).toBe(true);
+      await alice.page.waitForTimeout(1000);
+      await hide(false);
+    }
+    await alice.page.waitForTimeout(3000); // the refusal under way came in meanwhile
+    await bob.hearing('Alice');
+    const rings = await bob.hook<{ context: string | null }>('playback').then((p) => p.context === 'running');
+    const aliceSpeaking = async () => (await bob.hook<Array<{ name: string; speaking: boolean }>>('peers')).find((p) => p.name === 'Alice')?.speaking;
+    if (rings) await expect.poll(aliceSpeaking, { message: 'Bob hears Alice again', timeout: 15_000, intervals: [100] }).toBe(true);
+    await expect(alice.page.getByText('The microphone stopped.'), 'no microphone problem shown').toHaveCount(0);
+  });
+}
