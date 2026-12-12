@@ -8,6 +8,7 @@ import type { VideoCard } from '../core/youtube';
 import { createLinks, PullFailed, type PullError } from './links';
 import { createGameLinks } from './gamelinks';
 import { createFileWatchdog } from './invariants';
+import { awayLost } from './away';
 import { exposeHooks } from './hooks';
 import { big, hashOf, holdSent, holdSentList, keepFile, keptFile, makePreview, noRoom, piecesOf, sweepFiles } from './files';
 import {
@@ -1523,6 +1524,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     for (const done of [...fetching.values()]) done(null);
     setYou(null);
     if (stopped) return;
+    if (life.welcomedAt !== null) awayLost('socket'); // one let in: a try that never got in loses nothing
     if (code === PINGS_UNANSWERED || code === PROBE_UNANSWERED) probeAll(probeHere);
     // What tells a network that cut one socket from a phone that lost its network, or a tab asleep (ticket 54).
     const now = Date.now();

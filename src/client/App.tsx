@@ -13,6 +13,7 @@ import { searchVideo, videoCard } from './youtube';
 import { gifFile, searchGif } from './gif';
 import { createCall, type PeerView } from './call';
 import { createAttention, type RoomLink } from './attention';
+import { watchAway } from './away';
 import { createParty, type PartyHandle } from './party';
 import { createGame, type GameHandle } from './game';
 import { GameTile } from './Game';
@@ -235,6 +236,16 @@ function Workspace(props: WorkspaceProps) {
     makeRoom: (o) => createRoom({ ...o, name: untrack(() => props.name), picture: getPicture(), hold: holding, allNews: true }),
   });
   createAttention(links, me, privates.onText);
+  // What a time hidden did to the rooms, private conversations' too, and the call (client/away.ts): rooms refused or
+  // another tab's are not waited for.
+  onCleanup(watchAway(() => untrack(() => {
+    const rooms = [...links().map((l) => l.room), ...privates.rooms()].filter((r) => r.status().kind !== 'refused' && r.status().kind !== 'elsewhere');
+    const views = active()?.call.views() ?? [];
+    return {
+      rooms: rooms.length, roomsIn: rooms.filter((r) => r.status().kind === 'connected').length, inCall: active() !== null,
+      peers: views.length, peersUp: views.filter((v) => v.conn === 'direct' || v.conn === 'relayed').length,
+    };
+  })));
   // The profile card, and the row or avatar it hangs from: mine, or a friend's, whose card has the way to our private
   // conversation. Opening a friend's acknowledges their key. The row it hangs from clicked again puts it away: light
   // dismiss closes it during that input, before the click, and reopening it there would only make it flicker. What was

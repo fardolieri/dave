@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { target } from './browsers';
-import { expect, test, openMenu, pickTheme, themeNames } from './fixtures';
+import { expect, needHooks, test, openMenu, pickTheme, themeNames } from './fixtures';
 
 // PostHog is opt-in (ticket 32): a browser that has not said yes sends nothing there and keeps nothing of it.
 
@@ -159,6 +159,93 @@ test('the app\'s own events wait to go to PostHog together, with the time each h
     expect(at, 'the time it happened, not the time it went').toBeLessThan(left - 4000);
     expect(e.properties, 'the time carried to the SDK is taken off again').not.toHaveProperty('held_at');
   }
+});
+
+test('a page shown again after a time hidden tells what it lost and how soon it came back', async ({ crowd, browserName }) => {
+  // What a phone does to a page whose screen went dark cannot be told from here: an emulator has no radio to lose. The
+  // friends' phones tell it (client/away.ts). Playwright's pages are never really hidden, and Chromium freezes only a
+  // hidden one, so the page is made to look hidden as in the soak run, told it is frozen as Chrome tells it, and stopped
+  // by the debugger meanwhile (Chromium): nothing in it runs, and the server's goodbye waits, as in a freeze.
+  const alice = await crowd.open('Alice', { plainUserAgent: true });
+  const bob = await crowd.open('Bob');
+  await needHooks(alice);
+  await alice.join();
+  await bob.join();
+  await alice.connectedTo('Bob');
+  // Our room of two, made once Bob's key is seen: let in too before the page goes.
+  const letIn = () => new Set(alice.wire.log.filter((l) => l.dir === 'down' && l.frame.startsWith('{"t":"welcome"')).map((l) => l.url)).size;
+  await expect.poll(letIn, { message: 'the room and our room of two let in' }).toBe(2);
+  const sent: Sent[] = [];
+  await alice.context.route(/\/diag\//, (route) => { sent.push(...eventsOf(route.request())); return route.fallback(); });
+  await alice.page.evaluate(() => Object.assign(window, { __daveAwayMinMs: 2_000, __daveSettleMs: 8_000 }));
+  const hide = (hidden: boolean, freeze = false) => alice.page.evaluate(([hidden, freeze]) => {
+    Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    if (freeze) document.dispatchEvent(new Event('freeze'));
+  }, [hidden, freeze] as const);
+
+  await hide(true, true);
+  const cdp = browserName === 'chromium' ? await alice.context.newCDPSession(alice.page) : null;
+  await cdp?.send('Debugger.enable');
+  await cdp?.send('Debugger.pause');
+  // The page's end of a socket is closed in the page: the cut ends once the page runs again.
+  const cut = alice.wire.cut();
+  await new Promise((r) => setTimeout(r, 3_000));
+  alice.wire.restore();
+  await cdp?.send('Debugger.resume');
+  await cdp?.send('Debugger.disable');
+  await alice.page.evaluate(() => { document.dispatchEvent(new Event('resume')); });
+  await cut;
+  await hide(false);
+  await alice.connected();
+  await alice.page.waitForTimeout(3_000);
+  expect(sent.filter((e) => e.event === 'page_back'), 'not told while the minute after (here 8 s) goes on').toEqual([]);
+
+  // Hidden again within it: told at once, and sent with what the page hands PostHog as it is hidden, not 30 s later.
+  await hide(true);
+  await expect.poll(() => sent.filter((e) => e.event === 'page_back').length, { timeout: 10_000, message: 'one page_back, sent as the page was hidden' }).toBe(1);
+  const p = sent.find((e) => e.event === 'page_back')!.properties!;
+  expect(p['hidden_ms'], 'the time hidden').toBeGreaterThanOrEqual(3_000);
+  expect(p, 'what the page held as it went, and as it was shown').toMatchObject({
+    rooms: 2, rooms_in: 2, in_call: true, peers: 1, peers_up: 1, in_call_at_show: true, freezes: 1, standalone: false,
+  });
+  expect(p['frozen_ms'], 'the time frozen').toBeGreaterThanOrEqual(3_000);
+  expect(Number(p['sockets_lost']) + Number(p['sockets_lost_after']), 'the sockets the server took, of the room and of our room of two: let in, and lost').toBe(2);
+  expect(p['rooms_down_most'], 'both rooms seen down').toBe(2);
+  expect(p['rooms_back_ms'], 'and back').toEqual(expect.any(Number));
+  expect(p['peers_back_ms'], 'the call up all along').toBe(0);
+  expect(p['watched_ms'], 'told as the page went again').toBeLessThan(8_000);
+});
+
+test('a page the browser discarded while hidden is told by the page after it, when it reloaded at once for an update', { tag: '@local' }, async ({ crowd }) => {
+  // A page loaded again after the browser discarded it, that found a new version as it opened and reloaded onto it before
+  // it told anything (ticket 36): its next page tells it. Chromium cannot be made to discard a page here (`wasDiscarded`):
+  // the load is given what a discarded one keeps in the tab's sessionStorage. The deploy is staged at the preview server
+  // (vite.config.ts, `e2eServer`) as in update.spec.ts, so this runs against a local build only.
+  const alice = await crowd.open('Alice', { plainUserAgent: true });
+  await expect.poll(() => alice.page.evaluate(() => navigator.serviceWorker.controller !== null), { message: 'a service worker serves the page' }).toBe(true);
+  const sent: Sent[] = [];
+  await alice.context.route(/\/diag\//, (route) => { sent.push(...eventsOf(route.request())); return route.fallback(); });
+  // Before the app reads it, on the next load only: the page going away writes the key itself as it is hidden.
+  await alice.context.addInitScript(() => {
+    if (sessionStorage.getItem('e2e-discarded')) return;
+    sessionStorage.setItem('e2e-discarded', '1');
+    sessionStorage.setItem('dave.away', JSON.stringify({ at: Date.now() - 600_000, inCall: true }));
+    Object.defineProperty(Document.prototype, 'wasDiscarded', { get: () => true, configurable: true });
+  });
+  await alice.context.addCookies([{ name: 'e2e-deploy', value: 'next', url: new URL(alice.page.url()).origin }]);
+  let loads = 0;
+  alice.page.on('load', () => loads++);
+  await alice.page.reload();
+  await expect.poll(() => loads, { message: 'the discarded page, then the one it reloaded onto for the update', timeout: 30_000 }).toBe(2);
+  await alice.connected();
+  await alice.page.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); });
+  await expect.poll(() => sent.filter((e) => e.event === 'page_discarded').map((e) => e.properties), { message: 'told once' })
+    .toEqual([expect.objectContaining({ in_call: true, standalone: false })]);
+  const told = sent.find((e) => e.event === 'page_discarded')!.properties!;
+  expect(told['hidden_ms'], 'the time hidden, from when the time hidden began').toBeGreaterThanOrEqual(600_000);
+  expect(await alice.page.evaluate(() => JSON.parse(sessionStorage.getItem('dave.away') ?? 'null')), 'and not kept to be told again').toBeNull();
 });
 
 test('regression: a friend who said yes is recorded past a tracker blocker that blocks PostHog\'s recorder script by name', async ({ crowd }) => {

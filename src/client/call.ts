@@ -3,6 +3,7 @@ import { distinctFormats, type VideoFormat } from '../core/format';
 import { transportPolicyFor } from '../core/mesh';
 import { freshCounts, newLink, offerPath, step, stillRebuild, type Action as RecoveryAction, type Counts, type Event as RecoveryEvent, type Link, type Timer } from '../core/recovery';
 import posthog from './posthog';
+import { awayLost } from './away';
 import { exposeHooks, failAudioContext } from './hooks';
 import { isFreshConnection, signDescription, verifyDescription } from '../core/dtls';
 import { CLOSED, closeLatch, keyedChain, unlessClosed } from '../core/signalchain';
@@ -456,6 +457,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   });
   const setView = (p: Peer, patch: Partial<PeerView>) => {
     if (patch.conn && patch.conn !== p.view.conn) posthog.capture('peer_connection_state', { state: patch.conn, previous: p.view.conn, peers: peers.size });
+    // A connection that was up and is no longer: counted for the time away under way (client/away.ts).
+    if ((patch.conn === 'reconnecting' || patch.conn === 'unreachable') && (p.view.conn === 'direct' || p.view.conn === 'relayed')) awayLost('peer');
     if (patch.shareLive && p.holdOpening) patch = { ...patch, shareLive: false };
     Object.assign(p.view, patch);
     publish();

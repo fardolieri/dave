@@ -234,6 +234,8 @@ export function createPrivates(opts: {
     /** From where the conversation was unread as it was read, this time on screen: its log folds nothing from there on. */
     readFrom: (friend: string): number | null => pairOf(friend)?.room.readFrom() ?? null,
     openWith,
+    /** The rooms of two made so far, as they are now: for what a time hidden did to them (client/away.ts). */
+    rooms: () => [...pairs.values()].map((p) => p.room),
     /** Puts the conversation with this friend on screen: it is read, and listed from now on. */
     open: (friend: Identity): void => {
       const key = friend.publicKey;
