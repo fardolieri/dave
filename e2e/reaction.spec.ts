@@ -177,6 +177,37 @@ test('on a phone a tap on a line shows its bar, a tap elsewhere hides it, and a 
   await expect.poll(() => chips(alice, 'second')).toEqual(['❤️ 1 mine: You']);
 });
 
+// Owner, 2026-12-12: on a wide window the bar came up at the far side of the log, a screen's width away from a short line.
+test('on a wide window the bar comes up just past the line it is for, over no words, inside the log', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: { width: 1600, height: 800 } });
+  const log = (await chatOf(alice).locator('.chat-log').boundingBox())!;
+  /** The bar of the line that says `text`, as a pointer over it shows it, and where that line's words end. */
+  async function barOf(text: string) {
+    const line = lineOf(alice, text);
+    await line.locator('.msg-text').hover();
+    await expect(line.locator('.msg-acts')).toBeVisible();
+    const box = (await line.locator('.msg-acts').boundingBox())!;
+    expect(box.x + box.width, 'inside the log').toBeLessThanOrEqual(log.x + log.width);
+    return { box, ends: await line.locator(':scope > .msg-from, :scope > .msg-at, :scope > .msg-text').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right))) };
+  }
+  await alice.say('Test');
+  const first = await barOf('Test');
+  expect(first.box.x, 'just past the line').toBeGreaterThanOrEqual(first.ends);
+  expect(first.box.x - first.ends, 'just past the line').toBeLessThan(40);
+
+  // Under a longer line, it reaches over that line's foot, its chips there too: just past its words, not over them.
+  const before = 'a longer line before it, which goes on for a while';
+  await alice.say(before);
+  await react(alice, before, '👍');
+  await expect.poll(() => chips(alice, before)).toEqual(['👍 1 mine: You']);
+  await alice.say('Test again');
+  const { box } = await barOf('Test again');
+  const above = (await lineOf(alice, before).locator('.msg-text').boundingBox())!;
+  const clear = box.y >= above.y + above.height || box.x >= above.x + above.width;
+  expect(clear, 'over none of the words above').toBe(true);
+  expect(box.x - (above.x + above.width), 'just past them').toBeLessThan(40);
+});
+
 test('ADR 0011: a reaction in a private conversation shows by who put it there, and stays out of the room', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
