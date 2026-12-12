@@ -506,6 +506,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     if (!track || voiceTrack !== old) { stream.getTracks().forEach((t) => t.stop()); return false; }
     track.enabled = micLive();
     voiceTrack = track;
+    watchMicrophone(track);
     localStream = stream;
     micOpenedWith = JSON.stringify(c);
     voice?.setInput(stream); // the processed track stays the same; only while the microphone goes out as it is does a sender change
@@ -520,6 +521,34 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const c = microphoneConstraints(a);
     if (JSON.stringify(c) !== micOpenedWith) await reopenMicrophone(c);
   }
+  /**
+   * A microphone that ends under the call is opened again (ticket 112): Chrome for Android ended it once the phone had
+   * frozen the browser in the background for some minutes, and friends got silence until a rejoin; an unplugged headset
+   * ends it anywhere. A hidden page may be refused a capture: then it tries again once shown. Refused there too, the call
+   * goes on as one joined without a microphone, and Unmute asks again.
+   */
+  let micReopening = false;
+  function watchMicrophone(track: MediaStreamTrack): void {
+    // The property, not a listener: Firefox hands an `ended` dispatched by a script (the hook below does) to it alone.
+    track.onended = () => { if (track === voiceTrack) void microphoneEnded(track); };
+  }
+  async function microphoneEnded(track: MediaStreamTrack): Promise<void> {
+    if (micReopening) return;
+    micReopening = true;
+    const hidden = document.hidden;
+    let reopened = false;
+    try { reopened = await reopenMicrophone(microphoneConstraints()); } finally { micReopening = false; }
+    posthog.capture('microphone_ended', { hidden, reopened });
+    if (reopened || voiceTrack !== track) return;
+    if (document.hidden) return; // again once shown
+    if (hidden) { void microphoneEnded(track); return; } // asked while hidden and shown since: ask again now
+    stopMicTest('failed', true);
+    closeMicrophone();
+    setMicProblem('The microphone stopped.');
+    room.declare({ t: 'mute', muted: true });
+  }
+  const onMicShown = () => { if (!document.hidden && voiceTrack?.readyState === 'ended') void microphoneEnded(voiceTrack); };
+  document.addEventListener('visibilitychange', onMicShown);
   const micProblemOf = (e: unknown): string =>
     e instanceof Error && e.name === 'NotAllowedError' ? 'Microphone access was denied.'
     : e instanceof Error && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'No microphone found.'
@@ -530,7 +559,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     localStream = await navigator.mediaDevices.getUserMedia({ audio: c });
     micOpenedWith = JSON.stringify(c);
     voiceTrack = localStream.getAudioTracks()[0] ?? null;
-    if (voiceTrack) voiceTrack.enabled = !muted();
+    if (voiceTrack) { voiceTrack.enabled = !muted(); watchMicrophone(voiceTrack); }
     const ctx = callContext();
     // With the microphone live, Chromium and Firefox let the context run without a gesture (research: rejoin without a click).
     if (ctx.state === 'suspended') audioRestart!.startAgain();
@@ -2266,6 +2295,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     window.removeEventListener('pagehide', onPageHide);
     navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
     document.removeEventListener('visibilitychange', onTestHidden);
+    document.removeEventListener('visibilitychange', onMicShown);
     clearInterval(statsTimer);
     clearInterval(voiceTimer);
     clearInterval(clockTimer);
