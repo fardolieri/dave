@@ -1,6 +1,6 @@
 # 112 · What a phone whose screen went dark does to the page, the call and the rooms
 
-Status: open; step 1 live (PR #249), step 2 under way (`probe/chrome-android`)
+Status: open; step 1 live (PR #249), step 2 under way (`probe/chrome-android`), step 3: rooms retry on show (PR #250, live), an ended microphone opened again (`voice/mic-ended`)
 Type: research
 
 ## The question
@@ -49,3 +49,15 @@ within 10 s and came back 4 s after the screen came on (being checked: the emula
 the screen goes). Doze forced for 10 min: every socket try failed (1006 after 10 s), and once the screen came on the
 rooms were let in 11 and 19 s later, waiting out their backoff: fixed on `sockets/retry-on-show`, a room backing off
 tries at once when the page is shown.
+
+2026-12-12, probe runs 48969744248 to 48975455671, same emulator. The call breaking with the screen off happens on
+cellular too: not the Wi-Fi's power saving. Sent to the home screen (screen on) in a call, Alice sent no packets at once
+and Bob saw her unreachable; after 6 min there the page did not run for 300 s with no `freeze` event (the Android process
+freezer, not Chrome's), the server closed its sockets (4003), and everything reconnected once she came back, but she
+sent nothing for the rest of the run: her microphone track had ended as the process thawed (`ended` at 377 s, right
+after the 301 s gap), and nothing opened it again. Rejoined fresh, the same 1 min away (home or screen off) left voice
+flowing. The last run's call never came up even before anything was hidden (ICE stuck between the emulator and the
+runner), so its voice numbers say nothing; its microphone ending stands. Fixed on `voice/mic-ended`: a microphone that
+ends in a call is opened again at once, or once the page is shown should a hidden page be refused, else the call goes
+on muted and Unmute asks again. Still open from the probe: why the call's connection fails within 10 s of the screen
+going off on the emulator (to check on a real phone before fixing anything).
