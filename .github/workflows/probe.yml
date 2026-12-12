@@ -1,0 +1,69 @@
+name: probe-chrome-android
+# Throwaway (ticket 112: what a phone whose screen goes dark does to the page): Chrome for Android in an emulator,
+# against a local build of the app served on the runner, in a call with a headless Chromium on the runner. Each scenario
+# turns the phone's screen off for some minutes (plain, Doze forced, the network cut) and records what the page saw.
+# Writes no status and gates nothing; what it saw goes to an artifact. The branch holds no app, so the app's own
+# workflows do not run on it.
+on:
+  push:
+    branches: ['probe/**']
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Scenario names, comma separated (empty: all)'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The app under the probe: a branch, a tag or a commit of this repository.
+  APP_REF: telemetry/page-back
+  SCENARIOS: ${{ inputs.scenarios }}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.APP_REF }}
+          path: app
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - run: PLAYWRIGHT_SKIP_BROWSER_GC=1 pnpm exec playwright install --with-deps chromium
+        working-directory: app
+      - run: CLOUDFLARE_ENV=e2e VITE_E2E=1 pnpm build
+        working-directory: app
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash probe/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: out/
