@@ -90,6 +90,36 @@ const RECORDER = `(() => {
       this.addEventListener('close', (e) => { add('ws-close', { id, room, code: e.code, clean: e.wasClean, visible: document.visibilityState }); save(); });
     }
   };
+  // The microphone's tracks, the AudioContexts, and the app's own warnings: what stops the voice going out.
+  const md = navigator.mediaDevices;
+  const gum = md.getUserMedia.bind(md);
+  let tn = 0;
+  md.getUserMedia = async (c) => {
+    const stream = await gum(c);
+    for (const t of stream.getTracks()) {
+      const id = ++tn;
+      (window.__probeTracks ??= []).push(t);
+      add('track', { id, kind: t.kind, label: t.label.slice(0, 40) });
+      for (const ev of ['mute', 'unmute', 'ended']) t.addEventListener(ev, () => add('track-' + ev, { id, visible: document.visibilityState }));
+    }
+    return stream;
+  };
+  const AC = window.AudioContext;
+  let cn = 0;
+  window.AudioContext = class extends AC {
+    constructor(...a) {
+      super(...a);
+      const id = ++cn;
+      (window.__probeCtx ??= []).push(this);
+      add('ctx-new', { id, state: this.state });
+      this.addEventListener('statechange', () => add('ctx', { id, state: this.state, visible: document.visibilityState }));
+      this.addEventListener('error', () => add('ctx-error', { id }));
+    }
+  };
+  for (const level of ['warn', 'error']) {
+    const orig = console[level].bind(console);
+    console[level] = (...a) => { add('console-' + level, { text: a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? x.message : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(' ').slice(0, 200) }); orig(...a); };
+  }
   const PC = window.RTCPeerConnection;
   let p = 0;
   window.RTCPeerConnection = class extends PC {
@@ -133,9 +163,12 @@ async function voiceFlow(ms = 5000) {
 const STATE = `(() => {
   const banner = document.querySelector('.banner')?.textContent?.trim() ?? null;
   const composer = document.querySelector('.chat-field > textarea');
+  const senders = (window.__probePcs ?? []).filter((pc) => pc.connectionState !== 'closed').flatMap((pc) => pc.getSenders().map((x) => x.track ? x.track.kind + ':' + x.track.readyState + (x.track.muted ? ':muted' : '') + (x.track.enabled ? '' : ':disabled') : 'none'));
+  const contexts = (window.__probeCtx ?? []).map((c) => c.state);
+  const mics = (window.__probeTracks ?? []).map((t) => t.kind + ':' + t.readyState + (t.muted ? ':muted' : ''));
   const peers = window.__dave?.peers?.().map((p) => ({ name: p.name, conn: p.conn, ice: p.ice, generation: p.generation, iceRestarts: p.iceRestarts })) ?? null;
   return { visible: document.visibilityState, discarded: document.wasDiscarded === true, banner, connected: !!composer && !composer.disabled && !/Connecting|Reconnecting|unavailable/.test(banner ?? ''),
-    inCall: !!document.querySelector('button.leave, button.room-leave'), peers, standalone: matchMedia('(display-mode: standalone)').matches, touch: matchMedia('(pointer: coarse)').matches,
+    inCall: !!document.querySelector('button.leave, button.room-leave'), peers, senders, contexts, mics, standalone: matchMedia('(display-mode: standalone)').matches, touch: matchMedia('(pointer: coarse)').matches,
     network: navigator.connection ? [navigator.connection.type, navigator.connection.effectiveType] : null, ua: navigator.userAgent };
 })()`;
 const state = () => evaluate(STATE);
@@ -163,6 +196,10 @@ const SCENARIOS = [
   // A call with the page in view all along: what the voice does when nothing happens.
   { name: 'call-baseline-60s', call: true, off: 60, how: 'none' },
   { name: 'call-home-6min', call: true, off: 360, how: 'home' },
+  // Each joined afresh, so what one did to the voice does not carry into the next.
+  { name: 'call-home-1min', call: true, fresh: true, off: 60, how: 'home' },
+  { name: 'call-screen-1min', call: true, fresh: true, off: 60 },
+  { name: 'call-screen-20s', call: true, fresh: true, off: 20 },
   { name: 'idle-1min', call: false, off: 60 },
   { name: 'idle-6min', call: false, off: 360 },
   { name: 'call-6min', call: true, off: 360 },
@@ -246,7 +283,12 @@ for (const sc of SCENARIOS) {
   if (sc.setup) await sleep(15_000);
   // In or out of the call as the scenario has it, settled.
   const s0 = await state();
-  if (sc.call && !s0.inCall) { await press('.callstrip button.join, section.room.selected button.join'); }
+  if (sc.call && sc.fresh && s0.inCall) {
+    await press('.callstrip button.leave, button.room-leave, section.room.selected button.leave');
+    await until('out of the call', async () => !(await state()).inCall, 15_000);
+    await sleep(3000);
+  }
+  if (sc.call && !(await state()).inCall) { await press('.callstrip button.join, section.room.selected button.join'); }
   if (!sc.call && s0.inCall) { await press('.callstrip button.leave, button.room-leave, section.room.selected button.leave'); }
   if (sc.call) await until('the call up', async () => { const s = await state(); return s.inCall && s.peers?.length && s.peers.every((p) => p.conn === 'direct' || p.conn === 'relayed'); }, 90_000);
   await until('the room connected', async () => (await state()).connected);
@@ -293,7 +335,7 @@ for (const sc of SCENARIOS) {
   if (voiceAfter) note('voice a minute after', voiceAfter);
   const after = await state().catch((e) => ({ error: String(e) }));
   const pageBack = await evaluate('window.__davePageBack ?? null').catch((e) => String(e));
-  const log = await evaluate(`(window.__probeLog ?? []).filter((e) => e.t >= ${mark})`).catch(() => null)
+  const log = await evaluate(`(window.__probeLog ?? []).filter((e) => e.t >= ${mark - 30000})`).catch(() => null)
     ?? await evaluate(`JSON.parse(localStorage.getItem('probe.log') ?? '[]').filter((e) => e.t >= ${mark})`).catch((e) => String(e));
   const bobPeers = await bob.evaluate(() => window.__dave?.peers?.().map((p) => ({ name: p.name, conn: p.conn, generation: p.generation, iceRestarts: p.iceRestarts })) ?? null).catch(() => null);
   const result = { name: sc.name, scenario: sc, before, atWake, after, voiceAtWake, voiceAfter, pageBack, bobPeers, wokeAfterMs: woke - mark, log };
@@ -301,7 +343,7 @@ for (const sc of SCENARIOS) {
   writeFileSync(`${OUT}/${sc.name}.json`, JSON.stringify(result, null, 2));
   note('after', after);
   note('page_back', pageBack);
-  const summary = Array.isArray(log) ? log.filter((e) => e.type !== 'ice').map((e) => `${Math.round((e.t - mark) / 1000)}s ${e.type}${e.state ? ` ${e.state}` : ''}${e.code ? ` ${e.code}` : ''}${e.room ? ` ${e.room}` : ''}${e.wall ? ` wall ${e.wall} mono ${e.mono}` : ''}`) : log;
+  const summary = Array.isArray(log) ? log.filter((e) => e.type !== 'ice').map((e) => `${Math.round((e.t - mark) / 1000)}s ${e.type}${e.state ? ` ${e.state}` : ''}${e.code ? ` ${e.code}` : ''}${e.room ? ` ${e.room}` : ''}${e.id && e.type.startsWith('track') ? ` #${e.id}` : ''}${e.text ? ` ${e.text}` : ''}${e.wall ? ` wall ${e.wall} mono ${e.mono}` : ''}`) : log;
   note('log', ...(Array.isArray(summary) ? summary.map((l) => `\n    ${l}`) : [summary]));
   screen(`${sc.name}-after`);
   for (const act of sc.teardown ?? []) ACTIONS[act]();

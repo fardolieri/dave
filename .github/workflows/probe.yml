@@ -22,7 +22,7 @@ env:
   # The app under the probe: a branch, a tag or a commit of this repository.
   APP_REF: master
   # The scenarios to run (probe/drive.mjs), comma separated; empty runs them all.
-  SCENARIOS: ${{ inputs.scenarios || 'call-baseline-60s,call-6min,call-home-6min,call-20s' }}
+  SCENARIOS: ${{ inputs.scenarios || 'call-baseline-60s,call-home-1min,call-screen-1min,call-screen-20s' }}
 jobs:
   probe:
     # The emulator with no sound device (as before) and with its default one: Chrome may treat a page that cannot play
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sound: [none, default]
+        sound: [none]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
