@@ -314,6 +314,44 @@ test('a hidden page lets the room on screen in again at once, and the others onc
   await expect.poll(() => welcomed(from), { timeout: 20_000, message: 'every room let in again, the page still hidden' }).toBe(rooms.length);
 });
 
+test('regression: a page shown again tries its room at once, not after the wait its tries while hidden grew to', async ({ crowd }) => {
+  // Chrome for Android in an emulator, 2026-12-12 (ticket 112, probe/chrome-android): ten minutes in Doze with the screen
+  // off, every try of the rooms failed, and once the screen came on they waited out the backoff their failed tries had
+  // grown to: let in 11 and 19 s after the page was shown, "Server unavailable" meanwhile. Here the page is hidden as in
+  // the soak run, and the server stays away for four tries: the next would come 8 to 16 s later.
+  const alice = await crowd.open('Alice');
+  const hide = (hidden: boolean) => alice.page.evaluate((hidden) => {
+    Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }, hidden);
+  await hide(true);
+  await alice.wire.cut();
+  await expect.poll(() => alice.wire.refused, { timeout: 30_000, message: 'four tries refused' }).toBe(4);
+  alice.wire.restore();
+  await hide(false);
+  await alice.connected(4_000);
+});
+
+test('regression: a page shown while the network is not back yet tries its room again within seconds, not after the long wait', async ({ crowd }) => {
+  // A phone leaving Doze may show the page a moment before its network is let through again: the try at once fails, and
+  // the next must not wait as long as the failed tries while hidden had grown the wait to (15 to 30 s here). Found in
+  // review of the fix above.
+  const alice = await crowd.open('Alice');
+  const hide = (hidden: boolean) => alice.page.evaluate((hidden) => {
+    Object.defineProperty(document, 'visibilityState', { value: hidden ? 'hidden' : 'visible', configurable: true });
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }, hidden);
+  await hide(true);
+  await alice.wire.cut();
+  await expect.poll(() => alice.wire.refused, { timeout: 30_000, message: 'four tries refused' }).toBe(4);
+  await hide(false);
+  await expect.poll(() => alice.wire.refused, { timeout: 4_000, message: 'tried at once as it was shown, and refused' }).toBeGreaterThanOrEqual(5);
+  alice.wire.restore();
+  await alice.connected(6_000);
+});
+
 test('an app script cut off on the first load is loaded again, and the room connects', async ({ crowd }) => {
   // Preview run of PR #72, 2026-10-16 (presence.spec.ts, Chromium, run 38939823521): the connection was reset under the
   // app's script, nothing ran, and Alice's page stayed empty (ticket 58). Here the first fetch of the script is reset.
