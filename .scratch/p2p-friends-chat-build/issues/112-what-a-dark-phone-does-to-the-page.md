@@ -1,6 +1,6 @@
 # 112 · What a phone whose screen went dark does to the page, the call and the rooms
 
-Status: open; step 1 done on `t3/phone-pwa-blackout-emulation`
+Status: open; step 1 live (PR #249), step 2 under way (`probe/chrome-android`)
 Type: research
 
 ## The question
@@ -39,3 +39,13 @@ are told by the friends' phones, and the emulator answers only the lifecycle que
 first: `sockets_lost` against `hidden_ms` and `asleep_ms`; `in_call` against `in_call_at_show` and `peers_back_ms` (does a
 call survive the screen going dark); `rooms_in_at_show` near `rooms` with `sockets_lost_after` above 0 (sockets the page
 still took for alive as it was shown).
+
+## Comments
+
+2026-12-12, probe run 48965011749 (`probe/chrome-android`, Android 16 emulator, Chrome 133, charging, no CPU suspend so
+`asleep_ms` is 0 there): screen off out of a call, the page was throttled to a timer a minute and frozen at 5 min, its
+sockets held. In a call it was neither, its sockets held, but the call's connection to the friend on the runner failed
+within 10 s and came back 4 s after the screen came on (being checked: the emulated Wi-Fi turns on its power saving as
+the screen goes). Doze forced for 10 min: every socket try failed (1006 after 10 s), and once the screen came on the
+rooms were let in 11 and 19 s later, waiting out their backoff: fixed on `sockets/retry-on-show`, a room backing off
+tries at once when the page is shown.

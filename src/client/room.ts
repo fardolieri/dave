@@ -165,7 +165,17 @@ function watchSteady(): void {
   if (due <= 0) letGo();
   else steadyTimer = setTimeout(watchSteady, due);
 }
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') letGo(); });
+/**
+ * Rooms waiting out the backoff after a lost socket: each one's way to try at once. A page shown again tries them all then,
+ * and not after the wait their failed tries grew to while it was hidden: a phone ten minutes in Doze, every try failing,
+ * let its rooms in 11 and 19 s after the screen came on (ticket 112, Chrome for Android in an emulator).
+ */
+const backingOff = new Set<() => void>();
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  letGo();
+  for (const now of [...backingOff]) now();
+});
 /** One socket's life, for `server_socket_closed`: when the Room let it in, when its last frame came. */
 type Life = { welcomedAt: number | null; frameAt: number | null };
 
@@ -1572,7 +1582,19 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     setStatus(down >= UNAVAILABLE_AFTER_MS ? { kind: 'unavailable', since: downSince } : { kind: 'reconnecting', since: downSince });
     const delay = Math.min(BACKOFF_MAX_MS, 1000 * 2 ** attempt) * (0.5 + Math.random() / 2);
     attempt++;
-    reconnectTimer = setTimeout(again, delay);
+    reconnectTimer = setTimeout(() => { backingOff.delete(tryNow); again(); }, delay);
+    backingOff.add(tryNow);
+  }
+  /**
+   * The wait after a lost socket cut short: the page was shown again (`backingOff`). Should this try fail too (a phone out
+   * of Doze may show the page a moment before its network is back), the next ones come a second or two after, as after a
+   * first loss, not after the wait the failed tries while hidden had grown to.
+   */
+  function tryNow(): void {
+    backingOff.delete(tryNow);
+    clearTimeout(reconnectTimer);
+    attempt = Math.min(attempt, 1);
+    if (!stopped) open();
   }
 
   const eager = opts.eager ?? opts.shown;
@@ -1620,6 +1642,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     clearTimeout(probeTimer);
     probes.delete(probeHere);
     heldBack.delete(open);
+    backingOff.delete(tryNow);
     leaders.delete(leads);
     // After the rest of a disposal: every room of a workspace going away (another tab took over) leaves `heldBack` first,
     // and none of them is opened only to be closed again in the same pass.
