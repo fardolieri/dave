@@ -172,7 +172,7 @@ bob.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') a
 await bob.goto(ORIGIN);
 await bob.locator('.chat-field > textarea').waitFor({ timeout: 60_000 }).catch((e) => note('Bob not connected', String(e)));
 await bob.locator('section.room.selected button.join').click({ timeout: 30_000 }).catch((e) => note('Bob could not join', String(e)));
-note('Bob in the call', await bob.locator('section.room.selected button.leave, section.room.selected button.room-leave').count() > 0);
+note('Bob in the call', await bob.locator('section.room.selected button.leave, section.room.selected button.room-leave').first().waitFor({ timeout: 30_000 }).then(() => true, () => false));
 
 // The phone: a tab on the app's origin, seeded, reloaded with the recorder in place.
 await fetch(`${DEVTOOLS}/json/new?${ORIGIN}/`, { method: 'PUT' }).then((r) => r.text()).then((t) => note('tab', t.slice(0, 200)), (e) => note('no new tab', String(e)));
@@ -181,6 +181,13 @@ cdp = await attach();
 if (!cdp) { note('no page to drive'); await browser.close(); process.exit(0); }
 await cdp.send('Runtime.enable');
 await cdp.send('Page.enable');
+note('the phone shows', await evaluate('[location.href, document.title, document.readyState]').catch((e) => String(e)));
+screen('first-load');
+if (!(await evaluate('location.origin').catch(() => '')).startsWith(ORIGIN)) {
+  await cdp.send('Page.navigate', { url: `${ORIGIN}/` });
+  await sleep(8000);
+  note('after navigating', await evaluate('[location.href, document.title]').catch((e) => String(e)));
+}
 await evaluate(SEED(room, 'Alice'));
 await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
 await cdp.send('Page.reload', {});

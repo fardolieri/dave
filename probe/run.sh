@@ -8,15 +8,18 @@ main() {
   (cd app && exec pnpm exec vite preview --host 0.0.0.0 --port 4179 --strictPort) > out/server.log 2>&1 &
   for _ in $(seq 90); do curl -sf -o /dev/null http://localhost:4179/ && break; sleep 1; done
   curl -sf -o /dev/null http://localhost:4179/ || { echo "the app's server did not come up"; tail -50 out/server.log; return; }
-  adb reverse tcp:4179 tcp:4179
-
   adb shell pm list packages | grep -iE "chrome|webview"
   adb shell dumpsys package com.android.chrome | grep -m2 -E "versionName|versionCode"
   adb shell pm list packages | grep -q com.android.chrome || { echo "no Chrome in this image"; return; }
   # As Playwright's Android support starts Chrome: no first-run screens, a fake microphone with no prompt. The command
   # line file is read for the debug app.
+  # adb root restarts adbd, which drops every reverse: the app's port is reversed after it.
   adb root || true
   sleep 3
+  adb wait-for-device
+  adb reverse tcp:4179 tcp:4179
+  adb reverse --list
+  adb shell 'printf "GET / HTTP/1.0\r\n\r\n" | nc -w 5 localhost 4179 | head -1'
   echo "_ --disable-fre --no-default-browser-check --no-first-run --use-fake-ui-for-media-stream --use-fake-device-for-media-stream" > /tmp/chrome-command-line
   adb push /tmp/chrome-command-line /data/local/tmp/chrome-command-line
   adb shell chmod 644 /data/local/tmp/chrome-command-line
