@@ -136,8 +136,11 @@ const RECORDER = `(() => {
 
 /** Voice packets so far, of the page's connections still open: sent and received. */
 const VOICE = `(async () => {
-  let sent = 0, received = 0;
+  let sent = 0, received = 0, senderFrames = 0, micFrames = 0;
+  const frames = (t) => { try { return t?.stats?.deliveredFrames ?? 0; } catch { return 0; } };
+  for (const t of window.__probeTracks ?? []) if (t.readyState === 'live') micFrames += frames(t);
   for (const pc of window.__probePcs ?? []) {
+    if (pc.connectionState !== 'closed') for (const x of pc.getSenders()) if (x.track?.kind === 'audio') senderFrames += frames(x.track);
     if (pc.connectionState === 'closed') continue;
     for (const r of (await pc.getStats()).values()) {
       if (r.kind !== 'audio') continue;
@@ -145,7 +148,7 @@ const VOICE = `(async () => {
       if (r.type === 'inbound-rtp') received += r.packetsReceived ?? 0;
     }
   }
-  return { sent, received };
+  return { sent, received, senderFrames, micFrames };
 })()`;
 const PC_KEEPER = () => {
   const PC = window.RTCPeerConnection;
@@ -157,7 +160,7 @@ async function voiceFlow(ms = 5000) {
   await sleep(ms);
   const a1 = await evaluate(VOICE).catch(() => null), b1 = await bob.evaluate(VOICE).catch(() => null);
   const d = (x, y, k) => (x && y ? y[k] - x[k] : null);
-  return { aliceSent: d(a0, a1, 'sent'), bobReceived: d(b0, b1, 'received'), bobSent: d(b0, b1, 'sent'), aliceReceived: d(a0, a1, 'received'), ms };
+  return { aliceSent: d(a0, a1, 'sent'), bobReceived: d(b0, b1, 'received'), bobSent: d(b0, b1, 'sent'), aliceReceived: d(a0, a1, 'received'), aliceSenderFrames: d(a0, a1, 'senderFrames'), aliceMicFrames: d(a0, a1, 'micFrames'), ms };
 }
 
 const STATE = `(() => {
@@ -200,6 +203,8 @@ const SCENARIOS = [
   { name: 'call-home-1min', call: true, fresh: true, off: 60, how: 'home' },
   { name: 'call-screen-1min', call: true, fresh: true, off: 60 },
   { name: 'call-screen-20s', call: true, fresh: true, off: 20 },
+  { name: 'call-home-6min-fresh', call: true, fresh: true, off: 360, how: 'home' },
+  { name: 'call-screen-6min-fresh', call: true, fresh: true, off: 360 },
   { name: 'idle-1min', call: false, off: 60 },
   { name: 'idle-6min', call: false, off: 360 },
   { name: 'call-6min', call: true, off: 360 },
