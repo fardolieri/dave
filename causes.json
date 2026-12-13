@@ -406,5 +406,9 @@
  {
   "match": "^resilience\\.spec\\.ts › regression: an ICE restart whose offer went unanswered does not hold back the next one, and the call comes back \\| Alice waits for an answer$",
   "ticket": "114"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown(, while still asking)? \\| Bob hears Alice again",
+  "ticket": "115"
  }
 ]
