@@ -451,6 +451,32 @@ test('Kino\'s house lights are on with nobody sharing, go down under a share and
   expect(await endless(page), 'and still stand still with reduced motion').toEqual([]);
 });
 
+// A narrow viewport crops the approaches off. In the full picture the planks should run into the
+// trees on both banks. A whole plank (six columns) used to go black at either end.
+test('Pixel grove on a wide screen has planks all the way to both banks', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { viewport: { width: 2560, height: 1080 } });
+  await pickTheme(page, 'fd-pixel-grove');
+  const gaps = await page.locator('.ambient').evaluate(async (el) => {
+    const url = getComputedStyle(el, '::before').backgroundImage.match(/url\("([^"]+)"\)/)![1]!;
+    const scene = await createImageBitmap(await (await fetch(url)).blob());
+    const ctx = new OffscreenCanvas(scene.width, scene.height).getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(scene, 0, 0);
+    scene.close();
+    function longestGap(left: number, right: number, top: number) {
+      let gap = 0, longest = 0;
+      for (let x = left; x <= right; x++) {
+        const { data } = ctx.getImageData(x, top, 1, 13);
+        const wood = data.some((r, i) => i % 4 === 0 && r > data[i + 1]! && r > data[i + 2]!);
+        gap = wood ? 0 : gap + 1;
+        longest = Math.max(longest, gap);
+      }
+      return longest;
+    }
+    return { left: longestGap(41, 87, 80), right: longestGap(268, 287, 69) };
+  });
+  expect(Math.max(gaps.left, gaps.right), JSON.stringify(gaps)).toBeLessThan(6);
+});
+
 // The theme tour sees the empty bridge. Step through a visit on the browser's own clock: a timing
 // function on a separate keyframe at the same offset once left the stag invisible for the whole walk.
 test('Pixel grove blooms and changes colour as the stag crosses the bridge', async ({ crowd }) => {
