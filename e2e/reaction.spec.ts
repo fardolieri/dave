@@ -260,6 +260,39 @@ test('under a pointer the bar is the picker\'s button alone, halfway down the li
   expect(await chips(alice, 'Test')).toEqual([]);
 });
 
+test('under a pointer, while a line\'s picker is open the line keeps its whole bar, and no other line\'s bar comes up', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: { width: 1600, height: 800 } });
+  await alice.say('Test');
+  await alice.say('the newest');
+  const line = lineOf(alice, 'the newest');
+  const other = lineOf(alice, 'Test');
+  const thumb = line.getByRole('button', { name: 'React with 👍', exact: true });
+  await openBar(line);
+  const more = (await line.locator('.react-more').boundingBox())!;
+  await line.locator('.react-more').click();
+  const picker = chatOf(alice).locator('.emoji-picker');
+  await expect(picker).toBeVisible();
+  // It comes up just over the line's button (review, 2026-12-13: it came up in the window's corner).
+  const card = (await picker.boundingBox())!;
+  expect(card.x, 'left edges aligned').toBeCloseTo(more.x, 0);
+  expect(more.y - (card.y + card.height), 'just over the button').toBeCloseTo(8, 0);
+  // Over the picker the line's bar stays up, whole (owner, 2026-12-13: it went away as the pointer went into the picker).
+  const first = picker.locator('.emoji-grid button').first();
+  const emoji = (await first.textContent())!;
+  await first.hover();
+  await expect(thumb).toBeVisible();
+  // Over another line no bar comes up there (owner, 2026-12-13: its picker's button did), and this one stays whole.
+  await other.hover({ position: { x: 4, y: 4 } });
+  await expect(other.locator('.react-more')).toBeHidden();
+  await expect(thumb).toBeVisible();
+  // An emoji picked goes under the line the picker is for; then a line under the pointer has its bar again.
+  await first.click();
+  await expect(picker).toBeHidden();
+  expect((await chips(alice, 'the newest')).map((c) => c.split(' ')[0])).toEqual([emoji]);
+  await other.hover({ position: { x: 4, y: 4 } });
+  await expect(other.locator('.react-more')).toBeVisible();
+});
+
 test('ADR 0011: a reaction in a private conversation shows by who put it there, and stays out of the room', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
