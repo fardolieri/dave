@@ -483,41 +483,65 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
   const { page } = await crowd.open('Alice', { viewport: DESKTOP });
   await pickTheme(page, 'fd-pixel-grove');
   const visit = page.locator('.ambient > i').nth(3);
-  // The animation runs even if its pictures are missing. Decode the cooler palette, the flowers and the stag.
+  // The animation runs even if its pictures are missing. Decode the cooler palette, the lanterns, the flowers and the stag.
   // Fetch the bytes directly: Firefox upgrades an Image on the local runner's HTTP address to HTTPS.
   const pictures = await visit.evaluate((el) => Promise.all([
-    getComputedStyle(el.parentElement!.firstElementChild!),
+    getComputedStyle(el.parentElement!.firstElementChild!, '::before'),
+    getComputedStyle(el.parentElement!.firstElementChild!, '::after'),
     getComputedStyle(el, '::before'),
     getComputedStyle(el, '::after'),
-  ].map(async (style) => {
+  ].map(async (style, index) => {
     const url = style.backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
     if (!url) return null;
     const picture = await createImageBitmap(await (await fetch(url)).blob());
     const size = [picture.width, picture.height];
+    // The trees hide part of the stag a second into either end of the walk. Count solid
+    // pixels only, leaving out the reflection and the lights that follow it.
+    const visible: number[] = [];
+    if (index === 3) {
+      const ctx = new OffscreenCanvas(64, 112).getContext('2d', { willReadFrequently: true })!;
+      for (const f of [0, 8, 64, 152, 159]) {
+        ctx.clearRect(0, 0, 64, 112);
+        ctx.drawImage(picture, f % 16 * 64, Math.floor(f / 16) * 112, 64, 112, 0, 0, 64, 112);
+        const { data } = ctx.getImageData(0, 0, 64, 112);
+        visible.push(data.filter((a, i) => i % 4 === 3 && a === 255).length);
+      }
+    }
     picture.close();
-    return size;
+    return { size, visible };
   })));
-  expect(pictures).toEqual([[320, 180], [320, 60], [16 * 64, 10 * 112]]);
+  expect(pictures.map((p) => p?.size)).toEqual([[320, 180], [16 * 176, 10 * 96], [320, 60], [16 * 64, 10 * 112]]);
+  const [start, emerging, clear, disappearing, end] = pictures[3]!.visible;
+  expect([start, end]).toEqual([0, 0]);
+  expect(clear).toBeGreaterThan(250);
+  for (const part of [emerging, disappearing]) {
+    expect(part).toBeGreaterThan(0);
+    expect(part).toBeLessThan(clear! / 2);
+  }
   const frames = await visit.evaluate((el) => {
     const dusk = el.parentElement!.firstElementChild!;
     const visit = [dusk, el].map((layer) => layer.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === 'fd-pixel-grove-visit')!);
     for (const animation of visit) animation.pause();
-    return [0, 183, 188, 189, 197, 201, 508, 908].map((second) => {
+    return [0, 181, 183, 188, 189, 197, 199, 201, 508, 908].map((second) => {
       for (const animation of visit) animation.currentTime = second * 1000 + 60;
       const stag = getComputedStyle(el, '::after');
       return {
         opacity: Number(getComputedStyle(el).opacity) * Number(stag.opacity),
         left: parseFloat(stag.left),
         pose: stag.backgroundPosition,
-        colour: getComputedStyle(dusk).maskImage,
+        colour: getComputedStyle(dusk, '::before').maskImage,
+        lanterns: getComputedStyle(dusk, '::after').backgroundPosition,
         strength: Number(getComputedStyle(dusk).opacity),
         flowers: getComputedStyle(el, '::before').maskImage,
       };
     });
   });
-  expect(frames.map((f) => f.opacity)).toEqual([0, 1, 1, 1, 1, 0, 1, 1]);
-  expect(frames.map((f) => f.strength)).toEqual(frames.map((f) => f.opacity));
-  const [, arriving, middle, looking, leaving] = frames;
+  expect(frames.map((f) => f.opacity)).toEqual([0, 1, 1, 1, 1, 1, 1, 0, 1, 1]);
+  expect(frames.map((f) => f.lanterns)).toEqual(frames.map((f) => f.pose));
+  expect(frames.map((f) => f.strength)).toEqual([0, expect.closeTo(2 / 3), 1, 1, 1, 1, expect.closeTo(2 / 3), 0, 1, 1]);
+  const [, entering, arriving, middle, looking, leaving, exiting] = frames;
+  expect(entering!.left).toBeLessThan(arriving!.left);
+  expect(leaving!.left).toBeLessThan(exiting!.left);
   expect(arriving!.left).toBeLessThan(middle!.left);
   expect(middle!.left).toBe(looking!.left);
   expect(middle!.pose).not.toBe(looking!.pose);

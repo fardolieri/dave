@@ -29,7 +29,7 @@
    in the emoji face (styles.css) */
 :is(button, select, textarea, input) { font-family: inherit; }
 :is(h1, h2, h3, button:not(.link, .msg-acts button), .room-title, .msg-from, .unread, .new, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-family: var(--pg-pixel); text-transform: uppercase; letter-spacing: 1px; }
-.room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--warn); font-size: 14px; font-weight: 400; }
+.room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-link); font-size: 14px; font-weight: 400; }
 .msg-from:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-pool); font-weight: 400; }
 :is(.unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 7px; }
 /* headings and names at the sizes that fall on the face's grid, whatever the app gives them */
@@ -127,21 +127,31 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(3 11 17 / .07) 35%, rgb(3 11 17 / .15) 62%, rgb(3 11 17 / .61)); }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { background: url(./pixel-grove/life.png) 0 0 / 800% 400% no-repeat;
   animation: fd-pixel-grove-life 2s steps(8) infinite, fd-pixel-grove-lives 8s steps(4) infinite; animation-play-state: var(--ambient-play); }
-/* One clock for the cooler colours, the flowers and the stag. Match the 160 frames in draw-pixel-grove.mjs:
-   eight beats to appear, 48 walking, 16 looking up, 80 walking, eight to disappear. */
+/* One clock for the cooler colours, the lanterns, the flowers and the stag. Match the 160 frames in draw-pixel-grove.mjs:
+   64 beats walking out of the woods, 16 looking up, 80 walking back into the trees. */
 .ambient > i:is(:nth-child(1), :nth-child(4)) {
   left: var(--pg-left); top: var(--pg-top); width: calc(320 * var(--pg-px)); height: calc(180 * var(--pg-px));
   animation: fd-pixel-grove-visit 1000s step-end infinite; animation-play-state: var(--ambient-play);
-  --step: calc(clamp(0, var(--pg-frame) - 8, 48) + clamp(0, var(--pg-frame) - 72, 80));
-  --x: calc(var(--pg-px) * (72 + round(1.5 * var(--step), 1)));
+  --step: calc(min(var(--pg-frame), 64) + max(0, var(--pg-frame) - 80));
+  --x: calc(var(--pg-px) * (16 + 2 * var(--step)));
   --fade: min(var(--pg-frame), 160 - var(--pg-frame));
-  opacity: calc(var(--fade) / 12);
 }
+/* Only the light and flowers fade. The trees hide the stag at either end of the walk. */
+.ambient > i:nth-child(1), .ambient > i:nth-child(4)::before { opacity: calc(var(--fade) / 12); }
+.ambient > i:nth-child(4) { opacity: min(1, var(--fade)); }
 /* Swap the palette under the ripples and the chat's dark veil. */
-.ambient > i:nth-child(1) {
+.ambient > i:nth-child(1)::before {
+  content: ''; position: absolute; inset: 0;
   background: url(./pixel-grove/dusk.png) 0 0 / 100% 100% no-repeat;
   --cool: radial-gradient(ellipse 52% 72% at var(--x) 40%, black 12%, rgb(0 0 0 / .78) 44%, transparent);
   -webkit-mask: var(--cool); mask: var(--cool);
+}
+/* The fireflies light the lanterns in turn. Keep their glow outside the moving mask
+   so both stay alight while the stag stops to look up. */
+.ambient > i:nth-child(1)::after {
+  content: ''; position: absolute; left: calc(88 * var(--pg-px)); top: calc(40 * var(--pg-px));
+  width: calc(176 * var(--pg-px)); height: calc(96 * var(--pg-px));
+  background: url(./pixel-grove/lanterns.png) no-repeat 0 0 / 1600% 1000%;
 }
 /* The boughs open in a wave from the left. Hold the full bloom while the stag looks up,
    then let the green return behind it as it leaves. */
@@ -157,9 +167,10 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
   content: ''; position: absolute; left: calc(var(--x) - 32 * var(--pg-px)); top: calc(24 * var(--pg-px));
   width: calc(64 * var(--pg-px)); height: calc(112 * var(--pg-px));
   background: url(./pixel-grove/stag.png) no-repeat 0 0 / 1600% 1000%;
+}
+.ambient > i:is(:nth-child(1), :nth-child(4))::after {
   background-position-x: calc(mod(var(--pg-frame), 16) * 100% / 15);
   background-position-y: calc(round(down, var(--pg-frame) / 16, 1) * 100% / 9);
-  opacity: calc((var(--fade) - 4) / 10);
 }
 @media (prefers-reduced-motion: reduce) { .ambient > i:is(:nth-child(1), :nth-child(4)) { display: none; } }
 .ambient > i:nth-child(n+5) { display: none; }
