@@ -279,7 +279,9 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
     .msg-acts .react-more { order: 1; }
   }
 }
-.msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; }
+/* The emoji in an emoji face, unspaced: a button sets its text in the middle as its face lays it out, and in a theme's
+   (a pixel one, spaced out) they sat up to 2px low and to the left (owner, 2026-12-13). */
+.msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; letter-spacing: 0; }
 .msg-acts button.mine { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 @media (hover: hover) { .msg-acts button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
 .msg-acts .react-more { color: var(--dim); }

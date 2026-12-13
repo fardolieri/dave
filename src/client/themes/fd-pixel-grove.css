@@ -25,9 +25,10 @@
   font-family: system-ui, sans-serif; color-scheme: dark;
 }
 
-/* type: the pixel face, in capitals, for what labels; what people write stays in the plain face */
+/* type: the pixel face, in capitals, for what labels; what people write stays in the plain face, and a line's emoji bar
+   in the emoji face (styles.css) */
 :is(button, select, textarea, input) { font-family: inherit; }
-:is(h1, h2, h3, button:not(.link), .room-title, .msg-from, .unread, .new, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-family: var(--pg-pixel); text-transform: uppercase; letter-spacing: 1px; }
+:is(h1, h2, h3, button:not(.link, .msg-acts button), .room-title, .msg-from, .unread, .new, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-family: var(--pg-pixel); text-transform: uppercase; letter-spacing: 1px; }
 .room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-size: 14px; font-weight: 400; }
 .msg-from:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-pool); font-weight: 400; }
 :is(.unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 7px; }
