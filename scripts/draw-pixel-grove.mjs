@@ -272,22 +272,29 @@ TAG = 0;
 for (let k = 0; k < 9; k++) { const x = 119 + k * 2 + Math.floor(hash(k, 70) * 2), y = 110 - Math.floor(hash(k, 71) * 4), tall = 5 + Math.floor(hash(k, 72) * 5); for (let t = 0; t < tall; t++) set(x, y - t, t > tall - 3 && k % 2 ? WOOD[4] : FOL[7]); }
 
 // the bridge: old planks laid slantwise, no two ending alike, a rail of posts and rope on either side, its legs in the pond
-// The planks continue into the shade beyond the rail at both ends.
-for (let x = BX0 - 36; x <= BX1 + 18; x++) {
+// Run the deck behind the foreground trunks. In the shade stay on the wood ramp: dimming the
+// planks to near black turned the last few into one solid rectangle in the reduced palette.
+for (let x = 20; x < W - 20; x++) {
   const far = deckY(x);
+  const shade = 1 - smooth(30, 104, x) * smooth(296, 246, x);
   for (let y = far + DECK; y < far + DECK + 3; y++) set(x, y, WOOD[y === far + DECK ? 2 : 1]);
   for (let y = far; y <= far + DECK; y++) {
     const along = x - BX0 + Math.round((y - far) * 0.4), plank = Math.floor(along / 6);
     if (y - far < (hash(plank, 15) < 0.25 ? 1 : 0) || y - far >= DECK + (hash(plank, 14) < 0.3 ? 1 : 0)) continue;
-    set(x, y, ramp(WOOD, along % 6 === 0 ? 0.1 : 0.5 + (hash(plank, 12) - 0.5) * 0.3 + (hash(x, y) - 0.5) * 0.07 + (y - far < 2 ? 0.1 : 0) - (hash(plank, 13) < 0.2 ? 0.12 : 0)));
+    const grain = (hash(plank, 12) - 0.5) * 0.3 + (hash(x, y) - 0.5) * 0.07 - (hash(plank, 13) < 0.2 ? 0.12 : 0);
+    set(x, y, ramp(WOOD, along % 6 === 0 ? 0.1 : 0.5 - 0.16 * shade + grain + (y - far < 2 ? 0.1 : 0)));
   }
-  const shade = smooth(BX0 - 36, BX0 + 5, x) * smooth(BX1 + 18, BX1 - 4, x);
-  for (let y = far; y < far + DECK + 3; y++) dim(x, y, 0.18 + 0.82 * shade);
   // its shadow on what lies under it
   for (let y = far + DECK + 3; y < far + DECK + 9; y++) dim(x, y, 0.62 + (y - far - DECK - 3) * 0.06);
 }
-for (let x = BX0 + 10; x < BX1; x += 42) {
+for (let x = BX0 + 10 - 42; x < BX1; x += 42) {
   const from = deckY(x) + DECK + 3, to = Math.max(from + 6, Math.round(pondAt(x, from + 14) < 1 ? from + 15 + hash(x, 80) * 3 : groundTop(x) + 6));
+  // Braces catch the edge of the deck. A little shadow seats each pile in grass or water.
+  for (const dir of [-1, 1]) for (let k = 0; k < 6; k++) {
+    set(x + 1 + dir * (k + 1), from + 5 - k, WOOD[2]);
+    set(x + 1 + dir * (k + 1), from + 6 - k, WOOD[1]);
+  }
+  for (let dx = -5; dx <= 5; dx++) for (let dy = 0; dy <= 1; dy++) dim(x + 1 + dx, to + dy, 0.4 + 0.09 * Math.abs(dx));
   for (let y = from; y <= to; y++) { set(x, y, WOOD[3]); set(x + 1, y, WOOD[2]); set(x + 2, y, WOOD[1]); }
   for (let y = to + 2; y < to + 12; y++) if (pondAt(x, y) < 1 && y % 2 === 0) { dim(x + Math.round(Math.sin(y)), y, 0.55); dim(x + 1 + Math.round(Math.sin(y)), y, 0.55); }
 }
@@ -301,10 +308,10 @@ function rail(posts, wood, rope) {
   });
 }
 const FAR = [];
-for (let x = BX0 + 6; x <= BX1 - 4; x += 26) FAR.push([x, deckY(x) - 8, deckY(x)]);
+for (let x = BX0 + 6 - 52; x <= BX1; x += 26) FAR.push([x, deckY(x) - 8, deckY(x)]);
 rail(FAR, 3, 4);
 // Two lanterns cast amber pools across the planks and broken trails of light on the water.
-const lamps = [FAR[1], FAR[5]].map(([x, y]) => [x + 7, y - 8]);
+const lamps = [FAR[3], FAR[7]].map(([x, y]) => [x + 7, y - 8]);
 for (const [cx, cy] of lamps) {
   for (let y = -6; y < 8; y++) { set(cx - 7, cy + y, WOOD[4]); set(cx - 6, cy + y, WOOD[2]); }
   for (let dx = -7; dx <= 2; dx++) set(cx + dx, cy - 6, WOOD[3]);
@@ -457,8 +464,15 @@ function stroke(points, colour, paint = set) {
   }
 }
 TAG = RAIL;
-rail([BX0 + 3, BX0 + 82, BX0 + 127, BX1 - 4].map((x) => [x, deckY(x) + DECK - 9, deckY(x) + DECK + 2]), 5, 6);
+rail([51, BX0 + 3, 126, BX0 + 82, BX0 + 127, BX1 - 4].map((x) => [x, deckY(x) + DECK - 9, deckY(x) + DECK + 2]), 5, 6);
 TAG = 0;
+
+// The banks overlap the last boards. Leave a path under the boughs for the stag.
+for (const [x, y, r] of [[34, 96, 11], [46, 99, 9], [58, 99, 6], [287, 88, 10], [274, 90, 6]]) {
+  clump(x, y, r, 1, 6, 900 + x);
+}
+fern(46, 100, 920);
+fern(287, 92, 921);
 
 // the edges fall away into the dark, the foot of the picture most, where the words of the chat lie over it
 function shadeAt(x, y) {
