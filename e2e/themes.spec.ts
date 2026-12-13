@@ -711,6 +711,45 @@ test('regression: in every look a composer of many lines keeps its corners: roun
   expect(rounder).toEqual([]);
 });
 
+// Dec 2026, the owner in fd-pixel-grove: the smile button that comes up over a line under a pointer had round corners in a
+// look of square ones. The bar kept the app's own 10px in every look, and its buttons 8px where a look rounds its buttons
+// by a plain `button` rule. Rounded as the look's own little popover is, the bar is no rounder than the emoji picker it
+// opens beside it, square where that is square, and its buttons fit in its corners. Corners as drawn: a radius past half
+// the box's side draws as half of it.
+test('regression: in every look a line\'s reaction bar is no rounder than its emoji picker, and its buttons no rounder than the bar', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  await alice.say('corners');
+  const line = alice.page.locator('.chat:not([hidden]) .chat-log .msg').first();
+  const corners = () => line.evaluate((msg) => {
+    const drawn = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const r = cs.borderTopLeftRadius;
+      const { width, height } = el.getBoundingClientRect();
+      const side = Math.min(width, height) || parseFloat(cs.height) || 0;
+      return Math.min(r.endsWith('%') ? parseFloat(r) / 100 * side : parseFloat(r), side / 2);
+    };
+    const bar = msg.querySelector('.msg-acts')!;
+    const picker = msg.closest('.chat')!.querySelector('.emoji-picker')!;
+    return {
+      bar: drawn(bar),
+      buttons: Math.max(...[...bar.querySelectorAll('button')].map(drawn)),
+      // Shut, the picker has no box: its radius as written, which never passes half its 380px.
+      picker: parseFloat(getComputedStyle(picker).borderTopLeftRadius),
+    };
+  });
+  const rounder: string[] = [];
+  for (const look of await themeNames(alice.page)) {
+    await pickTheme(alice.page, look);
+    await line.hover({ position: { x: 4, y: 4 } });
+    await line.locator('.react-more').hover();
+    await expect(line.locator('.msg-acts button:not(.react-more)').first(), `${look || 'default'}: the bar opened out`).toBeVisible();
+    const c = await corners();
+    if (c.bar > c.picker) rounder.push(`${look || 'default'}: the bar ${c.bar}px, its picker ${c.picker}px`);
+    if (c.buttons > c.bar) rounder.push(`${look || 'default'}: its buttons ${c.buttons}px in a bar of ${c.bar}px`);
+  }
+  expect(rounder).toEqual([]);
+});
+
 // Nov 2026, the owner: dave ate the CPU in an idle call, and felt laggy, in Kino and in Campfire. A theme's moving
 // background was moved a little in every frame, so the browser drew the whole screen again sixty times a second, and
 // with no graphics card to do it (as on the CI runners and the dev box) that took a core and dropped the page to 10
