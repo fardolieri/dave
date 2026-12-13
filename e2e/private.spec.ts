@@ -92,6 +92,37 @@ test('a private text reaches only its friend, in a conversation of its own, and 
   for (const f of [...alice.wire.log, ...bob.wire.log]) expect(f.frame).not.toMatch(/between us|got it/);
 });
 
+// Owner, 2026-12-13: the log's scrollbar sat 14px in from the window's edge, not where a pointer thrown to the side lands.
+test('the chat log reaches the window\'s edge, its scrollbar there, its lines 14px inside; a private conversation\'s column stays in the middle', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  await crowd.open('Bob');
+  await alice.say('hi');
+  const width = alice.page.viewportSize()!.width;
+  /** Where the chat on screen, its log, the log's first line and the column inside the log and the head end, across. */
+  const across = () => alice.page.locator('.chat:not([hidden])').evaluate((chat) => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const inside = (e: Element) => { const s = getComputedStyle(e); return { left: box(e).left + parseFloat(s.paddingLeft), right: box(e).right - parseFloat(s.paddingRight) }; };
+    const log = chat.querySelector('.chat-log')!, head = chat.querySelector('.private-head');
+    return { chat: box(chat).toJSON() as DOMRect, log: box(log).right, line: box(log.querySelector('.msg')!).right, column: inside(log), head: head && { ...inside(head), end: box(head).right } };
+  });
+  const room = await across();
+  expect(room.log, 'the log reaches the edge').toBe(width);
+  expect(width - room.line, 'its lines 14px inside').toBe(14);
+
+  await openFromOnline(alice, 'Bob');
+  await alice.composer.fill('just us');
+  await alice.composer.press('Enter');
+  await expect(alice.page.locator('.chat.private .chat-log .msg')).toHaveCount(1);
+  const two = await across();
+  expect(two.log, 'the log reaches the edge').toBe(width);
+  // The column in the middle of the chat less its 14px each side, as wide as a conversation reads; the head's the same,
+  // its divider 14px short of the edge as on the left.
+  const { left, right } = two.column;
+  expect(left - (two.chat.left + 14)).toBeCloseTo(two.chat.right - 14 - right, 0);
+  expect(right - left).toBeCloseTo(720, 0);
+  expect(two.head).toEqual({ left, right, end: two.chat.right - 14 });
+});
+
 test('two friends in the same two rooms have one conversation, whichever room each has on screen', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });

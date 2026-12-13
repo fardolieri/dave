@@ -212,11 +212,13 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .banner-warn { background: #4a3a12; color: var(--warn); }
 .banner-bad { background: #4a1a1a; color: var(--bad); }
 
-.chat { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 12px 14px 0; }
+.chat { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 14px; }
 /* Lines in reading order, oldest first, so a drag selects text the way it reads (a reversed column selected
    backwards, report of Sep 20). Few lines sit at the bottom through the first line's auto margin; staying at
-   the newest line across new lines and size changes is the script's job in ChatLog, browser anchoring is off. */
-.chat-log { flex: 1; overflow: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 10px; min-height: 80px; }
+   the newest line across new lines and size changes is the script's job in ChatLog, browser anchoring is off.
+   It reaches the window's right edge, its scrollbar there where a pointer finds it at once (owner, 2026-12-13); the
+   lines keep their 14px from it inside. */
+.chat-log { flex: 1; overflow: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 10px; min-height: 80px; padding-right: 14px; }
 .chat-log > :first-child { margin-top: auto; }
 /* subtle pill over the log's bottom edge while new lines wait below the reader */
 .chat-new { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: color-mix(in srgb, var(--panel2) 88%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
@@ -265,7 +267,10 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    come from the theme (--acc, --dim, --panel2, .profile-name strong), so every theme draws it in its own palette. */
 .chat[hidden] { display: none; } /* a room's log behind a private conversation, kept with its place */
 .chat.private { --col: 720px; }
-.chat.private > .chat-log, .private-head { padding-inline: max(0px, calc((100% - var(--col)) / 2)); }
+/* Centred as if the chat kept 14px on its right too: the log's own 14px are inside it, by its scrollbar at the edge. */
+.chat.private > .chat-log, .private-head { padding-inline: max(0px, calc((100% - 14px - var(--col)) / 2)); }
+.chat.private > .chat-log { padding-right: max(14px, calc((100% + 14px - var(--col)) / 2)); }
+.private-head { margin-right: 14px; }
 .chat-input.private { padding-inline: max(14px, calc((100% - 720px) / 2)); }
 /* It gives way to the log in a short row (a share on stage, a small window), scrolling itself, instead of spilling over the composer */
 .private-head { position: relative; flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--line); text-align: center; }
