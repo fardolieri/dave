@@ -173,7 +173,29 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
   background-position-y: calc(round(down, var(--pg-frame) / 16, 1) * 100% / 9);
 }
 @media (prefers-reduced-motion: reduce) { .ambient > i:is(:nth-child(1), :nth-child(4)) { display: none; } }
-.ambient > i:nth-child(n+5) { display: none; }
+/* Two invisible patches centred on the panes at (123,65) and (227,61). The fireflies
+   gather on the side facing the falls, so they stay in view on a narrow phone. */
+.ambient > i:is(:nth-child(5), :nth-child(6)) {
+  --x: 123.5; --y: 65.5; --dir: 1;
+  left: calc(var(--pg-left) + var(--x) * var(--pg-px)); top: calc(var(--pg-top) + var(--y) * var(--pg-px));
+  width: max(44px, 11 * var(--pg-px)); height: max(44px, 13 * var(--pg-px)); transform: translate(-50%, -50%);
+}
+.ambient > i:nth-child(6) { --x: 227.5; --y: 61.5; --dir: -1; }
+.ambient > i:is([data-hint], [data-taps])::before {
+  content: ''; position: absolute; width: 1em; height: 1em; font-size: var(--pg-px);
+  top: calc(50% - 3.5em); left: calc(50% - .5em + var(--dir) * 6em);
+  --first: #d7ff9577; --second: transparent; --third: transparent;
+  background: var(--first);
+  box-shadow: 0 0 1.5em .5em var(--first),
+    calc(var(--dir) * 4em) 3em var(--second), calc(var(--dir) * 4em) 3em 1.5em .5em var(--second),
+    calc(var(--dir) * 1em) 6em var(--third), calc(var(--dir) * 1em) 6em 1.5em .5em var(--third);
+}
+.ambient > i[data-taps]::before { --first: #ecffaf; --second: #d7ff9588; }
+.ambient > i:is([data-taps="2"], [data-taps="3"])::before { --second: #ecffaf; --third: #d7ff9588; }
+.ambient > i[data-taps="3"]::before { --third: #ecffaf; }
+body:has(.ambient > i[data-hint]) :is(.chat, .chat-log, .msg) { cursor: pointer; }
+.chat-log { touch-action: manipulation; }
+.ambient > i:nth-child(n+7) { display: none; }
 
 }
 @property --pg-frame { syntax: '<integer>'; inherits: true; initial-value: 0; }

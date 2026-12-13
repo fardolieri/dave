@@ -28,6 +28,21 @@ To rotate a room's secret: start a new room and send everyone its link.
     pnpm build                        # dist/client and dist/dave
     pnpm e2e                          # Playwright: real browsers against a local e2e build (see below)
 
+### One-off events in a call
+
+Use `room.events` for small, occasional cues. The Room timestamps each event once and sends it to the current call, including its writer. The event name and optional JSON data travel signed and encrypted together. The envelope holds up to 1 KiB of JSON. Nothing is kept in history or resent after a reconnect.
+
+```ts
+const off = room.events.on('example.wave', ({ from, at, data }) => {
+  // Check data before using it. Compare at with room.roomNow() for a shared start.
+});
+onCleanup(off);
+// In the click handler
+await room.events.send('example.wave', { count: 2 });
+```
+
+A successful send means the frame went onto the socket. Start shared effects on receipt, so the sender sees the same timing and order as everyone else. Names without a listener are ignored. See `src/client/grove.ts` for an example.
+
 ### Browser tests
 
 One suite, one switch:

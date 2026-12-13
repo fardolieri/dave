@@ -15,6 +15,7 @@ import { createCall, type PeerView } from './call';
 import { createAttention, type RoomLink } from './attention';
 import { watchAway } from './away';
 import { createParty, type PartyHandle } from './party';
+import { listenForStag } from './grove';
 import { createGame, type GameHandle } from './game';
 import { GameTile } from './Game';
 import { contactOf, isKnown, markKnown } from './contacts';
@@ -287,6 +288,9 @@ function Workspace(props: WorkspaceProps) {
   /** A room's look where it is not the page's, for what wears it apart from the page: its chat, a card opened from it. */
   const lookOf = (roomId: string | undefined) => (roomId !== undefined && lookApart(roomId) ? themeOf(roomId) || 'default' : undefined);
   const chatLook = () => lookOf(current()?.saved.id ?? '');
+  createEffect(() => theme() === 'fd-pixel-grove' ? active() : false, (call) => {
+    if (call !== false) return listenForStag(call?.room ?? null, () => !call || untrack(current) === call);
+  });
   /**
    * The room on screen folded in the sidebar by a click on its box. Whichever way another room came on screen (a click, a
    * room just made, an invite link, another tab), it is open; back from a private conversation too, however I got back.

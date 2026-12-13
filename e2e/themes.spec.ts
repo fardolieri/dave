@@ -553,6 +553,59 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
   await expect(page.locator('.ambient > i').first()).toBeHidden();
 });
 
+// The panes are in the artwork. Aim at the picture, independently of the hit areas.
+function lantern(page: Page, right = false) {
+  return page.locator('.ambient > i').first().evaluate((el, right) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width * (right ? 227.5 : 123.5) / 320, y: r.top + r.height * (right ? 61.5 : 65.5) / 180 };
+  }, right);
+}
+const crossing = (page: Page) => page.locator('.ambient > i').nth(3).evaluate((el) =>
+  Number(getComputedStyle(el).getPropertyValue('--pg-frame')));
+
+test('Pixel grove gathers fireflies at a lantern and the third tap summons the stag for the call', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  for (const f of [alice, bob]) {
+    await pickTheme(f.page, 'fd-pixel-grove');
+    await f.join();
+  }
+  const { page } = alice;
+  await page.bringToFront();
+  const left = await lantern(page), right = await lantern(page, true);
+  const lamp = page.locator('.ambient > i').nth(4);
+  await page.mouse.move(left.x, left.y);
+  await expect(lamp).toHaveAttribute('data-hint', '');
+  await page.mouse.click(left.x, left.y);
+  await expect(lamp).toHaveAttribute('data-taps', '1');
+  await page.mouse.click(right.x, right.y);
+  await expect(lamp).not.toHaveAttribute('data-taps');
+  await page.mouse.click(left.x, left.y, { clickCount: 2 });
+  await expect(lamp).toHaveAttribute('data-taps', '2');
+  expect(await crossing(bob.page)).toBe(0);
+  await page.mouse.click(left.x, left.y);
+  await expect.poll(() => crossing(page)).toBeGreaterThan(8);
+  await bob.page.bringToFront();
+  await expect.poll(() => crossing(bob.page)).toBeGreaterThan(8);
+  await expect.poll(async () => {
+    const [a, b] = await Promise.all([crossing(page), crossing(bob.page)]);
+    return a < 160 && b < 160 && Math.abs(a - b) <= 5;
+  }).toBe(true);
+});
+
+test('Pixel grove also answers three touches locally, except with reduced motion', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { hasTouch: true });
+  await pickTheme(page, 'fd-pixel-grove');
+  await page.setViewportSize(PHONE);
+  const { x, y } = await lantern(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.touchscreen.tap(x, y);
+  await expect(page.locator('.ambient [data-taps]')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(x, y);
+  await expect.poll(() => crossing(page)).toBeGreaterThan(0);
+});
+
 // The invite panel and the rows below it: a row hovered lays its ground 4px past its edges (styles.css, `.who:hover`), so
 // with nothing between them a friend's row hovered under the panel ran into its border, in every theme (report of Oct 30).
 test('the invite panel stands clear of the rows below it, in every theme', async ({ crowd }) => {
