@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, newSecret, test, type Friend } from './fixtures';
 import { QUICK_REACTIONS } from '../src/core/reaction';
 
@@ -17,9 +18,14 @@ async function chips(f: Friend, text: string): Promise<string[]> {
 }
 /** The emoji of a line's bar, in order, the picker's button left out. */
 const bar = (f: Friend, text: string) => lineOf(f, text).locator('.msg-acts button:not(.react-more)').allTextContents();
-/** Reacts to a line from its bar, as a pointer does: over the line, then a click on the emoji. */
+/** Opens a line's bar as a pointer does: over the line, which shows the picker's button, then over that, which opens it out. */
+async function openBar(line: Locator): Promise<void> {
+  await line.hover({ position: { x: 4, y: 4 } });
+  await line.locator('.react-more').hover();
+}
+/** Reacts to a line from its bar, as a pointer does: the bar opened out, then a click on the emoji. */
 async function react(f: Friend, text: string, emoji: string): Promise<void> {
-  await lineOf(f, text).locator('.msg-text').hover();
+  await openBar(lineOf(f, text));
   await lineOf(f, text).locator('.msg-acts').getByRole('button', { name: `React with ${emoji}`, exact: true }).click();
 }
 /** Reacts with any emoji, found in the picker by name; Enter takes the first match. */
@@ -99,7 +105,7 @@ test('ADR 0009: reactions are kept over a reload, and come from the server to a 
   await expect(bob.page.locator('.chat-log .att-card .att-name')).toHaveText(['notes.zip']);
   await react(bob, 'hi all', '❤️');
   // A file's line takes them too.
-  await bob.page.locator('.chat-log .msg', { has: bob.page.locator('.att-card') }).hover();
+  await openBar(bob.page.locator('.chat-log .msg', { has: bob.page.locator('.att-card') }));
   await bob.page.locator('.chat-log .msg', { has: bob.page.locator('.att-card') }).locator('.msg-acts').getByRole('button', { name: 'React with 🔥', exact: true }).click();
   const fileChips = (f: Friend) => f.page.locator('.chat-log .msg', { has: f.page.locator('.att-card') }).locator('.react-chip').allTextContents();
   await expect.poll(() => chips(alice, 'hi all')).toEqual(['❤️ 1: Bob']);
@@ -177,35 +183,81 @@ test('on a phone a tap on a line shows its bar, a tap elsewhere hides it, and a 
   await expect.poll(() => chips(alice, 'second')).toEqual(['❤️ 1 mine: You']);
 });
 
-// Owner, 2026-12-12: on a wide window the bar came up at the far side of the log, a screen's width away from a short line.
-test('on a wide window the bar comes up just past the line it is for, over no words, inside the log', async ({ crowd }) => {
+// Owner, 2026-12-13: a whole bar on every line a pointer crossed was too much, and it came up in a different place on each.
+test('under a pointer the bar is the picker\'s button alone, halfway down the line, in one place past the longest text on every line, and opens out over it', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: { width: 1600, height: 800 } });
   const log = (await chatOf(alice).locator('.chat-log').boundingBox())!;
-  /** The bar of the line that says `text`, as a pointer over it shows it, and where that line's words end. */
-  async function barOf(text: string) {
-    const line = lineOf(alice, text);
-    await line.locator('.msg-text').hover();
-    await expect(line.locator('.msg-acts')).toBeVisible();
-    const box = (await line.locator('.msg-acts').boundingBox())!;
-    expect(box.x + box.width, 'inside the log').toBeLessThanOrEqual(log.x + log.width);
-    return { box, ends: await line.locator(':scope > .msg-from, :scope > .msg-at, :scope > .msg-text').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right))) };
-  }
+  const long = 'a line that goes on long enough to wrap where every text wraps, '.repeat(4).trim();
   await alice.say('Test');
-  const first = await barOf('Test');
-  expect(first.box.x, 'just past the line').toBeGreaterThanOrEqual(first.ends);
-  expect(first.box.x - first.ends, 'just past the line').toBeLessThan(40);
+  await alice.say(long);
+  await alice.say('the newest');
+  const measure = (await lineOf(alice, long).locator('.msg-text').boundingBox())!;
+  const places: number[] = [];
+  for (const said of ['Test', long, 'the newest']) {
+    const line = lineOf(alice, said);
+    const more = line.locator('.react-more');
+    const thumb = line.getByRole('button', { name: 'React with 👍', exact: true });
+    await line.hover({ position: { x: 4, y: 4 } });
+    await expect(more).toBeVisible();
+    await expect(thumb, 'the picker\'s button alone').toBeHidden();
+    const shut = (await line.locator('.msg-acts').boundingBox())!;
+    expect(shut.x, 'past the longest text').toBeGreaterThanOrEqual(measure.x + measure.width);
+    expect(shut.x - (measure.x + measure.width), 'just past it').toBeLessThan(40);
+    places.push(shut.x);
+    const box = (await line.boundingBox())!;
+    if (said === 'the newest') {
+      // Lower than the bar, the newest line has it rise from its foot, inside the log.
+      expect(shut.y + shut.height).toBeCloseTo(box.y + box.height, 0);
+      expect(shut.y + shut.height, 'inside the log').toBeLessThanOrEqual(log.y + log.height);
+    } else {
+      expect(shut.y + shut.height / 2, 'halfway down the line').toBeCloseTo(box.y + box.height / 2, 0);
+    }
+    // Over the button the quick emoji open out after it, the button staying under the pointer, the bar inside the log.
+    const at = (await more.boundingBox())!;
+    await more.hover();
+    await expect(thumb).toBeVisible();
+    const open = (await line.locator('.msg-acts').boundingBox())!;
+    expect((await more.boundingBox())!).toEqual(at);
+    expect(open.x + open.width, 'inside the log').toBeLessThanOrEqual(log.x + log.width);
+    expect(await bar(alice, said)).toEqual(QUICK_REACTIONS);
+    // Off the bar, back over the line, it closes again.
+    await line.hover({ position: { x: 4, y: 4 } });
+    await expect(thumb).toBeHidden();
+    await expect(more).toBeVisible();
+  }
+  expect(new Set(places).size, 'one place on every line').toBe(1);
 
-  // Under a longer line, it reaches over that line's foot, its chips there too: just past its words, not over them.
-  const before = 'a longer line before it, which goes on for a while';
-  await alice.say(before);
-  await react(alice, before, '👍');
-  await expect.poll(() => chips(alice, before)).toEqual(['👍 1 mine: You']);
-  await alice.say('Test again');
-  const { box } = await barOf('Test again');
-  const above = (await lineOf(alice, before).locator('.msg-text').boundingBox())!;
-  const clear = box.y >= above.y + above.height || box.x >= above.x + above.width;
-  expect(clear, 'over none of the words above').toBe(true);
-  expect(box.x - (above.x + above.width), 'just past them').toBeLessThan(40);
+  // The newest line, higher than the bar, has it halfway down as well (owner, 2026-12-13: it came up at the foot).
+  const again = `${long} again`;
+  await alice.say(again);
+  await lineOf(alice, again).hover({ position: { x: 4, y: 4 } });
+  const shut = (await lineOf(alice, again).locator('.msg-acts').boundingBox())!;
+  const box = (await lineOf(alice, again).boundingBox())!;
+  expect(box.height, 'higher than the bar').toBeGreaterThan(shut.height + 20);
+  expect(shut.y + shut.height / 2, 'halfway down the newest line').toBeCloseTo(box.y + box.height / 2, 0);
+
+  // With no room right of the button for the whole bar, it opens out to the left, the button staying under the pointer:
+  // a click there opens the picker (review, 2026-12-13: the bar slid left as it opened, and the click put 👍 on the line).
+  await alice.page.setViewportSize({ width: 1040, height: 800 });
+  const narrow = (await chatOf(alice).locator('.chat-log').boundingBox())!;
+  const ends = (await lineOf(alice, long).locator('.msg-text').boundingBox())!;
+  const line = lineOf(alice, 'Test');
+  const more = line.locator('.react-more');
+  await line.hover({ position: { x: 4, y: 4 } });
+  const at = (await more.boundingBox())!;
+  expect(at.x, 'past the longest text still').toBeGreaterThanOrEqual(ends.x + ends.width);
+  await alice.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  const thumb = line.getByRole('button', { name: 'React with 👍', exact: true });
+  await expect(thumb).toBeVisible();
+  expect((await more.boundingBox())!).toEqual(at);
+  expect((await thumb.boundingBox())!.x, 'opened out to the left').toBeLessThan(at.x);
+  const open = (await line.locator('.msg-acts').boundingBox())!;
+  expect(open.x, 'inside the log').toBeGreaterThanOrEqual(narrow.x);
+  expect(open.x + open.width, 'inside the log').toBeLessThanOrEqual(narrow.x + narrow.width);
+  await alice.page.mouse.down();
+  await alice.page.mouse.up();
+  await expect(chatOf(alice).locator('.emoji-picker')).toBeVisible();
+  expect(await chips(alice, 'Test')).toEqual([]);
 });
 
 test('ADR 0011: a reaction in a private conversation shows by who put it there, and stays out of the room', async ({ crowd }) => {

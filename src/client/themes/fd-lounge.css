@@ -135,9 +135,8 @@ body:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-them
 .warn:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: #3E2F18; color: #FFD27A; border-radius: 14px; padding: 10px 12px; }
 .panel:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--panel2); border: 0; border-radius: 18px; padding: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 
-.chat-log:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { gap: 14px; }
+.chat-log:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { gap: 14px; --text-max: 68ch; }
 .msg-from:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; font-size: 15px; }
-.msg-text:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { max-width: 68ch; }
 .msg-cont:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { margin-top: -11px; }
 .chat-new:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: rgba(58,40,70,.92); border-color: transparent; }
 .chat-field > textarea:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: var(--field-pill); background: var(--panel); }

@@ -100,13 +100,15 @@ export function ChatLog(props: {
     if (!had || only !== 'add') props.onReact?.(line, emoji);
     setActing(null);
   };
+  /** A pointer that hovers is the device's own: its bar has one place on every line (styles.css), and nothing to measure. */
+  const hovers = matchMedia('(hover: hover)');
   /**
-   * Where a line's bar comes up: just past the words of the line and of the line above, whose foot it reaches over (their
-   * names and times, texts, files and chips), so on a wide window it is not a screen away from a short line and covers no
-   * words. The bar's row keeps it inside the line (styles.css, `.msg-acts-row`).
+   * Where a line's bar comes up on a touch screen: just past the words of the line and of the line above, whose foot it
+   * reaches over (their names and times, texts, files and chips), so on a wide window it is not a screen away from a short
+   * line and covers no words. The bar's row keeps it inside the line (styles.css, `.msg-acts-row`).
    */
   const placeBar = (row: Element | null) => {
-    if (!(row instanceof HTMLElement) || !row.classList.contains('msg')) return;
+    if (hovers.matches || !(row instanceof HTMLElement) || !row.classList.contains('msg')) return;
     const left = row.getBoundingClientRect().left + row.clientLeft;
     const above = row.previousElementSibling;
     const end = Math.max(wordsEnd(row, left), above?.classList.contains('msg') ? wordsEnd(above, left) : 0);
@@ -155,15 +157,19 @@ export function ChatLog(props: {
       </div>
     </Show>
   );
-  /** A line's bar: the quick emoji and my recent ones, then the picker for any other. */
+  /**
+   * A line's bar: the quick emoji and my recent ones, and the picker for any other. The picker's button comes first: under
+   * a pointer it is all the bar shows until the pointer is on it, and the emoji open out after it (styles.css); a touch
+   * screen shows it last.
+   */
   const Bar = (p: { line: string }) => (
     <Show when={props.onReact}>
       <div class="msg-acts-row">
         <div class="msg-acts" onClick={(e) => e.stopPropagation()}>
+          <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
           <For each={reactionBar(recentReactions())}>
             {(emoji) => <button type="button" class={{ mine: mineOn(p.line, emoji) }} aria-pressed={mineOn(p.line, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.line, emoji)}>{emoji}</button>}
           </For>
-          <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
         </div>
       </div>
     </Show>

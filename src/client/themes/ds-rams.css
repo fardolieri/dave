@@ -90,8 +90,6 @@ select.picker option:checked { background: var(--color-bg-on); color: var(--colo
 dialog.report::backdrop, dialog.about::backdrop { background: var(--color-surface-overlay); }
 .consent { --bubble: var(--color-bubble); --bubble-fg: var(--color-bubble-fg); --bubble-dim: var(--color-bubble-dim); --bubble-link: var(--color-bubble-link); }
 .consent .bubble { box-shadow: var(--shadow-lg); }
-/* a comfortable measure for reading on a wide screen; nothing is cut, long lines wrap */
-.msg { max-width: 75ch; }
 /* Fullscreen keeps its black stage in both palettes: the overlays get the dark palette, so status dots and text stay
    legible on black even while the rest of the page is light. */
 .share.share-fs { --fg: var(--fs-fg); --dim: var(--fs-dim); --ok: var(--fs-ok); --warn: var(--fs-warn); --bad: var(--fs-bad);

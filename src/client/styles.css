@@ -227,8 +227,9 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .chat-older { align-self: center; flex: none; font-size: 11px; color: var(--dim); opacity: .6; background: none; border: 0; padding: 2px 6px; }
 .chat-older:hover, .chat-older:focus-visible { opacity: 1; }
 .msg-from { font-weight: 600; } .msg-at { color: var(--dim); font-size: 11px; margin-left: 6px; font-variant-numeric: tabular-nums; }
-/* As wide as its words, so its time shows over them only; on a wide screen no wider than a line the eye can follow back */
-.msg-text { white-space: pre-wrap; word-break: break-word; width: fit-content; max-width: 72ch; line-height: 1.45; }
+/* As wide as its words, so its time shows over them only; on a wide screen no wider than a line the eye can follow back
+   (`--text-max`, which a theme may set: just past it is where a line's bar comes up under a pointer) */
+.msg-text { white-space: pre-wrap; word-break: break-word; width: fit-content; max-width: var(--text-max, 72ch); line-height: 1.45; }
 /* A text's markdown (core/markdown.ts): quotes with a bar, code in a fixed width on a tint, a long code line scrolling */
 .msg-text blockquote { margin: 2px 0; padding: 0 0 0 10px; border-left: 3px solid color-mix(in srgb, var(--fg) 25%, transparent); color: color-mix(in srgb, var(--fg) 75%, transparent); }
 .msg-text code { font: .9em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: .1em .3em; border-radius: 4px; background: color-mix(in srgb, var(--fg) 9%, transparent); }
@@ -237,19 +238,45 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .msg-text s { opacity: .7; }
 .msg-cont { margin-top: -8px; } /* a follow-on line from the same writer sits under their name: 2px apart instead of the log's 10px */
 .msg-sys { font-size: 12px; color: var(--dim); font-style: italic; } .msg-sys .msg-text { display: inline; }
-/* Reactions (ADR 0015). A line's bar floats over its top right corner, over the line above if need be: while a pointer is
-   over the line, after a tap on it on a touch screen (`acting`), or while a key moved the focus into it. The chips go
-   under what the line holds, mine in the accent; one held on a touch screen says who put it there, over the chips. */
+/* Reactions (ADR 0015). A line's bar floats over the line, at its right: while a pointer is over the line, after a tap on
+   it on a touch screen (`acting`), or while a key moved the focus into it. The chips go under what the line holds, mine
+   in the accent; one held on a touch screen says who put it there, over the chips. */
 .msg { position: relative; }
-/* The bar's row spans the line: the bar comes up just past the words of the line and the line above
-   (`--acts-at`, client/ChatLog.tsx), or as far along as it fits, at the far side for a line as wide as the log. Only
-   the bar takes the pointer. */
+/* The bar's row spans the line: on a touch screen the bar comes up over the line's top, reaching over the line above,
+   just past the words of both (`--acts-at`, client/ChatLog.tsx), or as far along as it fits, at the far side for a line
+   as wide as the log. Only the bar takes the pointer. Its quick emoji come first there, the picker's button last. */
 .msg-acts-row { display: none; position: absolute; top: -18px; left: 0; right: 4px; z-index: 2; grid-template-columns: minmax(0, var(--acts-at, 100%)) max-content; pointer-events: none; }
 .msg-acts { grid-column: 2; display: flex; pointer-events: auto; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
+@media (hover: none) {
+  .msg-acts .react-more { order: 1; }
+  /* Above the first line there is no room: the log would cut it off. */
+  .chat-log > .msg:first-of-type > .msg-acts-row { top: 2px; }
+}
 @media (hover: hover) { .msg:hover > .msg-acts-row { display: grid; } }
 .msg.acting > .msg-acts-row, .msg:has(:focus-visible) > .msg-acts-row { display: grid; }
-/* Above the first line there is no room: the log would cut it off. */
-.chat-log > .msg:first-of-type > .msg-acts-row { top: 2px; }
+/* Under a pointer, a bar on every line it crosses was too much (owner, 2026-12-13): the bar comes up just past the
+   longest a text grows, in one place on every line however long, halfway down the line, and is the picker's button
+   alone until the pointer is on it, when the quick emoji open out to its right, as long as the pointer stays on the bar.
+   Shown by a tap or a key, it is whole at once. */
+@media (hover: hover) {
+  /* Its row is the line's height, or the bar's on a line lower than the bar, then centred on the line all the same. The
+     button's column is as wide as the bar shut (a 32px button, 2px of padding and 1px of border each side), so the bar
+     opening out never moves the button: under the pointer, a click meant for the picker would put an emoji there. */
+  .msg-acts-row { top: 0; bottom: 0; container-type: inline-size; grid-template: 1fr / minmax(0, calc(var(--text-max, 72ch) + 8px)) 38px; align-items: center; align-content: center; }
+  .msg-acts { justify-self: start; }
+  .msg:not(.acting, :has(:focus-visible)) .msg-acts:not(:hover) > button:not(.react-more) { display: none; }
+  /* The newest line lower than the bar, a single line of text: halfway down it, the bar would reach past the end of the
+     log and be cut off there. It rises from the line's foot instead. */
+  .chat-log > .msg:last-child > .msg-acts-row { align-content: end; }
+  /* With no room right of the button for the whole bar (nine buttons at most: the quick emoji, my two recent ones and the
+     picker's), in a private conversation's column or a narrow window, the bar opens out to the left instead, the button
+     last, over the line's words for as long as the pointer is on it. A query cannot read `--text-max`: 72ch is near enough
+     for a theme's own. */
+  @container (width < calc(72ch + 8px + 9 * 32px + 6px)) {
+    .msg-acts { justify-self: end; justify-self: unsafe end; }
+    .msg-acts .react-more { order: 1; }
+  }
+}
 .msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; }
 .msg-acts button.mine { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 @media (hover: hover) { .msg-acts button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
