@@ -36,6 +36,8 @@ const FOL = ['#060e16', '#091820', '#0a242a', '#0d3336', '#114644', '#125a4d', '
 const TEAL = ['#091931', '#0a2b4a', '#09405e', '#085974', '#047b89', '#059c9e', '#18b7b0', '#39dac7', '#73efd2', '#a3fbe0', '#d4fff2', '#f2fff9'].map(hex);
 const MIST = ['#0a1f1c', '#0f2d29', '#163e38', '#1f5148', '#2b6759', '#3b7f6c', '#52987f', '#6fb294', '#92cba9', '#b8e2c0', '#d6f2cf', '#f0fbe0'].map(hex);
 const WOOD = ['#130e1f', '#251728', '#402231', '#65363f', '#8f484e', '#b36d56', '#cd8c71', '#efc3a0'].map(hex);
+const OAK = ['#0c1114', '#1a1b18', '#2c2d22', '#47472e', '#666439', '#8e874c', '#b0a765', '#ded68f'].map(hex);
+const SUNLIT_OAK = ['#0b1417', '#1c231d', '#343c25', '#565f31', '#808941', '#aab556', '#c8d378', '#eeedac'].map(hex);
 const ROCK = ['#0d1628', '#142239', '#1e344d', '#2b4961', '#3f6177', '#578691', '#76a7a4'].map(hex);
 const PINK = ['#b9477a', '#ee79a6', '#ffb5d0'].map(hex), GOLD = ['#e3bd47', '#fff0a3'].map(hex), WHITE = hex('#fff9ea');
 const BLUE = ['#2c59c2', '#5794ee', '#a9d1ff'].map(hex), FLAME = ['#f08a2e', '#ffcf74', '#fff4c8'].map(hex), CYAN = ['#2fd9cb', '#aefcef'].map(hex);
@@ -45,7 +47,7 @@ const PALETTE = [hex('#040a10'), hex('#081f22'), ...BLOOM, ...FOL, ...TEAL, ...M
 
 // --- the canvas: full colour while painting, and for each pixel which water or foreground detail last wrote it
 const img = new Float32Array(W * H * 3), tag = new Uint8Array(W * H);
-const UPPER = 1, POND = 2, LOWER = 3, FOREGROUND = 4;
+const UPPER = 1, POND = 2, LOWER = 3, FOREGROUND = 4, BRIDGE = 8;
 let TAG = 0;
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 function set(x, y, c, a = 1) {
@@ -346,6 +348,7 @@ for (const [x, y] of [[118, 112], [131, 127], [224, 122], [232, 115], [156, 137]
 // the bridge: old planks laid slantwise, no two ending alike, a rail of posts and rope on either side, its legs in the pond
 // Run the deck behind the foreground trunks. In the shade stay on the wood ramp: dimming the
 // planks to near black turned the last few into one solid rectangle in the reduced palette.
+TAG = BRIDGE;
 for (let x = 20; x < W - 20; x++) {
   const far = deckY(x);
   const shade = 1 - smooth(30, 104, x) * smooth(296, 246, x);
@@ -616,7 +619,9 @@ function stroke(points, colour, paint = set) {
     for (let j = 0; j <= steps; j++) paint(lerp(x, xx, j / steps), lerp(y, yy, j / steps), colour);
   }
 }
+TAG = FOREGROUND | BRIDGE;
 rail([51, BX0 + 3, 126, BX0 + 82, BX0 + 127, BX1 - 4].map((x) => [x, deckY(x) + DECK - 9, deckY(x) + DECK + 2]), 5, 6);
+TAG = FOREGROUND;
 // A few vines wrap the near rope and spill over the planks.
 for (const [x, len] of [[82, 11], [87, 16], [90, 7], [208, 7], [211, 13], [215, 8], [248, 10]]) {
   ivy(x, deckY(x) + 4, len, 6);
@@ -658,14 +663,21 @@ function quantized(amount) {
       const c = PALETTE[p], e = 2 * (img[i] + d - c[0]) ** 2 + 4 * (img[i + 1] + d - c[1]) ** 2 + 3 * (img[i + 2] + d - c[2]) ** 2;
       if (e < least) { least = e; best = p; }
     }
-    out.set([...PALETTE[best], 255], (y * W + x) * 4);
+    // Keep the grain and seams, but give the bridge its own olive wood. The same
+    // shafts that light the falls pick out yellow-green patches on the boards.
+    let colour = PALETTE[best];
+    if (tag[y * W + x] & BRIDGE) {
+      const tone = WOOD.indexOf(colour);
+      if (tone >= 0) colour = mix(OAK[tone], SUNLIT_OAK[tone], Math.round(4 * smooth(0.08, 0.95, shaftAt(x, y))) / 4).map(Math.round);
+    }
+    out.set([...colour, 255], (y * W + x) * 4);
   }
   return out;
 }
 const scene = quantized(1);
 
 // As the stag passes, greens turn to peacock and the water to blue. Trade green for blue at
-// equal luma (Rec. 709), leaving the wood warm. The moving water goes on top.
+// equal luma (Rec. 709). The moving water goes on top.
 const dusk = new Uint8Array(scene.length);
 for (let i = 0; i < scene.length; i += 4) {
   const r = scene[i], g = scene[i + 1], b = scene[i + 2];
@@ -873,7 +885,7 @@ const stag = sheet(16, 10, [0, 0, 64, 112], (f, dot) => {
     x = Math.round(x); y = Math.round(y);
     const world = cx + x - 14;
     if (!inside(world, y)) return;
-    if (tag[y * W + world] !== FOREGROUND) dot(x + 18, y - 24, colour, 255);
+    if (!(tag[y * W + world] & FOREGROUND)) dot(x + 18, y - 24, colour, 255);
     const ry = 99 + Math.round((hoof - y) * 0.75);
     const ripple = Math.round(2 * Math.sin(ry * 1.7 + f * 0.7));
     if ((ry + f) % 3 && tag[ry * W + world + ripple] === POND) dot(x + 18 + ripple, ry - 24, colour, 135);

@@ -466,7 +466,8 @@ test('Pixel grove on a wide screen has planks all the way to both banks', async 
       let gap = 0, longest = 0;
       for (let x = left; x <= right; x++) {
         const { data } = ctx.getImageData(x, top, 1, 13);
-        const wood = data.some((r, i) => i % 4 === 0 && r > data[i + 1]! && r > data[i + 2]!);
+        // Both olive planks and the trunks they meet have more red than blue, unlike the forest behind them.
+        const wood = data.some((r, i) => i % 4 === 0 && r > data[i + 2]!);
         gap = wood ? 0 : gap + 1;
         longest = Math.max(longest, gap);
       }
@@ -475,6 +476,21 @@ test('Pixel grove on a wide screen has planks all the way to both banks', async 
     return { left: longestGap(41, 87, 80), right: longestGap(268, 287, 69) };
   });
   expect(Math.max(gaps.left, gaps.right), JSON.stringify(gaps)).toBeLessThan(6);
+});
+
+test('Pixel grove has olive planks that turn yellow-green in the shafts of light', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { viewport: DESKTOP });
+  await pickTheme(page, 'fd-pixel-grove');
+  const colours = await page.locator('.ambient').evaluate(async (el) => {
+    const url = getComputedStyle(el, '::before').backgroundImage.match(/url\("([^"]+)"\)/)![1]!;
+    const scene = await createImageBitmap(await (await fetch(url)).blob());
+    const ctx = new OffscreenCanvas(scene.width, scene.height).getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(scene, 0, 0);
+    scene.close();
+    // Two boards of the same grain, one in the shade and one below the gap in the canopy.
+    return [110, 180].map((x) => [...ctx.getImageData(x, 82, 1, 1).data]);
+  });
+  expect(colours).toEqual([[102, 100, 57, 255], [128, 137, 65, 255]]);
 });
 
 // The theme tour sees the empty bridge. Step through a visit on the browser's own clock: a timing
