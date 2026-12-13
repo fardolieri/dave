@@ -17,9 +17,10 @@ function rememberEmoji(char: string): void {
  * The emoji picker: a popover opened by any button with `popovertarget={id}`, placed over that button.
  * Search by name, or browse by category; a typed or pasted emoji in the search field is offered too, so
  * anything not in the curated list still gets through. The host decides what a pick means and whether
- * the picker stays open (several emoji into a message) or closes (one profile picture).
+ * the picker stays open (several emoji into a message) or closes (one profile picture), and hears as it opens, before it
+ * shows, and once it has closed.
  */
-export function EmojiPicker(props: { id: string; anchor: () => HTMLElement | undefined; onPick: (emoji: string) => void; closeOnPick?: boolean }) {
+export function EmojiPicker(props: { id: string; anchor: () => HTMLElement | undefined; onPick: (emoji: string) => void; closeOnPick?: boolean; onOpening?: () => void; onClosed?: () => void }) {
   let card: HTMLDivElement | undefined;
   let search: HTMLInputElement | undefined;
   let scroller: HTMLDivElement | undefined;
@@ -31,10 +32,13 @@ export function EmojiPicker(props: { id: string; anchor: () => HTMLElement | und
   // The UA paints a popover at its own centred position before `toggle` fires, so the first open of each picker
   // flashed there and jumped (report of Sep 16). Invisible from `beforetoggle` until placed, it appears in place.
   const onBeforeToggle = (e: Event) => {
-    if ((e as ToggleEvent).newState === 'open' && card) card.style.visibility = 'hidden';
+    if ((e as ToggleEvent).newState !== 'open') return;
+    if (card) card.style.visibility = 'hidden';
+    props.onOpening?.();
   };
   const onToggle = (e: Event) => {
-    if ((e as ToggleEvent).newState !== 'open' || !card) return;
+    if ((e as ToggleEvent).newState !== 'open') { props.onClosed?.(); return; }
+    if (!card) return;
     setQuery('');
     scroller?.scrollTo(0, 0);
     const anchor = props.anchor();

@@ -239,8 +239,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .msg-cont { margin-top: -8px; } /* a follow-on line from the same writer sits under their name: 2px apart instead of the log's 10px */
 .msg-sys { font-size: 12px; color: var(--dim); font-style: italic; } .msg-sys .msg-text { display: inline; }
 /* Reactions (ADR 0015). A line's bar floats over the line, at its right: while a pointer is over the line, after a tap on
-   it on a touch screen (`acting`), or while a key moved the focus into it. The chips go under what the line holds, mine
-   in the accent; one held on a touch screen says who put it there, over the chips. */
+   it on a touch screen or while its picker is open (`acting`), or while a key moved the focus into it. The chips go
+   under what the line holds, mine in the accent; one held on a touch screen says who put it there, over the chips. */
 .msg { position: relative; }
 /* The bar's row spans the line: on a touch screen the bar comes up over the line's top, reaching over the line above,
    just past the words of both (`--acts-at`, client/ChatLog.tsx), or as far along as it fits, at the far side for a line
@@ -265,6 +265,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
   .msg-acts-row { top: 0; bottom: 0; container-type: inline-size; grid-template: 1fr / minmax(0, calc(var(--text-max, 72ch) + 8px)) 38px; align-items: center; align-content: center; }
   .msg-acts { justify-self: start; }
   .msg:not(.acting, :has(:focus-visible)) .msg-acts:not(:hover) > button:not(.react-more) { display: none; }
+  /* While a line's picker is open, no other line's bar comes up (ChatLog.tsx, `pickerOpening`). */
+  .chat:has(> .emoji-picker:popover-open) > .chat-log > .msg:not(.acting) > .msg-acts-row { display: none; }
   /* The newest line lower than the bar, a single line of text: halfway down it, the bar would reach past the end of the
      log and be cut off there. It rises from the line's foot instead. */
   .chat-log > .msg:last-child > .msg-acts-row { align-content: end; }

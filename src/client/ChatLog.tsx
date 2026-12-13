@@ -1,4 +1,4 @@
-import { createSignal, Switch, Match, createMemo, createEffect, For, Show, untrack, onCleanup, onSettled } from 'solid-js';
+import { createSignal, Switch, Match, createMemo, createEffect, For, Show, untrack, onCleanup, onSettled, flush } from 'solid-js';
 import type { Attachment, ChatLine } from './room';
 import { formatSize, inlineKind, type FileMeta } from '../core/attachment';
 import { ROLL_WAIT_MS, rollsWaiting, sameRolls } from '../core/roll';
@@ -115,6 +115,19 @@ export function ChatLog(props: {
     const at = `${Math.ceil(end) + BAR_GAP}px`;
     if (row.style.getPropertyValue('--acts-at') !== at) row.style.setProperty('--acts-at', at);
   };
+  // While a line's picker is open the line is acting, its whole bar up, and under a pointer no other line's bar comes up
+  // (owner, 2026-12-13: the bar went away as the pointer went into the picker, and other lines' came up on the way). It
+  // acts before the picker shows, on the page at once: else its bar went with the others', and the picker, placed over its
+  // button, came up in the window's corner (review). Shut, the line is as it was before: on a touch screen, still acting,
+  // unless the pick ended that.
+  let before: string | null = null;
+  const pickerOpening = () => {
+    if (!pickerFor) return;
+    before = acting();
+    setActing(pickerFor.line);
+    flush();
+  };
+  const pickerClosed = () => { if (pickerFor && acting() === pickerFor.line) setActing(before); };
   const tapLine = (e: MouseEvent, line: string) => {
     if (pointer === 'mouse' || !props.onReact) return;
     // Its own controls do what they do, and a big picture over the page is no line (a tap beside it shrinks it); a text
@@ -318,7 +331,7 @@ export function ChatLog(props: {
       </div>
       <Show when={unseen()}><button class="chat-new" onClick={jump} title="Scroll to the newest message">new messages <Icon name="arrow-down" /></button></Show>
       <Show when={props.onReact}>
-        <EmojiPicker id={pickerId} anchor={() => pickerFor?.anchor} closeOnPick onPick={(emoji) => { if (pickerFor) react(pickerFor.line, emoji, 'add'); }} />
+        <EmojiPicker id={pickerId} anchor={() => pickerFor?.anchor} closeOnPick onOpening={pickerOpening} onClosed={pickerClosed} onPick={(emoji) => { if (pickerFor) react(pickerFor.line, emoji, 'add'); }} />
       </Show>
       <dialog class="viewer" ref={viewer} onClick={() => viewer?.close()} onClose={() => setViewing(null)} onKeyDown={onViewerKey}>
         <Show when={viewing()} keyed>{(v) => <Picture src={v.url} type={v.type} alt={v.name} />}</Show>
