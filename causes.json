@@ -398,5 +398,13 @@
  {
   "match": "^settings\\.spec\\.ts › every friend moves onto Light once, those who had picked Full or Off too, and an Off picked after stays \\| page\\.evaluate: TypeError: Cannot read properties of undefined \\(reading 'audio'\\)",
   "ticket": "107"
+ },
+ {
+  "match": "^attachment\\.spec\\.ts › past 80 % of the relay this month a file link offers no relay, and a picture still comes directly \\| TimeoutError: locator\\.click: Timeout Nms exceeded\\.$",
+  "ticket": "74"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › regression: an ICE restart whose offer went unanswered does not hold back the next one, and the call comes back \\| Alice waits for an answer$",
+  "ticket": "114"
  }
 ]
