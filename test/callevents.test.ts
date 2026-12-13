@@ -1,18 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createCallEvents } from '../src/core/callevents';
 import { exportPublicKey, generateIdentityKeyPair, toBase64Url } from '../src/core/identity';
 import { MAX_SEALED_EVENT_LENGTH, parseClientMessage } from '../src/core/protocol';
 import { textKeyOf } from '../src/core/rooms';
 import { openEvent, openText } from '../src/core/sealed';
 
-async function setup() {
+async function setup(now = () => 400) {
   const keys = await generateIdentityKeyPair();
   const from = toBase64Url(await exportPublicKey(keys.publicKey));
   const key = await textKeyOf('a secret'), roomId = 'room';
   const sent: string[] = [];
   let session: object | null = {};
   const { events, receive } = createCallEvents({
-    key, roomId, from, privateKey: keys.privateKey, session: () => session, now: () => 400,
+    key, roomId, from, privateKey: keys.privateKey, session: () => session, now,
     send: (sealed) => { sent.push(sealed); return true; },
   });
   const echo = (n: number, at = 450) => receive({ t: 'event', sealed: sent[n]!, from, at });
@@ -50,6 +50,30 @@ describe('one-off call events', () => {
     expect(await events.send('wave')).toBe(false);
     expect(sent).toHaveLength(1);
     expect(seen).toEqual([]);
+  });
+
+  it('skips a cue that sat in a suspended tab after the Room stamped it', async () => {
+    let time = 400;
+    const { events, echo } = await setup(() => time);
+    const seen = vi.fn();
+    events.on('wave', seen);
+    expect(await events.send('wave')).toBe(true);
+    time += 60_000;
+    await echo(0);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('a listener throwing does not cost another listener the same cue', async () => {
+    const { events, echo } = await setup();
+    const seen = vi.fn();
+    events.on('wave', () => { throw new Error('listener failed'); });
+    events.on('wave', seen);
+    expect(await events.send('wave')).toBe(true);
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await echo(0);
+      expect(seen).toHaveBeenCalledOnce();
+    } finally { warned.mockRestore(); }
   });
 
   it('bounds the sealed envelope and its contents', async () => {

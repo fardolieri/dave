@@ -5,6 +5,7 @@ import { openEvent, sealEvent } from './sealed';
 
 type Delivery = { from: string; at: number; data: unknown };
 type Listener = (event: Delivery) => void;
+const MAX_AGE = 20_000;
 
 export function createCallEvents(opts: {
   roomId: string; key: CryptoKey; privateKey: CryptoKey; from: string;
@@ -40,8 +41,14 @@ export function createCallEvents(opts: {
     if (!session || !listeners.size) return Promise.resolve();
     opening = opening.then(async () => {
       const event = await openEvent({ key: opts.key, roomId: opts.roomId, from: m.from, sealed: m.sealed });
-      if (!event || session !== opts.session() || !Number.isSafeInteger(m.at) || Math.abs(event.sentAt - m.at) > 20_000) return;
-      for (const listener of listeners.get(event.name) ?? []) listener({ from: m.from, at: m.at, data: event.data });
+      if (!event || session !== opts.session() || !Number.isSafeInteger(m.at) || Math.abs(event.sentAt - m.at) > MAX_AGE) return;
+      // The Room may have forwarded the cue straight away while this tab was asleep.
+      const now = opts.now();
+      if (now === null || Math.abs(now - m.at) > MAX_AGE) return;
+      for (const listener of listeners.get(event.name) ?? []) {
+        try { listener({ from: m.from, at: m.at, data: event.data }); }
+        catch (e) { console.warn('call event listener failed', e); }
+      }
     }).catch((e: unknown) => console.warn('call event failed', e));
     return opening;
   }

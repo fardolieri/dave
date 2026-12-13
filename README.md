@@ -41,7 +41,7 @@ onCleanup(off);
 await room.events.send('example.wave', { count: 2 });
 ```
 
-A successful send means the frame went onto the socket. Start shared effects on receipt, so the sender sees the same timing and order as everyone else. Names without a listener are ignored. See `src/client/grove.ts` for an example.
+A successful send means the frame went onto the socket. Start shared effects on receipt, so the sender sees the same timing and order as everyone else. Names without a listener are ignored. A cue more than 20 seconds late reaching the Room or a listener is dropped. See `src/client/grove.ts` for an example.
 
 ### Browser tests
 
