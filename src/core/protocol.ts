@@ -162,6 +162,8 @@ export type ClientMessage =
    * Texts already sent keep the old one.
    */
   | { t: 'profile'; profile: string }
+  /** A one-off event for the call, sealed under the room key. No presence or history. */
+  | { t: 'event'; sealed: string }
   /** Point-to-point signaling to another participant, by public key. */
   | { t: 'signal'; to: string; data: SignalData }
   /** Ask for fresh TURN credentials (before an ICE restart with expired ones). */
@@ -227,6 +229,8 @@ export type ServerMessage =
   | { t: 'call'; joinSeq: number; iceServers: IceServer[]; issuedAt: number; id?: RequestId }
   /** A participant left on purpose; peers close that connection at once. A vanished socket only drops out of presence. */
   | { t: 'left'; publicKey: string }
+  /** Everyone in the call, the sender included, gets the same time on the Room's clock. */
+  | { t: 'event'; from: string; at: number; sealed: string }
   | { t: 'signal'; from: string; data: SignalData }
   | { t: 'subscribe'; from: string; on: boolean; scale?: number }
   | { t: 'ice'; iceServers: IceServer[]; issuedAt: number; id?: RequestId }
@@ -288,6 +292,10 @@ export const MAX_SEALED_PARTY_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_PART
 /** The longest sealed game a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_GAME_BODY_BYTES at most. */
 export const MAX_SEALED_GAME_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_GAME_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 
+/** Short call events, including the name and any JSON data. */
+export const MAX_EVENT_BODY_BYTES = 1024;
+export const MAX_SEALED_EVENT_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_EVENT_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
+
 /** Close codes the server uses. 4000 to 4999 are application-defined. */
 export const CLOSE_AUTH_FAILED = 4001;
 /**
@@ -344,7 +352,7 @@ export type RefType = ClientMessage['t'] | 'name' | 'picture' | 'private';
 export type Invalid = { t: 'invalid'; reason: string; ref?: RefType; id?: TextId };
 const invalid = (reason: string): Invalid => ({ t: 'invalid', reason });
 
-const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game']);
+const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game', 'event']);
 /** A file's tag, its hash keyed with the room's secret (core/rooms.ts, `pieceTagOf`): an HMAC-SHA256, base64url. */
 const isFileTag = (v: unknown): v is string => typeof v === 'string' && v.length === 43 && B64URL.test(v);
 const isPieceIndex = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < KEPT_PIECES_MAX;
@@ -429,6 +437,9 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       return { t: 'share', on: m.on, viewers: [...new Set(m.viewers)] };
     case 'telemetry':
       return typeof m.on === 'boolean' ? { t: 'telemetry', on: m.on } : invalid('unrecognised message');
+    case 'event':
+      if (typeof m.sealed !== 'string' || !m.sealed.length || m.sealed.length > MAX_SEALED_EVENT_LENGTH || !B64URL.test(m.sealed)) return invalid('unrecognised message');
+      return { t: 'event', sealed: m.sealed };
     case 'party':
       if (m.sealed === undefined) return { t: 'party' };
       if (typeof m.sealed !== 'string' || m.sealed.length === 0 || m.sealed.length > MAX_SEALED_PARTY_LENGTH || !B64URL.test(m.sealed)) return invalid('unrecognised message');

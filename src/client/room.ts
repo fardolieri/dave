@@ -6,6 +6,7 @@ import { chipsOf, isLineRef, isReactionEmoji, mergeReaction, reactionKey, toggle
 import { MAX_FILE_BYTES, MAX_FILE_NAME, PIECED_FROM, PIECE_BYTES, PULLS_AT_ONCE, formatSize, inlineKind, pullsByItself, type FileMeta } from '../core/attachment';
 import type { VideoCard } from '../core/youtube';
 import { createLinks, PullFailed, type PullError } from './links';
+import { createCallEvents } from '../core/callevents';
 import { createGameLinks } from './gamelinks';
 import { createFileWatchdog } from './invariants';
 import { awayLost } from './away';
@@ -497,8 +498,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   /** What the last auth carried. */
   let authCarried: Carried | null = null;
   /** `welcomes` when the join went out: the Room has this friend in its call on that socket, until her leave. */
-  let callOn: number | null = null;
-  const inCall = (): boolean => welcomed !== null && callOn === welcomes;
+  let callOn: { socket: number } | null = null;
+  const inCall = (): boolean => welcomed !== null && callOn?.socket === welcomes;
   let stopped = false;
   /**
    * The room is gone (left, the app closed). `stopped` is also true for a tab another took the room from, whose pulls go
@@ -803,6 +804,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   }
   /** The Room's clock less this browser's, as of the last welcome; null before one. */
   let roomClock: number | null = null;
+  const roomNow = (): number | null => roomClock === null ? null : Date.now() + roomClock;
+  const { events, receive } = createCallEvents({
+    roomId: opts.roomId, key: opts.textKey, privateKey: opts.identity.keys.privateKey, from: opts.identity.publicKey,
+    session: () => inCall() ? callOn : null, now: roomNow, send: (sealed) => send({ t: 'event', sealed }),
+  });
   /** A text or file came live: on a socket synced in full, this room has everything up to it. */
   const liveKept = (socket: WebSocket, at: number): void => { if (syncedOn === socket && !stopped) keepHistorySynced(opts.roomId, at); };
   /** The time of the newest text or file shown, by the Room's clock; null for none. */
@@ -1426,6 +1432,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           if (asked !== null && m.done && m.before >= asked) doneForgetting(opts.roomId);
           return;
         }
+        case 'event':
+          if (socket === welcomed) void receive(m);
+          return;
         case 'link':
           if (gameLinks.owns(m.data.link)) gameLinks.onLink(m.from, m.data);
           else links.onMessage(m);
@@ -1441,6 +1450,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
             posthog.capture('frame_dropped', { ref: m.ref ?? 'unknown', reason: m.reason });
             if (m.ref === 'link' || m.ref === 'linkice') return; // the pull that sent it times out and says so
             if (m.ref === 'party') return; // a Room from before refuses a longer party (ADR 0013): the declaration stays as it was
+            if (m.ref === 'event') return; // transient, never retried
             if (m.ref === 'game') return; // a game declared as the call was left: it ends with it
             if (m.ref === 'piece' && socket === welcomed) pieceAnswered();
             if (m.ref === 'piece' || m.ref === 'fetch') return; // a fetch says so by its answer not coming; a piece not kept goes again
@@ -1750,7 +1760,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
      */
     join: (id: RequestId): boolean => {
       if (!send({ t: 'join', ...joinDeclares(latest), id })) return false;
-      callOn = welcomes;
+      callOn = { socket: welcomes };
       return true;
     },
     /** Leaves the call, if the Room has this friend in it on this socket; what she declared in the call ends with it. */
@@ -1764,7 +1774,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     /** Counts the sockets the server has let in; read without waiting for any effect, so a frame can name its socket. */
     welcomes: () => welcomes,
     /** The Room's clock now, as the last welcome told it (off by the time that frame took); null before one. */
-    roomNow: (): number | null => (roomClock === null ? null : Date.now() + roomClock),
+    roomNow,
+    events,
     /**
      * Sends a text, or keeps it for the next socket while there is none. It shows as waiting until the Room brings it back;
      * a socket lost meanwhile sends it again on the next one.

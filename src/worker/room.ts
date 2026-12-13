@@ -426,7 +426,11 @@ export class Room extends DurableObject<Env> {
 
   private fanOut(m: ServerMessage, exclude: WebSocket[] = []): void {
     const frame = JSON.stringify(m);
-    for (const s of this.ctx.getWebSockets()) if (!exclude.includes(s) && this.personOf(s)) this.trySend(s, frame);
+    for (const s of this.ctx.getWebSockets()) {
+      if (exclude.includes(s)) continue;
+      const person = this.personOf(s);
+      if (person && (m.t !== 'event' || person.role === 'participant')) this.trySend(s, frame);
+    }
   }
 
   private deliver(publicKey: string, m: ServerMessage): void {

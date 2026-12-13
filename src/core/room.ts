@@ -39,7 +39,7 @@ export type Outcome = {
   state: SocketState;
   /** Sent to this socket only. */
   replies: ServerMessage[];
-  /** Sent to every attached socket, this one included. */
+  /** Sent to every attached socket, this one included. Call events go only to participants. */
   broadcast?: ServerMessage[];
   /** The set or shape of attached people changed; the adapter must broadcast a fresh snapshot. */
   presenceChanged?: boolean;
@@ -368,6 +368,9 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
       if (state.person.sharing === msg.on && sameKeys(state.person.viewers ?? [], viewers ?? [])) return { state: next, replies: [] };
       return { state: { ...next, person: withViewers({ ...state.person, sharing: msg.on }, viewers) }, replies: [], presenceChanged: true };
     }
+    case 'event':
+      if (state.person.role !== 'participant') return notInCall('event');
+      return { state: next, replies: [], broadcast: [{ t: 'event', from: state.person.publicKey, at: ctx.now, sealed: msg.sealed }] };
     case 'party': {
       if (state.person.role !== 'participant') return notInCall('party');
       if (state.person.party === msg.sealed) return { state: next, replies: [] };

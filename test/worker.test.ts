@@ -363,6 +363,36 @@ describe('gate', () => {
     ws.close();
   });
 
+  it('gives a call event one timestamp and sends it only between participants, including its writer', async () => {
+    const secret = freshSecret();
+    async function enter(join: boolean) {
+      const id = await identity();
+      const ws = await openRoomSocket(secret);
+      const auth = await authMessage(ws, id, secret);
+      const box = inbox(ws);
+      ws.send(JSON.stringify(auth));
+      await box.until('welcome');
+      if (join) {
+        ws.send(JSON.stringify({ t: 'join', muted: true }));
+        await box.until('call');
+      }
+      return { ws, box, id };
+    }
+    const a = await enter(true), b = await enter(true), visitor = await enter(false);
+    try {
+      const event = { t: 'event', sealed: 'c2VhbGVk' };
+      a.ws.send(JSON.stringify(event));
+      const first = await a.box.until('event');
+      expect(first).toEqual({ ...event, from: a.id.publicKey, at: expect.any(Number) });
+      expect(await b.box.until('event')).toEqual(first);
+      visitor.ws.send(JSON.stringify(event));
+      expect(await visitor.box.until('error')).toMatchObject({ ref: 'event', reason: 'not in the call' });
+      expect(visitor.box.frames.some((m) => m.t === 'event')).toBe(false);
+    } finally {
+      for (const { ws } of [a, b, visitor]) ws.close();
+    }
+  });
+
   it('counts every bad frame before authentication as a strike and closes on the third', async () => {
     const ws = await openRoomSocket(SECRET);
     await nextMessage(ws); // challenge

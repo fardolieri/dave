@@ -25,7 +25,7 @@
 //
 // WebCrypto only; runs unchanged in browsers, workerd and Node.
 import { fromBase64Url, importPublicKey, signBytes, toBase64Url, verifyBytes } from './identity';
-import { MAX_TEXT_LENGTH, normaliseName, normalisePicture } from './protocol';
+import { MAX_EVENT_BODY_BYTES, MAX_TEXT_LENGTH, normaliseName, normalisePicture } from './protocol';
 import { MAX_FILE_BODY_BYTES, parseFileMeta, type FileMeta } from './attachment';
 import { parseParty, partyText, type Party } from './party';
 import { gameText, parseGame, type Game } from './game';
@@ -42,6 +42,7 @@ const PROFILE_ID = 'profile';
 const PARTY_ID = 'party';
 const GAME_DOMAIN = 'dave game v1';
 const GAME_ID = 'game';
+const EVENT_DOMAIN = 'dave call event v1';
 const REACTION_DOMAIN = 'dave reaction v1';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
@@ -244,6 +245,26 @@ export function sealGame(input: { key: CryptoKey; privateKey: CryptoKey; roomId:
 export async function openGame(input: { key: CryptoKey; roomId: string; from: string; sealed: string }): Promise<Game | null> {
   const opened = await open({ ...input, id: GAME_ID }, GAME_DOMAIN);
   return opened.ok ? parseGame(opened.text) : null;
+}
+
+/** A call event has its own signature domain. Sign the time too, so an old frame cannot play again as a new one. */
+export type CallEvent = { name: string; sentAt: number; data?: unknown };
+const eventName = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9._-]{1,64}$/.test(v);
+export async function sealEvent(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; from: string; event: CallEvent }): Promise<string> {
+  const text = JSON.stringify(input.event);
+  if (!eventName(input.event.name) || utf8(text).length > MAX_EVENT_BODY_BYTES) throw new Error('invalid call event');
+  return seal({ ...input, id: 'event', text }, EVENT_DOMAIN);
+}
+
+export async function openEvent(input: { key: CryptoKey; roomId: string; from: string; sealed: string }): Promise<CallEvent | null> {
+  const opened = await open({ ...input, id: 'event' }, EVENT_DOMAIN);
+  if (!opened.ok || utf8(opened.text).length > MAX_EVENT_BODY_BYTES) return null;
+  try {
+    const event = JSON.parse(opened.text) as CallEvent | null;
+    return event && eventName(event.name) && Number.isSafeInteger(event.sentAt) ? event : null;
+  } catch {
+    return null;
+  }
 }
 
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const;
