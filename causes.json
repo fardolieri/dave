@@ -380,6 +380,10 @@
   "ticket": "95"
  },
  {
+  "match": "^game\\.spec\\.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended \\| console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state\\.",
+  "ticket": "95"
+ },
+ {
   "match": "^game\\.spec\\.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| the same leader for both",
   "ticket": "98"
  },
