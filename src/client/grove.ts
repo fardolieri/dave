@@ -1,17 +1,18 @@
 import type { createRoom } from './room';
 
 const VISIT = 'grove.stag';
-const FIRST = 180_000, WALK = 20_000; // first crossing on fd-pixel-grove-visit
+const VISITS = [180_000, 500_000, 900_000] as const, CYCLE = 1_000_000;
+const WALK = 20_000, BEAT = 125; // 160 frames on the same beat as the water
 type Room = ReturnType<typeof createRoom>;
 
 /** The chat scrolls over the lanterns. Only count clicks through bare space, never on a message or its controls. */
-export function listenForStag(call: Room | null, here: () => boolean) {
+export function listenForStag(call: Room | null, here: () => boolean, clock: { origin: number }) {
   const scene = document.querySelector<HTMLElement>('.ambient')!;
   const lamps = [...scene.querySelectorAll<HTMLElement>(':scope > i:is(:nth-child(5), :nth-child(6))')];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let hovered: HTMLElement | undefined, chosen: HTMLElement | undefined;
   let taps = 0, reset: ReturnType<typeof setTimeout> | undefined;
-  let start: number | undefined, finish: ReturnType<typeof setTimeout> | undefined;
+  let start: number | undefined, wake: ReturnType<typeof setTimeout> | undefined;
   const now = () => call?.roomNow() ?? Date.now();
 
   function hover(lamp?: HTMLElement) {
@@ -26,39 +27,59 @@ export function listenForStag(call: Room | null, here: () => boolean) {
     chosen = undefined;
     taps = 0;
   }
-  // Seek both layers of the existing animation. A window that was away catches up on focus,
-  // or skips to the empty bridge if the others have already watched the whole walk.
+  // The water's CSS clock already stops when the window is away. Only wake at the
+  // next entrance or exit. Between visits neither of the large layers is drawn or animated.
   function sync() {
-    if (start === undefined) return;
-    const age = now() - start;
-    for (const a of scene.getAnimations({ subtree: true })) {
-      if (a instanceof CSSAnimation && a.animationName === 'fd-pixel-grove-visit') a.currentTime = FIRST + Math.min(age, WALK);
+    clearTimeout(wake);
+    const water = scene.children[1]!.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === 'fd-pixel-grove-water');
+    if (!water || reduced.matches) {
+      // A new motion preference cancels the visit, even if the water resumes halfway through it.
+      if (water) clock.origin = Math.floor(Number(water.currentTime) / BEAT) * BEAT;
+      scene.removeAttribute('data-visit');
+      return;
     }
-    if (age >= WALK) start = undefined;
+    const time = Number(water.currentTime);
+    if (start !== undefined) {
+      // A shared visit follows room time, even across a pause. Snap its start to the
+      // nearest water frame so the two sheets never repaint between each other's steps.
+      const age = now() - start;
+      const beat = age < WALK ? Math.round((time - age) / BEAT) : Math.floor(time / BEAT) - WALK / BEAT;
+      clock.origin = beat * BEAT - VISITS[0];
+      if (time - beat * BEAT >= WALK) start = undefined;
+    }
+    const phase = (time - clock.origin) % CYCLE;
+    const next = VISITS.find((at) => at + WALK > phase) ?? CYCLE + VISITS[0];
+    const visiting = phase >= next;
+    scene.toggleAttribute('data-visit', visiting);
+    if (visiting || start !== undefined) {
+      hover();
+      if (taps && taps !== 3) clear();
+    }
+    if (visiting) {
+      for (const a of scene.getAnimations({ subtree: true })) {
+        if (!(a instanceof CSSAnimation) || a.animationName !== 'fd-pixel-grove-visit') continue;
+        // Seeking a newly shown animation starts it on the next paint, a frame or more too late.
+        if (water.startTime !== null && water.playState === 'running') a.startTime = Number(water.startTime) + time - phase + next;
+        else a.currentTime = phase - next;
+      }
+    }
+    if (!document.hidden && document.hasFocus()) wake = setTimeout(sync, next + (visiting ? WALK : 0) - phase + 20);
   }
   function visit(at: number) {
     if (reduced.matches || now() - at >= WALK || (start !== undefined && at < start + WALK)) return;
-    hover();
-    if (taps !== 3) clear();
     start = at;
     sync();
-    clearTimeout(finish);
-    finish = setTimeout(sync, WALK + at - now() + 50);
   }
-  const off = call?.events.on(VISIT, ({ at }) => visit(at + 250));
 
   function lampAt(e: MouseEvent) {
     const target = e.target;
     if (reduced.matches || !here() || !(target instanceof Element) || !target.matches('.chat, .chat-log, .msg') ||
         !target.closest('.chat:not([data-theme]):not(.private)')) return;
-    if (start !== undefined && now() < start + WALK) return;
-    const hit = lamps.find((lamp) => {
+    if (scene.hasAttribute('data-visit') || (start !== undefined && now() < start + WALK)) return;
+    return lamps.find((lamp) => {
       const r = lamp.getBoundingClientRect();
       return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
     });
-    if (!hit) return;
-    const frame = Number(getComputedStyle(scene.firstElementChild!).getPropertyValue('--pg-frame'));
-    return frame > 0 && frame < 160 ? undefined : hit;
   }
   function point(e: PointerEvent) {
     if (e.pointerType === 'mouse') hover(lampAt(e));
@@ -83,6 +104,7 @@ export function listenForStag(call: Room | null, here: () => boolean) {
     }
   }
 
+  const off = call?.events.on(VISIT, ({ at }) => visit(at + 250));
   const abort = new AbortController();
   const signal = abort.signal;
   document.addEventListener('pointermove', point, { signal });
@@ -93,7 +115,15 @@ export function listenForStag(call: Room | null, here: () => boolean) {
   }, { signal });
   document.addEventListener('click', tap, { signal, capture: true });
   window.addEventListener('focus', sync, { signal });
+  window.addEventListener('blur', sync, { signal });
   document.addEventListener('visibilitychange', sync, { signal });
-  reduced.addEventListener('change', () => { start = undefined; clear(); hover(); }, { signal });
-  return () => { off?.(); clearTimeout(finish); abort.abort(); clear(); hover(); };
+  reduced.addEventListener('change', () => { start = undefined; clear(); hover(); sync(); }, { signal });
+  sync();
+  return () => {
+    off?.();
+    clearTimeout(wake);
+    abort.abort();
+    scene.removeAttribute('data-visit');
+    clear(); hover();
+  };
 }

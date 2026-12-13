@@ -483,6 +483,19 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
   const { page } = await crowd.open('Alice', { viewport: DESKTOP });
   await pickTheme(page, 'fd-pixel-grove');
   const visit = page.locator('.ambient > i').nth(3);
+  await expect(visit).toBeHidden();
+  const pane = await lantern(page);
+  await page.mouse.click(pane.x, pane.y);
+  await expect(page.locator('.ambient [data-taps]')).toHaveCount(1);
+  // Returning to the window picks up the walk from the water's clock.
+  await visit.evaluate((el) => {
+    const water = el.parentElement!.children[1]!.getAnimations()[0]!;
+    water.pause();
+    water.currentTime = 181_000;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(visit).toBeVisible();
+  await expect(page.locator('.ambient :is([data-hint], [data-taps])')).toHaveCount(0);
   // The animation runs even if its pictures are missing. Decode the cooler palette, the lanterns, the flowers and the stag.
   // Fetch the bytes directly: Firefox upgrades an Image on the local runner's HTTP address to HTTPS.
   const pictures = await visit.evaluate((el) => Promise.all([
@@ -520,10 +533,10 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
   }
   const frames = await visit.evaluate((el) => {
     const dusk = el.parentElement!.firstElementChild!;
-    const visit = [dusk, el].map((layer) => layer.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === 'fd-pixel-grove-visit')!);
-    for (const animation of visit) animation.pause();
+    const water = el.parentElement!.children[1]!.getAnimations()[0]!;
     return [0, 181, 183, 188, 189, 197, 199, 201, 508, 908].map((second) => {
-      for (const animation of visit) animation.currentTime = second * 1000 + 60;
+      water.currentTime = second * 1000 + 60;
+      window.dispatchEvent(new Event('focus'));
       const stag = getComputedStyle(el, '::after');
       return {
         opacity: Number(getComputedStyle(el).opacity) * Number(stag.opacity),
@@ -551,13 +564,18 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(visit).toBeHidden();
   await expect(page.locator('.ambient > i').first()).toBeHidden();
+  await expect(page.locator('.ambient')).not.toHaveAttribute('data-visit');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await visit.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(visit).toBeHidden();
 });
 
 // The panes are in the artwork. Aim at the picture, independently of the hit areas.
 function lantern(page: Page, right = false) {
-  return page.locator('.ambient > i').first().evaluate((el, right) => {
+  // The water is always present, from (96, 24) to (256, 180) in the picture.
+  return page.locator('.ambient > i').nth(1).evaluate((el, right) => {
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width * (right ? 227.5 : 123.5) / 320, y: r.top + r.height * (right ? 61.5 : 65.5) / 180 };
+    return { x: r.left + r.width * ((right ? 227.5 : 123.5) - 96) / 160, y: r.top + r.height * ((right ? 61.5 : 65.5) - 24) / 156 };
   }, right);
 }
 const crossing = (page: Page) => page.locator('.ambient > i').nth(3).evaluate((el) =>
@@ -585,6 +603,11 @@ test('Pixel grove gathers fireflies at a lantern and the third tap summons the s
   expect(await crossing(bob.page)).toBe(0);
   await page.mouse.click(left.x, left.y);
   await expect.poll(() => crossing(page)).toBeGreaterThan(8);
+  const offset = await page.locator('.ambient').evaluate((scene) => {
+    const time = (n: number) => Number(scene.children[n]!.getAnimations()[0]!.currentTime);
+    return (time(1) - time(3)) / 125;
+  });
+  expect(offset).toBeCloseTo(Math.round(offset), 2);
   await bob.page.bringToFront();
   await expect.poll(() => crossing(bob.page)).toBeGreaterThan(8);
   await expect.poll(async () => {

@@ -131,11 +131,12 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
    64 beats walking out of the woods, 16 looking up, 80 walking back into the trees. */
 .ambient > i:is(:nth-child(1), :nth-child(4)) {
   left: var(--pg-left); top: var(--pg-top); width: calc(320 * var(--pg-px)); height: calc(180 * var(--pg-px));
-  animation: fd-pixel-grove-visit 1000s step-end infinite; animation-play-state: var(--ambient-play);
+  animation: fd-pixel-grove-visit 20s steps(160) both; animation-play-state: var(--ambient-play);
   --step: calc(min(var(--pg-frame), 64) + max(0, var(--pg-frame) - 80));
   --x: calc(var(--pg-px) * (16 + 2 * var(--step)));
   --fade: min(var(--pg-frame), 160 - var(--pg-frame));
 }
+.ambient:not([data-visit]) > i:is(:nth-child(1), :nth-child(4)) { display: none; }
 /* Only the light and flowers fade. The trees hide the stag at either end of the walk. */
 .ambient > i:nth-child(1), .ambient > i:nth-child(4)::before { opacity: calc(var(--fade) / 12); }
 .ambient > i:nth-child(4) { opacity: min(1, var(--fade)); }
@@ -143,6 +144,8 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .ambient > i:nth-child(1)::before {
   content: ''; position: absolute; inset: 0;
   background: url(./pixel-grove/dusk.png) 0 0 / 100% 100% no-repeat;
+  /* Skip the clear area ahead of the ellipse. Keep the left edge fixed for pixel-exact shading. */
+  clip-path: inset(0 max(0px, 48% - var(--x) - 1px) 0 0);
   --cool: radial-gradient(ellipse 52% 72% at var(--x) 40%, black 12%, rgb(0 0 0 / .78) 44%, transparent);
   -webkit-mask: var(--cool); mask: var(--cool);
 }
@@ -158,8 +161,9 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .ambient > i:nth-child(4)::before {
   content: ''; position: absolute; inset: 0 0 auto; height: calc(60 * var(--pg-px));
   background: url(./pixel-grove/bloom.png) 0 0 / 100% 100% no-repeat;
-  --open: calc((var(--pg-frame) - 6) * 2.5%);
-  --close: calc((var(--pg-frame) - 124) * 4%);
+  /* Stop changing the mask while the whole canopy is in bloom. */
+  --open: min(130%, (var(--pg-frame) - 6) * 2.5%);
+  --close: max(-30%, (var(--pg-frame) - 124) * 4%);
   --wave: linear-gradient(90deg, transparent calc(var(--close) - 30%), black var(--close), black calc(var(--open) - 30%), transparent var(--open));
   -webkit-mask: var(--wave); mask: var(--wave);
 }
@@ -199,12 +203,7 @@ body:has(.ambient > i[data-hint]) :is(.chat, .chat-log, .msg) { cursor: pointer;
 
 }
 @property --pg-frame { syntax: '<integer>'; inherits: true; initial-value: 0; }
-/* Three visits in 1000 seconds, with 4⅓, 5 and 6⅓ minutes of quiet. Hold the last frame between visits. */
-@keyframes fd-pixel-grove-visit {
-  0% { --pg-frame: 0; }
-  18%, 50%, 90% { --pg-frame: 0; animation-timing-function: steps(160); }
-  20%, 52%, 92%, 100% { --pg-frame: 160; }
-}
+@keyframes fd-pixel-grove-visit { from { --pg-frame: 0; } to { --pg-frame: 160; } }
 /* a sheet's frames lie side by side, each as wide as its box: a background's position in percent places the picture by
    what it is wider than the box, so frame n of 8 is at n sevenths, and the step after the last (8 sevenths) is never
    shown. The sheet of the fireflies has four such rows, gone through one after the other. */

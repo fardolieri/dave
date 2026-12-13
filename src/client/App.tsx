@@ -288,8 +288,10 @@ function Workspace(props: WorkspaceProps) {
   /** A room's look where it is not the page's, for what wears it apart from the page: its chat, a card opened from it. */
   const lookOf = (roomId: string | undefined) => (roomId !== undefined && lookApart(roomId) ? themeOf(roomId) || 'default' : undefined);
   const chatLook = () => lookOf(current()?.saved.id ?? '');
-  createEffect(() => theme() === 'fd-pixel-grove' ? active() : false, (call) => {
-    if (call !== false) return listenForStag(call?.room ?? null, () => !call || untrack(current) === call);
+  // Joining or leaving a call changes who can summon the stag, not its walk through the grove.
+  const grove = createMemo(() => theme() === 'fd-pixel-grove' ? { origin: 0 } : null);
+  createEffect(() => ({ clock: grove(), call: active() }), ({ clock, call }) => {
+    if (clock) return listenForStag(call?.room ?? null, () => !call || untrack(current) === call, clock);
   });
   /**
    * The room on screen folded in the sidebar by a click on its box. Whichever way another room came on screen (a click, a
