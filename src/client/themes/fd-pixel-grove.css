@@ -7,21 +7,21 @@
 @scope ([data-theme="fd-pixel-grove"]) to ([data-theme]) {
 /* Pixel grove: after a pixel-art lock screen the owner liked. A clearing in a dark forest, drawn in big square pixels
    (scripts/draw-pixel-grove.mjs draws it): light falling aslant through a gap in the canopy, a fall coming over a rock
-   and under a plank bridge into a pond of lily pads, the pond going on over the edge, flowers on its banks, a lantern,
-   fireflies. What labels (buttons, names, rooms) is set in a pixel face, in capitals; boxes are dark, square and outlined
-   in thin teal, as the screen's own buttons; what people write lies on dark plates, so the clearing can stay light.
-   Palette: Night #071310, Moss #11261f, Edge #2f6b5c, Pool #70dcbd, Petal #ee79a6, Leaf #8fdc7a, Lantern #ffcf74.
+   and under a plank bridge into a pond of lily pads, the pond going on over the edge, flowers on its banks, two lanterns
+   and a white stag that walks by now and then. Labels (buttons, names, rooms) are set in capitals in a pixel face.
+   Dark plates under the chat keep it legible even against the falling water.
+   Palette: Night #071419, Dusk #102b35, Edge #2c5661, Pool #6beacf, Petal #ff89ad, Leaf #8fdc7a, Lantern #ffcf74.
    Fonts: Silkscreen (the pixel face, in fonts/), the system's sans for what people write.
    Every rule is scoped to this theme; the app's own look and the other themes are untouched. */
 :scope[data-theme="fd-pixel-grove"] {
-  --bg: #071310; --panel: #0a1a17; --panel2: #11261f; --fg: #e4f1ea; --dim: #a3c2b6; --line: #2f6b5c;
-  --ok: #8fdc7a; --warn: #ffcf74; --bad: #ee79a6; --acc: #70dcbd;
-  --pg-pool: #70dcbd; --pg-petal: #ee79a6; --pg-link: #a1edd2; --pg-ink: #071310; --pg-plate: rgb(6 16 14 / .8);
+  --bg: #071419; --panel: #0a1921; --panel2: #102b35; --fg: #eef8f0; --dim: #abcaba; --line: #2c5661;
+  --ok: #8fdc7a; --warn: #ffcf74; --bad: #ff89ad; --acc: #6beacf;
+  --pg-pool: #6beacf; --pg-petal: #ff89ad; --pg-link: #a1edd2; --pg-ink: #071419; --pg-plate: rgb(4 13 20 / .87);
   --pg-pixel: 'Silkscreen', ui-monospace, 'DejaVu Sans Mono', monospace;
   /* a shadow as pixel art casts it: hard, down and to the right */
   --pg-shadow: 4px 4px 0 rgb(0 0 0 / .4);
   /* an edge of dark pixels round letters that lie on the picture itself */
-  --pg-rim: 1px 0 0 #04100d, -1px 0 0 #04100d, 0 1px 0 #04100d, 0 -1px 0 #04100d, 1px 1px 0 #04100d;
+  --pg-rim: 1px 0 0 #040d0a, -1px 0 0 #040d0a, 0 1px 0 #040d0a, 0 -1px 0 #040d0a, 1px 1px 0 #040d0a;
   font-family: system-ui, sans-serif; color-scheme: dark;
 }
 
@@ -29,7 +29,7 @@
    in the emoji face (styles.css) */
 :is(button, select, textarea, input) { font-family: inherit; }
 :is(h1, h2, h3, button:not(.link, .msg-acts button), .room-title, .msg-from, .unread, .new, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-family: var(--pg-pixel); text-transform: uppercase; letter-spacing: 1px; }
-.room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-size: 14px; font-weight: 400; }
+.room-title:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--warn); font-size: 14px; font-weight: 400; }
 .msg-from:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-pool); font-weight: 400; }
 :is(.unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 7px; }
 /* headings and names at the sizes that fall on the face's grid, whatever the app gives them */
@@ -50,7 +50,7 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
 /* the update bar keeps nagging in the accent, as in every look: a tab stays on the old app until it is reloaded */
 .update:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-ink); }
 .update button:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-ink); color: var(--pg-pool); }
-.update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #11261f; }
+.update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #102b35; }
 .unread:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
 /* the screen's buttons: dark, outlined, the colour of what they do in their line and their letters; filled once they are on */
 button.on:not(.link):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), select.picker option:checked:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); border-color: var(--pg-pool); color: var(--pg-ink); }
@@ -76,16 +76,26 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .consent .bubble:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; box-shadow: var(--pg-shadow); }
 /* the composer is only underlined, as the screen's own field */
 .chat-field > textarea:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; border-color: transparent; background: var(--pg-plate); box-shadow: 0 2px 0 var(--pg-pool); }
+/* A little of the pool's colour at the foot of the sidebar. */
+.side { background: linear-gradient(160deg, #162631, var(--panel) 32%, var(--panel) 72%, #0c2c32); }
+
 /* the call is a box of the pond's colour, outlined */
-.plist.callbox:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgb(73 197 169 / .08); box-shadow: inset 0 0 0 1px var(--line); }
+.plist.callbox:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgb(4 13 20 / .5); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 var(--pg-pool); }
 
 /* what is written lies on dark plates; the names over it, and the lines the app writes itself, keep an edge of dark pixels */
-.msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 3px 8px 4px; background: var(--pg-plate); }
+.msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 3px 8px 4px; background: var(--pg-plate); box-shadow: inset 2px 0 var(--line); }
 :is(.msg-from, .msg-at, .msg-roll, .chat-empty):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { text-shadow: var(--pg-rim); }
-.msg-at:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); opacity: .8; }
+.msg-at:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); }
 .msg-sys:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-style: normal; }
 .msg-sys .msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 2px 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 :is(.msg-roll, .chat-empty):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-style: normal; }
+
+/* Names, times and controls can land on the white stag or the waterfall. */
+.private-head, .chat-older, .msg-from, .msg-at, .msg-roll, .chat-empty { background: var(--pg-plate); }
+.chat-older { opacity: 1; }
+.msg-from, .msg-at, .msg-roll, .chat-empty { padding: 1px 5px; }
+.msg-roll { width: fit-content; }
+.msg-from + .msg-at { margin-left: 0; }
 
 /* fullscreen share: always the black stage, so header and bar take light text whatever the page is */
 .share.share-fs:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --fg: #f2f2f2; --dim: #c8c8c8; --panel2: #2b2b2b; --line: #4a4a4a; --ok: #3ddc84; --warn: #f5b642; --bad: #ff6b6b;
@@ -97,29 +107,70 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
    phone, where the chat is the screen, its middle strip, with the falls. Over it two sheets of frames, shown in turn by
    stepping their background's position: the water (falls running, rings on the pond, glints; eight frames a second, and
    only the part of the picture that has water in it) and, over a veil that darkens the picture a little for the words,
-   the fireflies and the motes in the light (four a second). Everything steps on the one beat of an eighth of a second,
+   the koi, petals, fireflies and motes (four a second). Everything steps on the one beat of an eighth of a second,
    so the screen is drawn again eight times a second, not sixty.
    A pixel's size is rounded up from a hair under what fills: a screen 1080 high is exactly 6 to the pixel, which the
    browser's arithmetic may make a hair more, and 7 would cut the picture's top and foot off. Where the picture lies is
    counted in lengths alone, no percent: a browser works a sum with a percent in it out later and by other arithmetic,
    and the water would lie beside its falls whenever the two disagreed. */
-.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: block; background: #050e0c; image-rendering: crisp-edges; image-rendering: pixelated;
+.ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: block; background: #060f0c; image-rendering: crisp-edges; image-rendering: pixelated;
   --pg-side: 300px; --pg-mid: 160; --pg-fit: max((100vw - var(--pg-side)) / 320, 100vh / 180); --pg-px: var(--pg-fit);
   --pg-left: calc(50vw + var(--pg-side) / 2 - var(--pg-px) * var(--pg-mid)); --pg-top: calc(50vh - var(--pg-px) * 90); }
 @supports (width: round(up, 1px, 1px)) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-px: round(up, var(--pg-fit) - .01px, 1px); } }
-/* a phone shows the picture from a little right of its middle, where the falls are: it then reaches 150 of its pixels to
-   the right of the screen's middle, not 160, and has to be the larger for it on a screen wider than it is high */
-@media (max-width: 700px) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-side: 0px; --pg-mid: 170; --pg-fit: max(100vw / 300, 100vh / 180); } }
+/* Keep the stag and the falls together even in the narrow slice a phone sees. */
+@media (max-width: 700px) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-side: 0px; --pg-mid: 156; --pg-fit: max(100vw / 312, 100vh / 180); } }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::before, .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { content: ''; position: absolute; left: var(--pg-left); top: var(--pg-top); width: calc(var(--pg-px) * 320); height: calc(var(--pg-px) * 180); }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::before { background: url(./pixel-grove/scene.png) 0 0 / 100% 100% no-repeat; }
-.ambient > i:nth-child(1):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { left: calc(var(--pg-left) + var(--pg-px) * 96); top: calc(var(--pg-top) + var(--pg-px) * 24); width: calc(var(--pg-px) * 160); height: calc(var(--pg-px) * 156);
+.ambient > i:nth-child(2):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { left: calc(var(--pg-left) + var(--pg-px) * 96); top: calc(var(--pg-top) + var(--pg-px) * 24); width: calc(var(--pg-px) * 160); height: calc(var(--pg-px) * 156);
   background: url(./pixel-grove/water.png) 0 0 / 800% 100% no-repeat;
   animation: fd-pixel-grove-water 1s steps(8) infinite; animation-play-state: var(--ambient-play); }
-.ambient > i:nth-child(2):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(5 14 12 / .22), rgb(5 14 12 / .34) 55%, rgb(5 14 12 / .55)); }
+.ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(3 11 17 / .07) 35%, rgb(3 11 17 / .15) 62%, rgb(3 11 17 / .61)); }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { background: url(./pixel-grove/life.png) 0 0 / 800% 400% no-repeat;
   animation: fd-pixel-grove-life 2s steps(8) infinite, fd-pixel-grove-lives 8s steps(4) infinite; animation-play-state: var(--ambient-play); }
-.ambient > i:nth-child(n+3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: none; }
+/* One clock for the cooler colours, the flowers and the stag. Match the 160 frames in draw-pixel-grove.mjs:
+   eight beats to appear, 48 walking, 16 looking up, 80 walking, eight to disappear. */
+.ambient > i:is(:nth-child(1), :nth-child(4)) {
+  left: var(--pg-left); top: var(--pg-top); width: calc(320 * var(--pg-px)); height: calc(180 * var(--pg-px));
+  animation: fd-pixel-grove-visit 1000s step-end infinite; animation-play-state: var(--ambient-play);
+  --step: calc(clamp(0, var(--pg-frame) - 8, 48) + clamp(0, var(--pg-frame) - 72, 80));
+  --x: calc(var(--pg-px) * (72 + round(1.5 * var(--step), 1)));
+  --fade: min(var(--pg-frame), 160 - var(--pg-frame));
+  opacity: calc(var(--fade) / 12);
+}
+/* Swap the palette under the ripples and the chat's dark veil. */
+.ambient > i:nth-child(1) {
+  background: url(./pixel-grove/dusk.png) 0 0 / 100% 100% no-repeat;
+  --cool: radial-gradient(ellipse 52% 72% at var(--x) 40%, black 12%, rgb(0 0 0 / .78) 44%, transparent);
+  -webkit-mask: var(--cool); mask: var(--cool);
+}
+/* The boughs open in a wave from the left. Hold the full bloom while the stag looks up,
+   then let the green return behind it as it leaves. */
+.ambient > i:nth-child(4)::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: calc(60 * var(--pg-px));
+  background: url(./pixel-grove/bloom.png) 0 0 / 100% 100% no-repeat;
+  --open: calc((var(--pg-frame) - 6) * 2.5%);
+  --close: calc((var(--pg-frame) - 124) * 4%);
+  --wave: linear-gradient(90deg, transparent calc(var(--close) - 30%), black var(--close), black calc(var(--open) - 30%), transparent var(--open));
+  -webkit-mask: var(--wave); mask: var(--wave);
+}
+.ambient > i:nth-child(4)::after {
+  content: ''; position: absolute; left: calc(var(--x) - 32 * var(--pg-px)); top: calc(24 * var(--pg-px));
+  width: calc(64 * var(--pg-px)); height: calc(112 * var(--pg-px));
+  background: url(./pixel-grove/stag.png) no-repeat 0 0 / 1600% 1000%;
+  background-position-x: calc(mod(var(--pg-frame), 16) * 100% / 15);
+  background-position-y: calc(round(down, var(--pg-frame) / 16, 1) * 100% / 9);
+  opacity: calc((var(--fade) - 4) / 10);
+}
+@media (prefers-reduced-motion: reduce) { .ambient > i:is(:nth-child(1), :nth-child(4)) { display: none; } }
+.ambient > i:nth-child(n+5) { display: none; }
 
+}
+@property --pg-frame { syntax: '<integer>'; inherits: true; initial-value: 0; }
+/* Three visits in 1000 seconds, with 4⅓, 5 and 6⅓ minutes of quiet. Hold the last frame between visits. */
+@keyframes fd-pixel-grove-visit {
+  0% { --pg-frame: 0; }
+  18%, 50%, 90% { --pg-frame: 0; animation-timing-function: steps(160); }
+  20%, 52%, 92%, 100% { --pg-frame: 160; }
 }
 /* a sheet's frames lie side by side, each as wide as its box: a background's position in percent places the picture by
    what it is wider than the box, so frame n of 8 is at n sevenths, and the step after the last (8 sevenths) is never
@@ -134,7 +185,7 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
    (pictures, faces) is drawn as ever. */
 :scope.room {
   --room-ground: linear-gradient(to top, rgb(73 197 169 / .1), transparent 70%), var(--panel); }
-:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(5 14 12 / .34), rgb(5 14 12 / .55)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
+:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(3 11 17 / .12), rgb(3 11 17 / .52)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
 :scope:is(.chat, .chat-input) > * { image-rendering: auto; }
 
 }

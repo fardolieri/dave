@@ -451,6 +451,58 @@ test('Kino\'s house lights are on with nobody sharing, go down under a share and
   expect(await endless(page), 'and still stand still with reduced motion').toEqual([]);
 });
 
+// The theme tour sees the empty bridge. Step through a visit on the browser's own clock: a timing
+// function on a separate keyframe at the same offset once left the stag invisible for the whole walk.
+test('Pixel grove blooms and changes colour as the stag crosses the bridge', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { viewport: DESKTOP });
+  await pickTheme(page, 'fd-pixel-grove');
+  const visit = page.locator('.ambient > i').nth(3);
+  // The animation runs even if its pictures are missing. Decode the cooler palette, the flowers and the stag.
+  // Fetch the bytes directly: Firefox upgrades an Image on the local runner's HTTP address to HTTPS.
+  const pictures = await visit.evaluate((el) => Promise.all([
+    getComputedStyle(el.parentElement!.firstElementChild!),
+    getComputedStyle(el, '::before'),
+    getComputedStyle(el, '::after'),
+  ].map(async (style) => {
+    const url = style.backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+    if (!url) return null;
+    const picture = await createImageBitmap(await (await fetch(url)).blob());
+    const size = [picture.width, picture.height];
+    picture.close();
+    return size;
+  })));
+  expect(pictures).toEqual([[320, 180], [320, 60], [16 * 64, 10 * 112]]);
+  const frames = await visit.evaluate((el) => {
+    const dusk = el.parentElement!.firstElementChild!;
+    const visit = [dusk, el].map((layer) => layer.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === 'fd-pixel-grove-visit')!);
+    for (const animation of visit) animation.pause();
+    return [0, 183, 188, 189, 197, 201, 508, 908].map((second) => {
+      for (const animation of visit) animation.currentTime = second * 1000 + 60;
+      const stag = getComputedStyle(el, '::after');
+      return {
+        opacity: Number(getComputedStyle(el).opacity) * Number(stag.opacity),
+        left: parseFloat(stag.left),
+        pose: stag.backgroundPosition,
+        colour: getComputedStyle(dusk).maskImage,
+        strength: Number(getComputedStyle(dusk).opacity),
+        flowers: getComputedStyle(el, '::before').maskImage,
+      };
+    });
+  });
+  expect(frames.map((f) => f.opacity)).toEqual([0, 1, 1, 1, 1, 0, 1, 1]);
+  expect(frames.map((f) => f.strength)).toEqual(frames.map((f) => f.opacity));
+  const [, arriving, middle, looking, leaving] = frames;
+  expect(arriving!.left).toBeLessThan(middle!.left);
+  expect(middle!.left).toBe(looking!.left);
+  expect(middle!.pose).not.toBe(looking!.pose);
+  expect(looking!.left).toBeLessThan(leaving!.left);
+  expect(new Set([arriving!.colour, middle!.colour, leaving!.colour]).size).toBe(3);
+  expect(new Set([arriving!.flowers, middle!.flowers, leaving!.flowers]).size).toBe(3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(visit).toBeHidden();
+  await expect(page.locator('.ambient > i').first()).toBeHidden();
+});
+
 // The invite panel and the rows below it: a row hovered lays its ground 4px past its edges (styles.css, `.who:hover`), so
 // with nothing between them a friend's row hovered under the panel ran into its border, in every theme (report of Oct 30).
 test('the invite panel stands clear of the rows below it, in every theme', async ({ crowd }) => {
