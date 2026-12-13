@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-13T01:27 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-13T13:03 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: branch 181, preview 152.
+Runs recorded: preview 152, branch 180.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -19,6 +19,7 @@ Runs recorded: branch 181, preview 152.
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 1, branch 1 | skid.spec.ts › skid: a race counted down on the grid, each kart seen by the other, places on both screens, ended when one leaves | Alice held on the grid through the countdown | [11-22](https://github.com/fardolieri/dave/actions/runs/45047144263/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/45061133654/attempts/1) | 93 |
 | 2 | 2 | preview 2 | attachment.spec.ts › ADR 0009: a picture sent while nobody else was there comes from the server, sealed, once its sender is gone | expect(received).toBe(expected) // Object.is equality | [11-13](https://github.com/fardolieri/dave/actions/runs/43480133149/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/44967075281/attempts/1) | 81 |
+| 1 | 1 | preview 1 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state. | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) |  |
 | 1 | 1 | preview 1 | party.spec.ts › a friend who joins a paused party finds it paused, where it is, and it plays on from there for everyone, a newcomer to the room too | console warnings, errors or exceptions nobody expected: Alice: error: Failed to load resource: net::ERR_QUIC_PROTOCOL_ERROR.QUIC_NETWORK_IDLE_TIMEOUT (https://r | [12-09](https://github.com/fardolieri/dave/actions/runs/48422358934/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48422358934/attempts/1) |  |
 | 1 | 1 | preview 1 | settings.spec.ts › every friend moves onto Light once, those who had picked Full or Off too, and an Off picked after stays | page.evaluate: TypeError: Cannot read properties of undefined (reading 'audio') | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) | 107 |
 | 1 | 1 | preview 1 | resilience.spec.ts › after a stalled attempt the rebuild goes through the TURN relay, and both sides take it (ticket 22) | console warnings, errors or exceptions nobody expected: Alice: error: [JavaScript Error: \"WebRTC: ICE failed, see about:webrtc for more details\"] | [12-09](https://github.com/fardolieri/dave/actions/runs/48304914517/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48304914517/attempts/1) |  |
