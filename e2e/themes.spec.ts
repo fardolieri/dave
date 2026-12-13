@@ -619,17 +619,18 @@ test('Pixel grove gathers fireflies at a lantern and the third tap summons the s
   expect(await crossing(bob.page)).toBe(0);
   await page.mouse.click(left.x, left.y);
   await expect.poll(() => crossing(page)).toBeGreaterThan(8);
-  const offset = await page.locator('.ambient').evaluate((scene) => {
+  const { offset, started } = await page.locator('.ambient').evaluate((scene) => {
     const time = (n: number) => Number(scene.children[n]!.getAnimations()[0]!.currentTime);
-    return (time(1) - time(3)) / 125;
+    return { offset: (time(1) - time(3)) / 125, started: Date.now() - time(3) };
   });
   expect(offset).toBeCloseTo(Math.round(offset), 2);
+  // Alice may pause as Bob comes to the front. Compare the start times so Bob cannot
+  // pass by starting at zero and eventually reaching Alice's frozen frame.
   await bob.page.bringToFront();
-  await expect.poll(() => crossing(bob.page)).toBeGreaterThan(8);
-  await expect.poll(async () => {
-    const [a, b] = await Promise.all([crossing(page), crossing(bob.page)]);
-    return a < 160 && b < 160 && Math.abs(a - b) <= 5;
-  }).toBe(true);
+  await expect.poll(() => bob.page.locator('.ambient > i').nth(3).evaluate((el, start) => {
+    const frame = Number(getComputedStyle(el).getPropertyValue('--pg-frame'));
+    return frame > 8 && frame < 160 && Math.abs(Date.now() - frame * 125 - start) <= 5 * 125;
+  }, started)).toBe(true);
 });
 
 test('Pixel grove also answers three touches locally, except with reduced motion', async ({ crowd }) => {
