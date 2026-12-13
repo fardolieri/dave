@@ -30,7 +30,7 @@ a:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data
 
 /* shape: soft round panels, rounder buttons, faces as rounded squares like an app icon */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 10px; }
-:is(.panel, .share, .warn, .plist.callbox, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 16px; }
+:is(.panel, .msg-acts, .share, .warn, .plist.callbox, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 16px; }
 .avatar:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 30%; background: var(--panel2); color: var(--pf-mint); }
 .share.share-fs:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 0; }
 

@@ -140,6 +140,9 @@ button.room-leave { border-radius: var(--border-radius-sm); color: var(--color-t
 .share-bar { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .profile[popover], .emoji-picker[popover],
 dialog.report, dialog.about { border-radius: var(--border-radius-lg); }
+/* a line's reaction bar as its popovers, its buttons as the rest */
+.msg-acts { border-radius: var(--border-radius-lg); }
+.msg-acts button { border-radius: var(--border-radius-sm); }
 .msg-from { font-weight: 600; }
 .msg-at { font-variant-numeric: tabular-nums; }
 .chat-input:where(:scope, :scope *) { gap: 8px; }

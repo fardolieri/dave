@@ -80,6 +80,9 @@ button.room-leave:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nig
 .update button:hover:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: #0B3357; }
 .profile[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), .emoji-picker[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *),
 dialog.report:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), dialog.about:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
+/* a line's reaction bar as the popovers, its buttons as a menu's */
+.msg-acts:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
+.msg-acts button:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 2px; }
 .emoji-scroll h4:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { text-transform: none; letter-spacing: 0; font-size: 12px; }
 select.picker:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), select.picker:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *)::picker(select) { border-radius: 3px; }
 select.picker option:checked:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: var(--acc); color: #04213A; }

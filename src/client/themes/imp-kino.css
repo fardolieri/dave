@@ -123,6 +123,9 @@ select.picker option:checked { background: var(--acc); color: #0d1a2b; }
 /* popovers and dialogs */
 .profile[popover],
 .emoji-picker[popover] { border-radius: 18px; border-color: var(--field); box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+/* a line's reaction bar as the picker it opens, its buttons round as the rest are pills */
+.msg-acts { border-radius: 18px; }
+.msg-acts button { border-radius: 50%; }
 dialog.report,
 dialog.about { border-radius: 18px; border-color: var(--field); }
 dialog.report::backdrop,

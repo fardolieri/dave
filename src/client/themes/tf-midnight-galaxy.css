@@ -23,7 +23,7 @@ a:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-gal
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 12px; }
-:is(.panel, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { border-radius: 12px; }
+:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { border-radius: 12px; }
 .share.share-fs:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { border-radius: 0; }
 
 /* the colours styles.css writes for its dark page, each taken from this palette */

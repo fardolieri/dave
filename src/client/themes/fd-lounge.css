@@ -162,6 +162,9 @@ dialog.report:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][
 .emoji-scroll h4:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 13px; }
 .emoji-tabs button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), .emoji-grid button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 10px; padding: 0; box-shadow: none; }
 .emoji-tabs button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { padding: 2px 0; }
+/* a line's reaction bar as the menus, its buttons round as the rest are pills */
+.msg-acts:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 18px; }
+.msg-acts button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 50%; }
 select.picker:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), select.picker:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *)::picker(select) { border-radius: 14px; }
 select.picker option:checked:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--acc); color: #3A0F28; }
 dialog.report textarea:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.report .field select:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 14px; border-color: transparent; background: var(--panel2); }

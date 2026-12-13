@@ -128,6 +128,9 @@ button.room-leave:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][
 .update button:hover:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--blue); }
 .profile[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .emoji-picker[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 dialog.report:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), dialog.about:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--panel2); border: 2px solid var(--blue); border-radius: 6px; box-shadow: 6px 6px 0 var(--pink); }
+/* a line's reaction bar as the popovers, its buttons as the rest */
+.msg-acts:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 6px; }
+.msg-acts button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 4px; }
 .profile-name strong:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), dialog.report h3:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), dialog.about h3:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { font-weight: 800; font-size: 19px; }
 .emoji-scroll h4:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--panel2); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 800; color: var(--ink); }
 .emoji-tabs button:hover:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .emoji-grid button:hover:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink-soft); }

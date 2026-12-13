@@ -23,7 +23,7 @@ a:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovat
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 4px; }
-:is(.panel, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 4px; }
+:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 4px; }
 .share.share-fs:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 0; }
 /* the room boxes, their call box and the sidebar's menus in the same small corners (a room's box is the root of its own
    look wherever it sits, so it is named as the root) */

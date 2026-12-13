@@ -145,6 +145,8 @@ button.avatar.own .own-edit { padding: 2px; } /* the pencil as large as in the o
 .profile[popover], .emoji-picker[popover],
 dialog.report, dialog.about { border: 3px solid var(--line); border-radius: 0; }
 .emoji-tabs button, .emoji-grid button { border: 0; border-radius: 0; background: none; }
+/* a line's reaction bar too, its buttons as square as the rest */
+.msg-acts, .msg-acts button { border-radius: 0; }
 .banner { border-radius: 0; border: var(--border-width) solid var(--line); border-top: 0; font-weight: 700; }
 .chat-new { border: var(--border-width) solid var(--line); border-radius: 0; color: var(--fg); }
 .chat-log { gap: 8px; }
