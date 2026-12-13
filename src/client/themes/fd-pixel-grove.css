@@ -115,7 +115,11 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
    and the water would lie beside its falls whenever the two disagreed. */
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { display: block; background: #060f0c; image-rendering: crisp-edges; image-rendering: pixelated;
   --pg-side: 300px; --pg-mid: 160; --pg-fit: max((100vw - var(--pg-side)) / 320, 100vh / 180); --pg-px: var(--pg-fit);
-  --pg-left: calc(50vw + var(--pg-side) / 2 - var(--pg-px) * var(--pg-mid)); --pg-top: calc(50vh - var(--pg-px) * 90); }
+  /* In a tall, narrow chat, shift only as far as needed to keep the left lantern
+     (centred at 123.5, with a hit area 11 pixels across or 44px) clear of the sidebar. */
+  --pg-centred: calc(50vw + var(--pg-side) / 2 - var(--pg-px) * var(--pg-mid));
+  --pg-left: max(var(--pg-centred), var(--pg-side) + max(22px, 5.5 * var(--pg-px)) - 123.5 * var(--pg-px));
+  --pg-top: calc(50vh - var(--pg-px) * 90); }
 @supports (width: round(up, 1px, 1px)) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-px: round(up, var(--pg-fit) - .01px, 1px); } }
 /* Keep the stag and the falls together even in the narrow slice a phone sees. */
 @media (max-width: 700px) { .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --pg-side: 0px; --pg-mid: 156; --pg-fit: max(100vw / 312, 100vh / 180); } }

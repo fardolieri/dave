@@ -600,10 +600,15 @@ const crossing = (page: Page) => page.locator('.ambient > i').nth(3).evaluate((e
 test('Pixel grove gathers fireflies at a lantern and the third tap summons the stag for the call', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
-  for (const f of [alice, bob]) {
-    await pickTheme(f.page, 'fd-pixel-grove');
-    await f.join();
-  }
+  await pickTheme(alice.page, 'fd-pixel-grove');
+  await alice.join();
+  // Bob's local walk must give way to the call's first shared one.
+  await pickTheme(bob.page, 'fd-pixel-grove');
+  await bob.page.bringToFront();
+  const pane = await lantern(bob.page);
+  await bob.page.mouse.click(pane.x, pane.y, { clickCount: 3 });
+  await expect.poll(() => crossing(bob.page)).toBeGreaterThan(8);
+  await bob.join();
   const { page } = alice;
   await page.bringToFront();
   const left = await lantern(page), right = await lantern(page, true);
@@ -616,7 +621,7 @@ test('Pixel grove gathers fireflies at a lantern and the third tap summons the s
   await expect(lamp).not.toHaveAttribute('data-taps');
   await page.mouse.click(left.x, left.y, { clickCount: 2 });
   await expect(lamp).toHaveAttribute('data-taps', '2');
-  expect(await crossing(bob.page)).toBe(0);
+  expect(await crossing(page)).toBe(0);
   await page.mouse.click(left.x, left.y);
   await expect.poll(() => crossing(page)).toBeGreaterThan(8);
   const { offset, started } = await page.locator('.ambient').evaluate((scene) => {
@@ -631,14 +636,30 @@ test('Pixel grove gathers fireflies at a lantern and the third tap summons the s
     const frame = Number(getComputedStyle(el).getPropertyValue('--pg-frame'));
     return frame > 8 && frame < 160 && Math.abs(Date.now() - frame * 125 - start) <= 5 * 125;
   }, started)).toBe(true);
+  // Leaving the call replaces the listener. If the tab then sleeps past the end of
+  // the visit, the paused water must not bring the stag back on focus.
+  await bob.leave();
+  await bob.page.clock.setFixedTime(new Date(Date.now() + 60_000));
+  const resumed = await bob.page.locator('.ambient').evaluate((scene) => {
+    window.dispatchEvent(new Event('focus'));
+    return scene.hasAttribute('data-visit');
+  });
+  expect(resumed).toBe(false);
 });
 
 test('Pixel grove also answers three touches locally, except with reduced motion', async ({ crowd }) => {
   const { page } = await crowd.open('Alice', { hasTouch: true });
   await pickTheme(page, 'fd-pixel-grove');
+  // Just above the phone breakpoint the sidebar can hide the entire left lantern.
+  await page.setViewportSize({ width: 720, height: 1440 });
+  const tablet = await lantern(page);
+  expect(tablet.x).toBeGreaterThan(300);
+  await page.touchscreen.tap(tablet.x, tablet.y);
+  await expect(page.locator('.ambient [data-taps="1"]')).toHaveCount(1);
   await page.setViewportSize(PHONE);
   const { x, y } = await lantern(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.ambient [data-taps]')).toHaveCount(0);
   await page.touchscreen.tap(x, y);
   await expect(page.locator('.ambient [data-taps]')).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
