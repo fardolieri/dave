@@ -491,7 +491,7 @@ test('Pixel grove has sage planks and the pool is brighter than the falls in the
     const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
     return [pixel(110, 82), pixel(180, 82), pixel(180, 36), pixel(174, 127)];
   });
-  expect(colours).toEqual([[60, 108, 82, 255], [107, 152, 102, 255], [33, 116, 94, 255], [55, 156, 115, 255]]);
+  expect(colours).toEqual([[62, 103, 80, 255], [110, 150, 96, 255], [31, 126, 107, 255], [50, 161, 125, 255]]);
 });
 
 // The theme tour sees the empty bridge. Step through a visit on the browser's own clock: a timing

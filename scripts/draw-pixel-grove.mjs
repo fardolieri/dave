@@ -765,7 +765,7 @@ function forest(x, y, colour) {
 const swatches = [];
 function swatch(colour) {
   const [r, g, b] = colour.map(Math.round);
-  let best, least = 37;
+  let best, least = 7 ** 2 + 1;
   for (const c of swatches) {
     const error = (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2;
     if (error < least) { best = c; least = error; }
@@ -776,10 +776,13 @@ function swatch(colour) {
   return next;
 }
 
+// Keep a little of Old Grove's colour in the mist, including under the stag's moving shade.
+const OLD_GROVE_SHARE = 0.15;
 const scene = quantized(1), dusk = new Uint8Array(scene.length);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   const i = (y * W + x) * 4;
-  const [r, g, b] = swatch(forest(x, y, scene.subarray(i, i + 3)));
+  const original = scene.subarray(i, i + 3);
+  const [r, g, b] = swatch(mix(forest(x, y, original), original, OLD_GROVE_SHARE));
   scene.set([r, g, b], i);
   // The moving mask in the look takes the cool colours along with the stag.
   dusk.set([Math.round(r * 0.85), Math.round(g * 0.92), Math.min(255, Math.round(b * 1.18 + 13)), 255], i);
