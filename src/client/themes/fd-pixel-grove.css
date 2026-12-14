@@ -62,7 +62,7 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
   --pg-shade: rgb(0 10 8 / .62);
   translate: none;
   background-color: #17362a;
-  box-shadow: inset 0 2px var(--pg-light), inset 0 -4px var(--pg-shade),
+  box-shadow: inset 0 2px var(--pg-light), inset 0 -3px var(--pg-shade),
     inset 2px 0 rgb(255 255 220 / .14), inset -2px 0 rgb(0 10 8 / .35);
   &:is(.leave, .room-leave) { --pg-light: rgb(255 137 173 / .35); }
   &:is(.on, .join:hover, .leave:hover, .room-leave:hover):enabled {
@@ -71,7 +71,7 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
   }
   &:where(:enabled:active:not([aria-disabled="true"])) {
     background-color: var(--panel2);
-    box-shadow: inset 0 4px var(--pg-shade), inset 0 -2px var(--pg-light),
+    box-shadow: inset 0 3px var(--pg-shade), inset 0 -2px var(--pg-light),
       inset 2px 0 rgb(0 10 8 / .35), inset -2px 0 rgb(255 255 220 / .14);
   }
 }
