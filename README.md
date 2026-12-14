@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-13T19:35 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-14T15:12 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 154, branch 180.
+Runs recorded: preview 155, branch 181.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Runs recorded: preview 154, branch 180.
 | 2 | 2 | preview 2 | privacy.spec.ts › the Worker really passes /diag on to PostHog: scripts and remote config to its assets host, the rest to its ingest host | TimeoutError: apiRequestContext.post: Timeout 15000ms exceeded. | [11-17](https://github.com/fardolieri/dave/actions/runs/44146139627/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48401345210/attempts/1) | 85 |
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 1, branch 1 | skid.spec.ts › skid: a race counted down on the grid, each kart seen by the other, places on both screens, ended when one leaves | Alice held on the grid through the countdown | [11-22](https://github.com/fardolieri/dave/actions/runs/45047144263/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/45061133654/attempts/1) | 93 |
-| 1 | 1 | preview 1 | resilience.spec.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking | Bob hears Alice again | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) |  |
+| 1 | 1 | preview 1 | resilience.spec.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking | Bob hears Alice again | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | 115 |
 | 1 | 1 | preview 1 | resilience.spec.ts › regression: an ICE restart whose offer went unanswered does not hold back the next one, and the call comes back | Alice waits for an answer | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | 114 |
 | 1 | 1 | preview 1 | attachment.spec.ts › past 80 % of the relay this month a file link offers no relay, and a picture still comes directly | TimeoutError: locator.click: Timeout 15000ms exceeded. | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | 74 |
 | 1 | 1 | preview 1 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state. | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | 95 |
