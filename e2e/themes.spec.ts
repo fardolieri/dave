@@ -466,9 +466,9 @@ test('Pixel grove on a wide screen has planks all the way to both banks', async 
       let gap = 0, longest = 0;
       for (let x = left; x <= right; x++) {
         const { data } = ctx.getImageData(x, top, 1, 13);
-        // Even in shade, the sage boards and bark have more red than the deep green behind them, and are never
-        // bluer than green, as the water under them is.
-        const wood = data.some((r, i) => i % 4 === 0 && r >= 24 && data[i + 1]! >= data[i + 2]!);
+        // Even in shade, the boards and the trunks they meet are not black and have as much red as blue, unlike the
+        // forest behind them and the water under them.
+        const wood = data.some((r, i) => i % 4 === 0 && r >= 24 && r >= data[i + 2]!);
         gap = wood ? 0 : gap + 1;
         longest = Math.max(longest, gap);
       }
@@ -492,7 +492,7 @@ test('Pixel grove has sage planks and the pool is brighter than the falls in the
     const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
     return [pixel(110, 82), pixel(180, 82), pixel(180, 36), pixel(174, 127)];
   });
-  expect(colours).toEqual([[71, 102, 72, 255], [115, 147, 94, 255], [30, 136, 119, 255], [43, 154, 129, 255]]);
+  expect(colours).toEqual([[80, 101, 68, 255], [116, 138, 88, 255], [28, 150, 135, 255], [33, 157, 139, 255]]);
 });
 
 // The theme tour sees the empty bridge. Step through a visit on the browser's own clock: a timing

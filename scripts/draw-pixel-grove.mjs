@@ -776,9 +776,9 @@ function swatch(colour) {
   return next;
 }
 
-// Old Grove is the picture as painted above, before the veil. Keep a little of its colour in the mist, including
-// under the stag's moving shade.
-const OLD_GROVE_SHARE = 0.30;
+// Old Grove is the picture as painted above, before the veil. Keep half of its colour in the mist, including under
+// the stag's moving shade.
+const OLD_GROVE_SHARE = 0.50;
 const scene = quantized(1), dusk = new Uint8Array(scene.length);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   const i = (y * W + x) * 4;
