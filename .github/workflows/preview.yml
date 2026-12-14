@@ -18,7 +18,11 @@ name: preview
 #     cannot run (@local) against a local build of the PR;
 #   - none: the whole suite against a local build of the PR on GitHub's runners, both engines, which uses none of the
 #     share. Its status says so: what only real Cloudflare shows is then first seen on the live site (rollback.yml).
-# `-f mode=preview` or `-f mode=local` overrides the choice. A newer push to the PR, or closing it, cancels a gate under
+# A PR whose every file, before and after a rename, is under .scratch/ (tickets: nothing builds, tests or deploys them,
+# and deploy.yml skips them) gets neither: the run waits for ci.yml to pass on its head, which checks that the docs still
+# point at tickets that exist, and writes the status saying so (`tickets`, below). That spares the share and 18 runners
+# a ticket would otherwise cost, which kept ticket PRs waiting for days (#224, #258).
+# `-f mode=preview` or `-f mode=local` overrides the choice, the tickets' too. A newer push to the PR, or closing it, cancels a gate under
 # way: it tested a head that is no longer the PR's. The PR's concurrency group is its deploy's, its suite's and its
 # cleanup's, not the run's: a gate started right after a push was cancelled by that push's own run, which GitHub started
 # three seconds later (2026-11-18, #162, run 44273199951). So a gate's first job, outside the group, waits until the
@@ -54,7 +58,7 @@ jobs:
       number: ${{ steps.pr.outputs.number }}
       sha: ${{ steps.pr.outputs.sha }}
       deploy: ${{ steps.pr.outputs.deploy }}
-      mode: ${{ steps.mode.outputs.mode }}
+      mode: ${{ steps.tickets.outputs.only == 'true' && 'tickets' || steps.mode.outputs.mode }}
       short: ${{ steps.mode.outputs.short }}
     steps:
       - id: pr
@@ -105,18 +109,31 @@ jobs:
           done
           now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
           [ "$now" = "$SHA" ] || { echo "::error::PR $PR moved on to $now meanwhile: start the gate again for it"; exit 1; }
-      - if: github.event_name == 'workflow_dispatch'
+      # Tickets only: what master would take from the head, every file under .scratch/, a rename's old path too. The
+      # comparison lists at most 300 files: a list that long is taken as more, and an empty one as none.
+      - id: tickets
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'auto' || inputs.mode == '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.pr.outputs.sha }}
+        shell: bash
+        run: |
+          only=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$SHA" --jq '(.files | length) as $n | $n > 0 and $n < 300 and
+            all(.files[]; (.filename | startswith(".scratch/")) and ((.previous_filename // ".scratch/") | startswith(".scratch/")))')
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          if [ "$only" = true ]; then echo "Tickets only (.scratch/): no suite, the status once ci.yml passed on $SHA" >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: github.event_name == 'workflow_dispatch' && steps.tickets.outputs.only != 'true'
         uses: actions/checkout@v5
         with:
           persist-credentials: false
       # Node runs the script as it is, core/relayusage.ts with its types taken off: nothing to install (quota-watch.yml).
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' && steps.tickets.outputs.only != 'true'
         uses: actions/setup-node@v5
         with:
           node-version: 24
           package-manager-cache: false
       - id: mode
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.tickets.outputs.only != 'true'
         run: node scripts/gate-mode.mjs
         env:
           MODE: ${{ inputs.mode }}
@@ -241,6 +258,36 @@ jobs:
       target: local
       ref: ${{ needs.pr.outputs.sha }}
       local_gate: ${{ needs.pr.outputs.short }}
+  # Started by hand for a PR of tickets only (the `tickets` step above): no preview and no suite, the gate's status once
+  # ci.yml passed on the head. Its check job, not the run: a draft's push ends green with it skipped (draft-gate.yml), and
+  # marking the PR ready runs it. Waits up to 20 minutes for it; a failed check writes no status.
+  tickets:
+    needs: pr
+    if: github.event_name == 'workflow_dispatch' && needs.pr.outputs.mode == 'tickets'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.pr.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          for i in $(seq 1 60); do
+            verdict=
+            for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --json databaseId --jq '.[].databaseId'); do
+              c=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "check")][0].conclusion // ""')
+              case "$c" in success) verdict=success; break ;; failure|timed_out) verdict=failure ;; esac
+            done
+            [ -n "$verdict" ] && break
+            echo "ci.yml on $SHA: not passed yet"; sleep 20
+          done
+          [ "$verdict" = success ] || { echo "::error::ci.yml's check did not pass on $SHA (${verdict:-none passed or failed within 20 minutes}): no status"; exit 1; }
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context="preview e2e passed" \
+            -f description="Tickets only (.scratch/), ci passed: no e2e suite needed" -f target_url="$RUN_URL" > /dev/null
+          echo "Wrote 'preview e2e passed' = success on $SHA"
   # The draft's pushes skipped the branch checks (draft-gate.yml); run them on the head now that it is ready. A night-shift
   # branch ran them on every push. The browser suite is the e2e job above.
   checks:

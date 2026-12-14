@@ -88,6 +88,13 @@ tests has no run to check, `deploy.yml`'s `paths`, and the site stays on the las
 send ends there; a full stop ends with the PR ready and rung 3 reached. A bad deploy: `rollback.yml` from the Actions
 tab, then a fix. Prefer small PRs, squashed into one commit per idea.
 
+**Tickets only.** A PR whose every file is under `.scratch/` needs no suite: the same gate, started the same way, sees
+that and writes the status once `ci.yml` passed on its head, with no preview and no suite (`preview.yml`, `tickets`).
+Any session may land such a PR without Daniel's word, its own or another's: rebase it onto `origin/master` and push that
+to its branch, start the gate for the new head, then push it to master. Another session's branch is rebased with
+`--force-with-lease` only once nothing was pushed to it for a day. Anything outside `.scratch/`, `docs/` included, takes
+the whole road above.
+
 ## Code
 
 - Match the surrounding style: comment density, naming, the plain prose of the existing comments and commit messages.
