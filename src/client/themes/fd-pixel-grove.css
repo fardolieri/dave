@@ -128,7 +128,7 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .ambient > i:nth-child(2):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { left: calc(var(--pg-left) + var(--pg-px) * 96); top: calc(var(--pg-top) + var(--pg-px) * 24); width: calc(var(--pg-px) * 160); height: calc(var(--pg-px) * 156);
   background: url(./pixel-grove/water.png) 0 0 / 800% 100% no-repeat;
   animation: fd-pixel-grove-water 1s steps(8) infinite; animation-play-state: var(--ambient-play); }
-.ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(3 11 17 / .07) 35%, rgb(3 11 17 / .15) 62%, rgb(3 11 17 / .61)); }
+.ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(7 14 13 / .015) 70%, rgb(7 14 13 / .13) 85%, rgb(7 14 13 / .245)); }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { background: url(./pixel-grove/life.png) 0 0 / 800% 400% no-repeat;
   animation: fd-pixel-grove-life 2s steps(8) infinite, fd-pixel-grove-lives 8s steps(4) infinite; animation-play-state: var(--ambient-play); }
 /* One clock for the cooler colours, the lanterns, the flowers and the stag. Match the 160 frames in draw-pixel-grove.mjs:
@@ -221,7 +221,7 @@ body:has(.ambient > i[data-hint]) :is(.chat, .chat-log, .msg) { cursor: pointer;
    (pictures, faces) is drawn as ever. */
 :scope.room {
   --room-ground: linear-gradient(to top, rgb(73 197 169 / .1), transparent 70%), var(--panel); }
-:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(3 11 17 / .12), rgb(3 11 17 / .52)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
+:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(7 14 13 / .015) 70%, rgb(7 14 13 / .13) 85%, rgb(7 14 13 / .245)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
 :scope:is(.chat, .chat-input) > * { image-rendering: auto; }
 
 }

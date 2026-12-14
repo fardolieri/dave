@@ -48,6 +48,10 @@ const PALETTE = [hex('#040a10'), hex('#081f22'), ...BLOOM, ...FOL, ...TEAL, ...M
 // --- the canvas: full colour while painting, and for each pixel which water or foreground detail last wrote it
 const img = new Float32Array(W * H * 3), tag = new Uint8Array(W * H);
 const UPPER = 1, POND = 2, LOWER = 3, FOREGROUND = 4, BRIDGE = 8;
+// How much air lies in front of the last brush stroke. Keep the mist in the pictures,
+// so the browser has no extra layer to draw. The banks come closer toward the bottom.
+const depth = new Float32Array(W * H);
+let distance = () => 1;
 let TAG = 0;
 const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 function set(x, y, c, a = 1) {
@@ -56,6 +60,7 @@ function set(x, y, c, a = 1) {
   const i = (y * W + x) * 3;
   img[i] += (c[0] - img[i]) * a; img[i + 1] += (c[1] - img[i + 1]) * a; img[i + 2] += (c[2] - img[i + 2]) * a;
   tag[y * W + x] = TAG;
+  depth[y * W + x] = distance(y);
 }
 function add(x, y, c, k) { if (!inside(x, y)) return; const i = (y * W + x) * 3; img[i] += c[0] * k; img[i + 1] += c[1] * k; img[i + 2] += c[2] * k; }
 function dim(x, y, k) { if (!inside(x, y)) return; const i = (y * W + x) * 3; img[i] *= k; img[i + 1] *= k; img[i + 2] *= k; }
@@ -172,6 +177,7 @@ farTrees(12, 0.5, 3, 6, 200);
 for (let y = 60; y < 130; y++) for (let x = 0; x < W; x++) add(x, y, [40, 104, 92], 0.16 * Math.exp(-(((y - 98) / 14) ** 2)) * (0.5 + 0.5 * noise1(x / 29 + 4)));
 
 // the rock the upper fall comes over: banded stone in ledges, moss along their tops, creepers hanging from them
+distance = () => 0.79;
 for (let x = CX - 94; x <= CX + 104; x++) {
   const top = Math.round(cliffTop(x)), a = Math.abs(x - CX - 1), turned = clamp((cliffTop(x + 2) - cliffTop(x - 2)) * 0.03, -0.16, 0.2);
   if (top >= 100) continue;
@@ -241,9 +247,11 @@ slab(197, 64, 10, 12, true);
 // its spray, rising behind the bridge
 glow(CX + 1, 95, 22, 9, [150, 225, 200], 0.5);
 // bushes on the ledges and at the rock's foot
+distance = () => 0.66;
 [[CX - 42, 37, 7], [CX - 62, 53, 7], [CX + 52, 37, 8], [CX + 73, 53, 7], [CX - 21, 23, 5], [CX + 27, 22, 6], [98, 84, 9], [264, 79, 9], [CX - 33, 39, 5], [CX + 62, 40, 5]].forEach(([x, y, r], i) => clump(x, y, r, 2, 9, 300 + i));
 
 // the trees that stand around the clearing, and the canopy that closes over it but for the gap
+distance = () => 0.54;
 [[38, 9], [64, 6], [96, 5], [250, 6], [272, 8], [298, 6]].forEach(([x, w]) => trunk(x, w, Math.round(groundTop(x)) + 5));
 for (let x = -10, i = 0; x <= 330; x += 9, i++) {
   const d = Math.abs(x - GX);
@@ -261,6 +269,7 @@ for (let y = 40; y < 90; y++) for (let x = 0; x < W; x++) add(x, y, [60, 140, 11
 [[46, 89, 8], [70, 91, 7], [86, 90, 6], [284, 82, 8], [304, 85, 7], [30, 92, 7]].forEach(([x, y, r], i) => clump(x, y, r, 2, 7, 360 + i));
 
 // the ground of the clearing: grass, brightest where the light pools, and the rock it drops away to in front
+distance = (y) => 0.13 + 0.44 * smooth(146, 88, y);
 for (let x = 0; x < W; x++) {
   const top = Math.round(groundTop(x)), edge = Math.round(edgeY(x));
   for (let y = top; y < edge; y++) {
@@ -346,6 +355,7 @@ for (const [x, y] of [[118, 112], [131, 127], [224, 122], [232, 115], [156, 137]
 }
 
 // the bridge: old planks laid slantwise, no two ending alike, a rail of posts and rope on either side, its legs in the pond
+distance = () => 0.32;
 // Run the deck behind the foreground trunks. In the shade stay on the wood ramp: dimming the
 // planks to near black turned the last few into one solid rectangle in the reduced palette.
 TAG = BRIDGE;
@@ -423,6 +433,7 @@ for (const [cx, cy] of lamps) {
 }
 
 // The lower cascade pours around a moss-covered spur. The streams narrow as they fall.
+distance = () => 0.09;
 TAG = LOWER;
 for (let x = LX0 - 2; x <= LX1; x++) {
   const lip = Math.round(edgeY(x)) - 1;
@@ -445,6 +456,7 @@ ivy(CX + 6, 140, 16, 7);
 ivy(LX0 - 2, 140, 11, 6);
 
 // what grows in the clearing: flowers on the banks, mushrooms that give their own light
+distance = (y) => 0.10 + 0.23 * smooth(145, 90, y);
 function flowers(cx, cy, wide, high, count, n, kinds) {
   for (let k = 0; k < count; k++) {
     const x = cx + Math.round((hash(k, n) - 0.5) * wide), y = cy + Math.round((hash(k, n + 1) - 0.5) * high), [petal, heart] = kinds[k % kinds.length];
@@ -536,6 +548,7 @@ leaf(262, 185, -2.45, 22, 4); leaf(266, 185, -1.95, 27, 5); leaf(270, 184, -1.4,
 fern(36, 176, 800); fern(20, 179, 810); fern(288, 177, 820); fern(304, 173, 830);
 
 // The foreground trunks lean away from the crossing, then fork into buttress roots.
+distance = () => 0.014;
 TAG = FOREGROUND;
 for (const left of [true, false]) {
   for (let y = 0; y < H; y++) {
@@ -599,6 +612,7 @@ function blossom(cx, cy, r, seed) {
   }
 }
 // Forks of the flowering trees. Leave windows of sky under the low branches.
+distance = () => 0.115;
 limb([[23, 85, 8], [48, 55, 5], [72, 43, 4], [91, 24, 3], [135, 14, 2], [155, 3, 0.5]], 0.93);
 limb([[42, 63, 5], [60, 54, 4], [79, 58, 2], [107, 47, 2], [122, 33, 0.5]], 0.91);
 limb([[104, 20, 3], [124, 26, 2], [144, 30, 0.5]], 0.85);
@@ -623,11 +637,13 @@ TAG = FOREGROUND | BRIDGE;
 rail([51, BX0 + 3, 126, BX0 + 82, BX0 + 127, BX1 - 4].map((x) => [x, deckY(x) + DECK - 9, deckY(x) + DECK + 2]), 5, 6);
 TAG = FOREGROUND;
 // A few vines wrap the near rope and spill over the planks.
+distance = () => 0.24;
 for (const [x, len] of [[82, 11], [87, 16], [90, 7], [208, 7], [211, 13], [215, 8], [248, 10]]) {
   ivy(x, deckY(x) + 4, len, 6);
 }
 
 // The banks overlap the last boards. Leave a path under the boughs for the stag.
+distance = () => 0.04;
 for (const [x, y, r] of [[41, 118, 7], [47, 124, 5], [277, 114, 7], [269, 119, 5], [34, 96, 11], [46, 99, 9], [58, 99, 6], [287, 88, 10], [274, 90, 6]]) {
   clump(x, y, r, 1, 6, 900 + x);
 }
@@ -674,16 +690,99 @@ function quantized(amount) {
   }
   return out;
 }
-const scene = quantized(1);
 
-// As the stag passes, greens turn to peacock and the water to blue. Trade green for blue at
-// equal luma (Rec. 709). The moving water goes on top.
-const dusk = new Uint8Array(scene.length);
-for (let i = 0; i < scene.length; i += 4) {
-  const r = scene[i], g = scene[i + 1], b = scene[i + 2];
-  if (g <= r) continue;
-  const blue = Math.min(255 - b, (g - r) * 0.43 + Math.max(0, g - b) * 0.8);
-  dusk.set([r, Math.round(g - blue * 0.0722 / 0.7152), Math.round(b + blue), 255], i);
+// Forest veil. Use the existing grain and shafts of light to choose shades of sage on the
+// bridge and jade in the pond. Keep the strongest light in the pool below the dark falls.
+const PINES = ['#121919', '#0f1b1b', '#0b1f1c', '#08251f', '#0a2e20', '#0f3926', '#144730', '#216143', '#428356', '#58aa71', '#80c381'].map(hex);
+const SKY_LIGHT = ['#0a1f1d', '#07251f', '#0a2e20', '#0f3926', '#164d37', '#24724e', '#3d915f', '#58b780', '#6dc186', '#9eda9a'].map(hex);
+const SLATE = ['#111a19', '#0b1f1c', '#092620', '#0e3530', '#143e34', '#1b4d3b', '#266044', '#39795d', '#489772'].map(hex);
+const JADE = ['#0d211d', '#0a302b', '#093b39', '#0b5148', '#146757', '#218164', '#2d9a70', '#45b182', '#5bbf95', '#71c7a2', '#afdfc3'].map(hex);
+const SAGE = ['#131b19', '#212c22', '#2c493a', '#3c6e53', '#588562', '#729d64', '#80a066', '#9da978', '#c9ce91'].map(hex);
+const BARK = ['#111919', '#141d1b', '#222721', '#333827', '#4d4e2f', '#727048', '#afaa76'].map(hex);
+const MOSS = ['#121919', '#091e1c', '#07251f', '#082921', '#0b2f24', '#0c3c25', '#144730', '#2d6147', '#62895d'].map(hex);
+const bell = (v) => Math.exp(-v * v);
+const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const accent = ([r, g, b]) => (r > g * 1.13 && r > 80) || (r > 86 && g > 89 && b < r * 0.8) || (b > g * 1.32 && b > 115);
+
+function forest(x, y, colour) {
+  const pos = y * W + x, layer = tag[pos], far = depth[pos], leaf = bloom[pos * 4 + 3] > 0;
+  const [r, g, b] = colour, light = luma(colour), shaft = shaftAt(x, y);
+  const clearing = smooth(7, 110, x) * smooth(318, 235, x);
+  const opening = bell((x - CX - 4 + y * 0.035) / 24);
+  let shade;
+  if (layer === UPPER) {
+    shade = ramp(JADE, 0.9 * ((light - 30) / 338 + 0.07 + 0.065 * opening));
+  } else if (layer === POND) {
+    const pool = bell((x - CX - 6 + 0.33 * (y - 120)) / 31) * bell((y - 129) / 20);
+    shade = ramp(JADE, 0.86 * ((light - 14) / 275 + 0.25 * pool + 0.115 * smooth(103, 139, y) + 0.025 * shaft));
+  } else if (layer === LOWER) {
+    shade = ramp(JADE, 0.86 * clamp((light - 39) / 253 + 0.129 + 0.205 * bell((y - 159) / 10)));
+  } else if (layer & BRIDGE) {
+    const board = y - deckY(x);
+    if (board >= 0 && board < DECK - 1 && !(layer & FOREGROUND)) {
+      const centre = bell((x - CX + 6 + 0.16 * (y - 82)) / 62);
+      shade = ramp(SAGE, (light / 365 + 0.03 + centre * 0.234 + 0.065 * shaft) * (0.46 + 0.46 * clearing));
+    } else if (board < -7 && g > r * 1.25) {
+      shade = ramp(SLATE, light / 216); // the lantern glass
+    } else {
+      shade = ramp(BARK, (light / 240 + 0.055) * (0.71 + 0.35 * clearing));
+    }
+  } else if (leaf || (y < 62 && far < 0.2)) {
+    shade = ramp(PINES, (0.33 * smooth(8, 40, light) + light / 362) * (0.76 + 0.32 * opening));
+  } else if (y < 91 && far > 0.45) {
+    if (far > 0.88 || y < 28) {
+      const slit = bell((x - CX - 2 + 0.4 * y) / (17 + y * 0.44));
+      shade = ramp(SKY_LIGHT, light / 281 * (0.31 + 0.63 * slit + 0.051 * shaft) + 0.07 * smooth(12, 75, light));
+    } else {
+      shade = ramp(SLATE, (light / 270 + 0.058 + 0.027 * shaft) * (0.62 + 0.24 * clearing));
+    }
+  } else if (y > 88 && y < 145 && far > 0.08 && (light > 168 || accent(colour))) {
+    // Leave small patches of pink, primrose and blue along the banks.
+    const yellow = x > 60 && x < 110 && y < 140 && x % 23 < 9 && r > g;
+    shade = mix(ramp(MOSS, 0.45), yellow ? mix(colour, [247, 216, 119], 0.8) : mix(colour, [198, 196, 139], 0.14), 0.39 + 0.47 * clearing);
+  } else if ((far < 0.05 || y > 143) && g > b * 0.78 && b > g * 0.82 && light > 98) {
+    shade = mix(ramp(JADE, light / 283), colour, 0.31);
+  } else if (r > g * 1.05) {
+    shade = ramp(BARK, (light - 8) / 154);
+  } else {
+    shade = ramp(MOSS, ((light - 9) / 166 + 0.069 + 0.025 * shaft) * (0.69 + 0.31 * clearing));
+    if (y < 140 && light > 14 && g > r * 1.35) shade = mix(shade, colour, 0.19 * smooth(10, 55, light));
+    if (far < 0.05 && light > 13) shade = mix(shade, ramp(PINES, (light - 10) / 115), 0.24);
+  }
+  if ((layer === 0 || layer === FOREGROUND) && y > 65 && y < 145 && light < 168 && far > 0.08) {
+    shade = mix(shade, [77, 146, 91], 0.145 * bell((y - 124) / 12) * bell((x - CX - 3) / 55));
+  }
+
+  // A low ribbon across the water and a second one in the spray, behind the bridge.
+  const falls = bell((x - CX - 4) / 53);
+  const ground = bell((y - 103 + 4 * noise2(x / 43, y / 9)) / 9) * clearing;
+  const drift = bell((y - 75 + 6 * noise2(x / 39, y / 7)) / 20) * falls;
+  const air = (far * 0.58 * clearing + 0.26 * ground + 0.38 * drift + 0.31 * shaft * falls) * smooth(0.03, 0.38, far);
+  return mix(shade, [85, 138, 111], 0.3 * air * (0.51 + 0.64 * noise2(x / 25, y / 6)));
+}
+
+// Nearby shades of mist share a swatch so the clearing still fits in an indexed PNG.
+const swatches = [];
+function swatch(colour) {
+  const [r, g, b] = colour.map(Math.round);
+  let best, least = 37;
+  for (const c of swatches) {
+    const error = (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2;
+    if (error < least) { best = c; least = error; }
+  }
+  if (best) return best;
+  const next = [r, g, b];
+  swatches.push(next);
+  return next;
+}
+
+const scene = quantized(1), dusk = new Uint8Array(scene.length);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const i = (y * W + x) * 4;
+  const [r, g, b] = swatch(forest(x, y, scene.subarray(i, i + 3)));
+  scene.set([r, g, b], i);
+  // The moving mask in the look takes the cool colours along with the stag.
+  dusk.set([Math.round(r * 0.85), Math.round(g * 0.92), Math.min(255, Math.round(b * 1.18 + 13)), 255], i);
 }
 
 // --- the frames that move over it. A sheet is its frames side by side (and row under row), each a box cut from the
@@ -703,7 +802,7 @@ function sheet(cols, rows, [bx, by, bw, bh], paint) {
 }
 /** The part of the scene that has water in it (left, top, width, height): the look's CSS lays the water's sheet over just this. */
 const WET = [96, 24, 160, 156];
-const FOAM = hex('#f2fff9'), SPRAY = hex('#a1edd2');
+const FOAM = hex('#83cda5'), SPRAY = hex('#55b491');
 // the water, eight frames: streaks running down the falls, foam where they land, rings widening on the pond, glints
 const water = sheet(8, 1, WET, (f, dot) => {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -711,7 +810,7 @@ const water = sheet(8, 1, WET, (f, dot) => {
     if (where === UPPER || where === LOWER) {
       // each column has its own streaks, 16 pixels from one to the next, running 2 or 4 pixels a frame: back where it began after 8
       const speed = hash(x, 21) < 0.6 ? 2 : 4, at = (((y - f * speed + Math.floor(hash(x, 22) * 16)) % 16) + 16) % 16, long = 2 + Math.floor(hash(x, 23) * 5);
-      if (at < long && hash(x, 24) < 0.75) dot(x, y, at === long - 1 ? FOAM : SPRAY, where === LOWER ? 100 : 80);
+      if (at < long && hash(x, 24) < 0.75) dot(x, y, at === long - 1 ? FOAM : SPRAY, where === LOWER ? 90 : 50);
     }
   }
   // Drops thrown off the shelf arc back down into the spray.
@@ -953,11 +1052,13 @@ const stag = sheet(16, 10, [0, 0, 64, 112], (f, dot) => {
   }
 });
 
-// --- out: PNGs with a palette
-function png(width, height, rgba) {
+// --- out: PNGs with a palette. Let some of the mist show through the pink and the
+// little lights by taking down their alpha here, once, before the browser sees them.
+function png(width, height, rgba, opacity = 1) {
   const colours = new Map(), index = new Uint8Array(width * height);
   for (let i = 0; i < width * height; i++) {
-    const key = ((rgba[i * 4] << 24) | (rgba[i * 4 + 1] << 16) | (rgba[i * 4 + 2] << 8) | rgba[i * 4 + 3]) >>> 0;
+    const alpha = Math.round(rgba[i * 4 + 3] * opacity);
+    const key = ((rgba[i * 4] << 24) | (rgba[i * 4 + 1] << 16) | (rgba[i * 4 + 2] << 8) | alpha) >>> 0;
     if (!colours.has(key)) colours.set(key, colours.size);
     index[i] = colours.get(key);
   }
@@ -981,9 +1082,9 @@ function png(width, height, rgba) {
   ]);
 }
 const files = {
-  scene: png(W, H, scene), dusk: png(W, H, dusk), bloom: png(W, 60, bloom), stag: png(16 * 64, 10 * 112, stag),
-  lanterns: png(16 * LANTERNS[2], 10 * LANTERNS[3], lanterns),
-  water: png(WET[2] * 8, WET[3], water), life: png(W * 8, H * 4, life),
+  scene: png(W, H, scene), dusk: png(W, H, dusk), bloom: png(W, 60, bloom, 0.83), stag: png(16 * 64, 10 * 112, stag),
+  lanterns: png(16 * LANTERNS[2], 10 * LANTERNS[3], lanterns, 0.92),
+  water: png(WET[2] * 8, WET[3], water), life: png(W * 8, H * 4, life, 0.88),
 };
 const out = process.argv.indexOf('--out');
 const dir = out > 0 ? process.argv[out + 1] : fileURLToPath(new URL('../src/client/themes/pixel-grove', import.meta.url));
