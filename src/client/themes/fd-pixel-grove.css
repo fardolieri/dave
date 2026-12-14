@@ -10,13 +10,13 @@
    and under a plank bridge into a pond of lily pads, the pond going on over the edge, flowers on its banks, two lanterns
    and a white stag that walks by now and then. Labels (buttons, names, rooms) are set in capitals in a pixel face.
    Dark plates under the chat keep it legible even against the falling water.
-   Palette: Night #071419, Dusk #102b35, Edge #2c5661, Pool #6beacf, Petal #ff89ad, Leaf #8fdc7a, Lantern #ffcf74.
+   Palette: Night #07130f, Moss #11291f, Edge #2b5340, Pool #72dfbd, Petal #ff89ad, Leaf #8fdc7a, Lantern #ffcf74.
    Fonts: Silkscreen (the pixel face, in fonts/), the system's sans for what people write.
    Every rule is scoped to this theme; the app's own look and the other themes are untouched. */
 :scope[data-theme="fd-pixel-grove"] {
-  --bg: #071419; --panel: #0a1921; --panel2: #102b35; --fg: #eef8f0; --dim: #abcaba; --line: #2c5661;
-  --ok: #8fdc7a; --warn: #ffcf74; --bad: #ff89ad; --acc: #6beacf;
-  --pg-pool: #6beacf; --pg-petal: #ff89ad; --pg-link: #a1edd2; --pg-ink: #071419; --pg-plate: rgb(4 13 20 / .87);
+  --bg: #07130f; --panel: #0a1b15; --panel2: #11291f; --fg: #eef8f0; --dim: #abcaba; --line: #2b5340;
+  --ok: #8fdc7a; --warn: #ffcf74; --bad: #ff89ad; --acc: #72dfbd;
+  --pg-pool: #72dfbd; --pg-petal: #ff89ad; --pg-link: #a9ecd0; --pg-ink: #07130f; --pg-plate: rgb(4 13 10 / .87);
   --pg-pixel: 'Silkscreen', ui-monospace, 'DejaVu Sans Mono', monospace;
   /* a shadow as pixel art casts it: hard, down and to the right */
   --pg-shadow: 4px 4px 0 rgb(0 0 0 / .4);
@@ -50,7 +50,7 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
 /* the update bar keeps nagging in the accent, as in every look: a tab stays on the old app until it is reloaded */
 .update:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-ink); }
 .update button:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-ink); color: var(--pg-pool); }
-.update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #102b35; }
+.update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel2); }
 .unread:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
 /* the screen's buttons: dark, outlined, the colour of what they do in their line and their letters; filled once they are on */
 button.on:not(.link):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), select.picker option:checked:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); border-color: var(--pg-pool); color: var(--pg-ink); }
@@ -59,8 +59,8 @@ button.join:hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [
 :is(button.leave, button.room-leave):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel); border-color: var(--pg-petal); color: var(--pg-petal); }
 :is(button.leave, button.room-leave):hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
 button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #3a3013; color: var(--warn); }
-/* the mic test fills its button while recording: a deep teal, so "Recording…" stays readable */
-.panel .mictest button.recording:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background-image: linear-gradient(#1a5c50, #1a5c50); }
+/* the mic test fills its button while recording: a deep green, so "Recording…" stays readable */
+.panel .mictest button.recording:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background-image: linear-gradient(#1a5c46, #1a5c46); }
 .new:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--warn); color: var(--pg-ink); }
 .warn:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), .banner-warn:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #3a3013; color: var(--warn); }
 .banner-bad:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #47202f; color: #ffb5d0; }
@@ -76,11 +76,11 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .consent .bubble:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; box-shadow: var(--pg-shadow); }
 /* the composer is only underlined, as the screen's own field */
 .chat-field > textarea:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; border-color: transparent; background: var(--pg-plate); box-shadow: 0 2px 0 var(--pg-pool); }
-/* A little of the pool's colour at the foot of the sidebar. */
-.side { background: linear-gradient(160deg, #162631, var(--panel) 32%, var(--panel) 72%, #0c2c32); }
+/* The sidebar is the wood beside the clearing: a little of the canopy's light at its head, of the pool's at its foot. */
+.side { background: linear-gradient(160deg, #15291f, var(--panel) 32%, var(--panel) 72%, #0c2e26); }
 
 /* the call is a box of the pond's colour, outlined */
-.plist.callbox:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgb(4 13 20 / .5); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 var(--pg-pool); }
+.plist.callbox:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgb(4 13 10 / .5); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 var(--pg-pool); }
 
 /* what is written lies on dark plates; the names over it, and the lines the app writes itself, keep an edge of dark pixels */
 .msg-text:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { padding: 3px 8px 4px; background: var(--pg-plate); box-shadow: inset 2px 0 var(--line); }
@@ -128,7 +128,7 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .ambient > i:nth-child(2):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { left: calc(var(--pg-left) + var(--pg-px) * 96); top: calc(var(--pg-top) + var(--pg-px) * 24); width: calc(var(--pg-px) * 160); height: calc(var(--pg-px) * 156);
   background: url(./pixel-grove/water.png) 0 0 / 800% 100% no-repeat;
   animation: fd-pixel-grove-water 1s steps(8) infinite; animation-play-state: var(--ambient-play); }
-.ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(3 11 17 / .07) 35%, rgb(3 11 17 / .15) 62%, rgb(3 11 17 / .61)); }
+.ambient > i:nth-child(3):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { inset: 0; background: linear-gradient(rgb(7 14 13 / .015) 70%, rgb(7 14 13 / .13) 85%, rgb(7 14 13 / .245)); }
 .ambient:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::after { background: url(./pixel-grove/life.png) 0 0 / 800% 400% no-repeat;
   animation: fd-pixel-grove-life 2s steps(8) infinite, fd-pixel-grove-lives 8s steps(4) infinite; animation-play-state: var(--ambient-play); }
 /* One clock for the cooler colours, the lanterns, the flowers and the stag. Match the 160 frames in draw-pixel-grove.mjs:
@@ -220,8 +220,8 @@ body:has(.ambient > i[data-hint]) :is(.chat, .chat-log, .msg) { cursor: pointer;
    inside a page of another, is the clearing held still under its veil; its pixels stay square, what is in the chat
    (pictures, faces) is drawn as ever. */
 :scope.room {
-  --room-ground: linear-gradient(to top, rgb(73 197 169 / .1), transparent 70%), var(--panel); }
-:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(3 11 17 / .12), rgb(3 11 17 / .52)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
+  --room-ground: linear-gradient(to top, rgb(114 223 189 / .1), transparent 70%), var(--panel); }
+:scope:is(.chat, .chat-input) { --chat-ground: linear-gradient(rgb(7 14 13 / .015) 70%, rgb(7 14 13 / .13) 85%, rgb(7 14 13 / .245)), url(./pixel-grove/scene.png) center / cover no-repeat fixed, var(--bg); image-rendering: crisp-edges; image-rendering: pixelated; }
 :scope:is(.chat, .chat-input) > * { image-rendering: auto; }
 
 }
