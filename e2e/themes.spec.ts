@@ -525,6 +525,14 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
     if (!url) return null;
     const picture = await createImageBitmap(await (await fetch(url)).blob());
     const size = [picture.width, picture.height];
+    // The stag parts the mist. Sample the shaded rock, the falling water and the pool
+    // at full strength, before the moving mask blends this picture into the clearing.
+    const colours: number[][] = [];
+    if (index === 0) {
+      const ctx = new OffscreenCanvas(picture.width, picture.height).getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(picture, 0, 0);
+      for (const [x, y] of [[150, 50], [180, 36], [174, 127]] as const) colours.push([...ctx.getImageData(x, y, 1, 1).data]);
+    }
     // The trees hide part of the stag a second into either end of the walk. Count solid
     // pixels only, leaving out the reflection and the lights that follow it.
     const visible: number[] = [];
@@ -538,9 +546,10 @@ test('Pixel grove blooms and changes colour as the stag crosses the bridge', asy
       }
     }
     picture.close();
-    return { size, visible };
+    return { size, visible, colours };
   })));
   expect(pictures.map((p) => p?.size)).toEqual([[320, 180], [16 * 176, 10 * 96], [320, 60], [16 * 64, 10 * 112]]);
+  expect(pictures[0]!.colours).toEqual([[14, 33, 60, 255], [22, 135, 170, 255], [26, 147, 179, 255]]);
   const [start, emerging, clear, disappearing, end] = pictures[3]!.visible;
   expect([start, end]).toEqual([0, 0]);
   expect(clear).toBeGreaterThan(250);

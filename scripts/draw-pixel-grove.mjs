@@ -758,12 +758,11 @@ function forest(x, y, colour) {
   const ground = bell((y - 103 + 4 * noise2(x / 43, y / 9)) / 9) * clearing;
   const drift = bell((y - 75 + 6 * noise2(x / 39, y / 7)) / 20) * falls;
   const air = (far * 0.58 * clearing + 0.26 * ground + 0.38 * drift + 0.31 * shaft * falls) * smooth(0.03, 0.38, far);
-  return mix(shade, [85, 138, 111], 0.3 * air * (0.51 + 0.64 * noise2(x / 25, y / 6)));
+  return { shade, mist: 0.3 * air * (0.51 + 0.64 * noise2(x / 25, y / 6)) };
 }
 
 // Nearby shades of mist share a swatch so the clearing still fits in an indexed PNG.
-const swatches = [];
-function swatch(colour) {
+function swatch(swatches, colour) {
   const [r, g, b] = colour.map(Math.round);
   let best, least = 9 ** 2 + 1;
   for (const c of swatches) {
@@ -777,14 +776,21 @@ function swatch(colour) {
 }
 
 // Keep a little of Old Grove's colour in the mist, including under the stag's moving shade.
-const OLD_GROVE_SHARE = 0.30;
+const OLD_GROVE_SHARE = 0.30, HAZE_GREEN = [85, 138, 111];
+const dayColours = [], duskColours = [];
 const scene = quantized(1), dusk = new Uint8Array(scene.length);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   const i = (y * W + x) * 4;
   const original = scene.subarray(i, i + 3);
-  const [r, g, b] = swatch(mix(forest(x, y, original), original, OLD_GROVE_SHARE));
-  scene.set([r, g, b], i);
-  // The moving mask in the look takes the cool colours along with the stag.
+  const { shade, mist } = forest(x, y, original);
+  const day = mix(mix(shade, HAZE_GREEN, mist), original, OLD_GROVE_SHARE);
+
+  // The same mask that cools the clearing lets the mist part around the stag.
+  // Bring out the wet stone and water in the light, leaving the deep shade alone.
+  const lit = smooth(32, 130, luma(original)) * smooth(0, 0.4, depth[y * W + x]);
+  const clear = mix(shade, HAZE_GREEN, mist * 0.35);
+  const [r, g, b] = swatch(duskColours, mix(clear, original, OLD_GROVE_SHARE + 0.18 * lit));
+  scene.set(swatch(dayColours, day), i);
   dusk.set([Math.round(r * 0.85), Math.round(g * 0.92), Math.min(255, Math.round(b * 1.18 + 13)), 255], i);
 }
 
