@@ -81,10 +81,12 @@ jobs:
     # in front of a Firefox viewer or mix engines in one call. Installing them on the runner went through its apt mirror,
     # which hung for good (2026-10-09: 45 min on the first `apt-get update`) or crawled at 30 to 50 KB/s (2026-10-26:
     # three 7-minute tries ran out, and shards failed after 22 min without running a test).
+    # Pulled from this repo's copy in GitHub's registry, not Microsoft's, where runners in one Azure region crawled for up
+    # to 28 min (playwright-image.yml, which makes the copy).
     # The tag is @playwright/test's version; scripts/check-playwright-image.mjs (part of `pnpm test`) says when they part.
     # Root inside. --ipc=host: Chromium runs out of shared memory in Docker's default 64 MB.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      image: ghcr.io/fardolieri/playwright:v1.64.1-noble
       options: --ipc=host
     strategy:
       fail-fast: false

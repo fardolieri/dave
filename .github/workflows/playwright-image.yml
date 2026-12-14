@@ -1,0 +1,53 @@
+name: playwright-image
+# The browser jobs (e2e, red-green, soak, latency) run in Playwright's image from a copy in this repo's GitHub registry,
+# ghcr.io/<owner>/playwright, not from Microsoft's registry (mcr.microsoft.com). Pulled from there, runners in Azure's
+# westus3, about one in nine, crawled at 0.5 to 1.3 MB/s on its 944 MB, 12 to 28 min a pull, on 2026-12-09 and from
+# 2026-12-14 on: almost every gate has one such runner among its 18, and waited on it. Other regions took 13 to 21 s;
+# the same westus3 runners took a 332 MB layer from GitHub's registry at 48 to 408 MB/s in the same minute.
+# This copies each tag the workflows name, the linux/amd64 image byte for byte (skopeo keeps its digest), when the
+# registry does not have it yet; a tag once copied is never written again. The package is public, as the repo is: jobs
+# pull it with no login.
+#   - on every push that changes a workflow: a Playwright bump's new tag is copied when the bump is pushed. That push's
+#     own red-green may start before the copy is done and fail in "Initialize containers": re-run it once this passed,
+#     or copy first by hand (below), as scripts/check-playwright-image.mjs says.
+#   - by hand from the Actions tab or `gh workflow run playwright-image.yml`
+on:
+  push:
+    paths: ['.github/workflows/*.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "a Playwright version to copy (e.g. 1.65.0), besides the tags the workflows name"
+        default: ""
+concurrency:
+  group: playwright-image-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Copy the tags the registry lacks
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          dest="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/playwright"
+          echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=$(grep -rhoE "ghcr\.io/[^/]+/playwright:v[A-Za-z0-9._-]+" .github/workflows | sed 's/.*://' || true)
+          [ -n "$VERSION" ] && tags="$tags v$VERSION-noble"
+          for tag in $(printf '%s\n' $tags | sort -u); do
+            if skopeo inspect --raw "docker://$dest:$tag" >/dev/null 2>&1; then
+              echo "$dest:$tag is there"
+              continue
+            fi
+            start=$(date +%s)
+            skopeo copy --retry-times 3 --preserve-digests "docker://mcr.microsoft.com/playwright:$tag" "docker://$dest:$tag"
+            digest=$(skopeo inspect --format '{{.Digest}}' "docker://$dest:$tag")
+            echo "copied mcr.microsoft.com/playwright:$tag to $dest:$tag ($digest) in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
