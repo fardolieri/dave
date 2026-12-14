@@ -451,6 +451,36 @@ test('Kino\'s house lights are on with nobody sharing, go down under a share and
   expect(await endless(page), 'and still stand still with reduced motion').toEqual([]);
 });
 
+test('Pixel grove presses the edges of a button without moving it or its label', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { viewport: DESKTOP });
+  await pickTheme(page, 'fd-pixel-grove');
+  await page.evaluate(() => document.fonts.ready);
+  for (const size of [DESKTOP, PHONE]) {
+    await resize(page, size);
+    const join = page.locator('button.join:visible');
+    await expect(join).toBeEnabled();
+    await join.hover();
+    const read = () => join.evaluate((el) => {
+      const label = document.createRange();
+      label.selectNodeContents(el);
+      return {
+        button: el.getBoundingClientRect().toJSON(), label: label.getBoundingClientRect().toJSON(),
+        edge: getComputedStyle(el).boxShadow,
+      };
+    });
+    const raised = await read();
+    await page.mouse.down();
+    const pressed = await read();
+    await page.mouse.move(0, 0); // release off the button so we can try Join at both widths
+    await page.mouse.up();
+    expect(pressed.button).toEqual(raised.button);
+    expect(pressed.label).toEqual(raised.label);
+    expect(raised.edge).toContain('inset');
+    expect(pressed.edge).toContain('inset');
+    expect(pressed.edge).not.toBe(raised.edge);
+  }
+});
+
 // A narrow viewport crops the approaches off. In the full picture the planks should run into the
 // trees on both banks. A whole plank (six columns) used to go black at either end.
 test('Pixel grove on a wide screen has planks all the way to both banks', async ({ crowd }) => {

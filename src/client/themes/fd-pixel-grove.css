@@ -54,11 +54,32 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
 .update button:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-ink); color: var(--pg-pool); }
 .update button:hover:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel2); }
 .unread:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
-/* the screen's buttons: dark, outlined, the colour of what they do in their line and their letters; filled once they are on */
+/* Light catches the top and left of a key. On a press the deep edge goes to the top,
+   all inside the same outline so neither the key nor its lettering moves. */
+:is(.actions > button, .strip-row > button:not(.strip-who), button.room-leave, button.room-hear, button.room-unmute,
+    form > button, .panel button, .row > button:not(.link), button.profile-message, button.att-together, button.chat-new) {
+  --pg-light: rgb(145 239 191 / .32);
+  --pg-shade: rgb(0 10 8 / .62);
+  translate: none;
+  background-color: #17362a;
+  box-shadow: inset 0 2px var(--pg-light), inset 0 -4px var(--pg-shade),
+    inset 2px 0 rgb(255 255 220 / .14), inset -2px 0 rgb(0 10 8 / .35);
+  &:is(.leave, .room-leave) { --pg-light: rgb(255 137 173 / .35); }
+  &:is(.on, .join:hover, .leave:hover, .room-leave:hover):enabled {
+    --pg-light: rgb(255 255 240 / .55);
+    --pg-shade: rgb(0 10 8 / .34);
+  }
+  &:where(:enabled:active:not([aria-disabled="true"])) {
+    background-color: var(--panel2);
+    box-shadow: inset 0 4px var(--pg-shade), inset 0 -2px var(--pg-light),
+      inset 2px 0 rgb(0 10 8 / .35), inset -2px 0 rgb(255 255 220 / .14);
+  }
+}
+/* Join and Leave pick up the pool and the blossoms. */
 button.on:not(.link):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *), select.picker option:checked:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); border-color: var(--pg-pool); color: var(--pg-ink); }
-button.join:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel); border-color: var(--pg-pool); color: var(--pg-pool); }
+button.join:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #10392e; border-color: var(--pg-pool); color: var(--pg-pool); }
 button.join:hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-pool); color: var(--pg-ink); }
-:is(button.leave, button.room-leave):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--panel); border-color: var(--pg-petal); color: var(--pg-petal); }
+:is(button.leave, button.room-leave):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #391e2c; border-color: var(--pg-petal); color: var(--pg-petal); }
 :is(button.leave, button.room-leave):hover:not(:disabled):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: var(--pg-petal); color: var(--pg-ink); }
 button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: #3a3013; color: var(--warn); }
 /* the mic test fills its button while recording: a deep green, so "Recording…" stays readable */
