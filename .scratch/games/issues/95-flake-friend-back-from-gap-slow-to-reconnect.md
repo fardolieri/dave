@@ -58,3 +58,7 @@ games. The re-run of the failed jobs (attempt 2) passed the test on its first tr
 retry passed, and so did the re-run. It failed at the same step, `game.spec.ts:231`, `carol.connected()` after
 `carol.wire.restore()` with the banner still up after 20 s: the backoff of the first try above, whose fix is named there.
 #238 adds a theme and touches no game or socket code.
+
+2026-12-14: seen again, the gate of #262 at 1ec5f16 (run 49357058295, attempt 1, Chromium shard 3, against the preview),
+first try only: the retry passed, and so did the re-run. The same step and error, `game.spec.ts:231`, the banner still up
+after 20 s. #262 changes a workflow and `AGENTS.md`, nothing of the app.
