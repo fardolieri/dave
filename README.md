@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-14T23:35 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-15T23:13 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 160, branch 186.
+Runs recorded: preview 145, branch 165.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -18,6 +18,7 @@ Runs recorded: preview 160, branch 186.
 | 2 | 2 | preview 2 | privacy.spec.ts › the Worker really passes /diag on to PostHog: scripts and remote config to its assets host, the rest to its ingest host | TimeoutError: apiRequestContext.post: Timeout 15000ms exceeded. | [11-17](https://github.com/fardolieri/dave/actions/runs/44146139627/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48401345210/attempts/1) | 85 |
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 1, branch 1 | skid.spec.ts › skid: a race counted down on the grid, each kart seen by the other, places on both screens, ended when one leaves | Alice held on the grid through the countdown | [11-22](https://github.com/fardolieri/dave/actions/runs/45047144263/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/45061133654/attempts/1) | 93 |
+| 1 | 1 | preview 1 | themes.spec.ts › Pixel grove also answers three touches locally, except with reduced motion | expect(received).toBeGreaterThan(expected) | [12-15](https://github.com/fardolieri/dave/actions/runs/49670274238/attempts/1) | [12-15](https://github.com/fardolieri/dave/actions/runs/49670274238/attempts/1) |  |
 | 1 | 1 | preview 1 | resilience.spec.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking | Bob hears Alice again | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | 115 |
 | 1 | 1 | preview 1 | resilience.spec.ts › regression: an ICE restart whose offer went unanswered does not hold back the next one, and the call comes back | Alice waits for an answer | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | 114 |
 | 1 | 1 | preview 1 | attachment.spec.ts › past 80 % of the relay this month a file link offers no relay, and a picture still comes directly | TimeoutError: locator.click: Timeout 15000ms exceeded. | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | 74 |
@@ -59,4 +60,3 @@ Runs recorded: preview 160, branch 186.
 | 1 | 1 | preview 1 | settings.spec.ts › phone width: one column, the composer pinned to the bottom of the screen and usable | page.goto: net::ERR_CONNECTION_RESET at https://dave-pr-155.danielmittereder.workers.dev/ | [11-17](https://github.com/fardolieri/dave/actions/runs/44149735035/attempts/1) | [11-17](https://github.com/fardolieri/dave/actions/runs/44149735035/attempts/1) | 86 |
 | 1 | 1 | preview 1 | resilience.spec.ts › a friend whose server socket drops and comes back plays no join cue for a friend in the room but out of the call | expect(received).toEqual(expected) // deep equality | [11-16](https://github.com/fardolieri/dave/actions/runs/43891354222/attempts/1) | [11-16](https://github.com/fardolieri/dave/actions/runs/43891354222/attempts/1) | 83 |
 | 1 | 1 | preview 1 | resilience.spec.ts › a relay-only rebuild whose ICE failed comes back with voice both ways (ticket 63) | expect(locator).toHaveText(expected) failed | [11-16](https://github.com/fardolieri/dave/actions/runs/43888400598/attempts/1) | [11-16](https://github.com/fardolieri/dave/actions/runs/43888400598/attempts/1) |  |
-| 1 | 1 | preview 1 | party.spec.ts › a friend who joins a paused party finds it paused, where it is, and it plays on from there for everyone, a newcomer to the room too | expect(received).toBe(expected) // Object.is equality | [11-15](https://github.com/fardolieri/dave/actions/runs/43757068217/attempts/1) | [11-15](https://github.com/fardolieri/dave/actions/runs/43757068217/attempts/1) |  |
