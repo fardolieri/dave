@@ -133,6 +133,9 @@ One screen-and-a-half of a stage, fought through until enough foes are down; fou
 **Climb** (in Clink):
 One tower, from the stakes closing to its fall or its top. A match of Clink is ten; while one waits alone for a friend, climbs go on for practice.
 
+**HAUL**:
+A fishing game that goes on as friends come and go. Each friend has their own boat and logbook, kept by this browser. They can fish alone or help one another bring up something too heavy for one boat.
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

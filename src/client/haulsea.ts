@@ -1,0 +1,185 @@
+// The sky and the waves share a sun. Work in display colours here, as on a painted backdrop.
+import * as T from 'three';
+import { model } from './haulmodels';
+
+const noise = `
+  uniform float t, night, storm, dusk;
+  float hash(vec2 p) {
+    vec3 a = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
+    a += dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+  }
+  float noise2(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+  }
+`;
+
+export function seascape(scene: T.Scene, software: boolean) {
+  const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 },
+    tint: { value: new T.Color() }, sun: { value: new T.Vector3() }, wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
+  const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, uniforms: u,
+    vertexShader: `varying vec3 dir;
+      void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: noise + `
+    varying vec3 dir;
+    uniform vec3 sun;
+    void main() {
+      vec3 ray = normalize(dir);
+      float y = max(ray.y,0.);
+      float l = length(ray-sun);
+      vec3 horizon = mix(vec3(1.,.94,.76),vec3(1.,.47,.31),dusk);
+      vec3 zenith = mix(vec3(.19,.62,.94),vec3(.39,.21,.56),dusk);
+      vec3 col = mix(horizon,zenith,smoothstep(-.05,.26,y));
+      col = mix(col,mix(vec3(.24,.43,.57),vec3(.038,.062,.21),smoothstep(-.05,.21,y)),night);
+      vec2 p = ray.xy*vec2(160.,200.);
+      float star = hash(floor(p));
+      col += night*step(.977,star)*(1.-smoothstep(.0,.22,length(fract(p)-.5)))*(.7+.3*sin(t+star*171.));
+      vec3 light = mix(vec3(1.,.77,.34),vec3(.47,.92,1.),night);
+      col += light*(.47*exp(-l*10.)+.65*exp(-l*27.));
+      col = mix(col, mix(vec3(1.,1.,.91),vec3(.85,1.,1.),night),1.-smoothstep(.036,.038,l));
+      vec2 q = ray.xy*vec2(8.,21.)+vec2(t*.026,3.);
+      float cloud = noise2(q)+.45*noise2(q*2.7)+.16*noise2(q*6.);
+      vec3 fluff = mix(vec3(1.,.99,.91),vec3(1.,.65,.53),dusk);
+      col = mix(col,fluff,smoothstep(.83,.94,cloud)*.68*(1.-night)*smoothstep(.01,.055,y));
+      col = mix(col, mix(vec3(.34,.52,.62),vec3(.08,.12,.24),cloud*.68+y),storm*.92);
+      gl_FragColor=vec4(col,1.);
+    }`,
+  }));
+  sky.renderOrder = -2;
+  scene.add(sky);
+  const sea = new T.Mesh(new T.PlaneGeometry(160, 110, software ? 52 : 156, software ? 48 : 142).rotateX(-Math.PI / 2), new T.ShaderMaterial({
+    uniforms: u,
+    vertexShader: `uniform float t,storm;
+      varying vec3 v;
+      void main(){
+        v=(modelMatrix*vec4(position,1.)).xyz;
+        v.y=(sin(v.x*1.6+t*1.9+v.z*.43)*.052+sin(v.z*2.4+t*1.6)*.055+sin(v.z*5.+v.x*3.-t)*.017)*(1.+storm*1.3);
+        gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
+      }`,
+    fragmentShader: noise + `
+      varying vec3 v;
+      uniform vec3 tint,sun,wakes[8];
+      void main(){
+        vec2 p=v.xz;
+        float dist=length(cameraPosition-v);
+        vec2 q=p*vec2(1.1,2.4);
+        float a=noise2(q*.43+vec2(.13,-.29)*t);
+        float b=noise2(q*1.24+vec2(-.35,.45)*t+a);
+        float c=noise2(q*3.1+vec2(.43,.76)*t+b);
+        float crest = a*.35+b*.4+c*.25;
+        float depth = smoothstep(7.,30.,dist);
+        vec3 col=mix(tint,vec3(.04,.31,.54),depth);
+        col+=vec3(.12,.28,.25)*(crest-.43+v.y*1.4);
+        col=mix(col,vec3(.064,.12,.25)+crest*.09,dusk*.35+night*.78+storm*.43);
+        col+=vec3(.16,.76,.8)*smoothstep(.67,.85,crest)*(.5+night);
+        float shine = abs(normalize(v-cameraPosition).x-sun.x+(a-.5)*.24+(b-.5)*.12);
+        vec3 glint=mix(vec3(1.,.95,.71),vec3(1.,.53,.21),dusk);
+        glint=mix(glint,vec3(.35,.91,1.),night);
+        col+=glint*(1.-storm)*(.27*exp(-shine*6.)+smoothstep(.43,.59,c)*exp(-shine*18.))*(.25+.75*depth);
+        col+=vec3(.85,1.,1.)*smoothstep(.78,.89,crest);
+        for(int i=0;i<8;i++){
+          vec3 w=wakes[i];
+          if(w.z>0.) {
+            vec2 d=(p-w.xy)/w.z;
+            float r=length(vec2(d.x*.56,d.y-d.x*.15))+.15*(a-.5)+.1*b;
+            col*=1.-.56*(1.-smoothstep(.7,1.4,r));
+            col+=vec3(.59,1.,1.)*(1.-smoothstep(.01,.1,abs(r-1.-.1*sin(t*2.+r*3.))))*smoothstep(.29,.64,b);
+          }
+        }
+        col=mix(col,mix(vec3(.67,.86,.92),vec3(.14,.23,.38),max(night,storm)),smoothstep(27.,93.,dist));
+        gl_FragColor=vec4(col,1.);
+      }`,
+  }));
+  sea.position.z = -42;
+  scene.add(sea);
+
+  const { ball, tube, cone, box, finish } = model();
+  // Beyond the first islands, each fishing ground has its own skyline.
+  const ranges = [0x167967, 0x85d7fc, 0x553749, 0x413889].map((base, i) => {
+    const depth = i + 1;
+    const ridge = model();
+    for (let i = 0; i < 13; i++) {
+      const x = (i - 6) * 7.5, h = (4 + Math.sin(i * 83) * 2.6) * (depth === 1 ? 0.94 : 1.52);
+      const z = -38 + Math.sin(17 * i) * 4;
+      if (depth === 1) {
+        ridge.ball(base, x, 0, z, 7, h, 5);
+        ridge.ball(0x71a846, x, h * 0.45, z, 4.1, h * 0.76, 4);
+      } else if (depth === 2) {
+        ridge.cone(base, x, h / 2, z, 7, h, 6);
+        ridge.cone(0xedffff, x, h * 0.83, z, 2.9, h * 0.4, 2.6);
+      } else if (depth === 3) {
+        ridge.cone(base, x, 0, z, 11, 2 * h, 8);
+        ridge.cone(0xff6720, x, h * 0.85, z, 2.08, h * 0.37, 1.55);
+        for (let j = 0; j < 4; j++) ridge.ball(0x7d5465, x + j * 0.76, h + 1 + j, z, 0.61 + j * 0.3, 0.91, 1);
+      } else if (depth === 4) {
+        ridge.box(base, x, 0, z, 3, 2 * h, 3, Math.sin(i) * 0.22);
+        ridge.ball(0x43f5ee, x, h * 0.73, z + 1.5, 0.46, 0.49, 0.35);
+      }
+    }
+    const land = ridge.finish();
+    scene.add(land);
+    return land;
+  });
+  for (const [cx, z, size] of [[-13, -19, 1], [20, -32, 1.36], [-34, -35, 1.54], [7, -46, 0.82]] as const) {
+    ball(0x576a75, cx, -0.5, z, 7 * size, size * 2.4, 3 * size);
+    ball(0xbacd66, cx, size, z, size * 5.3, size * 1.04, size * 2.63);
+    for (let i = 0; i < 17; i++) {
+      const x = Math.sin(i * 42.64) * 4.7, h = 1.1 + (i % 5) * 0.41;
+      if (cx === -13 && Math.abs(x) < 1.24) continue;
+      for (let j = 0; j < 2; j++) cone(j ? 0x339276 : 0x155a55, cx + x * size, (2.24 + j * 0.43 - Math.abs(x) * 0.11) * size,
+        z + Math.sin(i) * size, (0.83 - j * 0.21) * size, h * size, size * 0.73);
+    }
+    for (let i = 0; i < 10; i++) ball(0x849399, cx + Math.cos(i * 2.3) * size * 6.4, 0, z + 2.2 * size, 1.16, 0.27 + i % 3 * 0.39, 1);
+  }
+  for (let i = 0; i < 5; i++) tube(i % 2 ? 0xe5472c : 0xfff1de, -13, 2.26 + i * 0.79, -19, 0.91 - i * 0.08, 0.82, 0.91 - i * 0.08);
+  tube(0x233349, -13, 5.94, -19, 0.93, 0.16, 0.93);
+  tube(0xffc355, -13, 6.41, -19, 0.56, 0.83, 0.56);
+  cone(0xd93831, -13, 7.07, -19, 0.87, 0.67, 0.87);
+  box(0x243749, -13, 7.51, -19, 0.09, 0.68, 0.09);
+  const island = finish();
+  scene.add(island);
+  const lamp = new T.Mesh(new T.SphereGeometry(0.48), new T.MeshBasicMaterial({ color: 0xfffabc }));
+  lamp.position.set(-12.66, 6.42, -18.64);
+  scene.add(lamp);
+  const hemi = new T.HemisphereLight(0xfff8ef, 0x86bfd6, 1.9);
+  const key = new T.DirectionalLight(0xffe6bc, 2);
+  key.position.set(6, 10, 4);
+  scene.add(hemi, key);
+  scene.fog = new T.FogExp2(0xa6e1f4, 0.017);
+  const fog = scene.fog;
+  const rain = new T.BufferGeometry();
+  const drops: number[] = [];
+  for (let i = 0; i < 480; i++) {
+    const x = Math.random() * 32 - 16, z = 9 - Math.random() * 24, y = Math.random() * 19;
+    drops.push(x, y, z, x - 0.07, y + 0.42, z);
+  }
+  rain.setAttribute('position', new T.Float32BufferAttribute(drops, 3));
+  const shower = new T.LineSegments(rain, new T.LineBasicMaterial({ color: 0xb9edff, transparent: true, opacity: 0.48 }));
+  scene.add(shower);
+  const colors = [0x0cafbc, 0x09958c, 0x559ecc, 0x625692, 0x14408c];
+  const blue = new T.Color(0x22355a);
+  return {
+    wakes: u.wakes.value,
+    draw(t: number, storm: boolean, depth: number, aspect: number) {
+      island.visible = lamp.visible = depth <= 1;
+      ranges.forEach((range, i) => { range.visible = i + 1 === depth; });
+      const sun = Math.cos(t * Math.PI / 130);
+      const night = T.MathUtils.smoothstep(-sun, 0, 0.52), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
+      u.t.value = t; u.night.value = night; u.dusk.value = dusk;
+      u.storm.value += (Number(storm) - u.storm.value) * 0.075;
+      u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();
+      u.tint.value.setHex(colors[depth]!, T.LinearSRGBColorSpace);
+      const dark = Math.max(night, u.storm.value * 0.83);
+      fog.color.setHex(0xb0deee).lerp(blue, dark);
+      hemi.intensity = 1.92 - dark * 0.81;
+      key.intensity = 2.04 - dark * 0.7;
+      key.color.setHex(night > 0.45 ? 0xa2caff : 0xffe4bd);
+      shower.visible = storm;
+      shower.position.y = -(t * 13 % 10);
+      lamp.scale.setScalar(0.86 + 0.33 * Math.sin(t * 2));
+    },
+  };
+}

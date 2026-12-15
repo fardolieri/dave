@@ -581,7 +581,7 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
    between them as in the page: its bars are along the top of its scene, its buttons at its foot, and its picking
    screen fills it */
 .share.game.share-fs .bonk-hud { inset: 36px 0 34px; }
-.share.game.share-fs[data-game="brawl"] :is(.share-head, .share-bar) { position: static; }
+.share.game.share-fs:is([data-game="brawl"], [data-game="haul"]) :is(.share-head, .share-bar) { position: static; }
 .game > .share-note { padding: 0 16px; text-align: center; line-height: 1.5; color: #0b2033; background: radial-gradient(ellipse 38% 22% at 50% 62%, #f4fbff 96%, #6fb6dd 97%, #6fb6dd 100%, transparent 101%), linear-gradient(#bfe6ff 0 34%, #1f7fb8 34% 100%); }
 .game > .share-note > span { padding: 8px 16px; border-radius: 12px; background: rgba(255,255,255,.85); }
 /* A stack of its own (`isolation`): no layer of a game's, whatever its z-index, lies over the tile's head and bar, which

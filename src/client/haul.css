@@ -1,0 +1,106 @@
+/* HAUL keeps the controls against the lower edge so the same thumb can cast and reel. */
+.game .bonk.haul-host { touch-action: auto; }
+.haul {
+  position: absolute; inset: 0; container-type: size; color: #fff6db; font: 600 14px/1.3 system-ui, sans-serif;
+  text-shadow: none; text-transform: none; letter-spacing: normal; font-variant-numeric: tabular-nums;
+  background: linear-gradient(#68bee8, #fff1c8 28%, #207198 28%, #066679);
+  --glass: #072539e8; --gold: #ffce58; --foam: #91f3d9;
+}
+.haul [hidden], .haul.in-menu :is(.haul-top,.haul-bottom,.haul-beacon,.haul-news) { display: none !important; }
+.haul-world { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+.haul button, .haul-wallet {
+  background: var(--glass); color: #fff9e7; border-radius: 15px; border: 1px solid #d5faff47;
+  box-shadow: inset 0 1px #fff2, 0 3px 0 #03182885; padding: 8px 14px; min-height: 44px;
+  font: 750 14px/1.15 system-ui, sans-serif; text-transform: none; letter-spacing: normal; text-shadow: none;
+  touch-action: manipulation;
+}
+.haul button:enabled:hover { filter: brightness(1.15); }
+.haul button:enabled:active { transform: translateY(2px); box-shadow: none; }
+.haul button:focus-visible { outline: 3px solid white; }
+.haul-top, .haul-controls, .haul-header { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.haul-top { position: absolute; top: 12px; left: 12px; right: 12px; }
+.haul-wallet { display: grid; padding: 6px 13px; color: var(--gold); }
+.haul-wallet b { font-size: 16px; }
+.haul small { color: var(--foam); font-weight: 600; font-size: 12px; display: block; }
+.haul .haul-chart { border-radius: 24px; }
+.haul .haul-beacon, .haul-news, .haul-bottom, .haul-blind { position: absolute; left: 50%; translate: -50% 0; text-align: center; }
+.haul .haul-beacon { top: 71px; background: #991f45; color: white; white-space: nowrap; }
+.haul .haul-beacon:disabled { opacity: 1; background: #472447e0; }
+.haul-news { top: 27%; width: max-content; max-width: 94%; border-radius: 16px; background: var(--glass); padding: 9px 18px; pointer-events: none; border: 1px solid #ffdc855c; }
+.haul-news strong, .haul-specimen strong { display: block; font-size: clamp(17px, 3.8cqh, 26px); font-weight: 950; color: var(--gold); }
+.haul-news span { font-size: 13px; }
+.haul-bottom { display: grid; width: min(94%, 436px); bottom: 17px; gap: 10px; }
+.haul-hint { margin: auto; max-width: 100%; font-size: 13px; background: #06263bcd; padding: 5px 13px; border-radius: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.haul-hint:empty { display: none; }
+.haul-controls button { flex: 1; min-width: 0; padding: 8px 4px; }
+.haul .haul-action { flex: 1.65; border: 2px solid #ffecad; border-radius: 32px; font-size: 22px; font-weight: 950;
+  color: #352316; background: linear-gradient(#ffdf6e,#ffb738); min-height: 56px; box-shadow: 0 4px 0 #b65723, 0 6px 14px #0623356b; }
+.haul .haul-action:disabled { opacity: 1; background: #ffefbf; color: #634634; }
+.haul-gauge { position: relative; margin-inline: 8%; background: #102941; border: 2px solid #fefae2; border-radius: 12px; height: 20px; box-shadow: 0 2px 6px #0824329e; }
+.haul-zone { margin: auto; height: 100%; background: #1ede91; border-inline: 2px solid #97ffbc; }
+.haul-marker { position: absolute; top: -6px; bottom: -6px; width: 7px; margin-left: -3px; border-radius: 6px; background: #fff8cc; box-shadow: 0 0 3px 1px #072539; }
+.haul-panel { position: absolute; inset: 0; background: #03182582; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 12px; }
+.haul-header, .haul-body { width: min(100%, 410px); background: #092639f7; padding: 13px; }
+.haul-header { border-radius: 20px 20px 0 0; color: var(--gold); font-size: 20px; font-weight: 900; }
+.haul-body { overscroll-behavior: contain; overflow: auto; touch-action: pan-y; border-radius: 0 0 20px 20px; padding-top: 0; }
+.haul-body p { font-size: 13px; color: #b7d6df; margin: 8px 0; }
+.haul-body h3 { font: 800 13px system-ui, sans-serif; color: var(--gold); margin: 19px 0 8px; }
+.haul .haul-row { background: #174155; width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px; gap: 8px; margin-bottom: 7px; text-align: left; min-height: 60px; touch-action: pan-y; }
+.haul-row strong { color: var(--gold); white-space: nowrap; }
+.haul-row small { margin-top: 4px; }
+.haul .haul-row:disabled { opacity: 1; background: #0e3245; box-shadow: none; border-color: transparent; }
+.haul .haul-row:disabled strong { color: #b4c7cf; }
+.haul-unknown { text-align: center; color: #87c2c9; background: #ffffff0a; border-radius: 8px; margin: 4px 0; padding: 4px; }
+.haul.in-tank .haul-panel { background: none; justify-content: space-between; pointer-events: none; }
+.haul.in-tank .haul-header, .haul.in-tank .haul-body { border-radius: 17px; pointer-events: auto; padding: 8px 12px; }
+.haul.in-tank .haul-body { display: flex; align-items: center; justify-content: space-between; text-align: center; }
+.haul-specimen button { margin-top: 5px; }
+.haul-blind { top: 46%; background: var(--glass); padding: 6px; z-index: 0; pointer-events: none; }
+.haul.in-menu .haul-blind { display: none; }
+@container (max-width: 480px) {
+  .haul-top { top: 7px; left: 6px; right: 6px; gap: 4px; }
+  .haul-wallet, .haul-top button { padding: 5px 9px; font-size: 12px; }
+  .haul-wallet b { font-size: 13px; }
+  .haul .haul-action { font-size: 18px; }
+  .haul-controls button:not(.haul-action) { font-size: 13px; }
+  .haul .haul-beacon { top: 58px; }
+  .haul-header { font-size: 17px; }
+  .haul-bottom { bottom: 11px; }
+}
+@container (max-height: 400px) {
+  .haul-top { top: 4px; }
+  .haul .haul-beacon { top: 54px; min-height: 36px; }
+  .haul-news { top: 31%; padding: 4px 11px; }
+  .haul-bottom { bottom: 8px; gap: 5px; }
+  .haul .haul-action { min-height: 43px; font-size: 18px; }
+  .haul-hint { padding-block: 2px; }
+  .haul-panel { padding: 4px; }
+  .haul-header { padding-block: 5px; }
+  .haul-specimen button { padding: 4px 8px; min-height: 32px; }
+}
+/* A phone on its side can have just 125px of sea between the bars of the tile. Give the crew action
+   the chart's place while it is up. Keep the meter and buttons in the lower half. */
+@container (max-height: 235px) {
+  .haul-top { top: 3px; left: 4px; right: 4px; }
+  .haul-top button, .haul-wallet { padding: 3px 8px; min-height: 35px; font-size: 12px; }
+  .haul-wallet b { font-size: 12px; }
+  .haul .haul-beacon { top: 3px; min-height: 36px; font-size: 12px; padding: 3px 8px; }
+  .haul:has(.haul-beacon:not([hidden])) .haul-chart { display: none; }
+  .haul-bottom { bottom: 5px; width: min(96%, 360px); }
+  .haul .haul-controls button { min-height: 35px; padding: 4px 2px; }
+  .haul-gauge { height: 13px; }
+  .haul-news { top: 39px; padding: 2px 6px; }
+  .haul-news strong, .haul-news span { font-size: 12px; }
+  .haul-header, .haul.in-tank .haul-header { padding: 2px 9px; font-size: 14px; }
+  .haul-panel button { min-height: 32px; padding: 4px 8px; }
+  .haul.in-tank .haul-body { padding: 3px; }
+  .haul-specimen strong { font-size: 13px; }
+}
+@container (max-height: 165px) {
+  .haul-hint { display: none; }
+  .haul-blind { display: none; }
+}
+@container (max-height: 235px) and (max-width: 370px) {
+  .haul:has(.haul-beacon:not([hidden])) .haul-wallet { visibility: hidden; }
+  .haul .haul-beacon { left: 5px; translate: 0; }
+}

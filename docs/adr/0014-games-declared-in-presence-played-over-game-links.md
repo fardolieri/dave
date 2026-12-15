@@ -109,3 +109,15 @@ worker keeps it with the rest of the build, so a tab left open across a deploy s
 - One app running the whole game and the others sending only their keys: one place for every bonk, but every friend's
   own ball a round trip late, and the game gone when that friend leaves.
 - The game's state in the Room's storage: the Room keeps no state of its own outside the sockets' attachments.
+
+## HAUL (2026-12-15)
+
+HAUL has no leader. The game's start and the Room's clock give every boat the same tides. A friend can fish alone.
+For a shared catch, each player counts their own pulls. Everyone sends the highest count heard for each player this
+tide four times a second. Losing a frame, hearing it twice, or losing a friend after their pull came through cannot
+take the crew backwards. A partition that lasts past the next tide can cost a friend the catch. As in Bonk the
+players trust each other.
+
+The boat, logbook and the last 64 tides paid live under a new key in this browser. A friend's displayed catch can go
+in my logbook as a gift, with no sale or record for me. Nets earn for up to two hours away by this device's clock,
+settled when the game next runs. No game state or timer on the server.

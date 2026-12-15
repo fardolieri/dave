@@ -1,0 +1,140 @@
+import { expect, needHooks, test, type Friend } from './fixtures';
+import { parseSkipper } from '../src/core/haulsave';
+
+const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
+const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
+const saved = async (f: Friend) => parseSkipper(await f.page.evaluate(() => localStorage.getItem('dave.haul')));
+const shots = process.env['E2E_SHOTS'];
+async function shot(f: Friend, name: string) {
+  if (shots) await tile(f).screenshot({ path: `${shots}/${name}.png` });
+}
+// Software rendering and headless Firefox without WebGL 2, as in game.spec.ts.
+function warnings(f: Friend) {
+  f.expectWarning(/^warning: \[JavaScript Warning: "Failed to create WebGL context: WebGL creation failed: \n\* AllowWebgl2:false restricts context creation on this system\. \(\)" \{file: "[^"]+" line: \d+\}\]$/);
+  f.expectWarning(/^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels( \(this message will no longer repeat\))?$/);
+}
+// Hold the tide while the two browsers take turns. The meter and the cast below use real time.
+const tide = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(33000));
+
+test('HAUL: a phone and a desktop reel together, keep the same discovery and cannot collect it twice', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await shot(a, 'solo');
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  await shot(b, 'phone');
+  await shot(a, 'friends');
+
+  await b.page.setViewportSize({ width: 844, height: 390 });
+  await Promise.all([tide(a), tide(b)]);
+  await expect(button(b, /Join salvage/)).toBeVisible();
+  await shot(b, 'landscape');
+  await button(b, /Join salvage/).tap();
+  await b.page.setViewportSize({ width: 390, height: 844 });
+  await button(a, /Join salvage/).click();
+  for (const f of [a, b]) await expect(button(f, 'Haul!')).toBeVisible();
+  await shot(a, 'tow');
+  // One boat can pull no further than six. See that same six on the other screen before it pulls too.
+  for (const f of [a, b]) {
+    await expect.poll(async () => {
+      const act = tile(f).locator('.haul-action');
+      if (await act.textContent() !== 'Haul!') return 'done';
+      if (f === b) await act.tap(); else await act.click();
+      return 'pulling';
+    }, { intervals: [400], timeout: 18000 }).toBe('done');
+    if (f === a) {
+      await expect(button(a, 'Holding')).toBeVisible();
+      await expect(button(b, /Let go · 6\/10/)).toBeVisible();
+      await button(a, 'Logbook').click();
+      await expect(tile(a).locator('.haul-body')).toContainText('0 landed');
+    }
+  }
+  for (const f of [a, b]) await expect.poll(async () => (await saved(f)).landed).toBe(1);
+  await expect(tile(a).locator('.haul-body')).toContainText('1 landed');
+  await button(a, 'Back').click();
+  expect((await saved(a)).best).toEqual((await saved(b)).best);
+  await shot(b, 'salvage');
+  await button(b, 'Shipyard').tap();
+  await button(b, /Nets/).tap();
+  await expect.poll(async () => (await saved(b)).net).toBe(1);
+  await button(b, 'Back').tap();
+  await button(b, 'Leave game').tap();
+  await expect(button(a, 'Crew 1')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(b, 'Crew 2')).toBeVisible();
+  await tide(b);
+  await button(b, 'Logbook').tap();
+  await expect(tile(b).locator('.haul-body')).toContainText('1 landed');
+  await tile(b).locator('.haul-row').first().tap();
+  await expect(tile(b).locator('.haul-specimen')).toBeVisible();
+  await shot(b, 'tank');
+  expect((await saved(b)).landed).toBe(1);
+  expect((await saved(b)).net).toBe(1);
+});
+
+test('HAUL: cast and reel with Space, a friend can collect the displayed catch', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  const b = await crowd.open('Bob');
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(a).locator('.bonk').focus();
+  await a.page.keyboard.press('Space');
+  await expect(button(a, 'Reel')).toBeVisible();
+  await shot(a, 'reel');
+  await expect.poll(async () => {
+    const n = (await saved(a)).landed;
+    if (!n) await a.page.keyboard.press('Space');
+    return n;
+  }, { intervals: [450], timeout: 14000 }).toBe(1);
+  await shot(a, 'catch');
+  await tile(b).click();
+  await button(b, 'Crew 2').click();
+  await button(b, /Collect/).click();
+  const copy = await saved(b);
+  expect(copy.shared).toEqual([(await saved(a)).best.findIndex(n => !!n)]);
+  expect(copy.coins).toBe(0);
+  expect(copy.landed).toBe(0);
+});
+
+test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the new boat', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  warnings(a);
+  await a.join();
+  await a.page.evaluate(() => localStorage.setItem('dave.haul', JSON.stringify({
+    net: 8, hull: 3, paid: Date.now() - 3 * 3600000, best: [...Array(32).fill(0), 12], landed: 1,
+  })));
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, /Ember Rift/)).toBeVisible();
+  await expect(tile(a).locator('.haul-wallet')).toContainText('108,000');
+  await shot(a, 'return');
+  // A record from a newer app stays on disk but cannot be displayed by this one.
+  await button(a, 'Crew 1').click();
+  await expect(tile(a).locator('.haul-body')).toContainText('No catch yet');
+  await button(a, 'Back').click();
+  await button(a, 'Shipyard').click();
+  await shot(a, 'yard');
+  await button(a, /Boat · 3/).click();
+  await button(a, 'Back').click();
+  await button(a, /Midnight Trench/).click();
+  await button(a, /Glacier Bay/).click();
+  await expect(button(a, /Glacier Bay/)).toBeVisible();
+  await shot(a, 'ice');
+  await button(a, 'Leave game').click();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, /Midnight Trench/)).toBeVisible();
+  await shot(a, 'trench');
+  const boat = await saved(a);
+  expect(boat.hull).toBe(4);
+  expect(boat.best[32]).toBe(12);
+  expect(boat.coins).toBeGreaterThanOrEqual(98400);
+  expect(boat.coins).toBeLessThan(108000);
+});

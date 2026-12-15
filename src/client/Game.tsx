@@ -13,14 +13,16 @@ import { Icon } from './icons';
 
 /** The games, as the call offers them. */
 const TITLES: Record<GameName, { title: string; icon: string; blurb: string }> = {
+  haul: { title: 'HAUL', icon: '🎣', blurb: 'Cast a line, grow your fleet and haul up the impossible together.' },
   bonk: { title: 'Bonk', icon: '🧊', blurb: 'Bonk your friends off a shrinking ice floe. Last one on it wins.' },
   clink: { title: 'Clink', icon: '🪙', blurb: 'A tower of coins, everyone\'s chips on it. Grab before it falls. Most chips after ten climbs wins.' },
   brawl: { title: 'Puff Puff Pow', icon: '🚬', blurb: 'Pick a fighter (a bong, a lighter, a pack of smokes …) and beat your way through the stages together, boss and all.' },
 };
 
 /** Each game, as loaded when someone plays it: a chunk of its own, three.js shared. */
-type Mount = (host: HTMLElement, opts: { me: string; links: GameLinks; faceOf: (key: string) => Face }) => () => void;
+type Mount = (host: HTMLElement, opts: { game: GameHandle; me: string; links: GameLinks; faceOf: (key: string) => Face }) => () => void;
 const LOAD: Record<GameName, () => Promise<Mount>> = {
+  haul: () => import('./haul').then((m) => m.mountHaul),
   bonk: () => import('./bonk').then((m) => m.mountBonk),
   clink: () => import('./clink').then((m) => m.mountClink),
   brawl: () => import('./brawl').then((m) => m.mountBrawl),
@@ -112,7 +114,7 @@ function GameView(props: { name: GameName; game: GameHandle; faceOf: (key: strin
     if (!el) return;
     void LOAD[name]().then((mount) => {
       if (gone) return;
-      stop = mount(el, { me: props.game.me, links: props.game.links, faceOf: (key) => untrack(() => props.faceOf(key)) });
+      stop = mount(el, { game: props.game, me: props.game.me, links: props.game.links, faceOf: (key) => untrack(() => props.faceOf(key)) });
     }, (e: unknown) => console.error('loading the game failed', e));
     return () => { gone = true; stop?.(); };
   });

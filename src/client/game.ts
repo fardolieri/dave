@@ -108,6 +108,7 @@ export function createGame(room: Room, identity: LocalIdentity, textKey: CryptoK
     join: (name: GameName): void => { const g = untrack(() => of(name)); if (g && inCall()) declare(g); },
     /** Out of mine; it goes on for whoever else plays. */
     leave: (): void => { if (untrack(mine)) declare(null); },
+    roomNow: room.roomNow,
     links: room.gameLinks,
     me,
   };
