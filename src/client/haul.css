@@ -186,8 +186,16 @@
 
 .haul-zone { position: absolute; translate: -50% 0; border-radius: 6px; }
 .haul-zone::before { content: ''; display: block; width: 40%; height: 100%; margin: auto; background: #e6ff85; }
+.haul-zone.starlit::before { background: #ffda47; box-shadow: inset 0 0 0 2px #fff3a7, 0 0 8px #fff38f; }
+.haul .haul-action.starlit { color: #fff5bd; background: linear-gradient(#7444ca,#331c73); box-shadow: 0 3px 0 #211340, 0 0 16px #ed9eff; }
+.haul-stars { position: absolute; top: -9px; left: -4px; display: flex; padding: 2px 4px; background: #2b165f;
+  border: 1px solid #fff0a5; border-radius: 20px; }
+.haul-stars .haul-icon { width: 16px; height: 16px; }
+.haul-stars .haul-icon:not(.lit) path { fill: none; }
+.haul-stars .lit { filter: drop-shadow(0 0 3px #ffd660); }
 .haul-gauge.spent .haul-zone { opacity: .24; }
 .haul-gauge.in-zone .haul-marker { background: white; box-shadow: 0 0 10px 4px #baff81; }
+.haul-gauge.on-star .haul-marker { background: #fff; box-shadow: 0 0 11px 5px #ffcd25; }
 .haul-hearts { color: #ff8673; min-width: 24px; font-size: 13px; letter-spacing: -1px; }
 .haul-hearts.strained { color: #ff533d; }
 .haul-effort:has(.strained) { box-shadow: inset 0 0 0 2px #ff7256; }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buy, fight, hook, land } from '../src/core/haul';
+import { buy, fight, hook, land, STARFALL, tideAt } from '../src/core/haul';
 import { course, dive, FINISH, GATES, gateAt, joinable, needed } from '../src/core/hauldive';
 import { parseSkipper } from '../src/core/haulsave';
 
@@ -36,6 +36,55 @@ it('a second click in the same sweep strains the line without advancing it', () 
   expect(line.strike(m)).toBe(2);
   expect(line.strike(m)).toBe(0);
   expect(line.misses).toBe(1);
+});
+
+it('every tide has one shared starfall clear of salvage, with different timing across tides', () => {
+  const starts = new Set<number>();
+  const room = 1797498017789;
+  for (let tide = 0; tide < 100; tide++) {
+    const seconds: number[] = [];
+    for (let i = 0; i < 100; i++) {
+      const t = tideAt(100000 * tide + i * 1000, room);
+      if (t.starfall === null) continue;
+      expect(t.active).toBe(false);
+      expect(t.starfall).toBe(seconds.length);
+      seconds.push(i);
+    }
+    expect(seconds).toHaveLength(STARFALL);
+    starts.add(seconds[0]!);
+  }
+  expect(starts.size).toBeGreaterThan(10);
+});
+
+it('only consecutive perfect pulls gild a regular starfall cast, and extra clicks still snap it', () => {
+  const s = parseSkipper(null);
+  const line = fight(24, 0, true);
+  function target(f: typeof line, lap: number, perfect = true) {
+    for (let ms = 0; ms < 6000; ms++) {
+      const m = f.meter(ms / 1000, s, false);
+      if (m.lap === lap && m.perfect === perfect && Math.abs(m.position - m.center) < m.width * .4) return m;
+    }
+    throw new Error('No matching pull');
+  }
+  const first = target(line, 0);
+  expect(line.strike(first)).toBe(2);
+  expect(line.stars).toBe(1);
+  expect(line.strike(first)).toBe(0);
+  expect(line.stars).toBe(0);
+  expect(line.misses).toBe(1);
+  // An ordinary hit breaks the streak until gold is secured.
+  for (const [i, stars] of [1, 0, 1, 2, 2].entries()) {
+    const perfect = i !== 1 && i !== 4;
+    expect(line.strike(target(line, i + 1, perfect))).toBe(perfect ? 2 : 1);
+    expect(line.stars).toBe(stars);
+  }
+  expect(line.strike(target(line, 5))).toBe(0);
+  expect(line.misses).toBe(2);
+  for (const other of [fight(0, 0), fight(25, 0, true), fight(30, 0, true)]) {
+    other.strike(target(other, 0));
+    other.strike(target(other, 1));
+    expect(other.stars).toBe(0);
+  }
 });
 
 it('crews share a course, score each gate once, and can join after the start', () => {

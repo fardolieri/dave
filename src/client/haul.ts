@@ -116,7 +116,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const verb = el('span', '', 'Cast');
   const boost = el('span', 'haul-boost');
   boost.append(icon('boost'));
-  action.append(icon('hook'), icon('fish'), verb, boost);
+  const stars = el('span', 'haul-stars');
+  stars.setAttribute('aria-hidden', 'true');
+  stars.append(icon('star'), icon('star'));
+  action.append(icon('hook'), icon('fish'), verb, boost, stars);
   const yard = markedButton('yard', 'Shipyard', () => open('Shipyard'));
   const log = markedButton('book', 'Logbook', () => open('Logbook'));
   controls.append(yard, action, log);
@@ -174,6 +177,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let trophy: Prize | null = null, raisedAt = 0, newsUntil = 0, again = 0;
   let towing = false, stroke = '', towStart = 0, mend = 0;
   let line = fight(0, 0), painted = line.meter(0, s, false);
+  let heardShower = -1;
   let paintedAt = -Infinity;
   function aim(now: number) {
     return line.meter((now - (cast?.bite ?? towStart)) / 1000, s, catches.boosted);
@@ -426,12 +430,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!cast && !towing) {
       const prize = guardian ?? hook(depth, s.luck, Math.random);
       guardian = null; rounds = stake = 0; gilded = false;
-      line = fight(prize.id, Math.random() * 6.28);
+      line = fight(prize.id, Math.random() * 6.28, t.starfall !== null);
       cast = { prize, bite: now + 1550 + Math.random() * 1550, left: line.max, sounded: false };
       newsUntil = 0; trophy = null; stroke = '';
       play('cast', 0.98 + Math.random() * 0.04);
     } else {
       // Judge the marker the player actually saw, unless the page has been asleep.
+      const before = line.stars;
       const n = line.strike(now - paintedAt < 100 ? painted : aim(now));
       catches.pull();
       if (!n) {
@@ -452,6 +457,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const semitones = [0, 2, 4, 7, 9][Math.min(4, pulled)]!;
       play(perfect ? 'perfect' : 'reel', 2 ** (semitones / 12));
       if (cast) {
+        if (line.stars === 2 && before < 2) {
+          cast.prize.gold = true;
+          stroke = 'Golden!';
+          if (cast.left > n) play('upgrade');
+        }
         cast.left -= n;
         if (cast.left <= 0) {
           const prize = cast.prize;
@@ -628,6 +638,18 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const progress = total(pulls);
     const waiting = !!cast && now < cast.bite;
     const maxed = towing && mine() >= LIMIT;
+    const starlit = cast ? line.starlit : !guardian && !towing && t.starfall !== null;
+    if (t.starfall !== null && heardShower !== t.tide && !page) {
+      heardShower = t.tide;
+      play('starfall');
+    }
+    stars.hidden = !starlit;
+    action.classList.toggle('starlit', starlit);
+    if (starlit) {
+      stars.firstElementChild!.classList.toggle('lit', !!cast && line.stars > 0);
+      stars.lastElementChild!.classList.toggle('lit', !!cast && line.stars === 2);
+    }
+    zone.classList.toggle('starlit', starlit);
     beacon.hidden = !t.active || !others.size && !towing || progress >= TARGET;
     beacon.disabled = !!cast || now < mend;
     if (!beacon.hidden) {
@@ -644,7 +666,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (boost.hidden === catches.boosted) {
       boost.hidden = !catches.boosted;
       zone.classList.toggle('boosted', catches.boosted);
-      if (catches.boosted) action.setAttribute('aria-description', 'Crew boost. Wider green zone for your next pull.');
+    }
+    const description = [starlit ? 'Starfall. Two perfect pulls in a row turn the fish golden.' : '',
+      catches.boosted ? 'Crew boost. Wider green zone for your next pull.' : ''].filter(Boolean).join(' ');
+    if (description !== (action.getAttribute('aria-description') ?? '')) {
+      if (description) action.setAttribute('aria-description', description);
       else action.removeAttribute('aria-description');
     }
     effortBar.hidden = waiting || maxed || !(cast || towing);
@@ -655,6 +681,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       zone.style.width = `${painted.width * 100}%`;
       zone.style.left = `${painted.center * 100}%`;
       gauge.classList.toggle('spent', !painted.ready);
+      gauge.classList.toggle('on-star', starlit && painted.ready && painted.perfect);
       gauge.classList.toggle('in-zone', painted.ready && Math.abs(painted.position - painted.center) < painted.width / 2);
       label(hearts, line.misses ? '♥' : '♥♥');
       hearts.classList.toggle('strained', !!line.misses);
@@ -662,7 +689,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       countdown.hidden = !cast;
       if (cast) timerRing(countdown, 15 - (now - cast.bite) / 1000, 15);
     }
-    label(hint, maxed ? 'Waiting for crew' : effortBar.hidden ? '' : painted.ready ? 'Tap on green' : stroke);
+    const starHint = !cast ? (message.hidden ? 'Starfall · Cast now' : '') :
+      line.stars === 2 ? 'Golden! Reel it in' : 'Gold · 2 perfect pulls in a row';
+    label(hint, maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
+      effortBar.hidden ? '' : painted.ready ? 'Tap on green' : stroke);
     catches.expire(now);
     label(friend, [...catches.active].map(([key, lift]) =>
       `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`).join(' / '));
@@ -701,7 +731,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const t = tide();
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
-      age: age() / 1000, run, storm: t.storm && others.size > 0, depth,
+      age: age() / 1000, run, storm: t.storm && others.size > 0, starfall: t.starfall, depth,
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
       prize, gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0, rotation,
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
@@ -715,7 +745,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }, 250);
   if (exposeHooks) Object.assign(window, {
     __daveHaulAge: (ms: number) => { testAge = ms; },
-    __daveHaulTime: (ms: number) => { testTide = ms; },
+    __daveHaulTime: (ms: number) => { testTide = ms; return tide().starfall; },
     __daveHaulCatches: () => view?.catches() ?? null,
   });
   hud();

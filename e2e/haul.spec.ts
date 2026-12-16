@@ -20,13 +20,13 @@ const tide = (f: Friend) => f.page.evaluate(() => (window as unknown as { __dave
 
 // Watch the same painted target as the player. A round trip to the test process can take longer than
 // the whole green window on a software renderer. Leave each sweep alone after one press.
-async function aim(f: Friend, action: string) {
-  await f.page.waitForFunction(action => {
+async function aim(f: Friend, action: string, target = '.haul-gauge.in-zone') {
+  await f.page.waitForFunction(({ action, target }) => {
     const button = document.querySelector<HTMLButtonElement>('.haul-action')!;
     if (button.textContent !== action) return true;
-    if (document.querySelector('.haul-gauge.in-zone')) button.click();
+    if (document.querySelector(target)) button.click();
     return button.textContent !== action;
-  }, action, { timeout: 20000 });
+  }, { action, target }, { timeout: 20000 });
 }
 
 test('HAUL: a phone and a desktop reel together, keep the same discovery and cannot collect it twice', async ({ crowd }) => {
@@ -86,7 +86,7 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
   expect((await saved(b)).net).toBe(1);
 });
 
-test('HAUL: cast and reel with Space, a friend can collect the displayed catch', async ({ crowd }) => {
+test('HAUL: cast under shooting stars and reel with Space, a friend can collect the displayed catch', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);
   const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -101,9 +101,23 @@ test('HAUL: cast and reel with Space, a friend can collect the displayed catch',
     (window as unknown as { __daveHaulCatches: () => number[] | null }).__daveHaulCatches());
   await expect(button(b, 'Crew 2')).toBeVisible();
   const webgl = (await catches()) !== null;
+  // Find the middle of this room's first shower. Both friends should see it at the same time.
+  const showers = await Promise.all([a, b].map(f => f.page.evaluate(() => {
+    const time = (window as unknown as { __daveHaulTime: (ms: number) => number | null }).__daveHaulTime;
+    for (let ms = 0; ms < 100000; ms += 1000) if (time(ms) === 5) return ms;
+    throw new Error('No starfall');
+  })));
+  expect(showers[0]).toBe(showers[1]);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-stars')).toBeVisible();
+  await Promise.all([shot(a, 'starfall'), shot(b, 'starfall-phone')]);
   await tile(a).locator('.bonk').focus();
   await a.page.keyboard.press('Space');
   await expect(button(a, 'Reel')).toBeVisible();
+  // Casting during the shower keeps the chance of gold even as daylight returns.
+  await Promise.all([a, b].map(f => f.page.evaluate(() =>
+    (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(99500))));
+  await expect(tile(b).locator('.haul-stars')).toBeHidden();
+  await expect(tile(a).locator('.haul-stars')).toBeVisible();
   await shot(a, 'reel');
   // Start watching both screens before the final pull. On a software renderer a slow screenshot or
   // a round trip to the other browser can outlast the reveal.
@@ -116,9 +130,10 @@ test('HAUL: cast and reel with Space, a friend can collect the displayed catch',
       return handle.jsonValue();
     }),
     expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'catch')),
-    aim(a, 'Reel'),
+    aim(a, 'Reel', '.haul-gauge.on-star'),
   ]);
   const id = (await saved(a)).best.findIndex(n => !!n);
+  expect((await saved(a)).gold).toContain(id);
   if (webgl) expect(shown).toEqual([id]);
   else expect(shown).toContain(SPECIES[id]![0]);
   await button(a, 'Logbook').click();

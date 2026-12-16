@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
+  starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
 export type HaulSound = keyof typeof lengths;
@@ -81,6 +81,14 @@ export function makeHaulSound(sound: HaulSound) {
   }
 
   switch (sound) {
+    case 'starfall':
+      rush(0, 1.55, .045, .63, .18, .32);
+      [1480, 1109, 988, 740, 554].forEach((hz, i) => {
+        ring(.105 * i, hz, .65, .072, .6 - i * .3, hz * .92);
+        drop(.54 + .088 * i, hz / 2, .082, i * .3 - .6);
+      });
+      bell(.84, 1480, .058);
+      break;
     case 'rescue':
       // The calf calls up through the water. A lower voice answers from the other side.
       for (const [at, hz, pan] of [[0, 370, -.32], [.62, 185, .32]] as const) {

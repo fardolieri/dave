@@ -8,7 +8,7 @@ import { SHOW_MS, type BoatFrame, type Lift } from '../core/haul';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
-  age: number; run: Dive | null; storm: boolean; depth: number; boats: Vessel[];
+  age: number; run: Dive | null; storm: boolean; starfall: number | null; depth: number; boats: Vessel[];
   prize: number; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
 };
 
@@ -166,7 +166,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     camera.lookAt(0, 2.12, 0);
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
-    sea.draw(t, view.storm, view.depth, w / h);
+    sea.draw(t, view.storm, view.depth, w / h, view.starfall);
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
     birds.position.x = 16 - t * 1.3 % 39;
     birds.position.y = Math.sin(t * 1.82) * 0.24;

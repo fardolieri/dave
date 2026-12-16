@@ -84,16 +84,16 @@ export function land(s: Skipper, prize: Prize, perfect: boolean): number {
   return pay;
 }
 
-// The needle runs back and forth. A clean pull is worth three ordinary ones. Even someone playing by sound
-// alone can bring a catch aboard. Time to play again after missing the window.
+// The needle runs back and forth. A clean pull is worth two ordinary ones.
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
 export const effort = (id: number) => id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
 
 // Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.
-export function fight(id: number, seed: number) {
+export function fight(id: number, seed: number, starfall = false) {
   const boss = id >= 30, depth = boss ? id % 5 : depthOf(id);
   const speed = 1.03 + depth * 0.07 + (boss ? 0.28 : 0);
-  let last = -1, misses = 0;
+  let last = -1, misses = 0, stars = 0;
+  const starlit = starfall && id < 25;
   const max = effort(id);
   function meter(seconds: number, s: Skipper, boosted: boolean) {
     const phase = Math.max(0, seconds) * speed;
@@ -101,16 +101,22 @@ export function fight(id: number, seed: number) {
     const center = 0.5 + 0.18 * Math.sin(seed + lap * 2.4);
     const width = zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
     const position = needle(phase);
-    return { lap, position, center, width, ready: lap !== last };
+    return { lap, position, center, width, ready: lap !== last, perfect: Math.abs(position - center) <= width * 0.2 };
   }
-  function strike(m: ReturnType<typeof meter>) {
+  function pull(m: ReturnType<typeof meter>) {
     if (!m.ready || last === m.lap) { misses++; return 0; }
     last = m.lap;
     const distance = Math.abs(m.position - m.center) / m.width;
     if (distance > 0.5) { misses++; return 0; }
-    return distance <= 0.2 ? 2 : 1;
+    return m.perfect ? 2 : 1;
   }
-  return { max, meter, strike, get misses() { return misses; } };
+  function strike(m: ReturnType<typeof meter>) {
+    const n = pull(m);
+    // Two perfect pulls in a row lock in gold. The fish still has to make it aboard.
+    if (starlit && stars < 2) stars = n === 2 ? stars + 1 : 0;
+    return n;
+  }
+  return { max, meter, strike, starlit, get stars() { return stars; }, get misses() { return misses; } };
 }
 
 // Every tide has a wreck. No leader: the largest pull heard for each skipper survives late and repeated frames,
@@ -131,13 +137,18 @@ export function claim(s: Skipper, key: string): boolean {
   return true;
 }
 
+export const STARFALL = 12;
 export function tideAt(elapsedMs: number, start: number) {
   const age = Math.max(0, elapsedMs / 1000);
   const tide = Math.floor(age / 100);
   const since = age % 100 - 32;
   const id = 25 + (start % 5 + tide) % 5;
+  // Everyone sees the shower together, in one of the two quiet stretches around the wreck.
+  const seed = Math.imul(start + tide, 0x9e3779b1) >>> 0;
+  const shower = age % 100 - (seed < 0x80000000 ? 11 + seed % 8 : 72 + seed % 15);
   return {
     tide, since, active: since >= 0 && since < 38,
+    starfall: shower >= 0 && shower < STARFALL ? shower : null,
     storm: since >= 0 && since < 38 && (tide % 3 === 0),
     prize: { id, weight: SPECIES[id]![3], gold: false },
   };

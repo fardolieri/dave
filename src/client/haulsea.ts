@@ -1,6 +1,53 @@
 // The sky and the waves share a sun. Work in display colours here, as on a painted backdrop.
 import * as T from 'three';
 import { model, skywhale } from './haulmodels';
+import { STARFALL } from '../core/haul';
+
+// Each streak falls in a plane at a different distance. The tip hits the water just as the ripple opens.
+function meteors(scene: T.Scene) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const group = new T.Group();
+  scene.add(group);
+  const streaks = Array.from({ length: 9 }, (_, i) => {
+    const color = i % 3 ? 0xffc15c : 0x7affff;
+    const tail = new T.Mesh(new T.PlaneGeometry(1.7, 7).translate(0, 2.8, 0), new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { tint: { value: new T.Color(color) }, fade: { value: 0 } },
+      vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 p; uniform vec3 tint; uniform float fade;
+        void main(){
+          float r=length(p);
+          float trail=exp(-abs(p.x)*21.)*step(0.,p.y)*(1.-smoothstep(0.,6.3,p.y));
+          float star=exp(-r*7.)+.6*exp(-abs(p.x*p.y)*110.-r*4.);
+          gl_FragColor=vec4(mix(tint,vec3(1.),exp(-r*8.)),fade*(trail+star));
+        }`,
+    }));
+    tail.rotation.z = -.79;
+    const ripple = new T.Mesh(new T.RingGeometry(.9, 1, 32).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    group.add(tail, ripple);
+    return { tail, ripple };
+  });
+  return (time: number | null, aspect: number) => {
+    group.visible = time !== null;
+    if (time === null) return;
+    const strength = T.MathUtils.smoothstep(Math.min(time, STARFALL - time), 0, 1);
+    streaks.forEach(({ tail, ripple }, i) => {
+      const step = (reduced ? 0 : time * .48) + i * .618;
+      const phase = step % 1;
+      const x = Math.sin(i * 42 + Math.floor(step) * 23) * Math.min(aspect, 1.65) * 6;
+      const z = -3 - i * 2.4;
+      const height = 11 - 16 * phase;
+      tail.visible = height > 0;
+      tail.position.set(x + height, height, z);
+      tail.material.uniforms.fade!.value = strength;
+      ripple.visible = height <= 0;
+      ripple.position.set(x, .12, z);
+      ripple.scale.setScalar(Math.max(.01, -height * .44));
+      ripple.material.opacity = strength * (1 + height / 5) ** 2;
+    });
+  };
+}
 
 const noise = `
   uniform float t, night, storm, dusk;
@@ -17,6 +64,7 @@ const noise = `
 `;
 
 export function seascape(scene: T.Scene, software: boolean) {
+  const streaks = meteors(scene);
   const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 },
     tint: { value: new T.Color() }, sun: { value: new T.Vector3() }, wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
@@ -179,7 +227,8 @@ export function seascape(scene: T.Scene, software: boolean) {
   const blue = new T.Color(0x22355a);
   return {
     wakes: u.wakes.value,
-    draw(t: number, storm: boolean, depth: number, aspect: number) {
+    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null) {
+      streaks(starfall, aspect);
       const leap = t % 48;
       const f = T.MathUtils.clamp((leap - 1.2) / 8.6, 0, 1);
       const x = (f - .5) * 27;
@@ -197,7 +246,8 @@ export function seascape(scene: T.Scene, software: boolean) {
       island.visible = lamp.visible = depth <= 1;
       ranges.forEach((range, i) => { range.visible = i + 1 === depth; });
       const sun = Math.cos(t * Math.PI / 130);
-      const night = T.MathUtils.smoothstep(-sun, 0, 0.52), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
+      const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
+      const night = Math.max(eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
       u.t.value = t; u.night.value = night; u.dusk.value = dusk;
       u.storm.value += (Number(storm) - u.storm.value) * 0.075;
       u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();
