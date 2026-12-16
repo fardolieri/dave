@@ -52,7 +52,7 @@ it('crews share a course, score each gate once, and can join after the start', (
     a.meet(b.me);
     a.meet(b.me);
   }
-  expect(a.score()).toEqual({ count: GATES, together: GATES - 3, split: 0, points: GATES * 2 - 3 });
+  expect(a.score()).toEqual({ count: GATES, together: GATES - 3, split: 0, beacons: 0, bonus: 0, points: GATES * 2 - 3 });
   expect(b.chain).toBe(GATES - 3);
   const idle = dive(678, 678);
   idle.advance(678 + FINISH);
@@ -70,9 +70,52 @@ it('sharing a fork pays for different routes and never counts a message twice', 
     b.meet(a.me);
     a.meet(b.me);
   }
-  expect(a.score()).toEqual({ count: 18, together: 18, split: 4, points: 48 });
+  expect(a.score()).toEqual({ count: 18, together: 18, split: 4, beacons: 3, bonus: 12, points: 60 });
   expect(b.score()).toEqual(a.score());
   expect([0, 1, 100].map(needed)).toEqual([12, 13, 18]);
+});
+
+it('a solo rescue needs three clean stretches ending on blue, with one stretch to spare', () => {
+  const d = dive(0, 0);
+  for (const [i, gate] of d.gates.entries()) {
+    if (i !== 2) d.advance(gate.at - 100, gate.fork ?? gate.lane);
+    d.advance(gate.at);
+    expect(d.score().beacons).toBe(Math.max(0, Math.floor((i + 1) / 4) - 1));
+  }
+  expect(d.score()).toMatchObject({ count: 17, bonus: 12, points: 29 });
+});
+
+it('a friend can save a missed stretch, even with late frames, but a spectator earns nothing', () => {
+  const a = dive(0, 0), b = dive(0, 0), idle = dive(0, 0);
+  for (const gate of a.gates) {
+    if (gate.fork === null) continue;
+    a.advance(gate.at - 100, gate.lane);
+    b.advance(gate.at - 100, gate.fork);
+    a.advance(gate.at);
+    b.advance(gate.at);
+    if (a.next === 12) break;
+  }
+  expect(a.score().beacons).toBe(0);
+  a.meet({ ...b.me, start: 5 });
+  expect(a.score().beacons).toBe(0);
+  a.meet(b.me);
+  a.meet(b.me);
+  b.meet(a.me);
+  expect(a.score()).toEqual({ count: 3, together: 3, split: 3, beacons: 3, bonus: 12, points: 27 });
+  expect(b.score()).toEqual(a.score());
+  idle.meet(a.me);
+  idle.meet(b.me);
+  expect(idle.score().beacons).toBe(0);
+  idle.advance(FINISH);
+  expect(idle.score()).toMatchObject({ beacons: 3, count: 0, bonus: 0, points: 0 });
+});
+
+it('a blue ring and three hits by another rider do not make a clean stretch', () => {
+  const d = dive(0, 0);
+  d.advance(FINISH);
+  d.meet({ start: 0, lane: 0, hits: 0x7777, forks: 0 });
+  d.meet({ start: 0, lane: 0, hits: 0x8888, forks: 0x8888 });
+  expect(d.score().beacons).toBe(0);
 });
 
 it('ten minutes at the same spot cannot earn another boat, even with full gear and all the coins', () => {

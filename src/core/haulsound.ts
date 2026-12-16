@@ -3,7 +3,7 @@
 export const SAMPLE_RATE = 24000;
 const lengths = {
   strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
-  catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59,
+  catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
 export type HaulSound = keyof typeof lengths;
 
@@ -81,6 +81,22 @@ export function makeHaulSound(sound: HaulSound) {
   }
 
   switch (sound) {
+    case 'rescue':
+      // The calf calls up through the water. A lower voice answers from the other side.
+      for (const [at, hz, pan] of [[0, 370, -.32], [.62, 185, .32]] as const) {
+        let phase = 0;
+        for (let i = 0; i < SAMPLE_RATE * 1.12; i++) {
+          const t = i / (SAMPLE_RATE * 1.12);
+          phase += turn * hz * (.84 + .46 * Math.sin(t * 3.8) + .018 * Math.sin(39 * t));
+          const v = (.118 * Math.sin(phase) + .036 * Math.sin(2 * phase)) * Math.sin(Math.PI * t) ** 2;
+          const j = Math.round(at * SAMPLE_RATE) + i;
+          left[j]! += v * (1 - pan);
+          right[j]! += v * (1 + pan);
+        }
+      }
+      bell(.02, 1109, .069);
+      bell(.18, 1480, .057);
+      break;
     case 'strain':
       ring(0, 320, 0.39, 0.16, 0, 90);
       rush(0, 0.27, 0.65, 0.15, 0.38, 0.06);

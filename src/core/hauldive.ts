@@ -2,6 +2,7 @@
 export const GATES = 18;
 export const gateAt = (i: number) => 4500 + 1450 * i - 23 * i * i;
 export const FINISH = gateAt(GATES - 1) + 1800;
+export const RESCUE = 3;
 export type Diver = { start: number; lane: number; hits: number; forks: number };
 
 // Each stretch visits all three lanes. A single held direction cannot clear the course even with every fork.
@@ -24,6 +25,14 @@ function pearls(mask: number) {
   return n;
 }
 
+// Light a beacon by splitting a pair, or by hitting a whole stretch and finishing on blue.
+// Check each rider separately so four different friends can't pool a clean stretch.
+const forks = 0x8888;
+function clean(d: Diver) {
+  const h = d.hits;
+  return forks & d.forks & h & (h << 1) & (h << 2) & (h << 3);
+}
+
 export const needed = (round: number) => Math.min(GATES, 12 + round);
 
 // Leave at least a second to react before the first ring needed to win.
@@ -34,7 +43,7 @@ export function joinable(elapsed: number, round: number) {
 export function dive(start: number, now: number) {
   const me: Diver = { start, lane: 0, hits: 0, forks: 0 };
   const gates = course(start);
-  let next = 0, chain = 0, gold = 0, blue = 0, steered = false;
+  let next = 0, chain = 0, gold = 0, blue = 0, solo = 0, steered = false;
   while (next < GATES && gates[next]!.at <= now - start) next++;
   function advance(time: number, lane?: number) {
     // A turn never catches a gate that already passed, even between animation frames.
@@ -54,11 +63,17 @@ export function dive(start: number, now: number) {
     if (friend.start !== start) return;
     gold |= friend.hits & ~friend.forks;
     blue |= friend.hits & friend.forks;
+    solo |= clean(friend);
   }
   function score() {
     const count = pearls(me.hits), together = pearls(me.hits & (blue | gold));
-    const split = pearls((me.forks & gold) | (me.hits & ~me.forks & blue));
-    return { count, together, split, points: count + together + 3 * split };
+    const pairs = forks & (gold | (me.hits & ~me.forks)) & (blue | me.forks);
+    const split = pearls(me.hits & pairs);
+    // Both routes can light the same beacon. Wait for our own clock to pass it, even if a friend is ahead.
+    const lit = (pairs | solo | clean(me)) & ((1 << next) - 1);
+    const beacons = Math.min(RESCUE, pearls(lit));
+    const bonus = beacons === RESCUE && (split || clean(me)) ? 12 : 0;
+    return { count, together, split, beacons, bonus, points: count + together + 3 * split + bonus };
   }
   return { me, gates, advance, meet, score, get steered() { return steered; }, get next() { return next; }, get chain() { return chain; } };
 }

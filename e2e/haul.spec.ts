@@ -268,14 +268,22 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
   await age(1000 + gateAt(0));
   for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
-  await age(1000 + gateAt(2));
-  await expect(tile(a).locator('.haul-lane.fork')).toBeVisible();
-  await Promise.all([
-    tile(a).locator('.haul-lane.target:not(.fork)').click(),
-    tile(b).locator('.haul-lane.fork').tap(),
-  ]);
-  await age(1000 + gateAt(3));
-  for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 split');
+  for (const [i, fork] of [3, 7, 11].entries()) {
+    await age(1000 + gateAt(fork - 1));
+    for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toBeVisible();
+    await Promise.all([
+      tile(a).locator('.haul-lane.target:not(.fork)').click(),
+      tile(b).locator('.haul-lane.fork').tap(),
+    ]);
+    await age(1000 + gateAt(fork));
+    for (const f of [a, b]) {
+      await expect(tile(f).locator('.haul-score')).toContainText(`${i + 1} split`);
+      await expect(tile(f).locator('.haul-rescue .lit')).toHaveCount(i + 1);
+    }
+  }
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-instruction')).toContainText('Calf saved! +12');
+  await age(1000 + gateAt(11) + 1450);
+  await Promise.all([shot(a, 'rescue'), shot(b, 'rescue-phone')]);
   await age(1000 + gateAt(16));
   for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toHaveCount(0);
   await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
@@ -288,14 +296,15 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await age(1000 + FINISH);
   await expect(button(a, 'Cast')).toBeVisible();
   await expect(button(b, 'Cast')).toBeVisible();
-  expect((await saved(a)).coins).toBe(9);
+  // Two synced singles, three splits and the rescue. No guardian for only five pearls.
+  expect((await saved(a)).coins).toBe(31);
   await expect(chat).toBeFocused();
-  expect((await saved(b)).coins).toBe(9);
+  expect((await saved(b)).coins).toBe(31);
   await button(a, 'Leave game').click();
   expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haul')!).hull)).toBe(1);
   await tile(a).click();
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
-  expect((await saved(a)).coins).toBe(9);
+  expect((await saved(a)).coins).toBe(31);
 });
 
 // A repeatable real-time playthrough for judging the pace on a particular device. The bot uses only
@@ -321,7 +330,9 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
   await a.page.evaluate(() => {
     function turn() {
       if (document.querySelector('.haul-reef[hidden]')) return;
-      document.querySelector<HTMLButtonElement>('.haul-lane.target:not(.fork):not(.here)')?.click();
+      const lane = document.querySelector<HTMLButtonElement>('.haul-lane.fork') ??
+        document.querySelector<HTMLButtonElement>('.haul-lane.target');
+      if (lane && !lane.classList.contains('here')) lane.click();
       requestAnimationFrame(turn);
     }
     turn();
@@ -330,6 +341,8 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
     await a.page.waitForTimeout(4300);
     await shot(a, 'dive-' + n);
   }
+  await expect(tile(a).locator('.haul-instruction')).toContainText('Calf saved! +12');
+  await shot(a, 'rescue-solo');
   await expect(button(a, 'Challenge')).toBeVisible();
   await expect(button(a, 'Risk · 13')).toBeVisible();
   await shot(a, 'surfaced');

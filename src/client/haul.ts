@@ -2,7 +2,7 @@ import {
   addPull, BOATS, buy, chart as progressOf, claim, collect, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
   RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
-import { dive, FINISH, GATES, joinable, needed, type Dive, type Diver } from '../core/hauldive';
+import { dive, FINISH, GATES, joinable, needed, RESCUE, type Dive, type Diver } from '../core/hauldive';
 import { voyage } from '../core/haulsave';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
@@ -140,7 +140,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const pearls = el('strong', ''), sync = el('span', ''), goal = el('small', '');
   score.append(icon('pearl'), pearls, sync, goal);
   const turn = el('div', 'haul-turn');
-  const instruction = el('b', 'haul-instruction');
+  const prompt = el('div', 'haul-instruction');
+  const instruction = el('b', '');
+  const rescue = el('span', 'haul-rescue');
+  const lights = Array.from({ length: RESCUE }, () => el('i', ''));
+  rescue.setAttribute('role', 'img');
+  rescue.append(icon('calf'), ...lights);
+  prompt.append(rescue, instruction);
   const lanes = ['Left', 'Middle', 'Right'].map((name, i) => {
     const b = button('haul-lane', ['←', '↑', '→'][i]!, () => steer(i - 1));
     b.setAttribute('aria-label', name);
@@ -148,7 +154,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     return b;
   });
   const result = el('div', 'haul-finish');
-  reef.append(ascent, score, instruction, turn, result);
+  reef.append(ascent, score, prompt, turn, result);
   reef.hidden = true;
   root.append(canvas, top, beacon, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
@@ -173,6 +179,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     return line.meter((now - (cast?.bite ?? towStart)) / 1000, s, catches.boosted);
   }
   let run: Dive | null = null, guardian: Prize | null = null;
+  let lit = 0;
   // Risk another dive for a heavier guardian, or cash in by landing it. Only landed records persist.
   let rounds = 0, stake = 0, gilded = false;
   let testTide: number | undefined;
@@ -289,6 +296,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     guardian = null;
     const now = age();
     run = dive(invitation(now)?.start ?? Math.floor(now), now);
+    lit = -1;
     newsUntil = 0; trophy = null;
     root.classList.add('diving');
     reef.hidden = false;
@@ -350,7 +358,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       send();
     }
     if (elapsed >= FINISH) { surface(true); return; }
-    const { count, together, split } = run.score();
+    const { count, together, split, beacons, bonus } = run.score();
+    if (beacons !== lit) {
+      if (beacons > 0) play(beacons === RESCUE ? 'rescue' : 'gift', beacons === 2 ? 1.25 : 1);
+      lit = beacons;
+      lights.forEach((light, i) => light.classList.toggle('lit', i < lit));
+      rescue.setAttribute('aria-label', `Calf rescue · ${lit} of ${RESCUE} beacons`);
+    }
     const target = needed(rounds);
     label(pearls, `${count}/${GATES}`);
     label(sync, split ? `✦ ${split} split` : together ? `+ ${together} synced` : '');
@@ -359,15 +373,23 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     ascent.hidden = !next;
     result.hidden = !!next;
     turn.hidden = !next;
+    const tandem = [...others.values()].some(f => f.dive?.start === run!.me.start);
+    const twin = next && next.fork !== null;
+    let hint = '';
+    if (elapsed < 4000) hint = 'Steer through the rings';
+    else if (twin && tandem) hint = beacons === RESCUE ? 'Split up · +3' : 'Split to rescue';
+    else if (beacons === RESCUE) hint = bonus ? `Calf saved! +${bonus}` : 'Calf saved!';
+    else if (twin) hint = run.chain >= 3 ? 'Blue to rescue' : 'Either ring';
+    else if (next && run.next >= 4 && run.chain > 1) hint = `×${run.chain}`;
+    else if (run.next < 16) hint = tandem ? 'Split to rescue' : '3 in a row → blue';
+    rescue.hidden = elapsed < 4000;
+    prompt.hidden = !hint;
+    label(instruction, hint);
     if (!next) {
       label(result, count === GATES ? 'Perfect dive!' : count >= target ? 'Guardian awakened!' : `${count} pearls`);
-      label(instruction, '');
       return;
     }
     const gap = next.at - (run.gates[run.next - 1]?.at ?? 0);
-    const tandem = [...others.values()].some(f => f.dive?.start === run!.me.start);
-    label(instruction, elapsed < 4000 ? 'Steer through the rings' : next.fork !== null ?
-      tandem ? 'Split up · +3' : 'Either ring' : run.chain > 1 ? `×${run.chain}` : '');
     lanes.forEach((b, i) => {
       const fork = next.fork === i - 1;
       const target = next.lane === i - 1 || fork;

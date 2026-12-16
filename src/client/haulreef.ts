@@ -2,7 +2,7 @@ import * as T from 'three';
 import { model, skywhale } from './haulmodels';
 import { nameTag, threeColourOf } from './gamekit';
 import type { Picture } from './haulview';
-import { FINISH } from '../core/hauldive';
+import { FINISH, RESCUE, type Dive } from '../core/hauldive';
 
 const aqua = 0x52fff1, honey = 0xffce52, violet = 0xb783ff, navy = 0x142453;
 
@@ -90,6 +90,45 @@ function canyon(i: number, lite: boolean) {
   return m.finish();
 }
 
+// Three luminous snares unwind as the crew lights the beacons. The calf then swims across the reef.
+function rescue() {
+  const calf = skywhale();
+  const group = new T.Group();
+  const snares = Array.from({ length: RESCUE }, (_, i) => {
+    const ring = new T.Mesh(new T.TorusGeometry(2.42, .105, 5, 40),
+      new T.MeshBasicMaterial({ color: 0xffcb69, transparent: true, depthWrite: false }));
+    ring.position.x = (i - 1) * 2.4;
+    ring.rotation.y = Math.PI / 2;
+    return ring;
+  });
+  group.add(calf.mesh, ...snares);
+  let current: Dive | undefined;
+  const released = snares.map(() => Infinity);
+  function swim(run: Dive, t: number, size: number, reduced: boolean) {
+    if (run !== current) {
+      current = run;
+      released.fill(Infinity);
+    }
+    const { beacons } = run.score();
+    snares.forEach((ring, i) => {
+      if (i < beacons) released[i] = Math.min(t, released[i]!);
+      const fade = T.MathUtils.smoothstep(t - released[i]!, 0, .56);
+      ring.visible = fade < 1;
+      ring.material.opacity = 1 - fade;
+      ring.scale.setScalar(reduced ? 1 : 1 + fade * 1.7);
+      ring.rotation.x = i + t * .8;
+      ring.rotation.y = 1.34 + .22 * Math.sin(t * 2 + i);
+    });
+    const free = T.MathUtils.smoothstep(t - released[RESCUE - 1]!, 0, 3.2);
+    const cross = reduced ? 0 : free;
+    group.scale.setScalar(size * (.29 + free * .11));
+    group.position.set(size * (4.4 - 8.6 * cross), 2.6 + .25 * Math.sin(t * 2) + 1.5 * Math.sin(cross * Math.PI), -5);
+    group.rotation.set(0, -2.74 - cross * .65, .05 * Math.sin(t * 2) - .22 * Math.sin(cross * 2 * Math.PI));
+    calf.swim(1.6 * t);
+  }
+  return { group, swim };
+}
+
 function portal() {
   const group = new T.Group();
   const ring = new T.Mesh(new T.TorusGeometry(1.43, .092, 6, 48), new T.MeshBasicMaterial({ color: honey }));
@@ -148,7 +187,8 @@ export function reef(lite: boolean) {
   const motes = drift.finish();
   scene.add(motes);
   const whale = skywhale();
-  scene.add(whale.mesh);
+  const calf = rescue();
+  scene.add(whale.mesh, calf.group);
   const riders = new Map<string, { ray: ReturnType<typeof manta>; x: number }>();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
@@ -174,6 +214,7 @@ export function reef(lite: boolean) {
     whale.mesh.scale.setScalar(1.67);
     whale.mesh.visible = t > 2 && t < 19;
     if (whale.mesh.visible) whale.swim(t);
+    calf.swim(run, t, size, reduced);
     motes.position.z = (t * 12 % 26) + 1;
     motes.visible = !reduced;
     banks.forEach((b, i) => { b.position.z = ((distance + 80 + i * 20) % 80) - 48; });
