@@ -308,7 +308,7 @@
   "ticket": "79"
  },
  {
-  "match": "^(?:text|attachment)\\.spec\\.ts › .* \\| console warnings, errors or exceptions nobody expected: .*has been classified as a bounce track",
+  "match": "^(?:text|attachment|themes)\\.spec\\.ts › .* \\| console warnings, errors or exceptions nobody expected: .*has been classified as a bounce track",
   "ticket": "80"
  },
  {
