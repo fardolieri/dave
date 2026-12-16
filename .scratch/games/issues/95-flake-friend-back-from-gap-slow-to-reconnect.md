@@ -1,6 +1,6 @@
 # 95 · Flake: a friend back from a gap is not reconnected in time, three games drawing in software
 
-Status: open
+Status: open; the first cause (the test waits less than the backoff may take) fixed 2026-12-16, the second (a slow Room, a race in the wire) not
 Type: flake
 
 Seen 2026-11-26, the gate of #202 at bc6b207 (run 45902757852, Chromium shard 6, against the preview), first try only:
@@ -62,3 +62,8 @@ retry passed, and so did the re-run. It failed at the same step, `game.spec.ts:2
 2026-12-14: seen again, the gate of #262 at 1ec5f16 (run 49357058295, attempt 1, Chromium shard 3, against the preview),
 first try only: the retry passed, and so did the re-run. The same step and error, `game.spec.ts:231`, the banner still up
 after 20 s. #262 changes a workflow and `AGENTS.md`, nothing of the app.
+
+2026-12-16: the first cause is fixed: `carol.connected()` there waits 45 s. Checked on GitHub's runners with the server made
+to come back right after a late failed try, when the next wait is 15 to 30 s (run 49840424736, 8 times in each engine): the
+room was back after 15.6 to 31.8 s, 14 of the 16 past the 20 s the test used to give. The retry's console error of #223's
+gate is not touched by this.

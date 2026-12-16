@@ -161,6 +161,25 @@ test('the app\'s own events wait to go to PostHog together, with the time each h
   }
 });
 
+test('a lost socket tells whether it had opened, and how long a try that never got in took', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { plainUserAgent: true });
+  const sent: Sent[] = [];
+  await alice.page.context().route(/\/diag\//, (route) => { sent.push(...eventsOf(route.request())); return route.fallback(); });
+  const closed = () => sent.filter((e) => e.event === 'server_socket_closed').map((e) => e.properties!);
+  // The socket she had is cut, and the next tries are refused as they are made.
+  await alice.wire.cut();
+  await expect.poll(() => alice.wire.refused).toBeGreaterThan(1);
+  await alice.page.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); });
+  await expect.poll(() => closed().length, { message: 'told as the page went' }).toBeGreaterThan(1);
+  const [had, ...tries] = closed();
+  expect(had, 'the one let in').toMatchObject({ opened: true, tried_ms: null });
+  expect(had!['age_ms']).toEqual(expect.any(Number));
+  for (const t of tries) {
+    expect(t, 'a try that never got in').toMatchObject({ opened: false, age_ms: null, tried_ms: expect.any(Number) });
+    expect(t['tried_ms'], 'refused at once').toBeLessThan(5000);
+  }
+});
+
 test('a page shown again after a time hidden tells what it lost and how soon it came back', async ({ crowd, browserName }) => {
   // What a phone does to a page whose screen went dark cannot be told from here: an emulator has no radio to lose. The
   // friends' phones tell it (client/away.ts). Playwright's pages are never really hidden, and Chromium freezes only a

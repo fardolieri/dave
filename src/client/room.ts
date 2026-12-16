@@ -177,8 +177,11 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
   letGo();
   for (const now of [...backingOff]) now();
 });
-/** One socket's life, for `server_socket_closed`: when the Room let it in, when its last frame came. */
-type Life = { welcomedAt: number | null; frameAt: number | null };
+/**
+ * One socket's life, for `server_socket_closed`: when it was asked for, by `performance.now()`, whether it opened, when the
+ * Room let it in, when its last frame came.
+ */
+type Life = { askedAt: number; opened: boolean; welcomedAt: number | null; frameAt: number | null };
 
 const RATE_RETRY_MS = 2_000;
 /** Between two pieces of a file going up to the server: under the Room's rate for them (core/room.ts). */
@@ -1262,7 +1265,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const socket = new WebSocket(`${scheme}://${location.host}/ws/${opts.roomId}`);
     ws = socket;
     sockets.add(socket);
-    const life: Life = { welcomedAt: null, frameAt: null };
+    const life: Life = { askedAt: performance.now(), opened: false, welcomedAt: null, frameAt: null };
     /** Whether the socket is still opening, maybe waiting its turn behind this tab's others (`OPENING_STALLED_MS`). */
     let connecting = true;
     const doneConnecting = () => {
@@ -1278,12 +1281,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       else socket.close(code, code === PROBE_UNANSWERED ? 'probe unanswered' : 'pings unanswered');
       lost(socket, code, life);
     };
-    const madeAt = performance.now();
     const handshakeOver = () => {
       if (ws !== socket || welcomed === socket || stopped) return;
       // Still waiting its turn while the tab's other sockets get through: not stuck, only late.
       const now = performance.now();
-      const wait = Math.min(OPENING_STALLED_MS - (now - openingMovedAt), OPENING_MAX_MS - (now - madeAt));
+      const wait = Math.min(OPENING_STALLED_MS - (now - openingMovedAt), OPENING_MAX_MS - (now - life.askedAt));
       if (connecting && wait > 0) { handshake = setTimeout(handshakeOver, wait); return; }
       giveUp(HANDSHAKE_GIVEN_UP);
     };
@@ -1310,6 +1312,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
 
     socket.onopen = () => {
       // Open at last: the Room has its time to let it in from here.
+      life.opened = true;
       doneConnecting();
       clearTimeout(handshake);
       handshake = setTimeout(handshakeOver, HANDSHAKE_TIMEOUT_MS);
@@ -1553,6 +1556,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       ever_connected: everConnected,
       age_ms: life.welcomedAt === null ? null : now - life.welcomedAt,
       since_frame_ms: life.frameAt === null ? null : now - life.frameAt,
+      // A try that never got in: refused by the browser itself (at once), by the network (a way there and back), or open
+      // and then cut. An iPhone had one room refused 14 times, its six others open all along, and nothing told which
+      // (ticket 117).
+      opened: life.opened,
+      tried_ms: life.welcomedAt === null ? Math.round(performance.now() - life.askedAt) : null,
       visible: document.visibilityState === 'visible',
       online: navigator.onLine,
       rooms,
