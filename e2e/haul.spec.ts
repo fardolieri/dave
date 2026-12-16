@@ -1,4 +1,4 @@
-import { expect, needHooks, test, type Friend } from './fixtures';
+import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
 import { parseSkipper } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -137,4 +137,42 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   expect(boat.best[32]).toBe(12);
   expect(boat.coins).toBeGreaterThanOrEqual(98400);
   expect(boat.coins).toBeLessThan(108000);
+});
+
+test('regression: HAUL keeps its button lettering and corners in every room theme', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  warnings(a);
+  await a.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  const controls = tile(a).locator('.haul-controls button');
+  await expect(controls).toHaveText(['Shipyard', 'Cast', 'Logbook']);
+  await pickTheme(a.page, 'fd-pixel-grove');
+  await shot(a, 'grove');
+  // Compare each theme's button rules against the same three buttons with the page in its default look.
+  const changed = await controls.evaluateAll((buttons, looks) => {
+    const page = document.documentElement;
+    const before = page.dataset.theme;
+    const styles = () => buttons.map(b => {
+      const css = getComputedStyle(b);
+      return [css.fontFamily, css.textTransform, css.letterSpacing, css.borderRadius].join(' ');
+    });
+    delete page.dataset.theme;
+    const plain = styles();
+    const changes: string[] = [];
+    for (const look of looks.filter(Boolean)) {
+      page.dataset.theme = look;
+      styles().forEach((style, i) => {
+        if (style !== plain[i]) changes.push(look + ' ' + buttons[i]!.textContent + ' ' + style);
+      });
+    }
+    if (before) page.dataset.theme = before;
+    else delete page.dataset.theme;
+    return changes;
+  }, await themeNames(a.page));
+  await a.page.setViewportSize({ width: 390, height: 844 });
+  await expect(a.page.locator('.app.topmenu')).toBeVisible();
+  await shot(a, 'grove-phone');
+  expect(changed).toEqual([]);
+  for (const b of await controls.all()) expect(await b.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
