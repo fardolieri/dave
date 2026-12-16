@@ -99,6 +99,7 @@ function getRaw(key: LocalKey): string | null {
 }
 
 export const local = {
+  has: (key: LocalKey): boolean => getRaw(key) !== null,
   /** Reads a key through its parser in the registry (core/storedstate.ts). */
   read: <K extends LocalKey>(key: K): LocalValue<K> => (LOCAL[key].parse as (raw: string | null) => unknown)(getRaw(key)) as LocalValue<K>,
   set: (key: LocalKey, value: string): void => {

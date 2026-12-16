@@ -235,3 +235,12 @@
 .haul-wallet { position: relative; }
 .haul-wallet .haul-beta { position: absolute; bottom: -7px; left: 50%; translate: -50% 0; white-space: nowrap;
   background: #482980; border: 1px solid #ffd861; padding: 2px 6px; border-radius: 12px; }
+
+.haul .haul-lane.fork { color: #77ffee; }
+.haul .haul-lane.fork::before { background: conic-gradient(#57ffe2 var(--until),#92ffff40 0); }
+.haul .haul-lane.fork.here { background: #64fff1; color: #063e53; }
+.haul .haul-plunge.risk { border-color: #ffcd67; background: linear-gradient(#9d414a,#5e1e53); color: #fff3ad; }
+@container (height > 235px) {
+  .haul-plunge.risk span, .haul-plunge.invited span { position: static; clip-path: none; }
+  .haul:has(.haul-beacon:not([hidden])) .haul-plunge:is(.risk,.invited) { top: 114px; }
+}

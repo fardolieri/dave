@@ -54,7 +54,7 @@ export const picture = (raw: string | null): string | null => (raw ? normalisePi
 /** localStorage, through `local` in client/storage.ts, which adds the `dave.` prefix. A missing value reads as null. */
 export const LOCAL = {
   haulVoyage: {
-    about: 'HAUL after the beta. On first play, keep the old boat or award the final boat’s beta badge.',
+    about: 'HAUL after the beta. Start fresh and give every returning skipper a beta badge.',
     parse: parseVoyage,
     fixtures: { '2026-12-16, beta tester': '{"beta":true,"coins":42,"hull":1,"net":1,"reel":2,"luck":0,"paid":1797331000000,"landed":2,"best":[12,30],"gold":[1],"shared":[2],"wrecks":["abcd1234/1"]}' },
   },

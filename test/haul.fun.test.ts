@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { fight } from '../src/core/haul';
-import { course, dive, FINISH, GATES, gateAt } from '../src/core/hauldive';
+import { buy, fight, hook, land } from '../src/core/haul';
+import { course, dive, FINISH, GATES, gateAt, needed } from '../src/core/hauldive';
 import { parseSkipper } from '../src/core/haulsave';
 
 // A fishing trip at 60 Hz. The clicker starts on the bite, the angler reads the moving target.
@@ -52,9 +52,56 @@ it('crews share a course, score each gate once, and can join after the start', (
     a.meet(b.me);
     a.meet(b.me);
   }
-  expect(a.score()).toEqual({ count: GATES, together: GATES - 3, points: GATES * 2 - 3 });
+  expect(a.score()).toEqual({ count: GATES, together: GATES - 3, split: 0, points: GATES * 2 - 3 });
   expect(b.chain).toBe(GATES - 3);
   const idle = dive(678, 678);
   idle.advance(678 + FINISH);
   expect(idle.score().count).toBe(0);
+});
+
+it('sharing a fork pays for different routes and never counts a message twice', () => {
+  const a = dive(0, 0), b = dive(0, 0);
+  for (const gate of a.gates) {
+    a.advance(gate.at - 100, gate.lane);
+    b.advance(gate.at - 100, gate.fork ?? gate.lane);
+    a.advance(gate.at);
+    b.advance(gate.at);
+    a.meet(b.me);
+    b.meet(a.me);
+    a.meet(b.me);
+  }
+  expect(a.score()).toEqual({ count: 18, together: 18, split: 4, points: 48 });
+  expect(b.score()).toEqual(a.score());
+  expect([0, 1, 100].map(needed)).toEqual([12, 13, 18]);
+});
+
+it('ten minutes at the same spot cannot earn another boat, even with full gear and all the coins', () => {
+  for (const interval of [55, 120, 200, 320, 500, 700, 1000]) {
+    const s = { ...parseSkipper(null), coins: 999999, luck: 6, reel: 6, shared: [0, 1, 30] };
+    let t = 0, attempts = 0;
+    while (t < 600000) {
+      const n = ++attempts;
+      const fish = hook(0, s.luck, () => .5 + .49 * Math.sin(n * 7.31));
+      const line = fight(fish.id, n * .63);
+      const bite = t + 2325 + Math.sin(n * 93) * 775;
+      let left = line.max, again = bite;
+      for (; t < bite + 15000; t += interval) {
+        if (t < again) continue;
+        again = t + 190;
+        left -= line.strike(line.meter((t - bite) / 1000, s, false));
+        if (line.misses >= 2 || left <= 0) break;
+      }
+      if (left <= 0) land(s, fish, false);
+      expect(buy(s, 'hull', t)).toBe(false);
+      t += 900;
+    }
+    expect(attempts).toBeGreaterThan(50);
+    expect(s.hull).toBe(0);
+    if (interval <= 320) expect(s.landed).toBe(0);
+  }
+  for (let start = 0; start < 100; start++) for (const lane of [-1, 0, 1]) {
+    const d = dive(start, start);
+    for (let ms = 0; ms <= FINISH; ms += 80) d.advance(start + ms, lane);
+    expect(d.score().count).toBeLessThan(needed(0));
+  }
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -24,10 +24,14 @@ describe('HAUL', () => {
     s.coins = 100000;
     s.shared.push(0, 1, 2, 3);
     expect(buy(s, 'hull', 1)).toBe(false);
+    s.best = [1, 2];
+    s.shared.push(30);
+    expect(buy(s, 'hull', 1)).toBe(false);
     s.coins = 0;
     while (s.hull < 4 && s.landed < 100) {
       land(s, hook(s.hull, 0, () => [0.6, 0.42, 0.2, 0.05][s.landed % 4]!), false);
       expect(chart(s).found).toBeGreaterThan(0);
+      if (!chart(s).guardian) land(s, { id: 30 + s.hull, weight: 1500, gold: false }, false);
       buy(s, 'hull', 1);
     }
     expect(s.hull).toBe(4);
@@ -133,11 +137,11 @@ describe('HAUL', () => {
   });
 
   it('rejects bad frames before the renderer or the logbook sees them', () => {
-    const f = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
+    const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
     const landed = { ...f, landing: 12, gold: true };
     expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
-    const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150 } };
+    const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150, forks: 0 } };
     expect(parseBoat(JSON.stringify(guardian))).toMatchObject({ caught: 31, pin: 33, dive: guardian.dive });
     const packet = packBoat({ ...landed, pin: 31, caught: 34, dive: guardian.dive }, 3);
     expect(JSON.parse(packet)).toMatchObject({ pin: -1, caught: -1 });
@@ -152,13 +156,10 @@ describe('HAUL', () => {
   });
 });
 
-it('a final beta boat earns a fresh start once, while an earlier boat carries over unchanged', () => {
-  const old = parseSkipper('{"coins":4000,"hull":3,"net":8,"best":[22],"landed":1}');
-  expect(voyage(old)).toEqual({ ...old, beta: false });
-  old.hull = 4;
-  const fresh = voyage(old);
+it('every original player gets the badge and a fresh boat just once', () => {
+  expect(voyage(false).beta).toBe(false);
+  const fresh = voyage(true);
   expect(fresh).toEqual({ ...parseSkipper(null), beta: true });
-  expect(old.coins).toBe(4000);
   fresh.hull = 4;
   expect(parseVoyage(JSON.stringify(fresh))).toEqual(fresh);
   expect(parseVoyage(null)).toBeNull();

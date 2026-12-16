@@ -19,9 +19,8 @@ export function parseSkipper(raw: string | null): Skipper {
 }
 
 // Keep the first release's save untouched. Only the first launch of this version awards the badge.
-export function voyage(old: Skipper) {
-  const beta = old.hull === 4;
-  return { ...beta ? parseSkipper(null) : old, beta };
+export function voyage(beta: boolean) {
+  return { ...parseSkipper(null), beta };
 }
 
 export function parseVoyage(raw: string | null) {

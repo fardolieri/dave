@@ -18,7 +18,9 @@ export const zoneWidth = (s: Skipper, boosted = false) => 0.31 + 0.024 * s.reel 
 // Gold, gifts and coin income cannot buy the right to sail. Show exactly what the next hull needs.
 export function chart(s: Skipper) {
   const found = s.best.slice(5 * s.hull, 5 * s.hull + 5).filter(Boolean).length;
-  return { found, need: [2, 3, 3, 4, 0][s.hull]! };
+  const need = [2, 3, 3, 4, 0][s.hull]!;
+  const guardian = !!s.best[30 + s.hull];
+  return { found, need, guardian, ready: found >= need && guardian };
 }
 
 // Pay whole ten-second ticks. The hold fills after two hours away. Save the cursor with the payout so leaving
@@ -34,7 +36,7 @@ export function collect(s: Skipper, now: number): number {
 
 export function buy(s: Skipper, part: Gear, now: number): boolean {
   collect(s, now);
-  if (part === 'hull' && chart(s).found < chart(s).need) return false;
+  if (part === 'hull' && !chart(s).ready) return false;
   const cost = GEAR[part].cost[s[part]];
   if (cost === undefined || cost > s.coins) return false;
   s.coins -= cost;
@@ -173,7 +175,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (previous?.sequence !== undefined && (f.sequence ?? -1) <= previous.sequence) return null;
   const d = f.dive;
   if (d !== undefined && (!d || !between(d.start, 0, Number.MAX_SAFE_INTEGER) || !between(d.lane, -1, 1)
-    || !between(d.hits, 0, (1 << GATES) - 1))) return null;
+    || !between(d.hits, 0, (1 << GATES) - 1) || !between(d.forks, 0, d.hits) || (d.forks & ~d.hits))) return null;
   for (const id of [f.guardian, f.display]) if (id !== undefined && !between(id, 30, SPECIES.length - 1)) return null;
   if (f.guardian !== undefined) f.caught = f.guardian;
   if (f.display !== undefined) f.pin = f.display;

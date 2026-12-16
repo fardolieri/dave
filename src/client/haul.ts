@@ -2,7 +2,7 @@ import {
   addPull, BOATS, buy, chart as progressOf, claim, collect, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
   RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
-import { dive, FINISH, GATES, type Dive, type Diver } from '../core/hauldive';
+import { dive, FINISH, GATES, needed, type Dive, type Diver } from '../core/hauldive';
 import { voyage } from '../core/haulsave';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
@@ -70,7 +70,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const { at, id } = game.mine()!;
   const who = whoOf(me);
   const currentSave = local.read('haulVoyage');
-  const s = currentSave ?? voyage(local.read('haul'));
+  const s = currentSave ?? voyage(local.has('haul'));
   const save = () => local.set('haulVoyage', JSON.stringify(s));
   const away = collect(s, Date.now());
   save();
@@ -173,6 +173,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     return line.meter((now - (cast?.bite ?? towStart)) / 1000, s, catches.boosted);
   }
   let run: Dive | null = null, guardian: Prize | null = null;
+  // Risk another dive for a heavier guardian, or cash in by landing it. Only landed records persist.
+  let rounds = 0, stake = 0, gilded = false;
   let testTide: number | undefined;
   let testAge: number | undefined;
   const age = () => testAge ?? Math.max(0, (game.roomNow() ?? Date.now()) - at);
@@ -283,7 +285,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     return first;
   }
   function startDive() {
-    if (cast || towing || page || run || guardian) return;
+    if (cast || towing || page || run) return;
+    guardian = null;
     const now = age();
     run = dive(invitation(now)?.start ?? Math.floor(now), now);
     newsUntil = 0; trophy = null;
@@ -309,20 +312,25 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     run = null;
     root.classList.remove('diving');
     reef.hidden = true;
+    const target = needed(rounds);
     if (finished) {
       const pay = points * 2 ** depth;
       s.coins += pay;
       save();
-      if (count >= 12) {
+      if (count >= target) {
         const id = 30 + depth;
-        guardian = { id, weight: Math.round(SPECIES[id]![3] * (0.6 + points / 24)), gold: count === GATES };
-        announce(nameOf(id), `+${coin(pay)} coins · Challenge ready`, 5500);
+        rounds++;
+        stake += points;
+        gilded ||= count === GATES;
+        guardian = { id, weight: Math.round(SPECIES[id]![3] * (0.6 + stake / 24)), gold: gilded };
+        announce(nameOf(id), `${kg(guardian.weight)} · Land it or risk another dive`, 5500);
         play('treasure');
       } else {
-        announce(`${count}/${GATES} pearls`, `+${coin(pay)} coins · 12 summons a guardian`);
+        announce(`${count}/${GATES} pearls`, `+${coin(pay)} coins · Needed ${target}`);
         play('gift');
       }
     }
+    if (!guardian) { rounds = stake = 0; gilded = false; }
     if (returnFocus) host.focus({ preventScroll: true });
     again = performance.now() + 400;
     hud();
@@ -339,22 +347,27 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       send();
     }
     if (elapsed >= FINISH) { surface(true); return; }
-    const { count, together } = run.score();
+    const { count, together, split } = run.score();
+    const target = needed(rounds);
     label(pearls, `${count}/${GATES}`);
-    label(sync, together ? `+ ${together} synced` : '');
-    label(goal, count >= 12 ? 'Guardian' : '12 for guardian');
+    label(sync, split ? `✦ ${split} split` : together ? `+ ${together} synced` : '');
+    label(goal, count >= target ? 'Guardian' : `${target} for guardian`);
     const next = run.gates[run.next];
     result.hidden = !!next;
     turn.hidden = !next;
     if (!next) {
-      label(result, count === GATES ? 'Perfect dive!' : count >= 12 ? 'Guardian awakened!' : `${count} pearls`);
+      label(result, count === GATES ? 'Perfect dive!' : count >= target ? 'Guardian awakened!' : `${count} pearls`);
       label(instruction, '');
       return;
     }
     const gap = next.at - (run.gates[run.next - 1]?.at ?? 0);
-    label(instruction, elapsed < 4000 ? 'Steer through the rings' : run.chain > 1 ? `×${run.chain}` : '');
+    const tandem = [...others.values()].some(f => f.dive?.start === run!.me.start);
+    label(instruction, elapsed < 4000 ? 'Steer through the rings' : next.fork !== null ?
+      tandem ? 'Split up · +3' : 'Either ring' : run.chain > 1 ? `×${run.chain}` : '');
     lanes.forEach((b, i) => {
-      const target = next.lane === i - 1;
+      const fork = next.fork === i - 1;
+      const target = next.lane === i - 1 || fork;
+      b.classList.toggle('fork', fork);
       b.classList.toggle('target', target);
       b.classList.toggle('here', run!.steered && run!.me.lane === i - 1);
       if (target) b.style.setProperty('--until', `${Math.min(1, (next.at - elapsed) / gap)}turn`);
@@ -386,7 +399,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     again = now + 190;
     if (!cast && !towing) {
       const prize = guardian ?? hook(depth, s.luck, Math.random);
-      guardian = null;
+      guardian = null; rounds = stake = 0; gilded = false;
       line = fight(prize.id, Math.random() * 6.28);
       cast = { prize, bite: now + 1550 + Math.random() * 1550, left: line.max, sounded: false };
       newsUntil = 0; trophy = null; stroke = '';
@@ -444,7 +457,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(title, `Shipyard · ◉ ${coin(s.coins)}`);
     for (const [part, b] of upgrades) {
       const cost = GEAR[part].cost[s[part]];
-      b.disabled = cost === undefined || cost > s.coins || (part === 'hull' && progressOf(s).found < progressOf(s).need);
+      b.disabled = cost === undefined || cost > s.coins || (part === 'hull' && !progressOf(s).ready);
     }
   }
   function close() {
@@ -487,9 +500,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     upgrades.clear();
     if (p === 'Shipyard') {
       const next = BOATS[s.hull + 1];
-      const { found, need } = progressOf(s);
+      const { found, need, guardian: won } = progressOf(s);
+      const route = found < need ? `${found}/${need} species in ${WATERS[s.hull]}`
+        : won ? `opens ${WATERS[s.hull + 1]}` : `Dive in ${WATERS[s.hull]} · land the guardian`;
       const details = {
-        hull: next ? `${next} · ${found < need ? `Land ${found}/${need} species in ${WATERS[s.hull]}` : `opens ${WATERS[s.hull + 1]}`}` : BOATS[s.hull]!,
+        hull: next ? `${next} · ${route}` : BOATS[s.hull]!,
         net: `${income(s)} coins/min · up to 2 hours away`,
         reel: 'Wider perfect zone', luck: 'More rare and golden finds',
       };
@@ -498,21 +513,22 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         const cost = g.cost[s[part]];
         upgrades.set(part, row(`${g.name} · ${s[part]}/${g.cost.length}`, details[part], cost === undefined ? 'Max' : `◉ ${coin(cost)}`, () => {
           if (buy(s, part, Date.now())) {
-            if (part === 'hull') depth = s.hull;
+            if (part === 'hull' && !guardian) depth = s.hull;
             play('upgrade'); send();
           }
           save(); open(p);
         }));
       }
       prices();
-      body.append(el('p', '', 'Your boat, coins and logbook stay in this browser.'));
+      body.append(el('p', '', 'New boat? Land local species and the guardian. Dive for 12 pearls to summon it.'));
     } else if (p === 'Chart') {
       WATERS.slice(0, 5).forEach((water, i) => {
-        const found = SPECIES.filter((_, n) => depthOf(n) === i && known(n)).length;
-        row(water, `${BOATS[i]} · ${found}/5 found`, i === depth ? 'Here' : i > s.hull ? 'Locked' : 'Sail', () => {
+        const found = s.best.slice(5 * i, 5 * i + 5).filter(Boolean).length;
+        row(water, `${BOATS[i]} · ${found}/5 landed · ${s.best[i + 30] ? '★' : '☆'}`, i === depth ? 'Here' : i > s.hull ? 'Locked' : 'Sail', () => {
           depth = i; close();
-        }).disabled = i > s.hull || !!cast;
+        }).disabled = i > s.hull || !!cast || !!guardian;
       });
+      if (guardian) body.prepend(el('p', '', 'Take the challenge or risk a deeper dive before sailing.'));
       if (cast) body.prepend(el('p', '', 'Finish your cast to sail.'));
     } else if (p === 'Logbook') {
       label(title, `Logbook · ${SPECIES.filter((_, i) => known(i)).length}/${SPECIES.length}`);
@@ -568,9 +584,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const now = performance.now();
     const t = settle();
     if (run) { swim(age()); return; }
-    plunge.hidden = !!cast || towing || !!guardian;
+    plunge.hidden = !!cast || towing;
+    plunge.classList.toggle('risk', !!guardian);
     const invite = invitation(age());
-    label(diveName, invite ? 'Join dive' : 'Dive');
+    label(diveName, guardian ? `Risk · ${needed(rounds)}` : invite ? 'Join dive' : 'Dive');
     plunge.classList.toggle('invited', !!invite);
     if (cast && now - cast.bite >= 15000) escaped();
     if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; play('bite'); }

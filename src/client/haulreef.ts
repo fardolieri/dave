@@ -123,6 +123,8 @@ export function reef(lite: boolean) {
   scene.add(sky, sun, new T.HemisphereLight(0x85ecff, 0x6265ed, 2.1));
   const banks = Array.from({ length: 4 }, (_, i) => canyon(i, lite));
   const gates = Array.from({ length: 6 }, portal);
+  const forks = [portal(), portal()];
+  scene.add(...forks.map(g => g.group));
   scene.add(...banks, ...gates.map(g => g.group));
   const floor = new T.Mesh(new T.PlaneGeometry(90, 110).rotateX(-Math.PI / 2), new T.ShaderMaterial({
     uniforms: { t: { value: 0 } },
@@ -175,13 +177,27 @@ export function reef(lite: boolean) {
     motes.position.z = (t * 12 % 26) + 1;
     motes.visible = !reduced;
     banks.forEach((b, i) => { b.position.z = ((distance + 80 + i * 20) % 80) - 48; });
+    for (const f of forks) f.group.visible = false;
+    let branch = 0;
     gates.forEach(({ group, core, rays, ring, glow }, j) => {
       const index = run.next + j - 1;
       const gate = run.gates[index];
       group.visible = !!gate;
       if (!gate) return;
       const until = gate.at / 1000 - t;
-      const won = !!(run.me.hits & (1 << index));
+      const won = !!((run.me.hits & ~run.me.forks) & (1 << index));
+      if (gate.fork !== null && until > -.42) {
+        const f = forks[branch++]!;
+        const hit = !!(run.me.forks & (1 << index));
+        f.group.visible = true;
+        f.group.position.set(gate.fork * spacing, .26, -until * 10);
+        f.group.scale.setScalar(size * (1 + (hit ? -until * 3 : 0)));
+        f.core.visible = !hit;
+        f.core.material.color.setHex(aqua);
+        f.ring.material.color.setHex(aqua);
+        f.glow.visible = false;
+        f.rays.rotation.z = -t;
+      }
       group.visible = until > -.42;
       group.position.set(gate.lane * spacing, .26, -until * 10);
       group.scale.setScalar(size * (1 + (won ? -until * 3 : 0)));
