@@ -40,3 +40,7 @@ Until then the row grows in the ledger under this ticket.
 2026-12-05: seen again in the gate of #223 at 1dda4f4 (run 47541963456, attempt 1, against the preview, Firefox shard 3),
 passed on its retry: the same step and numbers, `attachment.spec.ts:137`, a big view 560 wide where more than 640 was
 expected. #223 touches neither attachments nor videos. The ledger counts it under this ticket.
+
+2026-12-16 UTC, #269 at f9b1295, [Firefox shard 3](https://github.com/fardolieri/dave/actions/runs/49830691234/job/153538643432).
+The enlarged video was 560 pixels wide where the test expected more than 640 (attachment.spec.ts:137).
+The automatic retry passed in 13.8 seconds.

@@ -33,3 +33,7 @@ comment why, since dave never redirects); if not, find what Firefox counted as t
 The same warning appeared in Bob's console during "a large file stopped part way goes on from there, and arrives whole"
 (attachment.spec.ts:917). The file hash matched. Neither page reloads in this test. The automatic retry passed in
 16.5 seconds. The ledger now links the warning in both text and attachment tests here.
+
+2026-12-16 UTC, #269 at f9b1295, [Firefox shard 2](https://github.com/fardolieri/dave/actions/runs/49830691234/job/153538643474).
+Alice's console reported the same bounce tracker warning during the Kino house lights test (themes.spec.ts:426).
+The automatic retry passed in 5.8 seconds. Neither this test nor the video test on shard 3 opens HAUL.
