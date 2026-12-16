@@ -89,14 +89,16 @@ describe('sealed file announcements (ADR 0006)', async () => {
   const key = await textKeyOf('a secret');
   const roomId = await roomIdOf('a secret');
   const alice = await writer();
-  const file: FileMeta = { name: 'cat.jpg', type: 'image/jpeg', size: 2_000_000, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 4032, height: 3024 };
+  // Three letters like 'cat' occasionally turn up by chance in the base64url ciphertext.
+  const stem = 'cat-on-the-windowsill';
+  const file: FileMeta = { name: stem + '.jpg', type: 'image/jpeg', size: 2_000_000, hash: 'n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg', preview: 'data:image/webp;base64,UklGRg==', width: 4032, height: 3024 };
   const base = { key, roomId, id: 'c0ffee', ...alice };
 
   it('round-trips a file description, and nothing of it shows on the wire', async () => {
     const sealed = await sealFile({ ...base, file });
     expect(await openFile({ ...base, sealed })).toEqual({ ok: true, file });
-    expect(sealed).not.toContain('cat');
-    expect(new TextDecoder().decode(fromBase64Url(sealed)!)).not.toContain('cat');
+    expect(sealed).not.toContain(stem);
+    expect(new TextDecoder().decode(fromBase64Url(sealed)!)).not.toContain(stem);
   });
 
   it('a text cannot be passed off as a file, nor a file as a text', async () => {
