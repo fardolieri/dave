@@ -156,12 +156,18 @@
 /* Keep the middle of the sky free for another boat's fish. On a tall screen use the open water instead. */
 @container (min-height: 405px) {
   .haul-news.with-crew { top: auto; bottom: max(80px, 17%); }
+  /* Joining salvage during a reveal brings the meter up under the catch. */
+  .haul:has(.haul-action.reeling) .haul-news.with-crew { bottom: max(122px, 17%); }
+  .haul:has(.haul-action.reeling):has(.haul-hint:not(:empty)) .haul-news.with-crew { bottom: max(155px, 17%); }
 }
 @container (max-height: 404px) {
   .haul .haul-news.with-crew { left: 10px; translate: 0; }
 }
 @container (236px <= height < 405px) and (max-width: 640px) {
   .haul:has(.haul-beacon:not([hidden])) .haul-news.with-crew { top: 114px; }
+}
+@container (max-height: 310px) {
+  .haul:has(.haul-action.reeling) .haul-news.with-crew { display: none; }
 }
 
 /* The chevrons stay on the thumb button until a real pull spends the boost. */
