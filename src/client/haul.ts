@@ -4,7 +4,9 @@ import {
 } from '../core/haul';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
-import { splash, thump, type Face } from './gamekit';
+import type { Face } from './gamekit';
+import { cueAudio } from './sound';
+import { makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { harbour } from './haulview';
 import { exposeHooks } from './hooks';
 import { local } from './storage';
@@ -31,6 +33,29 @@ function label(node: HTMLElement, text: string) {
 type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart';
 export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandle; faceOf: (key: string) => Face }) {
   const { me, links } = game;
+  // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
+  const sounds = new Map<HaulSound, AudioBuffer>();
+  const playing = new Set<AudioBufferSourceNode>();
+  function play(sound: HaulSound, rate = 1) {
+    let buffer = sounds.get(sound);
+    if (!buffer) {
+      const { left, right } = makeHaulSound(sound);
+      buffer = new AudioBuffer({ numberOfChannels: 2, length: left.length, sampleRate: SAMPLE_RATE });
+      buffer.copyToChannel(left, 0);
+      buffer.copyToChannel(right, 1);
+      sounds.set(sound, buffer);
+    }
+    const audio = cueAudio(buffer.duration / rate);
+    if (!audio) return;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(audio.destination);
+    source.onended = () => { playing.delete(source); };
+    playing.add(source);
+    source.start();
+  }
+
   const { at, id } = game.mine()!;
   const who = whoOf(me);
   const s = local.read('haul');
@@ -130,7 +155,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const badge = fresh ? 'New! ' : record ? 'Record! ' : '';
     announce(`${prize.gold ? 'Golden ' : ''}${nameOf(prize.id)}`,
       `${badge}${kg(prize.weight)} · ${perfect ? 'Perfect! ' : ''}+${coin(pay)} coins`);
-    splash(); thump(6, true);
+    play(depthOf(prize.id) === 5 ? 'crew' : prize.gold || prize.id % 5 >= 3 ? 'treasure' :
+      fresh || record ? 'discovery' : 'catch');
     send();
   }
 
@@ -150,6 +176,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       }
     } else if (towing && !t.active) {
       towing = false;
+      play('lost');
       announce('The deep wins this one', 'Try again on the next tide');
     }
     return t;
@@ -159,6 +186,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const t = settle();
     if (!t.active || total(pulls) >= TARGET || cast) return;
     towing = !towing;
+    if (towing) play('hook');
     stroke = '';
     hud();
     send();
@@ -177,12 +205,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const prize = hook(depth, s.luck, Math.random);
       cast = { prize, bite: now + 1550 + Math.random() * 1550, left: effort(prize.id), sounded: false };
       newsUntil = 0; trophy = null; stroke = '';
-      splash();
+      play('cast', 0.98 + Math.random() * 0.04);
     } else {
       const perfect = Math.abs(needle((now - (cast?.bite ?? 0)) / 1000) - 0.5) <= zoneWidth(s) / 2;
       const n = perfect ? 3 : 1;
       stroke = perfect ? 'Perfect! · ' : '';
-      thump(perfect ? 4 : 1, perfect);
+      // Climb the same scale as the landing tune as the line comes in.
+      const pulled = cast ? effort(cast.prize.id) - cast.left : mine();
+      const semitones = [0, 2, 4, 7, 9][Math.min(4, pulled)]!;
+      play(perfect ? 'perfect' : 'reel', 2 ** (semitones / 12));
       if (cast) {
         cast.left -= n;
         if (cast.left <= 0) {
@@ -203,6 +234,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function escaped() {
     cast = null;
     if (page === 'Chart') open(page);
+    play('lost');
     announce('It got away', 'Reel within 15 seconds of a bite');
     send();
   }
@@ -264,7 +296,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         upgrades.set(part, row(`${g.name} · ${s[part]}/${g.cost.length}`, details[part], cost === undefined ? 'Max' : `◉ ${coin(cost)}`, () => {
           if (buy(s, part, Date.now())) {
             if (part === 'hull') depth = s.hull;
-            thump(5, true); send();
+            play('upgrade'); send();
           }
           save(); open(p);
         }));
@@ -295,7 +327,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         row(`${own ? 'You' : faceOf(key).name} · ${BOATS[f.hull]}`, found ? `${nameOf(f.pin)} · ${kg(f.best)}` : 'No catch yet',
           own ? 'Logbook' : found && !known(f.pin) ? 'Collect' : '—', () => {
             if (own) { open('Logbook'); return; }
-            if (!known(f.pin)) { s.shared.push(f.pin); save(); thump(4, true); }
+            if (!known(f.pin)) { s.shared.push(f.pin); save(); play('gift'); }
             aquarium(f.pin);
           }).disabled = !own && (!found || known(f.pin));
       }
@@ -308,7 +340,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const now = performance.now();
     const t = settle();
     if (cast && now - cast.bite >= 15000) escaped();
-    if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; thump(8, true); }
+    if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; play('bite'); }
     message.hidden = now >= newsUntil;
     label(money, `◉ ${coin(s.coins)}`);
     label(rate, s.net ? `+${income(s)}/min` : BOATS[s.hull]!);
@@ -376,6 +408,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   return () => {
     clearInterval(timer); cancelAnimationFrame(raf);
     unlisten(); unwatch();
+    for (const source of playing) source.stop();
     host.removeEventListener('keydown', keydown);
     host.classList.remove('haul-host');
     root.remove(); view?.close();

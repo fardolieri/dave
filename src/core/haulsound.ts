@@ -1,0 +1,144 @@
+// HAUL's little percussion section: the reel's teeth, water drops, wood and a buoy bell. Mix each sound once,
+// then play it as a single short stereo sample. No audio device needed to make one.
+export const SAMPLE_RATE = 24000;
+const lengths = {
+  cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
+  catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59,
+};
+export type HaulSound = keyof typeof lengths;
+
+export function makeHaulSound(sound: HaulSound) {
+  const size = Math.round(lengths[sound] * SAMPLE_RATE);
+  const left = new Float32Array(size), right = new Float32Array(size);
+  const turn = 2 * Math.PI / SAMPLE_RATE;
+  let seed = 8723;
+  const noise = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2147483648 - 1;
+  };
+
+  // A short attack, followed by a ringing decay. A water bubble rises in pitch as it shrinks.
+  function ring(at: number, hz: number, seconds: number, gain: number, pan = 0, end = hz) {
+    const start = Math.round(at * SAMPLE_RATE), n = seconds * SAMPLE_RATE;
+    const decay = Math.exp(-6 / n);
+    let phase = 0;
+    for (let i = 0; i < n && start + i < size; i++) {
+      phase += turn * (hz + (end - hz) * i / n);
+      const v = gain * Math.sin(phase) * Math.min(1, i / 42);
+      left[start + i]! += v * (1 - pan);
+      right[start + i]! += v * (1 + pan);
+      gain *= decay;
+    }
+  }
+
+  // The difference between two low passes. A moving band for the line cutting air, a wider one for spray.
+  function rush(at: number, seconds: number, from: number, to: number, gain: number, attack: number, pan = 0) {
+    const start = Math.round(at * SAMPLE_RATE), n = seconds * SAMPLE_RATE;
+    let low = 0, high = 0;
+    for (let i = 0; i < n && start + i < size; i++) {
+      const t = i / n, f = from + (to - from) * t;
+      const x = noise();
+      high += (x - high) * f;
+      low += (x - low) * f * 0.22;
+      const v = (high - low) * Math.min(1, t / attack) * (1 - t) ** 2 * gain;
+      left[start + i]! += v * (1 - pan);
+      right[start + i]! += v * (1 + pan);
+    }
+  }
+
+  function drop(at: number, hz: number, gain: number, pan: number) {
+    ring(at, hz, 0.103, gain, pan, hz * 2.45);
+    ring(at, hz * 2.04, 0.05, gain * 0.22, pan, hz * 4);
+  }
+  function water(at: number, gain: number) {
+    rush(at, 0.26, 0.37, 0.081, gain * 0.26, 0.06, -0.15);
+    rush(at + 0.039, 0.45, 0.62, 0.048, gain * 0.15, 0.13, 0.22);
+    drop(at, 197, gain * 0.21, 0);
+    drop(at + 0.058, 323, gain * 0.14, 0.16);
+    drop(at + 0.17, 460, gain * 0.082, -0.28);
+    drop(at + 0.318, 670, gain * 0.061, 0.25);
+    for (let i = 0; i < 40; i++) {
+      const t = (i / 40) ** 1.35;
+      drop(at + 0.025 + t * 0.45, 760 + 540 * noise() + i * 12, gain * (1 - t) * 0.052, noise() * 0.65);
+    }
+  }
+  function ratchet(at: number, pitch: number, gain: number) {
+    rush(at, 0.018, 0.94, 0.5, gain * 0.19, 0.08);
+    ring(at, 1350 * pitch, 0.032, gain * 0.14);
+    ring(at + 0.004, 470 * pitch, 0.056, gain * 0.12);
+  }
+  function mallet(at: number, hz: number, gain: number, pan = 0) {
+    ring(at, hz, 0.52, gain, pan);
+    ring(at, hz * 2.003, 0.24, gain * 0.36, pan);
+    ring(at, hz * 4.12, 0.084, gain * 0.22, -pan);
+    ring(at + 0.009, hz * 0.998, 0.43, gain * 0.27, -pan);
+  }
+  function bell(at: number, hz: number, gain: number) {
+    ring(at, hz, 0.75, gain, -0.13);
+    ring(at, hz * 1.006, 0.62, gain * 0.46, 0.23);
+    ring(at, hz * 2.72, 0.27, gain * 0.21);
+    ring(at, hz * 4.09, 0.14, gain * 0.1);
+  }
+
+  switch (sound) {
+    case 'cast':
+      ratchet(0, 0.7, 0.93);
+      rush(0.01, 0.35, 0.08, 0.49, 0.42, 0.28, -0.21);
+      ring(0.03, 610, 0.42, 0.034, -0.14, 1540);
+      for (let i = 0; i < 13; i++) ratchet(0.055 + i * 0.012 + i * i * 0.0012, 1.36 - i * 0.05, 0.41 - i * 0.019);
+      water(0.43, 0.91); // the bobber lands
+      break;
+    case 'bite':
+      drop(0, 365, 0.19, 0.12);
+      bell(0.025, 740, 0.093);
+      bell(0.146, 988, 0.105);
+      break;
+    case 'reel':
+    case 'perfect':
+      for (let i = 0; i < 5; i++) ratchet(i * 0.046 - i * i * 0.003, 0.78 + i * 0.09, 0.85 - i * 0.09);
+      ring(0.005, 167, 0.18, 0.123, 0, 110);
+      if (sound === 'perfect') {
+        mallet(0.016, 494, 0.13, -0.13);
+        mallet(0.08, 740, 0.116, 0.13);
+      }
+      break;
+    case 'hook':
+      ratchet(0, 0.55, 1);
+      ratchet(0.073, 0.85, 0.9);
+      mallet(0.075, 185, 0.18);
+      break;
+    case 'lost':
+      rush(0, 0.36, 0.45, 0.03, 0.31, 0.14);
+      for (let i = 0; i < 4; i++) drop(i * 0.11, 560 - 120 * i, 0.11 - i * 0.017, 0.15 - i * 0.1);
+      break;
+    case 'upgrade':
+      ratchet(0, 0.62, 1);
+      ratchet(0.071, 1.22, 0.76);
+      mallet(0.086, 370, 0.15);
+      bell(0.177, 1109, 0.092);
+      break;
+    case 'gift':
+      drop(0, 554, 0.16, -0.17);
+      mallet(0.07, 740, 0.14);
+      mallet(0.16, 1109, 0.11, 0.17);
+      break;
+    default: {
+      // The same little tune opens out as the catch gets bigger. Leave the first instant to the last reel click.
+      const crew = sound === 'crew';
+      const notes = crew ? [185, 277, 370, 494, 622, 740, 1109] : sound === 'treasure' ? [277, 370, 494, 622, 740, 988]
+        : sound === 'discovery' ? [370, 494, 622, 740] : [370, 494, 740];
+      water(0.05, crew ? 1.05 : 0.81);
+      mallet(0.107, crew ? 92.5 : 185, 0.165);
+      notes.forEach((f, i) => mallet(0.12 + i * (crew ? 0.105 : 0.085), f, 0.131, i % 2 ? 0.21 : -0.21));
+      if (sound !== 'catch') bell(0.17 + notes.length * 0.098, crew ? 1480 : 1109, 0.079);
+    }
+  }
+
+  // A pair of quiet, uneven reflections, and a short fade so even the longest bell ends at zero.
+  for (let i = 0; i < size; i++) {
+    const fade = Math.min(1, (size - i - 1) / 720);
+    left[i] = (left[i]! + (right[i - 1559] ?? 0) * 0.14) * fade;
+    right[i] = (right[i]! + (left[i - 2207] ?? 0) * 0.12) * fade;
+  }
+  return { left, right };
+}
