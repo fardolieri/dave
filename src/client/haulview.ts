@@ -2,12 +2,12 @@ import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { boat, model, specimen } from './haulmodels';
 import { seascape } from './haulsea';
-import type { BoatFrame } from '../core/haul';
+import { SHOW_MS, type BoatFrame, type Lift } from '../core/haul';
 
-type Vessel = BoatFrame & { key: string; name: string };
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
   age: number; storm: boolean; depth: number; boats: Vessel[];
-  prize: number; gold: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
+  prize: number; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
 };
 
 function dispose(root: T.Object3D) {
@@ -23,12 +23,35 @@ function dispose(root: T.Object3D) {
   });
 }
 
+// One burst of spray and a few glints per landing, all in the same space as the rod and float.
+function landing(lift: Lift) {
+  const group = new T.Group();
+  const fish = specimen(lift.id, lift.gold);
+  const drops = model(), glints = model();
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.4, r = 0.53 + 0.43 * Math.sin(i * 42);
+    drops.ball(i % 2 ? 0xb9ffff : 0xffffff, Math.sin(a) * r, 0.24 * Math.cos(i * 13), Math.cos(a) * r,
+      0.05, 0.09 + r * 0.06, 0.05, -Math.sin(a) * 0.78);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = 1.047 * i + 0.39;
+    const x = 1.55 * Math.cos(a), y = 1.05 * Math.sin(a);
+    for (const sign of [-1, 1]) {
+      glints.cone(i % 2 ? 0xffd340 : 0xfffce0, x, y + sign * 0.1, 0, 0.065, 0.2, 0.065, sign > 0 ? 0 : Math.PI);
+      glints.cone(0xfffce0, x + sign * 0.065, y, 0, 0.05, 0.13, 0.05, -sign * Math.PI / 2);
+    }
+  }
+  const spray = drops.finish(), stars = glints.finish();
+  group.add(fish, spray, stars);
+  return { group, fish, spray, stars, lift };
+}
+
 function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
   const hull = boat(color, v.hull, v.net);
   const tag = nameTag(v.name, mine);
-  tag.scale.multiplyScalar(0.61);
+
   const { ball, tube, finish } = model();
   ball(0xffffff, 0, 0, 0, 0.145, 0.18, 0.145);
   tube(0xf53c2b, 0, 0.16, 0, 0.119, 0.16, 0.119);
@@ -38,7 +61,7 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, cast: 0 };
+  return { group, hull, tag, bobber, line, points, v, cast: 0, catch: undefined as ReturnType<typeof landing> | undefined };
 }
 
 export function harbour(canvas: HTMLCanvasElement) {
@@ -94,6 +117,20 @@ export function harbour(canvas: HTMLCanvasElement) {
   const spray = bubbles.finish();
   scene.add(spray);
 
+  // The rays sit just behind the specimen, so its silhouette cuts through the whole burst.
+  const burst = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: 'varying vec2 p; void main(){p=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 p;
+      void main(){
+        float r=2.*length(p);
+        float a=atan(p.y,p.x);
+        float rays=smoothstep(.35,.44,sin(15.*a+.4*sin(7.*a)));
+        float fade=1.-smoothstep(.15,1.,r);
+        gl_FragColor=vec4(mix(vec3(1.,.98,.65),vec3(1.,.65,.03),r),fade*(.35+.6*rays));
+      }`,
+  }));
+  scene.add(burst);
   let trophy: ReturnType<typeof specimen> | undefined, shown = -1, gilded = false;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
   function draw(view: Picture, now: number) {
@@ -118,6 +155,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     const scale = Math.min(1.21, narrow * 1.37);
     camera.position.set(0, 4.65, 11);
     camera.lookAt(0, 2.12, 0);
+    camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
     sea.draw(t, view.storm, view.depth, w / h);
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
@@ -151,22 +189,62 @@ export function harbour(canvas: HTMLCanvasElement) {
       const side = i % 3 === 1 ? 1 : i % 3 === 2 ? -1 : 0;
       const size = scale * (mine ? 1.07 : 0.94) * (1 + v.hull * (narrow < 0.9 ? 0.01 : 0.045));
       const strain = v.pulling ? 0.14 + Math.cos(t * 3) * 0.11 : 0;
-      const x = (mine ? -1.55 : side * (2.5 + row * 0.56)) * space * (1 - strain) + Math.sin(t * 0.67 + i) * 0.13;
+      const x = (mine ? -1.55 : side * (2.78 + row * 0.56)) * space * (1 - strain) + Math.sin(t * 0.67 + i) * 0.13;
       const z = mine ? -0.5 : -5.3 - row * 5.2 - (side === 0 ? 1.64 : 0);
       hull.position.set(x, Math.sin(2 * t + i) * (view.storm ? 0.17 : 0.074), z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068);
       hull.scale.setScalar(size);
-      tag.visible = !mine && view.prize < 0;
-      tag.position.set(x, size * (v.hull ? 3.65 : 2.65), z);
-      tag.scale.setScalar(1).multiply(new T.Vector3(3.8, 0.71, 1)).multiplyScalar(Math.min(1, narrow * 1.18));
+      const lift = v.lift;
+      if (obj.catch?.lift !== lift) {
+        if (obj.catch) dispose(obj.catch.group);
+        obj.catch = lift ? landing(lift) : undefined;
+        if (obj.catch) group.add(obj.catch.group);
+      }
+      const tagY = Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
+      tag.visible = !mine && (view.prize < 0 || !!lift);
+      tag.position.set(x, tagY, z);
+      tag.scale.set(5.2, 0.975, 1).multiplyScalar(Math.min(1.2, narrow * 1.38));
       const wake = sea.wakes[i];
       if (wake) wake.set(x, z, size);
+      const floatX = x + (x > 0 ? -1 : 1) * size * 3.04;
+      if (obj.catch) {
+        const { fish, spray, stars, lift } = obj.catch;
+        const age = Math.max(0, now - lift.at) / 1000;
+        const jump = Math.min(1, age / 0.69);
+        const fly = 1 - (1 - jump) ** 2;
+        const k = Math.min(1, narrow * 1.16) * T.MathUtils.clamp((SHOW_MS / 1000 - age) / 0.29, 0, 1);
+        const start = lift.id >= 25 ? whirl : new T.Vector3(floatX, 0, z + 0.93);
+        const high = Math.min(4.4, tagY + 1.54 * Math.min(1, narrow * 1.4));
+        // The chart and salvage control are fixed in screen pixels. Check the landing spot in that
+        // space before animating the jump, especially for the middle boat and a phone on its side.
+        const spot = fish.position.set(x + side * 0.39 * space, high, z + 0.48).project(camera);
+        const top = h <= 235 ? 41 : view.salvage ? h <= 400 ? 94 : 114 : h <= 400 ? 50 : 59;
+        if (Math.abs(spot.x) * w / 2 < 105 + h * 0.11) {
+          spot.y = Math.min(spot.y, 1 - 2 * Math.min(0.43, top / h + 0.09));
+        }
+        spot.unproject(camera);
+        tag.position.y = Math.min(tagY, spot.y - 1.36 * k);
+        fish.position.y += 0.105 * Math.sin(age * 5);
+        fish.position.lerp(start, 1 - fly);
+        fish.position.y += 0.72 * Math.sin(Math.PI * jump);
+        fish.rotation.set(0.12, -0.29 + Math.PI * 2 * fly + Math.sin(age * 3) * 0.22, 0.14 * Math.sin(age * 6));
+        fish.scale.setScalar(k);
+        const splash = Math.min(1, age / 0.77);
+        spray.visible = splash < 1;
+        spray.position.copy(start);
+        spray.position.y += 5 * size * splash * (1 - splash);
+        spray.scale.setScalar(size * (0.25 + 1.14 * splash));
+        stars.visible = age > 0.37;
+        stars.position.copy(fish.position);
+        stars.scale.setScalar(k * (0.96 + 0.06 * Math.sin(age * 7)));
+        stars.rotation.z = 0.15 * Math.sin(age * 4);
+      }
       const target = v.cast || v.pulling ? 1 : 0;
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
       line.visible = bobber.visible = obj.cast > 0;
       if (line.visible) {
         const tip = hull.localToWorld(new T.Vector3(2.04, 2.14, 0.22));
-        const end = v.pulling ? whirl : new T.Vector3(x + (x > 0 ? -1 : 1) * size * 3.04, 0.08 + Math.sin(t * 3) * 0.076, z + 0.93);
+        const end = v.pulling ? whirl : new T.Vector3(floatX, 0.08 + Math.sin(t * 3) * 0.076, z + 0.93);
         bobber.position.lerpVectors(tip, end, obj.cast);
         bobber.position.y += Math.sin(obj.cast * Math.PI) * 1.28;
         for (let j = 0; j < points.length; j++) {
@@ -182,6 +260,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       trophy = shown < 0 ? undefined : specimen(shown, gilded);
       if (trophy) scene.add(trophy);
     }
+    burst.visible = !!trophy && view.fresh;
     if (trophy) {
       const f = Math.min(1, view.raised / 0.67);
       const big = shown >= 25;
@@ -189,9 +268,19 @@ export function harbour(canvas: HTMLCanvasElement) {
         view.tank ? 2.65 : -0.5 + 2.84 * f + 0.82 * Math.sin(f * Math.PI), view.tank ? 1 : 1.5);
       trophy.position.y += Math.sin(t * 3) * 0.12;
       trophy.rotation.set(0.08, view.tank ? view.rotation + t * 0.42 : -0.39 + f * 2 * Math.PI, 0.12 * Math.sin(t * 4));
-      trophy.scale.setScalar((view.tank ? 1.48 : big ? 1.54 : 0.83) * Math.min(1, narrow * 1.4));
+      trophy.scale.setScalar((view.tank ? 1.48 : big ? 1.54 : view.fresh ? 1.04 : 0.83) * Math.min(1, narrow * 1.4));
+      if (burst.visible) {
+        burst.position.copy(trophy.position);
+        burst.position.z -= 0.48;
+        burst.quaternion.copy(camera.quaternion);
+        burst.rotateZ(view.raised * 0.41);
+        burst.scale.setScalar(trophy.scale.x * (4.4 + Math.sin(f * Math.PI) * 1.6) * f);
+      }
     }
     renderer.render(scene, camera);
   }
-  return { draw, close() { dispose(scene); renderer.dispose(); } };
+  function catches() {
+    return [...fleet.values()].flatMap(o => o.group.visible && o.catch ? [o.catch.lift.id] : []);
+  }
+  return { draw, catches, close() { dispose(scene); renderer.dispose(); } };
 }

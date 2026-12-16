@@ -108,6 +108,8 @@ export function tideAt(elapsedMs: number, start: number) {
 
 export type BoatFrame = {
   hull: number; net: number; cast: boolean; pin: number; best: number; caught: number; pulling: boolean;
+  // Older boats send just the species. The count distinguishes two landings of the same fish.
+  landing?: number; gold?: boolean;
   tide: number; pulls: [string, number][];
 };
 const between = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -117,7 +119,45 @@ export function parseBoat(raw: unknown): BoatFrame | null {
   try { f = JSON.parse(raw); } catch { return null; }
   if (!f || !between(f.hull, 0, 4) || !between(f.net, 0, 8) || typeof f.cast !== 'boolean' || typeof f.pulling !== 'boolean'
     || !between(f.pin, -1, SPECIES.length - 1) || !between(f.best, 0, Number.MAX_SAFE_INTEGER)
+    || (f.landing !== undefined && !between(f.landing, 0, Number.MAX_SAFE_INTEGER))
+    || (f.gold !== undefined && typeof f.gold !== 'boolean')
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   return f;
+}
+
+export const SHOW_MS = 3600;
+export type Lift = { id: number; gold: boolean; at: number };
+
+// The game link is unordered. Remember the last landing even after its model goes away, until the boat leaves.
+export function crewCatches() {
+  const active = new Map<string, Lift>();
+  const seen = new Map<string, number>();
+  let wreck = -1;
+  function report(key: string, f: Pick<BoatFrame, 'landing' | 'caught' | 'gold' | 'tide'>, now: number) {
+    if (f.landing === undefined) {
+      // An older boat marks the end of its catch with -1.
+      if (seen.get(key) === f.caught) return;
+      seen.set(key, f.caught);
+      if (f.caught < 0) return;
+    } else {
+      if (f.caught < 0 || f.landing <= (seen.get(key) ?? -1)) return;
+      seen.set(key, f.landing);
+    }
+    if (depthOf(f.caught) === 5) {
+      if (f.tide <= wreck) return;
+      wreck = f.tide;
+    }
+    active.set(key, { id: f.caught, gold: !!f.gold, at: now });
+  }
+  function won(tide: number) {
+    // All contributors send the same prize. Our own celebration takes over, even if we cast again right away.
+    wreck = tide;
+    for (const [k, lift] of active) if (depthOf(lift.id) === 5) active.delete(k);
+  }
+  function leave(key: string) { seen.delete(key); active.delete(key); }
+  function expire(now: number) {
+    for (const [k, lift] of active) if (now - lift.at >= SHOW_MS) active.delete(k);
+  }
+  return { active, report, won, leave, expire };
 }

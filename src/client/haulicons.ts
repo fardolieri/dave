@@ -1,0 +1,20 @@
+// The same brass and enamel as the boats. All the marks fit a 24 by 24 square.
+const shapes = {
+  yard: '<circle cx="12" cy="5" r="3" fill="#ffbf35"/><path d="M12 8v13M7 10h10M2 14q2 6 10 7 8-1 10-7M2 18v-4l4 1m12 0 4-1v4"/>',
+  book: '<path fill="#ffc34e" d="M4 5q0-2 2-2h13v15H6q-2 0-2 2z"/><path fill="#fff5ce" d="M19 18H6a2 2 0 0 0 0 4h13"/><path stroke="#79441f" d="M8 4v13"/><path stroke="#147488" fill="#56f4e3" d="M12 3h4v8l-2-2-2 2z"/>',
+  crew: '<circle cx="17.5" cy="8" r="3" fill="#ffbd37"/><path fill="#ffbd37" d="M14 13q8-2 8 6h-5"/><circle cx="8.5" cy="7" r="4" fill="#63dfce"/><path fill="#63dfce" d="M1 20q0-7 7.5-7T16 20z"/>',
+  map: '<path fill="#5edbc9" d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3z"/><path d="M9 3v15m6 3V6"/><path fill="#ffbd36" stroke="#80411a" d="M12 5l4.8 7-4.8 4-4.8-4z"/>',
+  coin: '<circle fill="#ffb11b" stroke="#fff1a7" cx="12" cy="12" r="10"/><circle fill="#ffda50" stroke="#d97d18" cx="12" cy="12" r="7"/><path fill="#b4651e" stroke="none" d="M12 6.5 16 12l-4 5.5L8 12z"/>',
+  hook: '<circle cx="16" cy="4" r="2.5"/><path d="M16 7v7a6.5 6.5 0 0 1-13 0v-4l4 4"/>',
+  fish: '<path fill="currentColor" stroke="none" d="M7 12Q15-1 23 12 15 25 7 12L1 18Q3 12 1 6z"/><circle cx="17" cy="11" r="1.45" stroke="none" fill="#173c49"/>',
+  wreck: '<path fill="#ffb34e" d="M2 10h20v10H2zM2 10Q2 4 6 4h12q4 0 4 6z"/><path d="M6 4v16M18 4v16"/><rect fill="#fff4be" x="10" y="9" width="4" height="5" rx="1"/>',
+  star: '<path fill="#ffda55" d="m12 1 3.1 7 7.5.8-5.6 5.3 1.5 7.5-6.5-3.8-6.5 3.8L7 14.1 1.4 8.8 9 8z"/>',
+};
+export function icon(shape: keyof typeof shapes) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'haul-icon');
+  svg.innerHTML = shapes[shape];
+  return svg;
+}

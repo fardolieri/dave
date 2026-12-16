@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, claim, collect, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SPECIES, TARGET, tideAt, total, type Gear } from '../src/core/haul';
+import { addPull, buy, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, type Gear } from '../src/core/haul';
 import { parseSkipper } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -74,10 +74,45 @@ describe('HAUL', () => {
     expect(claim(back, 'abcdefgh/2')).toBe(true);
   });
 
+  it('shows a catch through a recast, without replaying repeated or late landings', () => {
+    const crew = crewCatches();
+    const fish = { tide: 0, landing: 2, caught: 1, gold: true };
+    crew.report('a', fish, 0);
+    crew.report('a', { ...fish, caught: -1 }, 200);
+    crew.report('a', fish, 300);
+    crew.report('a', { ...fish, landing: 1, caught: 3 }, 400);
+    expect(crew.active.get('a')).toEqual({ id: 1, gold: true, at: 0 });
+    crew.expire(SHOW_MS);
+    crew.report('a', fish, SHOW_MS + 1);
+    expect(crew.active.size).toBe(0);
+    crew.report('a', { ...fish, landing: 3 }, SHOW_MS + 2);
+    expect(crew.active.get('a')?.at).toBe(SHOW_MS + 2);
+    crew.leave('a');
+    crew.report('a', { ...fish, landing: 1 }, SHOW_MS + 3);
+    expect(crew.active.get('a')?.at).toBe(SHOW_MS + 3);
+  });
+
+  it('shows shared salvage once even with older boats and a late report after our win', () => {
+    const crew = crewCatches();
+    const prize = { tide: 1, caught: 25 };
+    crew.report('a', prize, 10);
+    crew.report('b', prize, 20);
+    crew.report('c', { tide: 1, caught: 3 }, 30);
+    expect(crew.active.size).toBe(2);
+    crew.won(1);
+    crew.report('d', prize, 1000);
+    expect([...crew.active.keys()]).toEqual(['c']);
+    crew.report('d', { tide: 2, caught: 26 }, 101000);
+    expect(crew.active.get('d')?.id).toBe(26);
+  });
+
   it('rejects bad frames before the renderer or the logbook sees them', () => {
     const f = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
-    for (const bad of [{ pin: SPECIES.length }, { hull: -1 }, { pulls: [null] }, { pulls: [['a', 9]] }, { net: 1.5 }, { tide: '1' }]) {
+    const landed = { ...f, landing: 12, gold: true };
+    expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
+    for (const bad of [{ gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
+      { pin: SPECIES.length }, { hull: -1 }, { pulls: [null] }, { pulls: [['a', 9]] }, { net: 1.5 }, { tide: '1' }]) {
       expect(parseBoat(JSON.stringify({ ...f, ...bad }))).toBeNull();
     }
   });

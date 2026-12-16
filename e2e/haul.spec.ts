@@ -1,4 +1,5 @@
 import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
+import { SPECIES } from '../src/core/haul';
 import { parseSkipper } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -46,7 +47,7 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
       const act = tile(f).locator('.haul-action');
       if (await act.textContent() !== 'Haul!') return 'done';
       if (f === b) await act.tap(); else await act.click();
-      return 'pulling';
+      return await act.textContent() === 'Haul!' ? 'pulling' : 'done';
     }, { intervals: [400], timeout: 18000 }).toBe('done');
     if (f === a) {
       await expect(button(a, 'Holding')).toBeVisible();
@@ -80,23 +81,49 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
 
 test('HAUL: cast and reel with Space, a friend can collect the displayed catch', async ({ crowd }) => {
   const a = await crowd.open('Alice');
-  const b = await crowd.open('Bob');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
   warnings(a); warnings(b);
   await a.join();
   await b.join();
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(a, 'Crew 2')).toBeVisible();
+  const catches = () => b.page.evaluate(() =>
+    (window as unknown as { __daveHaulCatches: () => number[] | null }).__daveHaulCatches());
+  await expect(button(b, 'Crew 2')).toBeVisible();
+  const webgl = (await catches()) !== null;
   await tile(a).locator('.bonk').focus();
   await a.page.keyboard.press('Space');
   await expect(button(a, 'Reel')).toBeVisible();
   await shot(a, 'reel');
-  await expect.poll(async () => {
-    const n = (await saved(a)).landed;
-    if (!n) await a.page.keyboard.press('Space');
-    return n;
-  }, { intervals: [450], timeout: 14000 }).toBe(1);
-  await shot(a, 'catch');
-  await tile(b).click();
+  // Start watching both screens before the final pull. On a software renderer a slow screenshot or
+  // a round trip to the other browser can outlast the reveal.
+  const [shown] = await Promise.all([
+    b.page.waitForFunction(() => {
+      const fish = (window as unknown as { __daveHaulCatches: () => number[] | null }).__daveHaulCatches();
+      return fish === null ? document.querySelector('.haul-friend')?.textContent : fish.length ? fish : false;
+    }).then(async handle => {
+      await shot(b, 'friend-catch');
+      return handle.jsonValue();
+    }),
+    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'catch')),
+    expect.poll(async () => {
+      if (!(await saved(a)).landed) await a.page.keyboard.press('Space');
+      return (await saved(a)).landed;
+    }, { intervals: [450], timeout: 14000 }).toBe(1),
+  ]);
+  const id = (await saved(a)).best.findIndex(n => !!n);
+  if (webgl) expect(shown).toEqual([id]);
+  else expect(shown).toContain(SPECIES[id]![0]);
+  await button(a, 'Logbook').click();
+  const entry = tile(a).locator('.haul-row.unseen');
+  await expect(entry).toContainText(SPECIES[id]![0]);
+  await entry.click();
+  await button(a, 'Back').click();
+  await expect(entry).toHaveCount(0);
+  if (webgl) await expect.poll(catches).toEqual([]);
   await button(b, 'Crew 2').click();
   await button(b, /Collect/).click();
   const copy = await saved(b);
