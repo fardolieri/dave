@@ -1,10 +1,11 @@
 import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
+import { FINISH, gateAt } from '../src/core/hauldive';
 import { SPECIES } from '../src/core/haul';
 import { parseSkipper } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
-const saved = async (f: Friend) => parseSkipper(await f.page.evaluate(() => localStorage.getItem('dave.haul')));
+const saved = async (f: Friend) => parseSkipper(await f.page.evaluate(() => localStorage.getItem('dave.haulVoyage')));
 const shots = process.env['E2E_SHOTS'];
 async function shot(f: Friend, name: string) {
   if (shots) await tile(f).screenshot({ path: `${shots}/${name}.png` });
@@ -16,6 +17,17 @@ function warnings(f: Friend) {
 }
 // Hold the tide while the two browsers take turns. The meter and the cast below use real time.
 const tide = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(33000));
+
+// Watch the same painted target as the player. A round trip to the test process can take longer than
+// the whole green window on a software renderer. Leave each sweep alone after one press.
+async function aim(f: Friend, action: string) {
+  await f.page.waitForFunction(action => {
+    const button = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (button.textContent !== action) return true;
+    if (document.querySelector('.haul-gauge.in-zone')) button.click();
+    return button.textContent !== action;
+  }, action, { timeout: 20000 });
+}
 
 test('HAUL: a phone and a desktop reel together, keep the same discovery and cannot collect it twice', async ({ crowd }) => {
   const a = await crowd.open('Alice');
@@ -43,12 +55,7 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
   await shot(a, 'tow');
   // One boat can pull no further than six. See that same six on the other screen before it pulls too.
   for (const f of [a, b]) {
-    await expect.poll(async () => {
-      const act = tile(f).locator('.haul-action');
-      if (await act.textContent() !== 'Haul!') return 'done';
-      if (f === b) await act.tap(); else await act.click();
-      return await act.textContent() === 'Haul!' ? 'pulling' : 'done';
-    }, { intervals: [400], timeout: 18000 }).toBe('done');
+    await aim(f, 'Haul!');
     if (f === a) {
       await expect(button(a, 'Holding')).toBeVisible();
       await expect(button(b, /Let go · 6\/10/)).toBeVisible();
@@ -109,10 +116,7 @@ test('HAUL: cast and reel with Space, a friend can collect the displayed catch',
       return handle.jsonValue();
     }),
     expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'catch')),
-    expect.poll(async () => {
-      if (!(await saved(a)).landed) await a.page.keyboard.press('Space');
-      return (await saved(a)).landed;
-    }, { intervals: [450], timeout: 14000 }).toBe(1),
+    aim(a, 'Reel'),
   ]);
   const id = (await saved(a)).best.findIndex(n => !!n);
   if (webgl) expect(shown).toEqual([id]);
@@ -150,7 +154,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   warnings(a);
   await a.join();
   await a.page.evaluate(() => localStorage.setItem('dave.haul', JSON.stringify({
-    net: 8, hull: 3, paid: Date.now() - 3 * 3600000, best: [...Array(32).fill(0), 12], landed: 1,
+    net: 8, hull: 3, paid: Date.now() - 3 * 3600000, best: [...Array(42).fill(0), 12], landed: 1,
   })));
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, /Ember Rift/)).toBeVisible();
@@ -162,6 +166,17 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await button(a, 'Back').click();
   await button(a, 'Shipyard').click();
   await shot(a, 'yard');
+  await expect(button(a, /Boat · 3/)).toBeDisabled();
+  await button(a, 'Back').click();
+  await button(a, 'Leave game').click();
+  await a.page.evaluate(() => {
+    const key = 'dave.haulVoyage';
+    const boat = JSON.parse(localStorage.getItem(key)!);
+    boat.best.splice(15, 4, 17, 18, 19, 20);
+    localStorage.setItem(key, JSON.stringify(boat));
+  });
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await button(a, 'Shipyard').click();
   await button(a, /Boat · 3/).click();
   await button(a, 'Back').click();
   await button(a, /Midnight Trench/).click();
@@ -174,7 +189,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await shot(a, 'trench');
   const boat = await saved(a);
   expect(boat.hull).toBe(4);
-  expect(boat.best[32]).toBe(12);
+  expect(boat.best[42]).toBe(12);
   expect(boat.coins).toBeGreaterThanOrEqual(98400);
   expect(boat.coins).toBeLessThan(108000);
 });
@@ -215,4 +230,81 @@ test('regression: HAUL keeps its button lettering and corners in every room them
   await shot(a, 'grove-phone');
   expect(changed).toEqual([]);
   for (const b of await controls.all()) expect(await b.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test('HAUL: a beta skipper starts over once and friends can see the badge and dive together', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.evaluate(() => localStorage.setItem('dave.haul', '{"hull":4,"coins":70000,"landed":80,"net":8}'));
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
+  expect(await saved(a)).toMatchObject({ hull: 0, coins: 0, net: 0, landed: 0 });
+  await tile(b).tap();
+  await expect(button(b, 'Crew 2')).toBeVisible();
+  await button(b, 'Crew 2').tap();
+  await expect(tile(b).locator('.haul-row .haul-beta')).toHaveText('★ Beta tester');
+  await button(b, 'Back').tap();
+  // Hold the room clock while both browsers steer. The round otherwise ends during a software readback.
+  await needHooks(a);
+  await needHooks(b);
+  const age = (ms: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), ms)));
+  await age(1000);
+  await button(a, 'Dive').click();
+  await button(b, 'Join dive').tap();
+  await expect(tile(b).locator('.haul-reef')).toBeVisible();
+  await a.page.keyboard.press('ArrowLeft');
+  await expect(button(a, 'Left')).toHaveClass(/here/);
+  await button(b, 'Right').tap();
+  await expect(button(b, 'Right')).toHaveClass(/here/);
+  await age(1000 + gateAt(0) - 700);
+  await Promise.all([shot(a, 'reef'), shot(b, 'reef-phone')]);
+  // Hit a ring together, see the shared bonus, then leave early on just one screen.
+  await Promise.all([a,b].map(f => tile(f).locator('.haul-lane.target').click()));
+  await age(1000 + gateAt(0));
+  for (const f of [a,b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
+  await button(b, 'Surface').tap();
+  await age(1000 + FINISH);
+  await expect(button(a, 'Cast')).toBeVisible();
+  expect((await saved(a)).coins).toBe(2);
+  expect((await saved(b)).coins).toBe(0);
+  await button(a, 'Leave game').click();
+  expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haul')!).hull)).toBe(4);
+  await tile(a).click();
+  await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
+  expect((await saved(a)).coins).toBe(2);
+});
+
+// A repeatable real-time playthrough for judging the pace on a particular device. The bot uses only
+// visible controls. Keep the results and frames with HAUL_PLAYTEST=1 E2E_SHOTS=<dir>.
+if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  warnings(a);
+  await a.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await button(a, 'Dive').click();
+  await a.page.evaluate(() => {
+    function turn() {
+      if (document.querySelector('.haul-reef[hidden]')) return;
+      document.querySelector<HTMLButtonElement>('.haul-lane.target:not(.here)')?.click();
+      requestAnimationFrame(turn);
+    }
+    turn();
+  });
+  for (const n of [1, 2, 3]) {
+    await a.page.waitForTimeout(4300);
+    await shot(a, 'dive-' + n);
+  }
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await shot(a, 'surfaced');
+  await button(a, 'Challenge').click();
+  await expect(button(a, 'Reel')).toBeVisible();
+  await Promise.all([
+    aim(a, 'Reel'),
+    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'guardian')),
+  ]);
+  expect((await saved(a)).best[30]).toBeGreaterThan(0);
 });

@@ -4,7 +4,7 @@ import { SPECIES } from '../core/haul';
 
 const ink = 0x14283d, cream = 0xfff1ca, brass = 0xffb42e, red = 0xed493b, teak = 0xb86737;
 const pi = Math.PI;
-export function model() {
+export function model(detail = 1) {
   const pos: number[] = [], rgb: number[] = [];
   function part(geo: T.BufferGeometry, color: number, x: number, y: number, z: number, w: number, h: number, d: number, roll = 0, yaw = 0, pitch = 0) {
     geo.scale(w, h, d).rotateX(pitch).rotateZ(roll).rotateY(yaw).translate(x, y, z);
@@ -18,7 +18,7 @@ export function model() {
   }
   type Args = [color: number, x: number, y: number, z: number, w: number, h: number, d: number, roll?: number, yaw?: number, pitch?: number];
   const box = (...a: Args) => part(new T.BoxGeometry(), ...a);
-  const ball = (...a: Args) => part(new T.IcosahedronGeometry(1, 1), ...a);
+  const ball = (...a: Args) => part(new T.IcosahedronGeometry(1, detail), ...a);
   const cone = (...a: Args) => part(new T.ConeGeometry(1, 1, 8), ...a);
   const tube = (...a: Args) => part(new T.CylinderGeometry(1, 1, 1, 12), ...a);
   function finish() {
@@ -97,7 +97,36 @@ export function specimen(id: number, gold = false) {
   const [, shape, tint] = SPECIES[id]!;
   const c = gold ? 0xffbe24 : tint;
   const { ball, box, cone, tube, finish } = model();
-  if (shape === 'chest') {
+  if (shape === 'phoenix' || shape === 'crown' || shape === 'dragon') {
+    const ice = shape === 'crown', bird = shape === 'phoenix';
+    const trim = ice ? 0xefffff : gold ? cream : id === 34 ? 0x65fff8 : 0xffc448;
+    // A curling spine, swept fins and a fan of flight feathers.
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12, r = .36 - .28 * t;
+      const x = .34 - t * 1.55, y = .18 - .52 * Math.sin(t * 3.9);
+      ball(c, x, y, 0, r, r, r);
+      if (i % 2 === 0) cone(trim, x, y + r, 0, r * .42, r * 1.42, r * .35, .43);
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const f = i / 5;
+        ball(i % 2 ? trim : c, -.15 - f * .46, .38 - f * .57, side * (.62 + f * .23),
+          .21, bird ? 1.14 - f * .53 : .77 - f * .34, .11, .55 + f * .92, .23 * side, side * .78);
+      }
+      cone(trim, .45, .87, side * .18, .094, .61, .095, .49, 0, side * .26);
+      ball(cream, .78, .52, .265 * side, .129, .141, .079);
+      ball(ink, .82, .53, .315 * side, .075, .091, .043);
+      ball(0xffffff, .84, .56, .35 * side, .023, .026, .02);
+      ball(trim, -1.23, .56 + side * .15, .12 * side, .33, .093, .14, -side * .66);
+    }
+    ball(c, .64, .48, 0, .42, .37, .334);
+    if (bird) cone(trim, 1.08, .42, 0, .16, .43, .14, -1.79);
+    else ball(trim, .95, .34, 0, .31, .135, .245);
+    if (ice) for (let i = -2; i <= 2; i++) cone(trim, .68 + .106 * i, .97, 0, .083, .66 - .14 * Math.abs(i), .1, -i * .22);
+    else if (!bird) for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
+      ball(trim, 1.12 + .27 * Math.sin(i * .49), .33 - i * .082, side * (.19 + .038 * i), .035, .066, .035);
+    }
+  } else if (shape === 'chest') {
     box(teak, 0, 0, 0, 1.65, 0.97, 1);
     tube(teak, 0, 0.46, 0, 0.51, 1.61, 0.51, pi / 2);
     for (const x of [-0.63, 0.63]) {
@@ -181,4 +210,52 @@ export function specimen(id: number, gold = false) {
     }
   }
   return finish();
+}
+
+// A passing whale, built around a flexing spine. Bend the flukes with the tail and let the long
+// pectoral fins roll independently. The same animal passes above the reef when you dive.
+export function skywhale() {
+  const m = model();
+  const blue = 0x244083, rim = 0x49ffef, belly = 0xc3ebff;
+  m.ball(blue, .7, 0, 0, 3.6, 1.48, 1.31);
+  m.ball(belly, .96, -.47, 0, 3.31, 1.13, 1.27);
+  m.ball(blue, 2.08, .14, 0, 2.26, 1.12, 1.25);
+  for (let i = 0; i < 10; i++) {
+    const r = 1.23 - .099 * i;
+    m.ball(blue, -1.3 - i * .42, .16, 0, r * 1.45, r, r * .93);
+  }
+  for (const side of [-1, 1]) {
+    m.ball(blue, -5.53, .16, side * 1.06, .69, .18, 1.74, 0, -side * .52);
+    m.ball(rim, -5.8, .14, side * 1.23, .42, .165, 1.53, 0, -side * .61);
+    m.ball(0x1465a4, -.26, -.44, side * 2.02, .78, .23, 2.39, .17, -side * .89, side * .14);
+    m.ball(rim, -.69, -.48, side * 2.12, .48, .18, 2.18, .17, -side * .94, side * .14);
+    m.ball(ink, 2.39, .09, side * 1.21, .24, .24, .13);
+    m.ball(brass, 2.39, .09, side * 1.29, .156, .156, .089);
+    m.ball(ink, 2.42, .1, side * 1.34, .095, .1, .06);
+    m.ball(0xffffff, 2.47, .16, side * 1.39, .048, .052, .022);
+    for (let i = 0; i < 21; i++) {
+      const t = i / 20, x = 1.94 - t * 6.7;
+      const z = x > -1 ? 1.31 - .064 * (x - .7) ** 2 : 1.17 - (-1 - x) * .224;
+      const r = i % 4 === 0 ? .127 : .067;
+      m.ball(i % 4 ? rim : 0xffe78e, x, .36 + .14 * Math.cos(i * .49), z * side, r, r, r);
+    }
+    for (let i = 0; i < 5; i++) m.ball(0x709dcc, 1.61 + i * .34, -.93, side * (.99 - i * .07), .045, .48, .053, -.47);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = .76 - i * .52, r = 1.49 - i * i * .015;
+    m.cone(i % 2 ? 0x4089cf : rim, x, r, 0, .39, .59 + .4 * Math.sin(i * .52), .18, .62);
+  }
+  const mesh = m.finish();
+  const pos = mesh.geometry.getAttribute('position');
+  const rest = pos.array.slice();
+  function swim(t: number) {
+    for (let i = 0; i < pos.count; i++) {
+      const x = rest[3 * i]!, z = rest[3 * i + 2]!;
+      const bend = Math.max(0, -x - .8);
+      const fin = Math.max(0, Math.abs(z) - 1.28);
+      pos.setY(i, rest[i * 3 + 1]! + Math.sin(t * 2.5 + x * .49) * bend * bend * .051 + fin * .44 * Math.sin(t * 2.2));
+    }
+    pos.needsUpdate = true;
+  }
+  return { mesh, swim };
 }

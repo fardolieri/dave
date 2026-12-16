@@ -1,5 +1,7 @@
 // The same brass and enamel as the boats. All the marks fit a 24 by 24 square.
 const shapes = {
+  manta: '<path fill="#72ffe9" d="M1 4q6 0 11 4 5-4 11-4L17 14l-5 3-5-3z"/><path d="M12 17v5M10 8V5m4 3V5"/>',
+  pearl: '<path fill="#ffce65" d="M12 1 21 12 12 23 3 12z"/><path d="m8 12 4-5"/>',
   yard: '<circle cx="12" cy="5" r="3" fill="#ffbf35"/><path d="M12 8v13M7 10h10M2 14q2 6 10 7 8-1 10-7M2 18v-4l4 1m12 0 4-1v4"/>',
   book: '<path fill="#ffc34e" d="M4 5q0-2 2-2h13v15H6q-2 0-2 2z"/><path fill="#fff5ce" d="M19 18H6a2 2 0 0 0 0 4h13"/><path stroke="#79441f" d="M8 4v13"/><path stroke="#147488" fill="#56f4e3" d="M12 3h4v8l-2-2-2 2z"/>',
   crew: '<circle cx="17.5" cy="8" r="3" fill="#ffbd37"/><path fill="#ffbd37" d="M14 13q8-2 8 6h-5"/><circle cx="8.5" cy="7" r="4" fill="#63dfce"/><path fill="#63dfce" d="M1 20q0-7 7.5-7T16 20z"/>',

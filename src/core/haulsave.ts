@@ -17,3 +17,18 @@ export function parseSkipper(raw: string | null): Skipper {
     wrecks: Array.isArray(s?.wrecks) ? s.wrecks.slice(-64).filter(k => typeof k === 'string' && k.length <= 32) : [],
   };
 }
+
+// Keep the first release's save untouched. Only the first launch of this version awards the badge.
+export function voyage(old: Skipper) {
+  const beta = old.hull === 4;
+  return { ...beta ? parseSkipper(null) : old, beta };
+}
+
+export function parseVoyage(raw: string | null) {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw);
+    if (typeof data?.beta === 'boolean') return { ...parseSkipper(raw), beta: data.beta };
+  } catch { /* use the old boat */ }
+  return null;
+}

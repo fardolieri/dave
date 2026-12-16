@@ -1,6 +1,6 @@
 // The sky and the waves share a sun. Work in display colours here, as on a painted backdrop.
 import * as T from 'three';
-import { model } from './haulmodels';
+import { model, skywhale } from './haulmodels';
 
 const noise = `
   uniform float t, night, storm, dusk;
@@ -37,6 +37,11 @@ export function seascape(scene: T.Scene, software: boolean) {
       vec2 p = ray.xy*vec2(160.,200.);
       float star = hash(floor(p));
       col += night*step(.977,star)*(1.-smoothstep(.0,.22,length(fract(p)-.5)))*(.7+.3*sin(t+star*171.));
+      // Folds of aurora behind the cloud deck.
+      float ribbon=.084+.04*sin(ray.x*12.+t*.18)+.017*cos(ray.x*26.-t*.21);
+      float curtain=exp(-abs(y-ribbon)*19.)*smoothstep(ribbon-.013,ribbon+.01,y);
+      col+=mix(vec3(.12,.95,.77),vec3(.72,.15,.98),.5+.5*sin(ray.x*11.+t*.25))
+        *curtain*(.44+.56*noise2(vec2(ray.x*154.-t*.37,y*3.)))*night;
       vec3 light = mix(vec3(1.,.77,.34),vec3(.47,.92,1.),night);
       col += light*(.47*exp(-l*10.)+.65*exp(-l*27.));
       col = mix(col, mix(vec3(1.,1.,.91),vec3(.85,1.,1.),night),1.-smoothstep(.036,.038,l));
@@ -89,6 +94,8 @@ export function seascape(scene: T.Scene, software: boolean) {
             col+=vec3(.59,1.,1.)*(1.-smoothstep(.01,.1,abs(r-1.-.1*sin(t*2.+r*3.))))*smoothstep(.29,.64,b);
           }
         }
+        float band=.07*sin(p.x*1.1+t*.18)+.16*b;
+        col+=vec3(.07,.38,.28)*night*depth*smoothstep(.04,.21,band);
         col=mix(col,mix(vec3(.67,.86,.92),vec3(.14,.23,.38),max(night,storm)),smoothstep(27.,93.,dist));
         gl_FragColor=vec4(col,1.);
       }`,
@@ -160,10 +167,33 @@ export function seascape(scene: T.Scene, software: boolean) {
   const shower = new T.LineSegments(rain, new T.LineBasicMaterial({ color: 0xb9edff, transparent: true, opacity: 0.48 }));
   scene.add(shower);
   const colors = [0x0cafbc, 0x09958c, 0x559ecc, 0x625692, 0x14408c];
+  const whale = skywhale();
+  const foam = model();
+  for (let i = 0; i < 87; i++) {
+    const a = i * 2.4, r = 1.7 + 1.02 * Math.sin(i * 35);
+    const h = Math.sin(i * 46) * 1.84;
+    foam.ball(i % 3 ? 0xd7fffc : 0x63ecef, Math.cos(a) * r, h, Math.sin(a) * r, .074, .2, .084, -.44 * Math.cos(a));
+  }
+  const splash = foam.finish();
+  scene.add(whale.mesh, splash);
   const blue = new T.Color(0x22355a);
   return {
     wakes: u.wakes.value,
     draw(t: number, storm: boolean, depth: number, aspect: number) {
+      const leap = t % 48;
+      const f = T.MathUtils.clamp((leap - 1.2) / 8.6, 0, 1);
+      const x = (f - .5) * 27;
+      whale.mesh.visible = leap < 10;
+      if (whale.mesh.visible) {
+        whale.swim(t);
+        whale.mesh.position.set(x, -6.8 + 11.6 * 4 * f * (1 - f), -16 - Math.sin(Math.PI * f) * 3);
+        whale.mesh.rotation.set(.24 * Math.sin(t), -.22, Math.atan(1.72 * (1 - 2 * f)));
+        whale.mesh.scale.setScalar(Math.min(1.31, .75 + aspect * .39));
+      }
+      const pulse = (leap - (f < .5 ? 2 : 7.3)) / 2.5;
+      splash.visible = pulse > 0 && pulse < 1;
+      splash.position.set(f < .5 ? -9 : 9, Math.sin(pulse * Math.PI) * 2 - .82, -17);
+      splash.scale.setScalar(.54 + pulse * 1.4);
       island.visible = lamp.visible = depth <= 1;
       ranges.forEach((range, i) => { range.visible = i + 1 === depth; });
       const sun = Math.cos(t * Math.PI / 130);

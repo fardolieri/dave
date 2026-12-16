@@ -1,8 +1,9 @@
 // HAUL. The sea keeps the Room's time. Each skipper keeps their own boat and the fish they have seen.
 import type { Skipper } from './haulsave';
+import { GATES, type Diver } from './hauldive';
 import { isWho } from './rounds';
 
-export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage'];
+export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage', 'Guardians'];
 export const BOATS = ['Dinghy', 'Cutter', 'Trawler', 'Icebreaker', 'Leviathan'];
 export const GEAR = {
   hull: { name: 'Boat', cost: [90, 460, 2100, 9600] },
@@ -12,7 +13,13 @@ export const GEAR = {
 };
 export type Gear = keyof typeof GEAR;
 export const income = (s: Skipper) => [0, 6, 18, 36, 72, 144, 276, 498, 900][s.net]!;
-export const zoneWidth = (s: Skipper, boosted = false) => 0.26 + 0.045 * s.reel + (boosted ? 0.20 : 0);
+export const zoneWidth = (s: Skipper, boosted = false) => 0.31 + 0.024 * s.reel + (boosted ? 0.14 : 0);
+
+// Gold, gifts and coin income cannot buy the right to sail. Show exactly what the next hull needs.
+export function chart(s: Skipper) {
+  const found = s.best.slice(5 * s.hull, 5 * s.hull + 5).filter(Boolean).length;
+  return { found, need: [2, 3, 3, 4, 0][s.hull]! };
+}
 
 // Pay whole ten-second ticks. The hold fills after two hours away. Save the cursor with the payout so leaving
 // between ticks loses nothing, and settle at the old rate before fitting a new net.
@@ -27,6 +34,7 @@ export function collect(s: Skipper, now: number): number {
 
 export function buy(s: Skipper, part: Gear, now: number): boolean {
   collect(s, now);
+  if (part === 'hull' && chart(s).found < chart(s).need) return false;
   const cost = GEAR[part].cost[s[part]];
   if (cost === undefined || cost > s.coins) return false;
   s.coins -= cost;
@@ -48,6 +56,9 @@ export const SPECIES = [
   ['Violet veil', 'squid', 0x9655ff, 1260], ['Void shark', 'shark', 0x544897, 12370], ['Moon eater', 'whale', 0x8179fd, 449030],
   ['The gilded wreck', 'ship', 0xffb03e, 241900], ['Old Eight Arms', 'squid', 0xff5578, 93300],
   ['The wandering island', 'turtle', 0x58bd8e, 853000], ['The lost liner', 'ship', 0xff503e, 8051000], ['The last sky whale', 'whale', 0x5ea2ff, 1184300],
+  ['Dawn phoenix', 'phoenix', 0xff753d, 1530], ['Garden drake', 'dragon', 0x17c687, 9320],
+  ['Polar crown', 'crown', 0x97eaff, 33540], ['Solar wyrm', 'dragon', 0xfe4834, 104500],
+  ['Eclipse phoenix', 'phoenix', 0xa579ff, 1832000],
 ] as const;
 export type Prize = { id: number; weight: number; gold: boolean };
 export const RARITY = ['Common', 'Unusual', 'Rare', 'Epic', 'Mythic'];
@@ -62,7 +73,7 @@ export function hook(depth: number, luck: number, random: () => number): Prize {
 export function land(s: Skipper, prize: Prize, perfect: boolean): number {
   const { id, weight, gold } = prize;
   const depth = depthOf(id);
-  const base = depth === 5 ? 80 * 3 ** s.hull : (12 * 3 ** depth) * [1, 1.4, 2.2, 4, 9][id % 5]!;
+  const base = depth === 6 ? 130 * 3 ** (prize.id % 5) : depth === 5 ? 80 * 3 ** s.hull : (12 * 3 ** depth) * [1, 1.4, 2.2, 4, 9][id % 5]!;
   const pay = Math.round(base * (perfect ? 1.5 : 1) * (gold ? 4 : 1) * (0.7 + 0.3 * weight / SPECIES[id]![3]));
   s.coins += pay;
   s.landed++;
@@ -74,7 +85,31 @@ export function land(s: Skipper, prize: Prize, perfect: boolean): number {
 // The needle runs back and forth. A clean pull is worth three ordinary ones. Even someone playing by sound
 // alone can bring a catch aboard. Time to play again after missing the window.
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
-export const effort = (id: number) => 3 + Math.floor(depthOf(id) / 2) + (id % 5);
+export const effort = (id: number) => id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
+
+// Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.
+export function fight(id: number, seed: number) {
+  const boss = id >= 30, depth = boss ? id % 5 : depthOf(id);
+  const speed = 1.03 + depth * 0.07 + (boss ? 0.28 : 0);
+  let last = -1, misses = 0;
+  const max = effort(id);
+  function meter(seconds: number, s: Skipper, boosted: boolean) {
+    const phase = Math.max(0, seconds) * speed;
+    const lap = Math.floor(phase);
+    const center = 0.5 + 0.18 * Math.sin(seed + lap * 2.4);
+    const width = zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
+    const position = needle(phase);
+    return { lap, position, center, width, ready: lap !== last };
+  }
+  function strike(m: ReturnType<typeof meter>) {
+    if (!m.ready || last === m.lap) { misses++; return 0; }
+    last = m.lap;
+    const distance = Math.abs(m.position - m.center) / m.width;
+    if (distance > 0.5) { misses++; return 0; }
+    return distance <= 0.2 ? 2 : 1;
+  }
+  return { max, meter, strike, get misses() { return misses; } };
+}
 
 // Every tide has a wreck. No leader: the largest pull heard for each skipper survives late and repeated frames,
 // a link going away, or the friend who found the wreck leaving. One boat alone can never bring it up.
@@ -110,6 +145,7 @@ export type BoatFrame = {
   hull: number; net: number; cast: boolean; pin: number; best: number; caught: number; pulling: boolean;
   // Older boats send just the species. The count distinguishes two landings of the same fish.
   landing?: number; gold?: boolean;
+  beta?: boolean; dive?: Diver; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
 const between = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -123,6 +159,14 @@ export function parseBoat(raw: unknown): BoatFrame | null {
     || (f.gold !== undefined && typeof f.gold !== 'boolean')
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
+  if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  const d = f.dive;
+  if (d !== undefined && (!d || !between(d.start, 0, Number.MAX_SAFE_INTEGER) || !between(d.lane, -1, 1)
+    || !between(d.hits, 0, (1 << GATES) - 1) || !between(d.seq, 0, Number.MAX_SAFE_INTEGER))) return null;
+  // Old games only understand the original 30 ids. Leave their fields empty for the new catches.
+  for (const id of [f.guardian, f.display]) if (id !== undefined && !between(id, 30, SPECIES.length - 1)) return null;
+  if (f.guardian !== undefined) f.caught = f.guardian;
+  if (f.display !== undefined) f.pin = f.display;
   return f;
 }
 
@@ -161,10 +205,6 @@ export function crewCatches() {
   function expire(now: number) {
     for (const [k, lift] of active) if (now - lift.at >= SHOW_MS) active.delete(k);
   }
-  function pull(s: Skipper, position: number) {
-    const perfect = Math.abs(position - 0.5) <= zoneWidth(s, boosted) / 2;
-    boosted = false;
-    return perfect;
-  }
+  function pull() { boosted = false; }
   return { active, report, won, leave, expire, pull, get boosted() { return boosted; } };
 }

@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { boat, model, specimen } from './haulmodels';
+import { reef } from './haulreef';
+import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
 import { SHOW_MS, type BoatFrame, type Lift } from '../core/haul';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
-  age: number; storm: boolean; depth: number; boats: Vessel[];
+  age: number; run: Dive | null; storm: boolean; depth: number; boats: Vessel[];
   prize: number; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
 };
 
@@ -132,6 +134,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   }));
   scene.add(burst);
   let trophy: ReturnType<typeof specimen> | undefined, shown = -1, gilded = false;
+  let underwater: ReturnType<typeof reef> | undefined;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
   function draw(view: Picture, now: number) {
     const dt = now - last;
@@ -149,6 +152,12 @@ export function harbour(canvas: HTMLCanvasElement) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
+    if (view.run) {
+      underwater ??= reef(lite);
+      underwater.show(view, w / h, renderer);
+      return;
+    }
+    if (underwater) { dispose(underwater.scene); underwater = undefined; }
     const t = view.age;
     const narrow = Math.min(1, w / h);
     const space = Math.min(1.7, w / h);
@@ -213,7 +222,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const jump = Math.min(1, age / 0.69);
         const fly = 1 - (1 - jump) ** 2;
         const k = Math.min(1, narrow * 1.16) * T.MathUtils.clamp((SHOW_MS / 1000 - age) / 0.29, 0, 1);
-        const start = lift.id >= 25 ? whirl : new T.Vector3(floatX, 0, z + 0.93);
+        const start = lift.id >= 25 && lift.id < 30 ? whirl : new T.Vector3(floatX, 0, z + 0.93);
         const high = Math.min(4.4, tagY + 1.54 * Math.min(1, narrow * 1.4));
         // The chart and salvage control are fixed in screen pixels. Check the landing spot in that
         // space before animating the jump, especially for the middle boat and a phone on its side.
@@ -282,5 +291,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function catches() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.catch ? [o.catch.lift.id] : []);
   }
-  return { draw, catches, close() { dispose(scene); renderer.dispose(); } };
+  return { draw, catches, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
 }

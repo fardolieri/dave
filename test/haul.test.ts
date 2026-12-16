@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
-import { parseSkipper } from '../src/core/haulsave';
+import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
+import { parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
   it('settles whole ticks once at the old rate, with a two hour hold even over a reload or a clock reset', () => {
@@ -19,11 +19,15 @@ describe('HAUL', () => {
     expect(collect(back, start + 10000)).toBe(3);
   });
 
-  it('never overspends and can reach every boat without waiting for friends, rare catches or idle income', () => {
+  it('needs personal catches to sail, even with unlimited coins, and every boat is reachable solo', () => {
     const s = parseSkipper(null);
+    s.coins = 100000;
+    s.shared.push(0, 1, 2, 3);
     expect(buy(s, 'hull', 1)).toBe(false);
+    s.coins = 0;
     while (s.hull < 4 && s.landed < 100) {
-      land(s, hook(s.hull, 0, () => 0.6), false);
+      land(s, hook(s.hull, 0, () => [0.6, 0.42, 0.2, 0.05][s.landed % 4]!), false);
+      expect(chart(s).found).toBeGreaterThan(0);
       buy(s, 'hull', 1);
     }
     expect(s.hull).toBe(4);
@@ -96,16 +100,16 @@ describe('HAUL', () => {
     const s = parseSkipper(null);
     const crew = crewCatches();
     const fish = { tide: 0, landing: 1, caught: 1 };
-    expect(crew.pull(s, 0.3)).toBe(false);
+    expect(crew.boosted).toBe(false);
     crew.report('a', fish, 0);
     crew.report('b', fish, 50);
     crew.expire(SHOW_MS + 50);
     expect(crew.boosted).toBe(true);
-    expect(crew.pull(s, 0.3)).toBe(true);
+    crew.pull();
     crew.report('a', fish, SHOW_MS + 80);
-    expect(crew.pull(s, 0.3)).toBe(false);
+    expect(crew.boosted).toBe(false);
     crew.report('b', { ...fish, landing: 2 }, SHOW_MS + 100);
-    expect(crew.pull(s, 0)).toBe(false);
+    crew.pull();
     expect(crew.boosted).toBe(false);
     crew.report('a', { ...fish, landing: 2, caught: 25 }, SHOW_MS + 150);
     expect(crew.boosted).toBe(false);
@@ -133,9 +137,23 @@ describe('HAUL', () => {
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
     const landed = { ...f, landing: 12, gold: true };
     expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
-    for (const bad of [{ gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
+    const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150, seq: 4 } };
+    expect(parseBoat(JSON.stringify(guardian))).toMatchObject({ caught: 31, pin: 33, dive: guardian.dive });
+    for (const bad of [{ dive: { ...guardian.dive, lane: 2 } }, { dive: null }, { display: 35 }, { guardian: -1 }, { gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
       { pin: SPECIES.length }, { hull: -1 }, { pulls: [null] }, { pulls: [['a', 9]] }, { net: 1.5 }, { tide: '1' }]) {
       expect(parseBoat(JSON.stringify({ ...f, ...bad }))).toBeNull();
     }
   });
+});
+
+it('a final beta boat earns a fresh start once, while an earlier boat carries over unchanged', () => {
+  const old = parseSkipper('{"coins":4000,"hull":3,"net":8,"best":[22],"landed":1}');
+  expect(voyage(old)).toEqual({ ...old, beta: false });
+  old.hull = 4;
+  const fresh = voyage(old);
+  expect(fresh).toEqual({ ...parseSkipper(null), beta: true });
+  expect(old.coins).toBe(4000);
+  fresh.hull = 4;
+  expect(parseVoyage(JSON.stringify(fresh))).toEqual(fresh);
+  expect(parseVoyage(null)).toBeNull();
 });
