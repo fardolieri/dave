@@ -8,6 +8,7 @@ const shapes = {
   hook: '<circle cx="16" cy="4" r="2.5"/><path d="M16 7v7a6.5 6.5 0 0 1-13 0v-4l4 4"/>',
   fish: '<path fill="currentColor" stroke="none" d="M7 12Q15-1 23 12 15 25 7 12L1 18Q3 12 1 6z"/><circle cx="17" cy="11" r="1.45" stroke="none" fill="#173c49"/>',
   wreck: '<path fill="#ffb34e" d="M2 10h20v10H2zM2 10Q2 4 6 4h12q4 0 4 6z"/><path d="M6 4v16M18 4v16"/><rect fill="#fff4be" x="10" y="9" width="4" height="5" rx="1"/>',
+  boost: '<path fill="#fff3ad" stroke="none" d="M2 9l10-7 10 7v5l-10-7-10 7zM2 17l10-7 10 7v5l-10-7-10 7z"/>',
   star: '<path fill="#ffda55" d="m12 1 3.1 7 7.5.8-5.6 5.3 1.5 7.5-6.5-3.8-6.5 3.8L7 14.1 1.4 8.8 9 8z"/>',
 };
 export function icon(shape: keyof typeof shapes) {

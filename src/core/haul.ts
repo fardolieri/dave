@@ -12,7 +12,7 @@ export const GEAR = {
 };
 export type Gear = keyof typeof GEAR;
 export const income = (s: Skipper) => [0, 6, 18, 36, 72, 144, 276, 498, 900][s.net]!;
-export const zoneWidth = (s: Skipper) => 0.26 + 0.045 * s.reel;
+export const zoneWidth = (s: Skipper, boosted = false) => 0.26 + 0.045 * s.reel + (boosted ? 0.20 : 0);
 
 // Pay whole ten-second ticks. The hold fills after two hours away. Save the cursor with the payout so leaving
 // between ticks loses nothing, and settle at the old rate before fitting a new net.
@@ -134,6 +134,8 @@ export function crewCatches() {
   const active = new Map<string, Lift>();
   const seen = new Map<string, number>();
   let wreck = -1;
+  // A friend's catch widens the target for one pull. A busy crew can refill it but cannot stack it.
+  let boosted = false;
   function report(key: string, f: Pick<BoatFrame, 'landing' | 'caught' | 'gold' | 'tide'>, now: number) {
     if (f.landing === undefined) {
       // An older boat marks the end of its catch with -1.
@@ -147,7 +149,7 @@ export function crewCatches() {
     if (depthOf(f.caught) === 5) {
       if (f.tide <= wreck) return;
       wreck = f.tide;
-    }
+    } else boosted = true;
     active.set(key, { id: f.caught, gold: !!f.gold, at: now });
   }
   function won(tide: number) {
@@ -159,5 +161,10 @@ export function crewCatches() {
   function expire(now: number) {
     for (const [k, lift] of active) if (now - lift.at >= SHOW_MS) active.delete(k);
   }
-  return { active, report, won, leave, expire };
+  function pull(s: Skipper, position: number) {
+    const perfect = Math.abs(position - 0.5) <= zoneWidth(s, boosted) / 2;
+    boosted = false;
+    return perfect;
+  }
+  return { active, report, won, leave, expire, pull, get boosted() { return boosted; } };
 }

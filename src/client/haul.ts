@@ -104,7 +104,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   effortBar.append(progressBar, gauge, countdown);
   const action = button('haul-action', '', act);
   const verb = el('span', '', 'Cast');
-  action.append(icon('hook'), icon('fish'), verb);
+  const boost = el('span', 'haul-boost');
+  boost.append(icon('boost'));
+  action.append(icon('hook'), icon('fish'), verb, boost);
   const yard = markedButton('yard', 'Shipyard', () => open('Shipyard'));
   const log = markedButton('book', 'Logbook', () => open('Logbook'));
   controls.append(yard, action, log);
@@ -240,7 +242,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const now = performance.now();
     const wasTowing = towing;
     const t = settle();
-    if (page || now < again || (wasTowing && !towing)) return;
+    if (page || now < again || (wasTowing && !towing) || (towing && mine() >= LIMIT)) return;
     host.focus({ preventScroll: true });
     if (cast && now < cast.bite) return;
     if (cast && now - cast.bite >= 15000) { escaped(); return; }
@@ -251,7 +253,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       newsUntil = 0; trophy = null; stroke = '';
       play('cast', 0.98 + Math.random() * 0.04);
     } else {
-      const perfect = Math.abs(needle((now - (cast?.bite ?? 0)) / 1000) - 0.5) <= zoneWidth(s) / 2;
+      const perfect = catches.pull(s, needle((now - (cast?.bite ?? 0)) / 1000));
       const n = perfect ? 3 : 1;
       stroke = perfect ? 'Perfect!' : '';
       // Climb the same scale as the landing tune as the line comes in.
@@ -372,6 +374,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       });
     } else {
       body.append(el('p', '', 'Collect a copy for your logbook. Gifts don’t count for records.'));
+      const tip = el('p', 'haul-boost-tip', 'A friend’s catch widens the green zone for your next pull.');
+      tip.prepend(icon('boost'));
+      body.append(tip);
       for (const [key, f] of [[me, frame()] as const, ...others]) {
         const own = key === me, found = f.pin >= 0;
         row(`${own ? 'You' : faceOf(key).name} · ${BOATS[f.hull]}`, found ? `${nameOf(f.pin)} · ${kg(f.best)}` : 'No catch yet',
@@ -429,10 +434,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     action.disabled = waiting || maxed;
     label(verb, waiting ? 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : 'Cast');
     action.classList.toggle('reeling', !!cast || towing);
+    if (boost.hidden === catches.boosted) {
+      boost.hidden = !catches.boosted;
+      zone.classList.toggle('boosted', catches.boosted);
+      if (catches.boosted) action.setAttribute('aria-description', 'Crew boost. Wider green zone for your next pull.');
+      else action.removeAttribute('aria-description');
+    }
     effortBar.hidden = waiting || maxed || !(cast || towing);
     if (!effortBar.hidden) {
       marker.style.left = `${needle((now - (cast?.bite ?? 0)) / 1000) * 100}%`;
-      zone.style.width = `${zoneWidth(s) * 100}%`;
+      zone.style.width = `${zoneWidth(s, catches.boosted) * 100}%`;
       pips(progressBar, cast ? effort(cast.prize.id) - cast.left : mine(), cast ? effort(cast.prize.id) : LIMIT);
       countdown.hidden = !cast;
       if (cast) timerRing(countdown, 15 - (now - cast.bite) / 1000, 15);

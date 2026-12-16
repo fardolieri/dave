@@ -123,6 +123,9 @@ test('HAUL: cast and reel with Space, a friend can collect the displayed catch',
   await entry.click();
   await button(a, 'Back').click();
   await expect(entry).toHaveCount(0);
+  await button(a, 'Back').click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await expect(tile(a).locator('.haul-boost')).toBeHidden();
   if (webgl) await expect.poll(catches).toEqual([]);
   await button(b, 'Crew 2').click();
   await button(b, /Collect/).click();
@@ -130,6 +133,16 @@ test('HAUL: cast and reel with Space, a friend can collect the displayed catch',
   expect(copy.shared).toEqual([(await saved(a)).best.findIndex(n => !!n)]);
   expect(copy.coins).toBe(0);
   expect(copy.landed).toBe(0);
+  await button(b, 'Back').tap();
+  await button(b, 'Back').tap();
+  const boost = tile(b).locator('.haul-boost');
+  await expect(boost).toBeVisible();
+  await button(b, 'Cast').tap();
+  await expect(button(b, 'Reel')).toBeVisible();
+  await expect(tile(b).locator('.haul-zone.boosted')).toBeVisible();
+  await shot(b, 'boost');
+  await button(b, 'Reel').tap();
+  await expect(boost).toBeHidden();
 });
 
 test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the new boat', async ({ crowd }) => {

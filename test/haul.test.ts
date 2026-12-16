@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, type Gear } from '../src/core/haul';
+import { addPull, buy, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
 import { parseSkipper } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -90,6 +90,28 @@ describe('HAUL', () => {
     crew.leave('a');
     crew.report('a', { ...fish, landing: 1 }, SHOW_MS + 3);
     expect(crew.active.get('a')?.at).toBe(SHOW_MS + 3);
+  });
+
+  it('banks one wider pull from a friend, even if the fish is gone or another one arrives', () => {
+    const s = parseSkipper(null);
+    const crew = crewCatches();
+    const fish = { tide: 0, landing: 1, caught: 1 };
+    expect(crew.pull(s, 0.3)).toBe(false);
+    crew.report('a', fish, 0);
+    crew.report('b', fish, 50);
+    crew.expire(SHOW_MS + 50);
+    expect(crew.boosted).toBe(true);
+    expect(crew.pull(s, 0.3)).toBe(true);
+    crew.report('a', fish, SHOW_MS + 80);
+    expect(crew.pull(s, 0.3)).toBe(false);
+    crew.report('b', { ...fish, landing: 2 }, SHOW_MS + 100);
+    expect(crew.pull(s, 0)).toBe(false);
+    expect(crew.boosted).toBe(false);
+    crew.report('a', { ...fish, landing: 2, caught: 25 }, SHOW_MS + 150);
+    expect(crew.boosted).toBe(false);
+    s.reel = GEAR.reel.cost.length;
+    expect(zoneWidth(s, true)).toBeGreaterThan(zoneWidth(s));
+    expect(zoneWidth(s, true)).toBeLessThan(1);
   });
 
   it('shows shared salvage once even with older boats and a late report after our win', () => {

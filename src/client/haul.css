@@ -51,7 +51,7 @@
 .haul .haul-action { flex: 1; min-width: 0; max-width: 186px; border: 2px solid #ffecad; border-radius: 32px; font-size: 22px; font-weight: 950;
   color: #352316; background: linear-gradient(#ffdf6e,#ffb738); min-height: 56px; box-shadow: 0 4px 0 #b65723, 0 6px 14px #0623356b; }
 .haul .haul-action:disabled { opacity: 1; background: #ffefbf; color: #634634; }
-.haul-action.reeling .haul-icon:first-child, .haul-action:not(.reeling) .haul-icon:nth-child(2) { display: none; }
+.haul-action.reeling > .haul-icon:first-child, .haul-action:not(.reeling) > .haul-icon:nth-child(2) { display: none; }
 .haul .unseen::after { content: ''; position: absolute; top: -4px; right: -3px; width: 13px; height: 13px; border-radius: 50%; background: #ff5947; border: 2px solid #fff3ab; box-shadow: 0 2px 3px #50271170; }
 .haul-effort { display: flex; align-items: center; gap: 9px; padding: 4px 7px 4px 10px; background: var(--glass); border-radius: 22px; }
 .haul-pips { display: flex; gap: 2px; }
@@ -163,3 +163,17 @@
 @container (236px <= height < 405px) and (max-width: 640px) {
   .haul:has(.haul-beacon:not([hidden])) .haul-news.with-crew { top: 114px; }
 }
+
+/* The chevrons stay on the thumb button until a real pull spends the boost. */
+.haul .haul-action { position: relative; }
+.haul-boost { position: absolute; top: -5px; right: -4px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
+  border: 2px solid #fff4ad; background: linear-gradient(#12be9c,#006669); box-shadow: 0 2px 0 #064d52, 0 0 12px #61ffcf; }
+.haul-boost .haul-icon { width: 18px; height: 18px; }
+.haul-boost-tip { display: flex; align-items: center; gap: 7px; }
+.haul-zone.boosted { border-color: #fff3ad; box-shadow: 0 0 9px #67ffbd, inset 0 0 5px #fff3ad; }
+@media (prefers-reduced-motion: no-preference) {
+  .haul-boost:not([hidden]) { animation: haul-boost 460ms ease-out; }
+  .haul-zone.boosted { animation: haul-glow 800ms ease-in-out infinite alternate; }
+}
+@keyframes haul-boost { 0% { transform: translateY(-18px) scale(1.7); opacity: 0; } 70% { transform: translateY(3px) scale(.9); } }
+@keyframes haul-glow { to { filter: brightness(1.32); } }
