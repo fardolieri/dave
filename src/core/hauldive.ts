@@ -26,6 +26,11 @@ function pearls(mask: number) {
 
 export const needed = (round: number) => Math.min(GATES, 12 + round);
 
+// Leave at least a second to react before the first ring needed to win.
+export function joinable(elapsed: number, round: number) {
+  return elapsed >= -1000 && elapsed < Math.min(10500, gateAt(GATES - needed(round)) - 1000);
+}
+
 export function dive(start: number, now: number) {
   const me: Diver = { start, lane: 0, hits: 0, forks: 0 };
   const gates = course(start);

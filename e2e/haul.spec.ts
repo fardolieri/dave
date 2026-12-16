@@ -264,7 +264,7 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await expect(button(b, 'Right')).toHaveClass(/here/);
   await age(1000 + gateAt(0) - 700);
   await Promise.all([shot(a, 'reef'), shot(b, 'reef-phone')]);
-  // Hit a ring together. One friend leaves during the celebration, the other finishes while typing.
+  // Swim together, split up, then meet at the final ring. Escape cannot forfeit a completed dive.
   await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
   await age(1000 + gateAt(0));
   for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
@@ -276,21 +276,26 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   ]);
   await age(1000 + gateAt(3));
   for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 split');
+  await age(1000 + gateAt(16));
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toHaveCount(0);
+  await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
   await age(1000 + gateAt(17));
   await expect(tile(b).locator('.haul-finish')).toBeVisible();
-  await button(b, 'Surface').tap();
+  await b.page.keyboard.press('Escape');
+  await expect(tile(b).locator('.haul-finish')).toBeVisible();
   const chat = a.page.locator('.chat-field > textarea');
   await chat.focus();
   await age(1000 + FINISH);
   await expect(button(a, 'Cast')).toBeVisible();
-  expect((await saved(a)).coins).toBe(7);
+  await expect(button(b, 'Cast')).toBeVisible();
+  expect((await saved(a)).coins).toBe(9);
   await expect(chat).toBeFocused();
-  expect((await saved(b)).coins).toBe(7);
+  expect((await saved(b)).coins).toBe(9);
   await button(a, 'Leave game').click();
   expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haul')!).hull)).toBe(1);
   await tile(a).click();
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
-  expect((await saved(a)).coins).toBe(7);
+  expect((await saved(a)).coins).toBe(9);
 });
 
 // A repeatable real-time playthrough for judging the pace on a particular device. The bot uses only

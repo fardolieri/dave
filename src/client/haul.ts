@@ -2,7 +2,7 @@ import {
   addPull, BOATS, buy, chart as progressOf, claim, collect, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
   RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
-import { dive, FINISH, GATES, needed, type Dive, type Diver } from '../core/hauldive';
+import { dive, FINISH, GATES, joinable, needed, type Dive, type Diver } from '../core/hauldive';
 import { voyage } from '../core/haulsave';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
@@ -280,7 +280,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
 
   function invitation(now: number) {
     let first: Diver | undefined;
-    for (const { dive } of others.values()) if (dive && now - dive.start >= -1000 && now - dive.start < 10500
+    for (const { dive } of others.values()) if (dive && joinable(now - dive.start, rounds)
       && (!first || dive.start < first.start)) first = dive;
     return first;
   }
@@ -307,6 +307,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!run) return;
     run.advance(age());
     const finished = run.next === GATES;
+    // Keep broadcasting the final ring through the celebration. A quick exit would erase the last
+    // hit before the other diver hears about it, and bank the reward before their reply arrives.
+    if (finished && !automatic) { send(); return; }
     const returnFocus = !automatic || root.contains(document.activeElement);
     const { count, points } = run.score();
     run = null;
@@ -353,6 +356,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(sync, split ? `✦ ${split} split` : together ? `+ ${together} synced` : '');
     label(goal, count >= target ? 'Guardian' : `${target} for guardian`);
     const next = run.gates[run.next];
+    ascent.hidden = !next;
     result.hidden = !!next;
     turn.hidden = !next;
     if (!next) {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buy, fight, hook, land } from '../src/core/haul';
-import { course, dive, FINISH, GATES, gateAt, needed } from '../src/core/hauldive';
+import { course, dive, FINISH, GATES, gateAt, joinable, needed } from '../src/core/hauldive';
 import { parseSkipper } from '../src/core/haulsave';
 
 // A fishing trip at 60 Hz. The clicker starts on the bite, the angler reads the moving target.
@@ -103,5 +103,17 @@ it('ten minutes at the same spot cannot earn another boat, even with full gear a
     const d = dive(start, start);
     for (let ms = 0; ms <= FINISH; ms += 80) d.advance(start + ms, lane);
     expect(d.score().count).toBeLessThan(needed(0));
+  }
+});
+
+it('only offers a shared course if the remaining rings can still pay for the risk', () => {
+  expect(joinable(10000, 0)).toBe(true);
+  expect(joinable(10000, 2)).toBe(false);
+  for (let round = 0; round < 10; round++) {
+    for (let now = 0; now < 11000; now += 100) {
+      if (!joinable(now, round)) continue;
+      const run = dive(0, now);
+      expect(run.gates.filter(g => g.at >= now + 1000).length).toBeGreaterThanOrEqual(needed(round));
+    }
   }
 });

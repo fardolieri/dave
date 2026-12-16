@@ -240,7 +240,14 @@
 .haul .haul-lane.fork::before { background: conic-gradient(#57ffe2 var(--until),#92ffff40 0); }
 .haul .haul-lane.fork.here { background: #64fff1; color: #063e53; }
 .haul .haul-plunge.risk { border-color: #ffcd67; background: linear-gradient(#9d414a,#5e1e53); color: #fff3ad; }
+/* Allow the dive invitation and the catch card to share a phone, including during salvage. */
 @container (height > 235px) {
-  .haul-plunge.risk span, .haul-plunge.invited span { position: static; clip-path: none; }
-  .haul:has(.haul-beacon:not([hidden])) .haul-plunge:is(.risk,.invited) { top: 114px; }
+  .haul-plunge span { position: static; clip-path: none; }
+}
+@container (height > 235px) and (width < 560px) {
+  .haul:has(.haul-beacon:not([hidden])) .haul-plunge { top: 108px; }
+  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { top: auto; bottom: 82px; }
+}
+@container (235px < height < 325px) and (width < 560px) {
+  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { left: 6px; translate: 0; max-width: calc(100% - 122px); bottom: 63px; }
 }
