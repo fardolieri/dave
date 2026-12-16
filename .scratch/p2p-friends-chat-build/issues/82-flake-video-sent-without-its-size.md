@@ -44,3 +44,7 @@ expected. #223 touches neither attachments nor videos. The ledger counts it unde
 2026-12-16 UTC, #269 at f9b1295, [Firefox shard 3](https://github.com/fardolieri/dave/actions/runs/49830691234/job/153538643432).
 The enlarged video was 560 pixels wide where the test expected more than 640 (attachment.spec.ts:137).
 The automatic retry passed in 13.8 seconds.
+
+2026-12-16 UTC, #272 at 62190a5, [Firefox shard 3](https://github.com/fardolieri/dave/actions/runs/49923986694/job/153870847954).
+The enlarged video was again 560 pixels wide at `attachment.spec.ts:137`, where the test expected more than 640.
+The automatic retry passed in 10.2 seconds, and the re-run passed too. The HAUL changes leave video and attachment code alone.

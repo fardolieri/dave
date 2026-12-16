@@ -67,3 +67,9 @@ after 20 s. #262 changes a workflow and `AGENTS.md`, nothing of the app.
 to come back right after a late failed try, when the next wait is 15 to 30 s (run 49840424736, 8 times in each engine): the
 room was back after 15.6 to 31.8 s, 14 of the 16 past the 20 s the test used to give. The retry's console error of #223's
 gate is not touched by this.
+
+2026-12-16 UTC, #272 at 62190a5, [Chromium shard 3](https://github.com/fardolieri/dave/actions/runs/49923986694/job/153870847916).
+The console check for `game.spec.ts:195` caught `Carol: error: WebSocket is already in CLOSING or CLOSED state.`
+The automatic retry and the re-run both passed. The error matches the second failure on #223.
+The test plays Bonk and cuts Carol's socket.
+The HAUL changes leave Bonk and the socket code alone.
