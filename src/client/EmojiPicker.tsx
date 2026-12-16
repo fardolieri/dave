@@ -70,7 +70,7 @@ export function EmojiPicker(props: { id: string; anchor: () => HTMLElement | und
     if (first) pick(first);
   };
   const Grid = (p: { entries: EmojiEntry[] }) => (
-    <div class="emoji-grid"><For each={p.entries}>{(e) => <button type="button" title={e.name || undefined} onClick={() => pick(e.char)}>{e.char}</button>}</For></div>
+    <div class="emoji-grid"><For each={p.entries} keyed={(e) => e.char}>{(e) => <button type="button" title={e().name || undefined} onClick={() => pick(e().char)}>{e().char}</button>}</For></div>
   );
   return (
     <div id={props.id} class="emoji-picker" popover="auto" ref={card} onBeforeToggle={onBeforeToggle} onToggle={onToggle}>
