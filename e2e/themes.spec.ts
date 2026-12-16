@@ -679,6 +679,26 @@ test('Pixel grove gathers fireflies at a lantern and the third tap summons the s
   expect(resumed).toBe(false);
 });
 
+test('regression: Pixel grove keeps a tap that beats the notification that motion is back', async ({ crowd }) => {
+  const { page } = await crowd.open('Alice', { hasTouch: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Media queries are notified in creation order. Click while motion is back but before the grove hears about it.
+  const motion = await page.evaluateHandle(() => matchMedia('(prefers-reduced-motion: reduce)'));
+  await pickTheme(page, 'fd-pixel-grove');
+  await page.setViewportSize(PHONE);
+  const pane = await lantern(page);
+  await motion.evaluate((query, { x, y }) => {
+    query.addEventListener('change', () => {
+      document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    }, { once: true });
+  }, pane);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('.ambient [data-taps="1"]')).toHaveCount(1);
+  await page.touchscreen.tap(pane.x, pane.y);
+  await page.touchscreen.tap(pane.x, pane.y);
+  await expect.poll(() => crossing(page)).toBeGreaterThan(0);
+});
+
 test('Pixel grove also answers three touches locally, except with reduced motion', async ({ crowd }) => {
   const { page } = await crowd.open('Alice', { hasTouch: true });
   await pickTheme(page, 'fd-pixel-grove');
