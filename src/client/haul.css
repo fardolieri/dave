@@ -44,7 +44,7 @@
 .haul-news em .haul-icon { margin: 0; }
 .haul-bottom { display: grid; width: min(94%, 355px); bottom: 17px; gap: 9px; }
 .haul-hint, .haul-friend { margin: auto; max-width: 100%; font-size: 13px; background: #06263bde; padding: 4px 11px; border-radius: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.haul-friend { top: 37%; }
+.haul-friend { top: 37%; width: max-content; max-width: 94%; }
 .haul-controls { justify-content: center; gap: 12px; }
 .haul .haul-tool { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 18px; }
 .haul-tool .haul-icon { width: 28px; height: 28px; }
@@ -87,7 +87,7 @@
 .haul.in-tank .haul-body { display: flex; align-items: center; justify-content: space-between; text-align: center; }
 .haul-specimen button { margin-top: 5px; }
 .haul-blind { top: 46%; background: var(--glass); padding: 6px; z-index: 0; pointer-events: none; }
-.haul.in-menu .haul-blind { display: none; }
+.haul.in-menu .haul-blind, .haul-friend:not(:empty) ~ .haul-blind { display: none; }
 @container (max-width: 480px) {
   .haul-top { top: 7px; left: 6px; right: 6px; gap: 4px; }
   .haul-wallet, .haul-top button { padding: 5px 9px; font-size: 12px; }
