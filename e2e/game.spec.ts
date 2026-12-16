@@ -193,7 +193,7 @@ test('games of different kinds go on side by side, each linking only its own pla
 });
 
 test('a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended', async ({ crowd }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(210_000);
   const alice = await open(crowd, 'Alice');
   await needHooks(alice);
   const bob = await open(crowd, 'Bob');
@@ -228,7 +228,9 @@ test('a friend back from a gap, moved over to the game of a kind started since, 
   // Carol is back: the others' Bonk has more players, so she moves over to it, and her game starts anew in it, as a
   // newcomer's. Her old round and its win stay behind, and the others' rounds go on under their own leader.
   carol.wire.restore();
-  await carol.connected();
+  // Her room's wait between tries has grown to as much as 30 s by now (BACKOFF_MAX_MS, client/room.ts), and then it has to
+  // be let in (ticket 95).
+  await carol.connected(45_000);
   await expect(tile(carol).locator('.share-faces .face')).toHaveCount(3, { timeout: 30_000 });
   // Slow to link, as three pages drawing in software on a CI runner are (see the test before).
   await expect.poll(async () => (await view(carol))?.connected, { timeout: 60_000, message: 'Carol links up with both' }).toBe(2);
