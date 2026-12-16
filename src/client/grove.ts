@@ -124,7 +124,11 @@ export function listenForStag(call: Room | null, here: () => boolean, clock: { o
   window.addEventListener('focus', sync, { signal });
   window.addEventListener('blur', sync, { signal });
   document.addEventListener('visibilitychange', sync, { signal });
-  reduced.addEventListener('change', () => { clock.start = undefined; clear(); hover(); sync(); }, { signal });
+  reduced.addEventListener('change', () => {
+    // A tap can see motion restored before this event arrives. Keep taps made since it came back.
+    if (reduced.matches) { clock.start = undefined; clear(); hover(); }
+    sync();
+  }, { signal });
   sync();
   return () => {
     off?.();
