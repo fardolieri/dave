@@ -217,7 +217,7 @@
   background: conic-gradient(#ffdc63 var(--until),#fff1c340 0); mask: radial-gradient(transparent 61%,black 63%); }
 .haul .haul-lane.target { color: #ffdb59; }
 .haul .haul-lane.target.here { background: #ffdc67; color: #341955; border-color: #fff8cc; }
-.haul-instruction { width: max-content; bottom: 76px; font-size: 16px; color: #fff4bf; text-shadow: 0 2px 3px #031730; }
+.haul-instruction { width: max-content; top: 57px; font-size: 16px; color: #fff4bf; text-shadow: 0 2px 3px #031730; }
 .haul-finish { top: 40%; font-size: clamp(20px, 6cqw, 42px); color: #ffe972; text-shadow: 0 4px 0 #46284e; font-weight: 950; width: 100%; text-align: center; }
 @container (max-width: 470px) or (max-height: 280px) {
   .haul .haul-plunge { top: 59px; right: 6px; padding: 5px 8px; }
@@ -227,7 +227,7 @@
 @container (max-height: 280px) {
   .haul .haul-plunge { top: 45px; min-height: 34px; }
   .haul .haul-lane { width: 40px; height: 40px; min-height: 40px; font-size: 20px; }
-  .haul-instruction { bottom: 55px; font-size: 13px; }
+  .haul-instruction { top: 47px; font-size: 13px; }
   .haul-reef .haul-ascent { min-height: 35px; width: 35px; }
 }
 

@@ -262,15 +262,20 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await expect(button(b, 'Right')).toHaveClass(/here/);
   await age(1000 + gateAt(0) - 700);
   await Promise.all([shot(a, 'reef'), shot(b, 'reef-phone')]);
-  // Hit a ring together, see the shared bonus, then leave early on just one screen.
-  await Promise.all([a,b].map(f => tile(f).locator('.haul-lane.target').click()));
+  // Hit a ring together. One friend leaves during the celebration, the other finishes while typing.
+  await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
   await age(1000 + gateAt(0));
-  for (const f of [a,b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
+  await age(1000 + gateAt(17));
+  await expect(tile(b).locator('.haul-finish')).toBeVisible();
   await button(b, 'Surface').tap();
+  const chat = a.page.locator('.chat-field > textarea');
+  await chat.focus();
   await age(1000 + FINISH);
   await expect(button(a, 'Cast')).toBeVisible();
   expect((await saved(a)).coins).toBe(2);
-  expect((await saved(b)).coins).toBe(0);
+  await expect(chat).toBeFocused();
+  expect((await saved(b)).coins).toBe(2);
   await button(a, 'Leave game').click();
   expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haul')!).hull)).toBe(4);
   await tile(a).click();
@@ -307,4 +312,6 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
     expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'guardian')),
   ]);
   expect((await saved(a)).best[30]).toBeGreaterThan(0);
+  await button(a, 'Crew 1').click();
+  await expect(tile(a).locator('.haul-row').first()).toContainText(SPECIES[30]![0]);
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type Gear } from '../src/core/haul';
 import { parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -137,9 +137,15 @@ describe('HAUL', () => {
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
     const landed = { ...f, landing: 12, gold: true };
     expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
-    const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150, seq: 4 } };
+    const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150 } };
     expect(parseBoat(JSON.stringify(guardian))).toMatchObject({ caught: 31, pin: 33, dive: guardian.dive });
-    for (const bad of [{ dive: { ...guardian.dive, lane: 2 } }, { dive: null }, { display: 35 }, { guardian: -1 }, { gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
+    const packet = packBoat({ ...landed, pin: 31, caught: 34, dive: guardian.dive }, 3);
+    expect(JSON.parse(packet)).toMatchObject({ pin: -1, caught: -1 });
+    expect(parseBoat(packet)).toMatchObject({ pin: 31, caught: 34 });
+    const surfaced = parseBoat(packBoat(landed, 4))!;
+    expect(parseBoat(packet, surfaced)).toBeNull();
+    expect(parseBoat(packBoat(landed, 5), surfaced)).not.toBeNull();
+    for (const bad of [{ sequence: '1' }, { dive: { ...guardian.dive, lane: 2 } }, { dive: null }, { display: 35 }, { guardian: -1 }, { gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
       { pin: SPECIES.length }, { hull: -1 }, { pulls: [null] }, { pulls: [['a', 9]] }, { net: 1.5 }, { tide: '1' }]) {
       expect(parseBoat(JSON.stringify({ ...f, ...bad }))).toBeNull();
     }

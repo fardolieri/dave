@@ -145,11 +145,19 @@ export type BoatFrame = {
   hull: number; net: number; cast: boolean; pin: number; best: number; caught: number; pulling: boolean;
   // Older boats send just the species. The count distinguishes two landings of the same fish.
   landing?: number; gold?: boolean;
-  beta?: boolean; dive?: Diver; guardian?: number; display?: number;
+  beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
 const between = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
-export function parseBoat(raw: unknown): BoatFrame | null {
+// Old games only understand the original 30 ids. Leave their fields empty for the new catches.
+export function packBoat(f: BoatFrame, sequence: number) {
+  return JSON.stringify({
+    ...f, sequence,
+    pin: f.pin >= 30 ? -1 : f.pin, display: f.pin >= 30 ? f.pin : undefined,
+    caught: f.caught >= 30 ? -1 : f.caught, guardian: f.caught >= 30 ? f.caught : undefined,
+  });
+}
+export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null {
   if (typeof raw !== 'string' || raw.length > 4096) return null;
   let f: BoatFrame;
   try { f = JSON.parse(raw); } catch { return null; }
@@ -160,10 +168,12 @@ export function parseBoat(raw: unknown): BoatFrame | null {
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  // Order the transitions too. A delayed invitation cannot bring a surfaced friend back underwater.
+  if (f.sequence !== undefined && !between(f.sequence, 0, Number.MAX_SAFE_INTEGER)) return null;
+  if (previous?.sequence !== undefined && (f.sequence ?? -1) <= previous.sequence) return null;
   const d = f.dive;
   if (d !== undefined && (!d || !between(d.start, 0, Number.MAX_SAFE_INTEGER) || !between(d.lane, -1, 1)
-    || !between(d.hits, 0, (1 << GATES) - 1) || !between(d.seq, 0, Number.MAX_SAFE_INTEGER))) return null;
-  // Old games only understand the original 30 ids. Leave their fields empty for the new catches.
+    || !between(d.hits, 0, (1 << GATES) - 1))) return null;
   for (const id of [f.guardian, f.display]) if (id !== undefined && !between(id, 30, SPECIES.length - 1)) return null;
   if (f.guardian !== undefined) f.caught = f.guardian;
   if (f.display !== undefined) f.pin = f.display;

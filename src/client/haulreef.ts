@@ -147,7 +147,7 @@ export function reef(lite: boolean) {
   scene.add(motes);
   const whale = skywhale();
   scene.add(whale.mesh);
-  const riders = new Map<string, { ray: ReturnType<typeof manta>; tag: T.Sprite; x: number }>();
+  const riders = new Map<string, { ray: ReturnType<typeof manta>; x: number }>();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
   function show(view: Picture, aspect: number, renderer: T.WebGLRenderer) {
@@ -158,11 +158,11 @@ export function reef(lite: boolean) {
     const surge = 1 - T.MathUtils.smoothstep(t, 0, 2.4);
     const shift = .5 - .5 * Math.cos(2 * Math.PI * t * 1000 / FINISH);
     const distance = t * (reduced ? 4 : 10);
-    const size = Math.min(1, aspect * 1.02);
-    const spacing = 2.88 * size;
+    const size = Math.min(1, aspect * .92);
+    const spacing = 2.89 * size;
     camera.aspect = aspect;
     camera.position.set(0, 3.65 + (reduced ? 0 : surge * 5), 8);
-    camera.lookAt(0, 1, -4);
+    camera.lookAt(0, aspect > 2 ? .4 : 1, -4);
     camera.updateProjectionMatrix();
     sky.material.uniforms.t!.value = floor.material.uniforms.t!.value = t;
     sky.material.uniforms.violet!.value = shift;
@@ -203,7 +203,7 @@ export function reef(lite: boolean) {
         tag.visible = !!i;
         tag.position.y = 1.62;
         ray.group.add(tag);
-        rider = { ray, tag, x: d.lane * spacing };
+        rider = { ray, x: d.lane * spacing };
         riders.set(boat.key, rider);
         scene.add(ray.group);
       }
