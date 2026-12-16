@@ -26,3 +26,10 @@ test) can name the site in Bob's console; the warning's timing would then be the
 The failed try's trace: when the warning came relative to Alice's reload. If it follows another tab's reload, expect it
 for every page of a test that reloads one (or turn bounce tracking protection off in the e2e Firefox profile, with a
 comment why, since dave never redirects); if not, find what Firefox counted as the bounce.
+
+## Comments
+
+2026-12-16 UTC, #267 at 7766050, [Firefox shard 7](https://github.com/fardolieri/dave/actions/runs/49793807080/job/153408938061).
+The same warning appeared in Bob's console during "a large file stopped part way goes on from there, and arrives whole"
+(attachment.spec.ts:917). The file hash matched. Neither page reloads in this test. The automatic retry passed in
+16.5 seconds. The ledger now links the warning in both text and attachment tests here.

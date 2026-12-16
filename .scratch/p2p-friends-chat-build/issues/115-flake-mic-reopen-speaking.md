@@ -24,3 +24,8 @@ Find whether the reopened microphone's track reaches Bob's mesh connection (repl
 only Bob's speaking detection lags: read the trace of a failing try, and Alice's sender stats at the poll.
 
 ## Comments
+
+2026-12-16 UTC, #267 at 7766050, [Chromium shard 3](https://github.com/fardolieri/dave/actions/runs/49793807080/job/153408937691).
+The same poll at resilience.spec.ts:1159 timed out after the microphone reopened while the page was being shown.
+Bob's playback context was running. The automatic retry passed in 10.8 seconds. This test opens neither HAUL
+nor Pixel grove, the two places where #267 changes the app.
