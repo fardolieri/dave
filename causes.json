@@ -410,5 +410,9 @@
  {
   "match": "^resilience\\.spec\\.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown(, while still asking)? \\| Bob hears Alice again",
   "ticket": "115"
+ },
+ {
+  "match": "^themes\\.spec\\.ts › Pixel grove also answers three touches locally, except with reduced motion \\| expect\\(received\\)\\.toBeGreaterThan\\(expected\\)$",
+  "ticket": "116"
  }
 ]
