@@ -118,5 +118,6 @@ function GameView(props: { name: GameName; game: GameHandle; faceOf: (key: strin
     }, (e: unknown) => console.error('loading the game failed', e));
     return () => { gone = true; stop?.(); };
   });
-  return <div ref={host} class="bonk" onClick={(e) => e.stopPropagation()} />;
+  // Stop the room's button and heading rules at HAUL's edge. Its controls are sized for its own lettering.
+  return <div ref={host} class="bonk" data-theme={name === 'haul' ? 'default' : undefined} onClick={(e) => e.stopPropagation()} />;
 }
