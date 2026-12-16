@@ -24,3 +24,9 @@ Separate errors reading the stored key from errors creating one. Check whether A
 after a failed read without having to reload the page.
 
 ## Comments
+
+2026-12-16 UTC, local Firefox on #269 at fe42020. Bob saw "No identity key" with the same underlying storage
+read error as he opened the room (e2e/haul.spec.ts:85), before anyone launched HAUL. The console reported
+"old keys not deleted" with an IndexedDB AbortError and a service worker installation error. This time the
+failure reached the initial identity, before makePair. The temporary filesystem had 863 MiB free shortly after.
+The same test passed on its own with TMPDIR on the home filesystem (29 GiB free). The cause is still open.
