@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { buy, fight, hook, land, STARFALL, tideAt } from '../src/core/haul';
+import { buy, fight, hook, land, STARFALL, sweep, tideAt } from '../src/core/haul';
 import { course, dive, FINISH, GATES, gateAt, joinable, needed } from '../src/core/hauldive';
 import { parseSkipper } from '../src/core/haulsave';
 
 // A fishing trip at 60 Hz. The clicker starts on the bite, the angler reads the moving target.
-function trip(id: number, reel: number, interval: number) {
+function trip(id: number, reel: number, interval: number, wait = false) {
   const skipper = { ...parseSkipper(null), reel };
   let wins = 0;
   for (let i = 0; i < 100; i++) {
@@ -13,6 +13,7 @@ function trip(id: number, reel: number, interval: number) {
     for (let frame = 0; frame < 900; frame++) {
       if (frame < next) continue;
       const m = line.meter(frame / 60, skipper, false);
+      if (wait && m.surge) continue;
       if (!interval && (!m.ready || Math.abs(m.position - m.center) > m.width * .15)) continue;
       left -= line.strike(m);
       next = frame + Math.max(interval, 12);
@@ -28,6 +29,41 @@ it('blind clicking cannot clear a fishing ground, even with the best reel', () =
     expect(trip(id, reel, 0)).toBe(100);
     for (const interval of [6, 15, 20, 30]) expect(trip(id, reel, interval)).toBeLessThan(5);
   }
+});
+
+it('every guardian can be landed without risking a counter, even on the first reel', () => {
+  for (let id = 30; id < 35; id++) expect(trip(id, 0, 0, true)).toBe(100);
+});
+
+it('the leap gives one counter, a mistimed pull costs a heart and letting go costs nothing', () => {
+  const s = parseSkipper(null);
+  for (let id = 30; id < 35; id++) {
+    const line = fight(id, 0), early = fight(id, 0), patient = fight(id, 0);
+    let countered = false, missed = false;
+    for (let ms = 0; ms < 4500; ms += 10) {
+      const m = line.meter(ms / 1000, s, false);
+      if (!m.surge) continue;
+      const leap = sweep(id, ms / 1000).leap!;
+      expect(m.position).toBeCloseTo(1 - leap);
+      expect(m.lap).toBe(3);
+      if (!missed) {
+        expect(early.strike(m)).toBe(0);
+        expect(early.misses).toBe(1);
+        missed = true;
+      }
+      if (!countered && m.perfect) {
+        expect(line.strike(m)).toBe(3);
+        expect(line.strike(m)).toBe(0);
+        expect(line.misses).toBe(1);
+        countered = true;
+      }
+      patient.meter(ms / 1000, s, false);
+    }
+    expect(countered).toBe(true);
+    expect(patient.misses).toBe(0);
+    expect(patient.meter(4, s, false).surge).toBe(false);
+  }
+  for (let id = 0; id < 30; id++) expect(sweep(id, 2.7).leap).toBeNull();
 });
 
 it('a second click in the same sweep strains the line without advancing it', () => {

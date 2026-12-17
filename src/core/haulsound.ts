@@ -2,6 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
+  surge: 1.4, counter: .72,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
@@ -81,6 +82,20 @@ export function makeHaulSound(sound: HaulSound) {
   }
 
   switch (sound) {
+    case 'surge':
+      // The ratchet runs out, then a second thump as the fish falls back into the water.
+      water(0, .65);
+      for (let i = 0; i < 10; i++) ratchet(.029 * i + .003 * i * i, 1.4 - i * .086, .32);
+      for (const at of [.02, .27, 1.07]) ring(at, 138, .42, .14, 0, 47);
+      rush(.72, .66, .05, .5, .47, .37);
+      break;
+    case 'counter':
+      ratchet(0, .71, .76);
+      ring(0, 244, .43, .14, 0, 54);
+      mallet(.028, 554, .12, -.23);
+      mallet(.091, 831, .14, .23);
+      bell(.132, 1109, .084);
+      break;
     case 'starfall':
       rush(0, 1.55, .045, .63, .18, .32);
       [1480, 1109, 988, 740, 554].forEach((hz, i) => {

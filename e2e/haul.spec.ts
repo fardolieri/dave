@@ -385,22 +385,57 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
     }
     turn();
   });
-  for (const n of [1, 2, 3]) {
-    await a.page.waitForTimeout(4300);
-    await shot(a, 'dive-' + n);
-  }
-  await expect(tile(a).locator('.haul-instruction')).toContainText('Calf saved! +12');
+  // Avoid three serial element screenshots during the slalom. On software rendering they can
+  // stall a turn or leave the test looking for the rescue message after surfacing.
+  await Promise.all([
+    expect(tile(a).locator('.haul-instruction')).toContainText('Calf saved! +12', { timeout: FINISH }),
+    shots && a.page.waitForTimeout(6400).then(() => shot(a, 'dive')),
+  ]);
   await shot(a, 'rescue-solo');
   await expect(button(a, 'Challenge')).toBeVisible();
   await expect(button(a, 'Risk · 13')).toBeVisible();
   await shot(a, 'surfaced');
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(b);
+  await b.join();
+  await tile(b).tap();
+  await expect(button(a, 'Crew 2')).toBeVisible();
+  const views = await Promise.all([a, b].map(f => tile(f).boundingBox()));
   await button(a, 'Challenge').click();
   await expect(button(a, 'Reel')).toBeVisible();
-  await Promise.all([
-    aim(a, 'Reel'),
-    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'guardian')),
+  // Reel until the first leap, then save at least one pull for a counter. Read the feedback in
+  // the page itself, since reading two canvases on the test runner can outlast the message.
+  const [counter] = await Promise.all([
+    a.page.evaluate(() => new Promise<string>(resolve => {
+      const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+      const gauge = document.querySelector('.haul-gauge')!;
+      const progress = document.querySelector('[aria-label="Your pulls"]')!;
+      let result = '';
+      function turn() {
+        if (action.textContent !== 'Reel') { resolve(result); return; }
+        const surge = gauge.classList.contains('surge');
+        const pulls = Number(progress.getAttribute('aria-valuenow'));
+        if ((pulls < 3 || surge || result) && gauge.classList.contains('in-zone')) {
+          action.click();
+          if (surge && !result) result = document.querySelector('.haul-hint')!.textContent ?? '';
+        }
+        requestAnimationFrame(turn);
+      }
+      turn();
+    })),
+    tile(a).locator('.haul-gauge.surge').waitFor().then(async () => {
+      if (!shots) return;
+      await a.page.waitForTimeout(380);
+      await Promise.all([a, b].map((f, i) => f.page.screenshot({
+        path: `${shots}/surge${i ? '-phone' : ''}.png`, clip: views[i]!,
+      })));
+    }),
+    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(async () => {
+      if (shots) await a.page.screenshot({ path: `${shots}/guardian.png`, clip: views[0]! });
+    }),
   ]);
+  expect(counter).toBe('Counter! +3');
   expect((await saved(a)).best[30]).toBeGreaterThan(0);
-  await button(a, 'Crew 1').click();
+  await button(a, 'Crew 2').click();
   await expect(tile(a).locator('.haul-row').first()).toContainText(SPECIES[30]![0]);
 });

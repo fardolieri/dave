@@ -98,27 +98,39 @@ export function land(s: Skipper, prize: Prize, perfect: boolean): number {
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
 export const effort = (id: number) => id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
 
+// A guardian breaks the surface on every fourth sweep. The fish and the needle share this clock.
+export function sweep(id: number, seconds: number) {
+  const boss = id >= 30;
+  const speed = 1.03 + (boss ? id % 5 : depthOf(id)) * 0.07 + (boss ? 0.28 : 0);
+  const time = Math.max(0, seconds);
+  if (!boss) return { phase: time * speed, leap: null };
+  const normal = 3 / speed, cycle = normal + 1.4;
+  const elapsed = time % cycle;
+  const leap = elapsed < normal ? null : (elapsed - normal) / 1.4;
+  return { phase: Math.floor(time / cycle) * 4 + (leap === null ? elapsed * speed : 3 + leap), leap };
+}
+
 // Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.
 export function fight(id: number, seed: number, starfall = false) {
   const boss = id >= 30, depth = boss ? id % 5 : depthOf(id);
-  const speed = 1.03 + depth * 0.07 + (boss ? 0.28 : 0);
   let last = -1, misses = 0, stars = 0;
   const starlit = starfall && id < 25;
   const max = effort(id);
   function meter(seconds: number, s: Skipper, boosted: boolean) {
-    const phase = Math.max(0, seconds) * speed;
+    const { phase, leap } = sweep(id, seconds);
     const lap = Math.floor(phase);
     const center = 0.5 + 0.18 * Math.sin(seed + lap * 2.4);
-    const width = zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
+    const surge = leap !== null;
+    const width = surge ? zoneWidth(s, boosted) * 0.24 : zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
     const position = needle(phase);
-    return { lap, position, center, width, ready: lap !== last, perfect: Math.abs(position - center) <= width * 0.2 };
+    return { lap, position, center, width, surge, ready: lap !== last, perfect: Math.abs(position - center) <= width * 0.2 };
   }
   function pull(m: ReturnType<typeof meter>) {
     if (!m.ready || last === m.lap) { misses++; return 0; }
     last = m.lap;
     const distance = Math.abs(m.position - m.center) / m.width;
     if (distance > 0.5) { misses++; return 0; }
-    return m.perfect ? 2 : 1;
+    return m.surge ? 3 : m.perfect ? 2 : 1;
   }
   function strike(m: ReturnType<typeof meter>) {
     const n = pull(m);
@@ -169,6 +181,7 @@ export type BoatFrame = {
   // Older boats send just the species. The count distinguishes two landings of the same fish.
   landing?: number; gold?: boolean;
   buddy?: number; buddyGold?: boolean;
+  challenge?: { id: number; bite: number };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -194,6 +207,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
   if (f.buddyGold !== undefined && typeof f.buddyGold !== 'boolean') return null;
+  const c = f.challenge;
+  if (c !== undefined && (!f.cast || !c || !between(c.id, 30, SPECIES.length - 1) || !between(c.bite, 0, Number.MAX_SAFE_INTEGER))) return null;
   // Order the transitions too. A delayed invitation cannot bring a surfaced friend back underwater.
   if (f.sequence !== undefined && !between(f.sequence, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (previous?.sequence !== undefined && (f.sequence ?? -1) <= previous.sequence) return null;

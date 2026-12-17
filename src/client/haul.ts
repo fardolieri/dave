@@ -180,7 +180,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const pulls: Pulls = new Map();
   let depth = s.hull, pin = SPECIES.findIndex((_, i) => !!s.best[i]);
   let page: Panel | null = null, tank = -1, rotation = 0;
-  let cast: { prize: Prize; bite: number; left: number; sounded: boolean } | null = null;
+  let cast: { prize: Prize; bite: number; left: number; sounded: boolean; challenge?: BoatFrame['challenge'] } | null = null;
   let trophy: Prize | null = null, raisedAt = 0, newsUntil = 0, again = 0;
   let towing = false, stroke = '', towStart = 0, mend = 0;
   let line = fight(0, 0), painted = line.meter(0, s, false);
@@ -204,6 +204,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const caught = trophy && performance.now() - raisedAt < SHOW_MS ? trophy.id : -1;
     return {
       hull: s.hull, net: s.net, cast: !!cast, pin, best: s.best[pin] ?? 0,
+      challenge: cast?.challenge,
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -440,7 +441,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const prize = guardian ?? hook(depth, s.luck, Math.random);
       guardian = null; rounds = stake = 0; gilded = false;
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null);
-      cast = { prize, bite: now + 1550 + Math.random() * 1550, left: line.max, sounded: false };
+      const delay = 1550 + Math.random() * 1550;
+      cast = { prize, bite: now + delay, left: line.max, sounded: false };
+      if (prize.id >= 30) cast.challenge = { id: prize.id, bite: Math.round(age() + delay) };
       newsUntil = 0; trophy = null; stroke = '';
       play('cast', 0.98 + Math.random() * 0.04);
     } else {
@@ -459,12 +462,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         hud();
         return;
       }
-      const perfect = n === 2;
-      stroke = perfect ? 'Perfect!' : 'Nice!';
+      const perfect = n >= 2;
+      stroke = n === 3 ? 'Counter! +3' : perfect ? 'Perfect!' : 'Nice!';
       // Climb the same scale as the landing tune as the line comes in.
       const pulled = cast ? line.max - cast.left : mine();
       const semitones = [0, 2, 4, 7, 9][Math.min(4, pulled)]!;
-      play(perfect ? 'perfect' : 'reel', 2 ** (semitones / 12));
+      play(n === 3 ? 'counter' : perfect ? 'perfect' : 'reel', 2 ** (semitones / 12));
       if (cast) {
         if (line.stars === 2 && before < 2) {
           cast.prize.gold = true;
@@ -704,7 +707,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     effortBar.hidden = waiting || maxed || !(cast || towing);
     if (!effortBar.hidden) {
       paintedAt = now;
+      const previous = painted;
       painted = aim(now);
+      if (painted.surge && (!previous.surge || previous.lap !== painted.lap)) play('surge');
+      gauge.classList.toggle('surge', painted.surge);
       marker.style.left = `${painted.position * 100}%`;
       zone.style.width = `${painted.width * 100}%`;
       zone.style.left = `${painted.center * 100}%`;
@@ -719,8 +725,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     const starHint = !cast ? (message.hidden ? 'Starfall · Cast now' : '') :
       line.stars === 2 ? 'Golden! Reel it in' : 'Gold · 2 perfect pulls in a row';
+    const target = painted.surge ? 'Wait or hit gold · +3' : 'Tap on green';
     label(hint, maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
-      effortBar.hidden ? '' : painted.ready ? 'Tap on green' : stroke);
+      effortBar.hidden ? '' : painted.ready ? target : stroke);
     catches.expire(now);
     label(friend, [...catches.active].map(([key, lift]) =>
       `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`).join(' / '));

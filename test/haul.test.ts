@@ -155,6 +155,12 @@ describe('HAUL', () => {
   it('rejects bad frames before the renderer or the logbook sees them', () => {
     const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
+    const duel = { ...f, cast: true, challenge: { id: 33, bite: 84301 } };
+    expect(parseBoat(packBoat(duel, 7))).toMatchObject(duel);
+    for (const challenge of [null, { id: 29, bite: 1 }, { id: 35, bite: 1 }, { id: 30, bite: -1 }]) {
+      expect(parseBoat(JSON.stringify({ ...duel, challenge }))).toBeNull();
+    }
+    expect(parseBoat(JSON.stringify({ ...duel, cast: false }))).toBeNull();
     const landed = { ...f, landing: 12, gold: true, buddy: 30, buddyGold: true };
     expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
     const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150, forks: 0 } };

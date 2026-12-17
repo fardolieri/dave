@@ -4,7 +4,7 @@ import { boat, model, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { SHOW_MS, type BoatFrame, type Lift } from '../core/haul';
+import { SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
@@ -48,6 +48,22 @@ function landing(lift: Lift) {
   return { group, fish, spray, stars, lift };
 }
 
+function breaching(id: number) {
+  const group = new T.Group();
+  const fish = specimen(id);
+  const spray = model(0);
+  for (let i = 0; i < 38; i++) {
+    const a = i * 2.4, r = .61 + .55 * Math.cos(i * 19);
+    spray.ball(i % 3 ? 0xbafffc : 0xffffff, Math.sin(a) * r, .8 + .73 * Math.sin(i * 8), Math.cos(a) * r,
+      .064, .14, .064, -.8 * Math.sin(a));
+  }
+  const foam = spray.finish();
+  const wave = new T.Mesh(new T.RingGeometry(.87, 1, 45).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0xaaffff, transparent: true, depthWrite: false }));
+  group.add(fish, foam, wave);
+  return { group, fish, foam, wave, id };
+}
+
 function buddyWake() {
   const foam = model(0);
   for (let i = 0; i < 10; i++) {
@@ -74,6 +90,7 @@ function launch(v: Vessel, mine: boolean) {
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
   return { group, hull, tag, bobber, line, points, v, cast: 0, buddy: undefined as Buddy | undefined,
+    breach: undefined as ReturnType<typeof breaching> | undefined,
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
     catch: undefined as ReturnType<typeof landing> | undefined };
 }
@@ -283,16 +300,46 @@ export function harbour(canvas: HTMLCanvasElement) {
         stars.rotation.z = 0.15 * Math.sin(age * 4);
       }
       const target = v.cast || v.pulling ? 1 : 0;
+      const challenge = v.challenge;
+      if (obj.breach?.id !== challenge?.id) {
+        if (obj.breach) dispose(obj.breach.group);
+        obj.breach = challenge ? breaching(challenge.id) : undefined;
+        if (obj.breach) group.add(obj.breach.group);
+      }
+      const elapsed = challenge ? t - challenge.bite / 1000 : -1;
+      const leap = challenge && elapsed >= 0 && elapsed < 15 ? sweep(challenge.id, elapsed).leap : null;
+      if (obj.breach) obj.breach.group.visible = leap !== null;
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
       line.visible = bobber.visible = obj.cast > 0;
       if (line.visible) {
-        const tip = hull.localToWorld(new T.Vector3(2.04, 2.14, 0.22));
         const end = v.pulling ? whirl : new T.Vector3(floatX, 0.08 + Math.sin(t * 3) * 0.076, z + 0.93);
+        if (obj.breach && leap !== null) {
+          const { fish, foam, wave } = obj.breach;
+          const k = narrow * (mine ? 1.16 : .86);
+          const dir = x > 0 ? 1 : -1;
+          const f = reduced ? .5 : leap, arc = 4 * f * (1 - f);
+          const impact = f < .5 ? 2 * f : 2 * (1 - f);
+          const base = floatX + dir * (f - .5) * 1.4 * k;
+          fish.position.set(base, -.72 * k + (2.54 + .72 * k) * arc, end.z);
+          fish.rotation.set(.16, (dir < 0 ? Math.PI : 0) - .32, 1.1 - 2.2 * f, 'YXZ');
+          fish.scale.setScalar(k);
+          foam.position.set(floatX + dir * (f < .5 ? -.7 : .7) * k, -.06, end.z);
+          foam.scale.set(k * (.6 + impact), k * (1 - impact) * 1.6, k * (.6 + impact));
+          wave.position.copy(foam.position);
+          wave.position.y = .14;
+          wave.scale.setScalar(k * (.84 + 1.6 * impact));
+          wave.material.opacity = .9 * (1 - impact);
+          end.copy(fish.position);
+          end.y = Math.max(.08, end.y);
+          if (!reduced) hull.rotation.z -= arc * .17;
+        }
+        line.material.color.setHex(leap === null ? 0xfffada : 0xff6935);
+        const tip = hull.localToWorld(new T.Vector3(2.04, 2.14, 0.22));
         bobber.position.lerpVectors(tip, end, obj.cast);
         bobber.position.y += Math.sin(obj.cast * Math.PI) * 1.28;
         for (let j = 0; j < points.length; j++) {
           const f = j / (points.length - 1);
-          points[j]!.lerpVectors(tip, bobber.position, f).y -= Math.sin(f * Math.PI) * (v.pulling ? 0.08 : 0.37);
+          points[j]!.lerpVectors(tip, bobber.position, f).y -= Math.sin(f * Math.PI) * (v.pulling || leap !== null ? 0.08 : 0.37);
         }
         line.geometry.setFromPoints(points);
       }

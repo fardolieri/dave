@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { makeHaulSound, type HaulSound, SAMPLE_RATE } from '../src/core/haulsound';
 
 it('HAUL sounds start and finish quietly and leave room for the reel and the catch to play together', () => {
-  const cues: HaulSound[] = ['dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall'];
+  const cues: HaulSound[] = ['dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter'];
   for (const cue of cues) {
     const { left, right } = makeHaulSound(cue);
     expect(left.length).toBe(right.length);
