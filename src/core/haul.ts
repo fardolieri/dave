@@ -151,6 +151,15 @@ export function addPull(pulls: Pulls, who: string, value: number): void {
 }
 export const total = (pulls: Pulls) => [...pulls.values()].reduce((a, b) => a + b, 0);
 
+// Keep the first sighting of the wreck surfacing on the room clock. A later arrival sees the
+// procession already under way. The timestamp alone never wins a wreck or pays a boat.
+export const LANTERNS = 18;
+export function lanternTime(now: number, raised: number | undefined) {
+  if (raised === undefined) return null;
+  const seconds = (now - raised) / 1000;
+  return seconds >= 0 && seconds < LANTERNS ? seconds : null;
+}
+
 // A skipper can play in a second call and come back before the tide turns in the first.
 export function claim(s: Skipper, key: string): boolean {
   if (s.wrecks.includes(key)) return false;
@@ -182,6 +191,7 @@ export type BoatFrame = {
   landing?: number; gold?: boolean;
   buddy?: number; buddyGold?: boolean;
   challenge?: { id: number; bite: number };
+  raised?: number;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -205,6 +215,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
   if (f.buddyGold !== undefined && typeof f.buddyGold !== 'boolean') return null;
   const c = f.challenge;

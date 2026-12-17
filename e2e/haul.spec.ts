@@ -16,7 +16,10 @@ function warnings(f: Friend) {
   f.expectWarning(/^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels( \(this message will no longer repeat\))?$/);
 }
 // Hold the tide while the two browsers take turns. The meter and the cast below use real time.
-const tide = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(33000));
+const tide = (f: Friend, ms = 33000) => f.page.evaluate(ms =>
+  (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(ms), ms);
+const lanterns = (f: Friend) => f.page.evaluate(() =>
+  (window as unknown as { __daveHaulLanterns: () => number | null }).__daveHaulLanterns());
 
 // Watch the same painted target as the player. A round trip to the test process can take longer than
 // the whole green window on a software renderer. Leave each sweep alone after one press.
@@ -58,6 +61,7 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
     await aim(f, 'Haul!');
     if (f === a) {
       await expect(button(a, 'Holding')).toBeVisible();
+      expect(await lanterns(a)).toBeNull();
       await expect(button(b, /Let go · 6\/10/)).toBeVisible();
       await button(a, 'Logbook').click();
       await expect(tile(a).locator('.haul-body')).toContainText('0 landed');
@@ -68,6 +72,11 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
   await button(a, 'Back').click();
   expect((await saved(a)).best).toEqual((await saved(b)).best);
   await shot(b, 'salvage');
+  for (const f of [a, b]) {
+    await tide(f, 41000);
+    expect(await lanterns(f)).toBe(8);
+  }
+  await Promise.all([shot(a, 'lanterns'), shot(b, 'lanterns-phone')]);
   await button(b, 'Shipyard').tap();
   await button(b, /Nets/).tap();
   await expect.poll(async () => (await saved(b)).net).toBe(1);
@@ -76,7 +85,10 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
   await expect(button(a, 'Crew 1')).toBeVisible();
   await tile(b).tap();
   await expect(button(b, 'Crew 2')).toBeVisible();
-  await tide(b);
+  await tide(b, 43000);
+  await expect.poll(() => lanterns(b)).toBe(10);
+  await tide(b, 51000);
+  expect(await lanterns(b)).toBeNull();
   await button(b, 'Logbook').tap();
   await expect(tile(b).locator('.haul-body')).toContainText('1 landed');
   await tile(b).locator('.haul-row').first().tap();

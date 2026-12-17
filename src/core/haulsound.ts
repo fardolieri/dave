@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  surge: 1.4, counter: .72,
+  surge: 1.4, counter: .72, lanterns: 4.8,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
@@ -82,6 +82,16 @@ export function makeHaulSound(sound: HaulSound) {
   }
 
   switch (sound) {
+    case 'lanterns':
+      // Alternating voices rise from below the water, with a bright octave hanging above each one.
+      [185, 277, 370, 466, 554, 740, 932].forEach((hz, i) => {
+        const pan = i % 2 ? .38 : -.38;
+        const at = i * .39;
+        ring(at, hz, 2.3, .082, pan, hz * 1.018);
+        ring(at + .023, hz * 1.004, 2.2, .058, -pan);
+        bell(at + .21, hz * 2, .036);
+      });
+      break;
     case 'surge':
       // The ratchet runs out, then a second thump as the fish falls back into the water.
       water(0, .65);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, effort, GEAR, hook, income, land, lanternTime, LANTERNS, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -71,6 +71,14 @@ describe('HAUL', () => {
     expect(total(pulls)).toBeLessThan(TARGET);
     addPull(pulls, 'b', 4);
     expect(total(pulls)).toBe(TARGET);
+  });
+
+  it('shares the moment of surfacing, including zero, and lets the lights fade for everyone', () => {
+    expect(lanternTime(0, undefined)).toBeNull();
+    expect(lanternTime(0, 0)).toBe(0);
+    expect(lanternTime(42000, 42250)).toBeNull();
+    expect(lanternTime(50500, 42250)).toBe(8.25);
+    expect(lanternTime(42250 + 1000 * LANTERNS, 42250)).toBeNull();
   });
 
   it('does not pay a returning crew member twice even across games in two calls', () => {
@@ -155,6 +163,10 @@ describe('HAUL', () => {
   it('rejects bad frames before the renderer or the logbook sees them', () => {
     const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
+    expect(parseBoat(packBoat({ ...f, raised: 135000 }, 3))?.raised).toBe(135000);
+    for (const raised of [null, 99999, 200000, 135000.5, '135000']) {
+      expect(parseBoat(JSON.stringify({ ...f, raised }))).toBeNull();
+    }
     const duel = { ...f, cast: true, challenge: { id: 33, bite: 84301 } };
     expect(parseBoat(packBoat(duel, 7))).toMatchObject(duel);
     for (const challenge of [null, { id: 29, bite: 1 }, { id: 35, bite: 1 }, { id: 30, bite: -1 }]) {

@@ -1,5 +1,5 @@
 import {
-  addPull, BOATS, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
+  addPull, BOATS, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, land, lanternTime, LIMIT, packBoat, parseBoat,
   RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { dive, FINISH, GATES, joinable, needed, RESCUE, type Dive, type Diver } from '../core/hauldive';
@@ -198,6 +198,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const age = () => testAge ?? Math.max(0, (game.roomNow() ?? Date.now()) - at);
   const tide = () => tideAt(testTide ?? age(), at);
   let current = tide().tide;
+  let wreckAt: number | undefined, heardLanterns = -1;
   const known = (i: number) => !!s.best[i] || s.shared.includes(i);
   const mine = () => pulls.get(who) ?? 0;
   const frame = (): BoatFrame => {
@@ -208,7 +209,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
-      tide: current, pulls: [...pulls], pulling: towing,
+      tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
     };
   };
   let sequence = 0;
@@ -225,7 +226,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       run.meet(f.dive);
     }
     catches.report(key, f, performance.now());
-    if (f.tide === current) for (const [k, n] of f.pulls) addPull(pulls, k, n);
+    if (f.tide === current) {
+      for (const [k, n] of f.pulls) addPull(pulls, k, n);
+      if (f.raised !== undefined && total(pulls) >= TARGET) wreckAt = Math.min(wreckAt ?? Infinity, f.raised);
+    }
     if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy)) open(page);
   });
   const unwatch = links.onChange(() => {
@@ -281,11 +285,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function settle() {
     const t = tide();
     if (current !== t.tide) {
-      current = t.tide; pulls.clear(); towing = false;
+      current = t.tide; pulls.clear(); towing = false; wreckAt = undefined;
     }
     const key = `${id}/${current}`;
     if (total(pulls) >= TARGET) {
       towing = false;
+      wreckAt ??= Math.floor(testTide ?? age());
       if (mine() && claim(s, key)) {
         catches.won(current);
         again = performance.now() + 850;
@@ -764,9 +769,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function loop(now: number) {
     if (now - lastHud >= 30) { hud(); lastHud = now; }
     const t = tide();
+    const lanterns = lanternTime(testTide ?? age(), wreckAt);
+    if (lanterns !== null && lanterns >= 2 && lanterns < 5 && heardLanterns !== current && !run && tank < 0) {
+      heardLanterns = current;
+      play('lanterns');
+    }
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
-      age: age() / 1000, run, storm: t.storm && others.size > 0, starfall: t.starfall, depth,
+      age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, lanterns, depth,
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
       prize, gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0, rotation,
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
@@ -783,6 +793,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulTime: (ms: number) => { testTide = ms; return tide().starfall; },
     __daveHaulCatches: () => view?.catches() ?? null,
     __daveHaulBuddies: () => view?.buddies() ?? null,
+    __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });
   hud();
   raf = requestAnimationFrame(loop);
