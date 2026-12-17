@@ -2,6 +2,7 @@
 // shape its parser returns, and what each fixture parses to. test/storedstate.test.ts checks it, and its failure
 // message says when and how to change this file. One line per key, as the test prints it.
 export const STORED_STATE: Record<string, unknown> = {
+  "localStorage dave.haulBuddy": {"default":null,"shape":"number","fixtures":{"2026-12-17, a ray":3,"2026-12-17, sent home":-1}},
   "localStorage dave.haul": {"default":{"coins":0,"hull":0,"net":0,"reel":0,"luck":0,"paid":0,"landed":0,"best":[],"gold":[],"shared":[],"wrecks":[]},"shape":{"best":["number"],"coins":"number","gold":["number"],"hull":"number","landed":"number","luck":"number","net":"number","paid":"number","reel":"number","shared":["number"],"wrecks":["string"]},"fixtures":{"2026-12-15, first boat":{"coins":42,"hull":1,"net":1,"reel":2,"luck":0,"paid":1797331000000,"landed":2,"best":[12,30],"gold":[1],"shared":[2],"wrecks":["abcd1234/1"]}}},
   "localStorage dave.haulVoyage": {"default":null,"shape":{"best":["number"],"beta":"boolean","coins":"number","gold":["number"],"hull":"number","landed":"number","luck":"number","net":"number","paid":"number","reel":"number","shared":["number"],"wrecks":["string"]},"fixtures":{"2026-12-16, beta tester":{"coins":42,"hull":1,"net":1,"reel":2,"luck":0,"paid":1797331000000,"landed":2,"best":[12,30],"gold":[1],"shared":[2],"wrecks":["abcd1234/1"],"beta":true}}},
   "localStorage dave.name": {"default":null,"shape":"string","fixtures":{"2026-09-06":"Daniel"}},

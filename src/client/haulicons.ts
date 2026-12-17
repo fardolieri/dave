@@ -1,5 +1,6 @@
 // The same brass and enamel as the boats. All the marks fit a 24 by 24 square.
 const shapes = {
+  heart: '<path d="M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z"/>',
   calf: '<path fill="#56efed" d="M2 7q4 0 5 4C13 2 22 6 22 13c0 8-14 8-16 0q-4 0-5-3l3 1z"/><path d="M11 14q0 4 4 5M15 5l-1-3m4 3 2-2"/><circle fill="#072539" stroke="none" cx="18" cy="12" r="1.5"/>',
   manta: '<path fill="#72ffe9" d="M1 4q6 0 11 4 5-4 11-4L17 14l-5 3-5-3z"/><path d="M12 17v5M10 8V5m4 3V5"/>',
   pearl: '<path fill="#ffce65" d="M12 1 21 12 12 23 3 12z"/><path d="m8 12 4-5"/>',

@@ -63,6 +63,16 @@ export const SPECIES = [
   ['Eclipse phoenix', 'phoenix', 0xa579ff, 1832000],
 ] as const;
 export type Prize = { id: number; weight: number; gold: boolean };
+export function creature(id: number) {
+  const species = SPECIES[id];
+  return !!species && !['ship', 'bottle', 'chest'].includes(species[1]);
+}
+
+export function companion(s: Skipper, choice: number | null) {
+  const available = (id: number) => creature(id) && (!!s.best[id] || s.shared.includes(id));
+  if (choice !== null) return available(choice) ? choice : -1;
+  return SPECIES.findIndex((_, id) => available(id));
+}
 export const RARITY = ['Common', 'Unusual', 'Rare', 'Epic', 'Mythic'];
 export const depthOf = (id: number) => Math.floor(id / 5);
 
@@ -158,6 +168,7 @@ export type BoatFrame = {
   hull: number; net: number; cast: boolean; pin: number; best: number; caught: number; pulling: boolean;
   // Older boats send just the species. The count distinguishes two landings of the same fish.
   landing?: number; gold?: boolean;
+  buddy?: number; buddyGold?: boolean;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -181,6 +192,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
+  if (f.buddyGold !== undefined && typeof f.buddyGold !== 'boolean') return null;
   // Order the transitions too. A delayed invitation cannot bring a surfaced friend back underwater.
   if (f.sequence !== undefined && !between(f.sequence, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (previous?.sequence !== undefined && (f.sequence ?? -1) <= previous.sequence) return null;

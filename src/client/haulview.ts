@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
-import { boat, model, specimen } from './haulmodels';
+import { boat, model, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
@@ -48,6 +48,16 @@ function landing(lift: Lift) {
   return { group, fish, spray, stars, lift };
 }
 
+function buddyWake() {
+  const foam = model(0);
+  for (let i = 0; i < 10; i++) {
+    const r = .052 - .003 * i;
+    for (const side of [-1, 1]) foam.ball(i % 3 ? 0x8efffa : 0xffffff,
+      -.12 - .085 * i, .025 * Math.sin(i * 4), side * (.14 + .029 * i), r * 1.65, r, r);
+  }
+  return foam.finish();
+}
+
 function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
@@ -63,7 +73,9 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, cast: 0, catch: undefined as ReturnType<typeof landing> | undefined };
+  return { group, hull, tag, bobber, line, points, v, cast: 0, buddy: undefined as Buddy | undefined,
+    foam: undefined as ReturnType<typeof buddyWake> | undefined,
+    catch: undefined as ReturnType<typeof landing> | undefined };
 }
 
 export function harbour(canvas: HTMLCanvasElement) {
@@ -72,6 +84,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   let renderer: T.WebGLRenderer;
   try { renderer = new T.WebGLRenderer({ canvas, context, antialias: true }); } catch { return null; }
   const software = isSoftware(context);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 160);
   const sea = seascape(scene, software);
@@ -204,6 +217,27 @@ export function harbour(canvas: HTMLCanvasElement) {
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068);
       hull.scale.setScalar(size);
       const lift = v.lift;
+      obj.buddy = updateBuddy(group, obj.buddy, v.buddy, v.buddyGold);
+      if (obj.foam) obj.foam.visible = !!obj.buddy;
+      if (obj.buddy) {
+        const { mesh, beat } = obj.buddy;
+        const phase = t + i * 2.4;
+        beat.value = phase;
+        // Swim on the near side of the hull and breach alongside the catch.
+        const age = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
+        const jump = reduced ? 1 : T.MathUtils.clamp(age / 1.16, 0, 1);
+        const height = 4 * jump * (1 - jump);
+        const dir = side === 1 ? -1 : 1;
+        mesh.scale.setScalar(size * .45);
+        mesh.position.set(x + dir * size * (1.79 + .34 * Math.sin(phase * 1.45) + .29 * height),
+          size * (.23 + .08 * Math.sin(phase * 4) + 1.14 * height), z + size * (1.38 + .15 * Math.cos(phase * 1.45)));
+        mesh.rotation.set(.1 * Math.sin(phase * 3), (dir > 0 ? 0 : Math.PI) - .32 + .26 * Math.sin(phase * 2.1),
+          .1 * Math.sin(phase * 3.3) + .81 * Math.sin(jump * 2 * Math.PI), 'YXZ');
+        if (!obj.foam) group.add(obj.foam = buddyWake());
+        obj.foam.position.set(mesh.position.x, .1, mesh.position.z);
+        obj.foam.rotation.y = mesh.rotation.y;
+        obj.foam.scale.setScalar(size * (1 - height) * (1 + .1 * Math.sin(phase * 6)));
+      }
       if (obj.catch?.lift !== lift) {
         if (obj.catch) dispose(obj.catch.group);
         obj.catch = lift ? landing(lift) : undefined;
@@ -291,5 +325,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   function catches() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.catch ? [o.catch.lift.id] : []);
   }
-  return { draw, catches, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
+  function buddies() {
+    return [...fleet.values()].flatMap(o => o.group.visible && o.buddy ? [o.buddy.id] : []);
+  }
+  return { draw, catches, buddies, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
 }

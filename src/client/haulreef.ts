@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { model, skywhale } from './haulmodels';
+import { model, skywhale, updateBuddy, type Buddy } from './haulmodels';
 import { nameTag, threeColourOf } from './gamekit';
 import type { Picture } from './haulview';
 import { FINISH, RESCUE, type Dive } from '../core/hauldive';
@@ -189,7 +189,7 @@ export function reef(lite: boolean) {
   const whale = skywhale();
   const calf = rescue();
   scene.add(whale.mesh, calf.group);
-  const riders = new Map<string, { ray: ReturnType<typeof manta>; x: number }>();
+  const riders = new Map<string, { ray: ReturnType<typeof manta>; x: number; trail: number; buddy: Buddy | undefined }>();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
   function show(view: Picture, aspect: number, renderer: T.WebGLRenderer) {
@@ -260,7 +260,7 @@ export function reef(lite: boolean) {
         tag.visible = !!i;
         tag.position.y = 1.62;
         ray.group.add(tag);
-        rider = { ray, x: d.lane * spacing };
+        rider = { ray, x: d.lane * spacing, trail: d.lane * spacing, buddy: undefined };
         riders.set(boat.key, rider);
         scene.add(ray.group);
       }
@@ -272,6 +272,16 @@ export function reef(lite: boolean) {
       group.position.set(rider.x, i ? 1 + .83 * (peers % 3) : .08 * Math.sin(4 * t), i ? -3.4 - 1.7 * peers++ : 0);
       group.rotation.z = reduced ? 0 : T.MathUtils.clamp(-delta * .33, -.54, .54);
       flap(t + i);
+      rider.buddy = updateBuddy(group, rider.buddy, boat.buddy, boat.buddyGold);
+      if (rider.buddy) {
+        const { mesh, beat } = rider.buddy;
+        beat.value = t + i;
+        rider.trail += (rider.x - rider.trail) * (1 - Math.exp(-dt * 6));
+        const lag = reduced ? 0 : (rider.trail - rider.x) / group.scale.x;
+        mesh.scale.setScalar(.43);
+        mesh.position.set(.9 - 1.15 * rider.x / spacing + lag, .14 + .14 * Math.sin(t * 3), 1.6);
+        mesh.rotation.y = Math.PI / 2 + Math.atan(lag);
+      }
     });
     renderer.render(scene, camera);
   }

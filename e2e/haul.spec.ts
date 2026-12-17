@@ -198,6 +198,11 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await button(a, /Midnight Trench/).click();
   await button(a, /Glacier Bay/).click();
   await expect(button(a, /Glacier Bay/)).toBeVisible();
+  await button(a, 'Logbook').click();
+  await button(a, /Solar wyrm/).click();
+  await button(a, 'Buddy').click();
+  await button(a, 'Back').click();
+  await button(a, 'Back').click();
   await shot(a, 'ice');
   await button(a, 'Leave game').click();
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
@@ -208,6 +213,14 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   expect(boat.best[42]).toBe(12);
   expect(boat.coins).toBeGreaterThanOrEqual(98400);
   expect(boat.coins).toBeLessThan(108000);
+  await button(a, 'Logbook').click();
+  await button(a, /Solar wyrm/).click();
+  await expect(button(a, 'Buddy')).toHaveAttribute('aria-pressed', 'true');
+  await button(a, 'Buddy').click();
+  await button(a, 'Leave game').click();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await button(a, 'Logbook').click();
+  await expect(tile(a).locator('.haul-body')).not.toContainText('♥ Buddy');
 });
 
 test('regression: HAUL keeps its button lettering and corners in every room theme', async ({ crowd }) => {
@@ -255,6 +268,7 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await a.join();
   await b.join();
   await a.page.evaluate(() => localStorage.setItem('dave.haul', '{"hull":1,"coins":70,"landed":8,"net":2}'));
+  await b.page.evaluate(() => localStorage.setItem('dave.haulVoyage', '{"beta":false,"best":[10,0,0,87],"gold":[3],"landed":2}'));
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
   expect(await saved(a)).toMatchObject({ hull: 0, coins: 0, net: 0, landed: 0 });
@@ -267,6 +281,25 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   // Hold the room clock while both browsers steer. The round otherwise ends during a software readback.
   await needHooks(a);
   await needHooks(b);
+  // Bob takes a different creature along without changing the catch offered to Alice.
+  const buddies = (f: Friend) => f.page.evaluate(() =>
+    (window as unknown as { __daveHaulBuddies: () => number[] | null }).__daveHaulBuddies());
+  const webgl = (await buddies(a)) !== null;
+  if (webgl) await expect.poll(() => buddies(a)).toEqual([0]);
+  await button(b, 'Logbook').tap();
+  await button(b, /Royal ray/).tap();
+  await button(b, 'Buddy').tap();
+  await expect(button(b, 'Buddy')).toHaveAttribute('aria-pressed', 'true');
+  await shot(b, 'buddy-aquarium');
+  await button(b, 'Back').tap();
+  await button(b, 'Back').tap();
+  if (webgl) await expect.poll(() => buddies(a)).toEqual([3]);
+  await button(a, 'Crew 2').click();
+  const bob = button(a, /Bob · Dinghy/);
+  await expect(bob).toContainText('Tangerine tang');
+  await expect(bob).toContainText('♥ Royal ray');
+  await button(a, 'Back').click();
+  await Promise.all([shot(a, 'buddy-friend'), shot(b, 'buddy-phone')]);
   const age = (ms: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
     (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), ms)));
   await age(1000);

@@ -212,6 +212,38 @@ export function specimen(id: number, gold = false) {
   return finish();
 }
 
+// Animate the small travelling specimens on the GPU. The broad fins beat more slowly than the tail.
+function makeBuddy(id: number, gold: boolean) {
+  const mesh = specimen(id, gold);
+  const beat = { value: 0 };
+  mesh.material.onBeforeCompile = shader => {
+    shader.uniforms.beat = beat;
+    shader.vertexShader = 'uniform float beat;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      vec3 transformed = position;
+      float tail = max(0., -position.x - .14);
+      float fin = max(0., abs(position.z) - .42);
+      transformed.z += .21*tail*tail*sin(beat*8.+position.x*2.7);
+      transformed.y += .44*fin*sin(beat*5.-fin*1.6)+.06*tail*sin(beat*4.);
+    `);
+  };
+  mesh.material.emissive.setHex(gold ? 0x673200 : 0x091220);
+  return { mesh, beat, id, gold };
+}
+export type Buddy = ReturnType<typeof makeBuddy>;
+
+export function updateBuddy(group: T.Group, old: Buddy | undefined, id: number | undefined, gold = false) {
+  if (old && old.id === id && old.gold === gold) return old;
+  if (old) {
+    group.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.mesh.material.dispose();
+  }
+  if (id === undefined) return;
+  const buddy = makeBuddy(id, gold);
+  group.add(buddy.mesh);
+  return buddy;
+}
+
 // A passing whale, built around a flexing spine. Bend the flukes with the tail and let the long
 // pectoral fins roll independently. The same animal passes above the reef when you dive.
 export function skywhale() {

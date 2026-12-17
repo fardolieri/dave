@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
-import { parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, effort, GEAR, hook, income, land, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { parseBuddy, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
   it('settles whole ticks once at the old rate, with a two hour hold even over a reload or a clock reset', () => {
@@ -136,10 +136,26 @@ describe('HAUL', () => {
     expect(crew.active.get('d')?.id).toBe(26);
   });
 
+  it('takes a living catch or gift along and remembers an explicit choice to sail alone', () => {
+    const s = parseSkipper(null);
+    s.best[4] = s.best[8] = s.best[25] = 100;
+    expect(companion(s, null)).toBe(-1);
+    s.shared.push(31);
+    expect(companion(s, parseBuddy(null))).toBe(31);
+    s.best[0] = 32;
+    expect(companion(s, parseBuddy('31'))).toBe(31);
+    expect(companion(s, parseBuddy('0'))).toBe(0);
+    expect(companion(s, parseBuddy('-1'))).toBe(-1);
+    expect(companion(s, parseBuddy('3'))).toBe(-1);
+    expect(companion(s, parseBuddy('42'))).toBe(-1);
+    expect(parseBuddy('')).toBeNull();
+    expect(parseBuddy('1.5')).toBeNull();
+  });
+
   it('rejects bad frames before the renderer or the logbook sees them', () => {
     const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
-    const landed = { ...f, landing: 12, gold: true };
+    const landed = { ...f, landing: 12, gold: true, buddy: 30, buddyGold: true };
     expect(parseBoat(JSON.stringify(landed))).toEqual(landed);
     const guardian = { ...landed, caught: -1, guardian: 31, display: 33, dive: { start: 2600, lane: -1, hits: 150, forks: 0 } };
     expect(parseBoat(JSON.stringify(guardian))).toMatchObject({ caught: 31, pin: 33, dive: guardian.dive });
@@ -149,7 +165,8 @@ describe('HAUL', () => {
     const surfaced = parseBoat(packBoat(landed, 4))!;
     expect(parseBoat(packet, surfaced)).toBeNull();
     expect(parseBoat(packBoat(landed, 5), surfaced)).not.toBeNull();
-    for (const bad of [{ sequence: '1' }, { dive: { ...guardian.dive, lane: 2 } }, { dive: null }, { display: 35 }, { guardian: -1 }, { gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
+    for (const bad of [{ buddy: -1 }, { buddy: 4 }, { buddy: '1' }, { buddy: SPECIES.length }, { buddyGold: 1 },
+      { sequence: '1' }, { dive: { ...guardian.dive, lane: 2 } }, { dive: null }, { display: 35 }, { guardian: -1 }, { gold: 'false' }, { landing: -1 }, { caught: SPECIES.length },
       { pin: SPECIES.length }, { hull: -1 }, { pulls: [null] }, { pulls: [['a', 9]] }, { net: 1.5 }, { tide: '1' }]) {
       expect(parseBoat(JSON.stringify({ ...f, ...bad }))).toBeNull();
     }

@@ -1,5 +1,5 @@
 import {
-  addPull, BOATS, buy, chart as progressOf, claim, collect, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
+  addPull, BOATS, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, land, LIMIT, packBoat, parseBoat,
   RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { dive, FINISH, GATES, joinable, needed, RESCUE, type Dive, type Diver } from '../core/hauldive';
@@ -71,6 +71,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const who = whoOf(me);
   const currentSave = local.read('haulVoyage');
   const s = currentSave ?? voyage(local.has('haul'));
+  let choice = local.read('haulBuddy');
+  let buddy = companion(s, choice);
+  function choose(id: number) {
+    buddy = choice = id;
+    local.set('haulBuddy', String(id));
+  }
+  if (choice === null && buddy >= 0) choose(buddy);
   const save = () => local.set('haulVoyage', JSON.stringify(s));
   const away = collect(s, Date.now());
   save();
@@ -197,6 +204,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const caught = trophy && performance.now() - raisedAt < SHOW_MS ? trophy.id : -1;
     return {
       hull: s.hull, net: s.net, cast: !!cast, pin, best: s.best[pin] ?? 0,
+      buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing,
@@ -217,7 +225,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     catches.report(key, f, performance.now());
     if (f.tide === current) for (const [k, n] of f.pulls) addPull(pulls, k, n);
-    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best)) open(page);
+    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy)) open(page);
   });
   const unwatch = links.onChange(() => {
     const keys = links.connected();
@@ -239,6 +247,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const fresh = !s.best[prize.id];
     const record = prize.weight > (s.best[prize.id] ?? 0);
     const pay = land(s, prize, perfect);
+    if (choice === null && creature(prize.id)) choose(prize.id);
     pin = prize.id;
     landing++;
     freshCatch = fresh;
@@ -520,7 +529,21 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const info = el('div', 'haul-specimen');
     info.append(el('strong', '', `${s.gold.includes(i) ? 'Golden ' : ''}${nameOf(i)}`),
       el('small', '', `${rarity(i)} · ${s.best[i] ? kg(s.best[i]!) : 'From a friend'}`));
-    if (s.best[i]) info.append(button('', pin === i ? 'On display' : 'Show to crew', () => { pin = i; send(); aquarium(i); }));
+    const actions = el('div', 'haul-keepsakes');
+    if (s.best[i]) actions.append(button('', pin === i ? 'On display' : 'Show to crew', () => { pin = i; send(); aquarium(i); }));
+    if (creature(i)) {
+      const take = button('haul-buddy', 'Buddy', () => {
+        choose(buddy === i ? -1 : i);
+        take.setAttribute('aria-pressed', String(buddy === i));
+        if (buddy === i) play('gift');
+        send();
+      });
+      take.setAttribute('aria-pressed', String(buddy === i));
+      take.title = 'Swim beside your boat';
+      take.prepend(icon('heart'));
+      actions.append(take);
+    }
+    info.append(actions);
     const ids = SPECIES.map((_, n) => n).filter(known);
     const cycle = (n: number) => aquarium(ids[(ids.indexOf(i) + n + ids.length) % ids.length]!);
     body.replaceChildren(button('', '‹', () => cycle(-1)), info, button('', '›', () => cycle(1)));
@@ -573,7 +596,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         if (i % 5 === 0) body.append(el('h3', '', WATERS[depthOf(i)]));
         if (i === 30) body.append(el('p', '', 'Dive for 12 pearls in each sea. A perfect run draws out gold.'));
         if (!known(i)) { body.append(el('div', 'haul-unknown', '· · ·')); return; }
-        const entry = row(`${s.gold.includes(i) ? '★ ' : ''}${nameOf(i)}`, rarity(i),
+        const entry = row(`${s.gold.includes(i) ? '★ ' : ''}${nameOf(i)}`, buddy === i ? `♥ Buddy · ${rarity(i)}` : rarity(i),
           s.best[i] ? kg(s.best[i]!) : 'Gift', () => aquarium(i));
         if (discoveries.has(i)) {
           entry.classList.add('unseen');
@@ -590,10 +613,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         const member = row(`${own ? 'You' : faceOf(key).name} · ${BOATS[f.hull]}`, found ? `${nameOf(f.pin)} · ${kg(f.best)}` : 'No catch yet',
           own ? 'Logbook' : found && !known(f.pin) ? 'Collect' : '—', () => {
             if (own) { open('Logbook'); return; }
-            if (!known(f.pin)) { s.shared.push(f.pin); save(); play('gift'); }
+            if (!known(f.pin)) {
+              s.shared.push(f.pin);
+              if (choice === null && creature(f.pin)) choose(f.pin);
+              save(); send(); play('gift');
+            }
             aquarium(f.pin);
           });
         member.disabled = !own && (!found || known(f.pin));
+        if (f.buddy !== undefined) member.firstElementChild!.append(el('small', 'haul-companion', `♥ ${nameOf(f.buddy)}`));
         if (f.beta) member.firstElementChild!.prepend(el('span', 'haul-beta', '★ Beta tester'));
       }
       if (!others.size) body.append(el('p', '', 'Invite a friend to salvage together.'));
@@ -747,6 +775,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulAge: (ms: number) => { testAge = ms; },
     __daveHaulTime: (ms: number) => { testTide = ms; return tide().starfall; },
     __daveHaulCatches: () => view?.catches() ?? null,
+    __daveHaulBuddies: () => view?.buddies() ?? null,
   });
   hud();
   raf = requestAnimationFrame(loop);

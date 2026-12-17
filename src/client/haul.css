@@ -86,6 +86,16 @@
 .haul.in-tank .haul-header, .haul.in-tank .haul-body { border-radius: 17px; pointer-events: auto; padding: 8px 12px; }
 .haul.in-tank .haul-body { display: flex; align-items: center; justify-content: space-between; text-align: center; }
 .haul-specimen button { margin-top: 5px; }
+.haul-keepsakes { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 5px; }
+.haul .haul-keepsakes button { padding-inline: 8px; font-size: 13px; }
+.haul-buddy { display: flex; align-items: center; gap: 4px; }
+.haul-buddy .haul-icon { width: 17px; height: 17px; color: #ff9aaf; }
+.haul .haul-buddy[aria-pressed="true"] { background: #792d57; border-color: #ffb1c0; }
+.haul-buddy[aria-pressed="true"] path { fill: currentColor; }
+.haul-row .haul-companion { color: #ffb1c0; }
+@container (max-width: 375px) {
+  .haul .haul-keepsakes button { padding-inline: 5px; font-size: 12px; }
+}
 .haul-blind { top: 46%; background: var(--glass); padding: 6px; z-index: 0; pointer-events: none; }
 .haul.in-menu .haul-blind, .haul-friend:not(:empty) ~ .haul-blind { display: none; }
 @container (max-width: 480px) {

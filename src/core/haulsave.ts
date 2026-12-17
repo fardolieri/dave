@@ -5,6 +5,11 @@ export type Skipper = {
   wrecks: string[];
 };
 
+// Missing means the first creature can join us. -1 means the skipper sent it home.
+export function parseBuddy(raw: string | null) {
+  return raw !== null && /^(?:-1|0|[1-9]\d{0,2})$/.test(raw) ? Number(raw) : null;
+}
+
 export function parseSkipper(raw: string | null): Skipper {
   let s: Partial<Skipper> | null = null;
   try { s = JSON.parse(raw ?? 'null'); } catch { /* a new boat */ }
