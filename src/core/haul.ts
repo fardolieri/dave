@@ -192,6 +192,7 @@ export type BoatFrame = {
   buddy?: number; buddyGold?: boolean;
   challenge?: { id: number; bite: number };
   raised?: number;
+  honk?: number;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -215,6 +216,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
   if (f.buddyGold !== undefined && typeof f.buddyGold !== 'boolean') return null;
@@ -230,6 +232,24 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (f.guardian !== undefined) f.caught = f.guardian;
   if (f.display !== undefined) f.pin = f.display;
   return f;
+}
+
+// Answer within seven seconds and both boats get seven seconds together.
+// Compare boats, not timestamps. Two captains can honk in the very same millisecond.
+export const HORN_MS = 14000;
+type Horn = Pick<BoatFrame, 'honk'>;
+export function duckTime(now: number, boat: Horn, boats: Horn[]) {
+  const at = boat.honk;
+  if (at === undefined || now < at || now - at >= HORN_MS) return null;
+  let answer = -Infinity;
+  for (const other of boats) {
+    if (other !== boat && other.honk !== undefined && other.honk <= now && Math.abs(other.honk - at) < HORN_MS / 2) {
+      answer = Math.max(answer, at, other.honk);
+    }
+  }
+  const together = now - answer < HORN_MS / 2;
+  if (now - at >= HORN_MS / 2 && !together) return null;
+  return { seconds: (now - at) / 1000, together };
 }
 
 export const SHOW_MS = 3600;

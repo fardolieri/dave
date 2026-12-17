@@ -1,10 +1,10 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
-import { boat, model, specimen, updateBuddy, type Buddy } from './haulmodels';
+import { boat, duckBoat, model, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { duckTime, SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
@@ -90,6 +90,7 @@ function launch(v: Vessel, mine: boolean) {
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
   return { group, hull, tag, bobber, line, points, v, cast: 0, buddy: undefined as Buddy | undefined,
+    duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
     catch: undefined as ReturnType<typeof landing> | undefined };
@@ -233,6 +234,26 @@ export function harbour(canvas: HTMLCanvasElement) {
       hull.position.set(x, Math.sin(2 * t + i) * (view.storm ? 0.17 : 0.074), z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068);
       hull.scale.setScalar(size);
+      const call = !v.cast && !v.pulling && !v.dive && duckTime(t * 1000, v, view.boats);
+      hull.visible = !call;
+      if (obj.duck) obj.duck.group.visible = !!call;
+      if (call) {
+        if (!obj.duck) {
+          obj.duck = duckBoat(threeColourOf(v.key).getHex());
+          group.add(obj.duck.group);
+        }
+        const { group: duck, glasses, ducklings } = obj.duck;
+        const dir = x > 0 ? -1 : 1;
+        const beat = reduced ? 0 : Math.sin(t * 8);
+        const pop = reduced ? 0 : Math.sin(Math.PI * Math.min(1, call.seconds / .45));
+        duck.visible = true;
+        duck.position.set(x, size * (.43 * pop + .04 * beat), z);
+        duck.scale.set(dir * size * (1 - .12 * pop), size * (1 + .21 * pop), size);
+        duck.rotation.set(0, -.32 * dir, dir * (call.together ? .12 * beat : .24 * pop));
+        glasses.visible = ducklings.visible = call.together;
+        glasses.position.y = reduced ? 0 : .08 * Math.max(0, beat);
+        ducklings.position.set(.13 * beat, .12 + .13 * Math.max(0, -beat), 1.24);
+      }
       const lift = v.lift;
       obj.buddy = updateBuddy(group, obj.buddy, v.buddy, v.buddyGold);
       if (obj.foam) obj.foam.visible = !!obj.buddy;
@@ -260,7 +281,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.catch = lift ? landing(lift) : undefined;
         if (obj.catch) group.add(obj.catch.group);
       }
-      const tagY = Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
+      const tagY = call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
       tag.visible = !mine && (view.prize < 0 || !!lift);
       tag.position.set(x, tagY, z);
       tag.scale.set(5.2, 0.975, 1).multiplyScalar(Math.min(1.2, narrow * 1.38));
@@ -375,5 +396,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   function buddies() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.buddy ? [o.buddy.id] : []);
   }
-  return { draw, catches, buddies, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
+  function ducks() {
+    return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
+  }
+  return { draw, catches, buddies, ducks, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
 }

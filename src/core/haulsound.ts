@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  surge: 1.4, counter: .72, lanterns: 4.8,
+  surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
@@ -81,7 +81,29 @@ export function makeHaulSound(sound: HaulSound) {
     ring(at, hz * 4.09, 0.14, gain * 0.1);
   }
 
+  // Squeeze a rubber bulb. A raspy reed bends upwards and runs out of air.
+  function quack(at: number, hz: number, seconds: number, pan: number) {
+    let phase = 0;
+    for (let i = 0; i < seconds * SAMPLE_RATE; i++) {
+      const t = i / (seconds * SAMPLE_RATE), j = Math.round(at * SAMPLE_RATE) + i;
+      phase += turn * hz * (.8 + .48 * Math.min(1, t * 7) - .68 * t + .025 * noise());
+      const reed = Math.tanh(3 * Math.sin(phase) + .13 * noise()) + .63 * Math.sin(phase * 2) + .38 * Math.sin(phase * 5);
+      const v = .078 * reed * Math.min(1, t * 14) * (1 - t ** 2);
+      left[j]! += v * (1 - pan);
+      right[j]! += v * (1 + pan);
+    }
+  }
   switch (sound) {
+    case 'quack':
+      quack(0, 348, .29, -.09);
+      drop(.28, 395, .095, .23);
+      break;
+    case 'chorus':
+      quack(0, 294, .23, -.21);
+      quack(.24, 440, .15, .26);
+      quack(.44, 587, .12, .15);
+      quack(.64, 174, .31, -.12);
+      break;
     case 'lanterns':
       // Alternating voices rise from below the water, with a bright octave hanging above each one.
       [185, 277, 370, 466, 554, 740, 932].forEach((hz, i) => {

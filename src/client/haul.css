@@ -29,6 +29,17 @@
 .haul .haul-top button, .haul .haul-controls button, .haul .haul-beacon { display: flex; justify-content: center; align-items: center; gap: 7px; }
 .haul .haul-chart { border-radius: 24px; }
 .haul .haul-crew { font-size: 16px; }
+.haul .haul-horn { position: absolute; top: calc(100% + 11px); left: 0; width: 44px; padding: 0; border-radius: 50%; }
+.haul .haul-horn.answer { color: #162e4b; background: var(--foam); border-color: white; }
+.haul .haul-horn:disabled { opacity: .8; }
+.haul-horn:disabled::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: conic-gradient(transparent var(--cooldown),var(--gold) 0); mask: radial-gradient(transparent 58%,black 61%); }
+@container (height > 235px) and (width < 560px) {
+  .haul:has(.haul-beacon:not([hidden])) .haul-horn { top: 104px; }
+}
+@container (height <= 235px) {
+  .haul .haul-horn { min-height: 35px; width: 35px; }
+}
 .haul .haul-beacon, .haul-news, .haul-bottom, .haul-blind, .haul-friend { position: absolute; left: 50%; translate: -50% 0; text-align: center; }
 .haul .haul-beacon { top: 68px; background: #882342; color: white; white-space: nowrap; padding: 5px 9px; border-radius: 24px; }
 .haul .haul-beacon:disabled { opacity: 1; background: #472447e0; }

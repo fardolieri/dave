@@ -31,6 +31,40 @@ export function model(detail = 1) {
   return { box, ball, cone, tube, finish };
 }
 
+export function duckBoat(color: number) {
+  const yellow = 0xffdc27, orange = 0xff650c;
+  const body = model(2), shades = model(), chicks = model();
+  body.ball(yellow, -.17, .44, 0, 1.36, .76, .86);
+  body.cone(yellow, -1.32, .78, 0, .41, 1.03, .44, .85);
+  body.ball(yellow, .55, 1.48, 0, .82, .8, .79);
+  body.ball(orange, 1.4, 1.29, 0, .5, .15, .46, .06);
+  body.ball(0xaa3119, 1.39, 1.21, 0, .46, .07, .42);
+  body.ball(orange, 1.35, 1.14, 0, .44, .1, .41);
+  for (const sign of [-1, 1]) {
+    body.ball(0xffbf13, -.42, .53, sign * .72, .81, .4, .21, -.18);
+    body.ball(ink, .88, 1.62, sign * .69, .14, .18, .09);
+    body.ball(0xffffff, .93, 1.68, sign * .77, .05, .06, .026);
+    body.ball(0xff8832, .62, 1.32, sign * .77, .16, .08, .03);
+    shades.box(ink, .93, 1.64, sign * .8, .76, .45, .11, -.05, sign * .36);
+    shades.box(ink, 1.34, 1.72, sign * .34, .12, .09, .76);
+    for (const x of [.8, .95]) shades.box(0x87faff, x, 1.65, sign * (.92 - (x - .8) * .36), .07, .37, .03, -.46, sign * .36);
+  }
+  body.tube(ink, .53, 2.15, 0, .61, .14, .51);
+  body.ball(cream, .45, 2.29, 0, .61, .23, .53);
+  body.tube(color, .47, 2.2, 0, .6, .09, .54);
+  body.ball(brass, .62, 2.32, .49, .09, .09, .04);
+  for (let i = 0; i < 3; i++) {
+    const x = .72 - .78 * i;
+    chicks.ball(yellow, x, .09, 0, .32, .19, .23);
+    chicks.ball(yellow, x + .12, .34, 0, .21, .22, .21);
+    chicks.ball(ink, x + .2, .37, .18, .045, .054, .034);
+    chicks.ball(orange, x + .34, .29, 0, .12, .052, .12);
+  }
+  const group = new T.Group(), glasses = shades.finish(), ducklings = chicks.finish();
+  group.add(body.finish(), glasses, ducklings);
+  return { group, glasses, ducklings };
+}
+
 export function boat(color: number, hull: number, net: number) {
   const { box, ball, cone, tube, finish } = model();
   // Bow to starboard on screen. Broad rubbing strake, tapered keel, planked deck.

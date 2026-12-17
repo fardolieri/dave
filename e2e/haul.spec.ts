@@ -32,6 +32,46 @@ async function aim(f: Friend, action: string, target = '.haul-gauge.in-zone') {
   }, { action, target }, { timeout: 20000 });
 }
 
+test('HAUL: answering the horn on a phone starts a duck parade on both screens', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // Hold the room clock while a friend answers, including on slow software renderers.
+  const age = (ms: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), ms)));
+  const ducks = (f: Friend) => f.page.evaluate(() =>
+    (window as unknown as { __daveHaulDucks: () => boolean[] | null }).__daveHaulDucks());
+  await age(1000);
+  await button(a, 'Sound horn').click();
+  await expect(button(a, 'Sound horn')).toBeDisabled();
+  await expect(button(b, 'Sound horn')).toHaveClass(/answer/);
+  if (await ducks(b)) await expect.poll(() => ducks(b)).toEqual([false]);
+  await shot(b, 'quack');
+  await age(4500);
+  await button(b, 'Sound horn').tap();
+  await age(9100);
+  for (const f of [a, b]) {
+    await expect(tile(f).getByRole('status').filter({ hasText: 'Duck parade!' })).toHaveCount(1);
+    if (await ducks(f)) await expect.poll(() => ducks(f)).toEqual([true, true]);
+    expect((await saved(f)).landed).toBe(0);
+  }
+  await Promise.all([shot(a, 'parade'), shot(b, 'parade-phone')]);
+  await age(19000);
+  for (const f of [a, b]) {
+    await expect(button(f, 'Sound horn')).toBeEnabled();
+    if (await ducks(f)) await expect.poll(() => ducks(f)).toEqual([]);
+  }
+  await button(a, 'Cast').click();
+  await expect(button(a, 'Sound horn')).toBeHidden();
+});
+
 test('HAUL: a phone and a desktop reel together, keep the same discovery and cannot collect it twice', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);

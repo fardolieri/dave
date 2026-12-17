@@ -1,6 +1,6 @@
 import {
   addPull, BOATS, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, land, lanternTime, LIMIT, packBoat, parseBoat,
-  RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  duckTime, HORN_MS, RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { dive, FINISH, GATES, joinable, needed, RESCUE, type Dive, type Diver } from '../core/hauldive';
 import { voyage } from '../core/haulsave';
@@ -100,7 +100,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   chart.append(icon('map'), place);
   crew.title = 'Crew';
   crew.append(icon('crew'), count);
-  top.append(wallet, chart, crew);
+  const horn = button('haul-horn', '', honk);
+  horn.title = 'Sound horn';
+  horn.setAttribute('aria-label', horn.title);
+  horn.append(icon('horn'));
+  top.append(wallet, chart, crew, horn);
   const beacon = button('haul-beacon', '', toggleTow);
   const join = el('span', ''), clock = el('span', 'haul-clock'), together = el('span', 'haul-pips');
   beacon.append(icon('wreck'), join, together, clock);
@@ -199,13 +203,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const tide = () => tideAt(testTide ?? age(), at);
   let current = tide().tide;
   let wreckAt: number | undefined, heardLanterns = -1;
+  let honked: number | undefined, lastQuack = -Infinity;
   const known = (i: number) => !!s.best[i] || s.shared.includes(i);
   const mine = () => pulls.get(who) ?? 0;
   const frame = (): BoatFrame => {
     const caught = trophy && performance.now() - raisedAt < SHOW_MS ? trophy.id : -1;
     return {
       hull: s.hull, net: s.net, cast: !!cast, pin, best: s.best[pin] ?? 0,
-      challenge: cast?.challenge,
+      challenge: cast?.challenge, honk: honked !== undefined && age() - honked < HORN_MS ? honked : undefined,
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -214,11 +219,33 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   };
   let sequence = 0;
   const send = () => links.broadcast(packBoat(frame(), ++sequence));
+  function canAnswer(now: number) {
+    for (const f of others.values()) {
+      if (f.honk !== undefined && now >= f.honk && now - f.honk < HORN_MS / 2) return true;
+    }
+    return false;
+  }
+  function honk() {
+    const now = Math.floor(age());
+    if (run || page || cast || towing || (honked !== undefined && now - honked < HORN_MS)) return;
+    honked = now;
+    lastQuack = performance.now();
+    play(canAnswer(now) ? 'chorus' : 'quack');
+    host.focus({ preventScroll: true });
+    send();
+  }
   const unlisten = links.listen((key, raw) => {
     const before = others.get(key);
     const f = parseBoat(raw, before);
     if (!f) return;
     others.set(key, f);
+    // The link repeats a boat every quarter second. Never replay a greeting on rejoin
+    // or let a whole flock drown out a bite.
+    if (before && f.honk !== undefined && f.honk !== before.honk && Math.abs(age() - f.honk) < 1200
+      && !cast && !towing && !page && !run && performance.now() - lastQuack > 900) {
+      lastQuack = performance.now();
+      play(honked !== undefined && Math.abs(f.honk - honked) < HORN_MS / 2 ? 'chorus' : 'quack', .88);
+    }
     if (run && f.dive) {
       // If two friends dive together before either invitation arrives, use the earlier start.
       const now = age();
@@ -657,6 +684,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const t = settle();
     if (run) { swim(age()); return; }
     plunge.hidden = !!cast || towing;
+    horn.hidden = plunge.hidden;
+    const ms = age();
+    const remaining = honked === undefined ? 0 : Math.max(0, honked + HORN_MS - ms);
+    if (horn.disabled !== (remaining > 0)) horn.disabled = remaining > 0;
+    if (remaining) horn.style.setProperty('--cooldown', Math.ceil(remaining / 100) * 100 / HORN_MS + 'turn');
+    const answering = canAnswer(ms);
+    horn.classList.toggle('answer', !remaining && answering);
     plunge.classList.toggle('risk', !!guardian);
     const invite = invitation(age());
     label(diveName, guardian ? `Risk · ${needed(rounds)}` : invite ? 'Join dive' : 'Dive');
@@ -734,8 +768,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(hint, maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
       effortBar.hidden ? '' : painted.ready ? target : stroke);
     catches.expire(now);
-    label(friend, [...catches.active].map(([key, lift]) =>
-      `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`).join(' / '));
+    const calls = [...catches.active].map(([key, lift]) =>
+      `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`);
+    if (!horn.hidden && (answering || remaining > HORN_MS / 2)) {
+      const mine = { honk: honked };
+      const flock = [mine, ...others.values()];
+      calls.push(flock.some(f => duckTime(ms, f, flock)?.together) ? 'Duck parade!' : 'Quack!');
+    }
+    label(friend, calls.join(' / '));
   }
 
   function keydown(e: KeyboardEvent) {
@@ -793,6 +833,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulTime: (ms: number) => { testTide = ms; return tide().starfall; },
     __daveHaulCatches: () => view?.catches() ?? null,
     __daveHaulBuddies: () => view?.buddies() ?? null,
+    __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });
   hud();
@@ -805,10 +846,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     host.classList.remove('haul-host');
     root.remove(); view?.close();
     if (exposeHooks) {
-      const hooks = window as unknown as { __daveHaulAge?: unknown; __daveHaulTime?: unknown; __daveHaulCatches?: unknown };
+      const hooks = window as unknown as { __daveHaulAge?: unknown; __daveHaulTime?: unknown; __daveHaulCatches?: unknown; __daveHaulDucks?: unknown };
       delete hooks.__daveHaulAge;
       delete hooks.__daveHaulTime;
       delete hooks.__daveHaulCatches;
+      delete hooks.__daveHaulDucks;
     }
   };
 }

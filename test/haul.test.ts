@@ -1,8 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, effort, GEAR, hook, income, land, lanternTime, LANTERNS, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, land, lanternTime, LANTERNS, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
+  it('a reply extends the first horn, but repeated frames from the same boat cannot start a parade', () => {
+    const a = { honk: 0 }, b = { honk: 6500 };
+    const crew = [a, b];
+    expect(duckTime(0, a, crew)).toEqual({ seconds: 0, together: false });
+    expect(duckTime(6500, a, [a])).toMatchObject({ together: false });
+    expect(duckTime(7000, a, [a])).toBeNull();
+    expect(duckTime(6499, b, crew)).toBeNull();
+    for (const boat of crew) {
+      expect(duckTime(6500, boat, crew)?.together).toBe(true);
+      expect(duckTime(13499, boat, crew)?.together).toBe(true);
+      expect(duckTime(13500, boat, crew)).toBeNull();
+    }
+    expect(duckTime(0, a, [a, { honk: 0 }])?.together).toBe(true);
+    expect(duckTime(7000, a, [a, { honk: 7000 }])).toBeNull();
+  });
+
   it('settles whole ticks once at the old rate, with a two hour hold even over a reload or a clock reset', () => {
     const s = parseSkipper(null);
     const start = 12345678;
@@ -163,6 +179,8 @@ describe('HAUL', () => {
   it('rejects bad frames before the renderer or the logbook sees them', () => {
     const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [['abcdefghijk', 6]] };
     expect(parseBoat(JSON.stringify(f))).toEqual(f);
+    expect(parseBoat(packBoat({ ...f, honk: 123 }, 3))?.honk).toBe(123);
+    for (const honk of [-1, 1.1, '1', null]) expect(parseBoat(JSON.stringify({ ...f, honk }))).toBeNull();
     expect(parseBoat(packBoat({ ...f, raised: 135000 }, 3))?.raised).toBe(135000);
     for (const raised of [null, 99999, 200000, 135000.5, '135000']) {
       expect(parseBoat(JSON.stringify({ ...f, raised }))).toBeNull();
