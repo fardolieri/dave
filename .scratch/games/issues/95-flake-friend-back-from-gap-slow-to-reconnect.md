@@ -1,6 +1,6 @@
 # 95 · Flake: a friend back from a gap is not reconnected in time, three games drawing in software
 
-Status: open; the first cause (the test waits less than the backoff may take) fixed 2026-12-16, the second (a slow Room, a race in the wire) not
+Status: fixed as far as known: the first cause (the test waited less than the backoff may take) 2026-12-16, the second (a frame up a socket the server was closing) 2026-12-18; done once the ledger's rows stop growing
 Type: flake
 
 Seen 2026-11-26, the gate of #202 at bc6b207 (run 45902757852, Chromium shard 6, against the preview), first try only:
@@ -73,3 +73,12 @@ The console check for `game.spec.ts:195` caught `Carol: error: WebSocket is alre
 The automatic retry and the re-run both passed. The error matches the second failure on #223.
 The test plays Bonk and cuts Carol's socket.
 The HAUL changes leave Bonk and the socket code alone.
+
+2026-12-18: the second cause is fixed, and it went the other way from what 12-06 says above. The console line is
+Chromium's own, logged when `send()` is called on a browser socket that is closing: the wire's socket to the server
+inside Playwright's mock. The page sends (its auth, a ping) and the wire passes it up just as the Room closes that
+socket, before the close reaches the page. A frame coming down to a closed page socket throws in the mock, but Playwright
+swallows that. Shown with a local server that closes each socket 30 ms after its first frame, 40 sockets sending every
+2 ms: the line came in 5 of 6 runs in Chromium (135 times), never in Firefox. `e2e/fixtures.ts` now has the browser's
+socket drop such a frame silently, as the spec says browsers do, and then 0 in 6 runs. What made the Room slow on that
+preview is still not known.
