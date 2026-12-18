@@ -72,20 +72,22 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
 
   const { at, id } = game.mine()!;
   const who = whoOf(me);
-  const currentSave = local.read('haulVoyage');
+  // Everyone started over when the Atlas opened. The boats from before stay on disk as they were.
+  const currentSave = local.read('haulExpedition');
+  const sailedBefore = local.has('haulVoyage') || local.has('haul');
   const s = currentSave ?? voyage(local.has('haul'));
-  let choice = local.read('haulBuddy');
+  let choice = local.read('haulCompanion');
   let buddy = companion(s, choice);
   function choose(id: number) {
     buddy = choice = id;
-    local.set('haulBuddy', String(id));
+    local.set('haulCompanion', String(id));
   }
   if (choice === null && buddy >= 0) choose(buddy);
   const atlas = local.read('haulAtlas');
   const unlocked = () => s.hull === 4 && !!s.best[34];
   if (!unlocked() || atlas.sea > frontier(atlas) + 1) atlas.sea = 0;
   function save() {
-    local.set('haulVoyage', JSON.stringify(s));
+    local.set('haulExpedition', JSON.stringify(s));
     local.set('haulAtlas', JSON.stringify(atlas));
   }
   const away = collect(s, Date.now());
@@ -305,7 +307,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     newsUntil = performance.now() + duration;
     message.hidden = false;
   }
-  if (!currentSave && s.beta) announce('★ Beta tester', 'New voyage · Badge earned', 6200);
+  if (!currentSave && sailedBefore) announce('New voyage', s.beta ? 'Everyone starts over · ★ Beta star kept' : 'Everyone starts over · Ten new seas', 6200);
   if (away) announce('Nets', `+${coin(away)} coins`, 5000);
   function reward(prize: Prize, perfect: boolean) {
     const fresh = !s.best[prize.id];

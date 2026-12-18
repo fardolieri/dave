@@ -23,7 +23,8 @@ export function parseSkipper(raw: string | null): Skipper {
   };
 }
 
-// Keep the first release's save untouched. Only the first launch of this version awards the badge.
+// Starting everyone over leaves the earlier saves untouched: a new boat goes under a new key.
+// Whoever sailed in the beta wears its star on every boat since.
 export function voyage(beta: boolean) {
   return { ...parseSkipper(null), beta };
 }

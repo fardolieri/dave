@@ -59,18 +59,28 @@ export const LOCAL = {
     parse: parseAtlas,
     fixtures: { "2026-12-17, mid crossing": '{"route":12,"leg":2,"fish":4,"special":5,"forge":1,"sea":2}' },
   },
+  haulExpedition: {
+    about: 'My boat, earnings and discoveries in HAUL since the Atlas. Everyone started over with it (client/haul.ts).',
+    parse: parseVoyage,
+    fixtures: { '2026-12-18, second boat': '{"beta":true,"coins":1890,"hull":1,"net":2,"reel":1,"luck":0,"paid":1797600000000,"landed":7,"best":[12,30,0,0,14],"gold":[4],"shared":[1],"wrecks":["abcd1234/3"]}' },
+  },
+  haulCompanion: {
+    about: 'The creature travelling with my HAUL boat since the Atlas, or -1 to sail alone (client/haul.ts).',
+    parse: parseBuddy,
+    fixtures: { '2026-12-18, a puffer': '2', '2026-12-18, sent home': '-1' },
+  },
   haulBuddy: {
-    about: 'The creature travelling with my HAUL boat, or -1 to sail alone (client/haul.ts).',
+    about: 'The creature travelling with the boat in haulVoyage. Left as it was when everyone started over; not read.',
     parse: parseBuddy,
     fixtures: { '2026-12-17, a ray': '3', '2026-12-17, sent home': '-1' },
   },
   haulVoyage: {
-    about: 'HAUL after the beta. Start fresh and give every returning skipper a beta badge.',
+    about: 'HAUL from the end of the beta to the Atlas. Left as it was when everyone started over; not read.',
     parse: parseVoyage,
     fixtures: { '2026-12-16, beta tester': '{"beta":true,"coins":42,"hull":1,"net":1,"reel":2,"luck":0,"paid":1797331000000,"landed":2,"best":[12,30],"gold":[1],"shared":[2],"wrecks":["abcd1234/1"]}' },
   },
   haul: {
-    about: 'My boat, earnings and discoveries in HAUL (client/haul.ts).',
+    about: 'HAUL during its beta. Left as it was; whoever has one wears the beta star (client/haul.ts).',
     parse: parseSkipper,
     fixtures: { '2026-12-15, first boat': '{"coins":42,"hull":1,"net":1,"reel":2,"luck":0,"paid":1797331000000,"landed":2,"best":[12,30],"gold":[1],"shared":[2],"wrecks":["abcd1234/1"]}' },
   },

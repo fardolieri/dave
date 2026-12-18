@@ -5,7 +5,7 @@ import { parseSkipper } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
-const saved = async (f: Friend) => parseSkipper(await f.page.evaluate(() => localStorage.getItem('dave.haulVoyage')));
+const saved = async (f: Friend) => parseSkipper(await f.page.evaluate(() => localStorage.getItem('dave.haulExpedition')));
 const shots = process.env['E2E_SHOTS'];
 async function shot(f: Friend, name: string) {
   if (shots) await tile(f).screenshot({ path: `${shots}/${name}.png` });
@@ -220,7 +220,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   const a = await crowd.open('Alice');
   warnings(a);
   await a.join();
-  await a.page.evaluate(n => localStorage.setItem('dave.haulVoyage', JSON.stringify({
+  await a.page.evaluate(n => localStorage.setItem('dave.haulExpedition', JSON.stringify({
     beta: false, net: 8, hull: 3, paid: Date.now() - 3 * 3600000, best: [...Array(n).fill(0), 12], landed: 1,
   })), SPECIES.length + 2);
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
@@ -237,7 +237,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await button(a, 'Back').click();
   await button(a, 'Leave game').click();
   await a.page.evaluate(() => {
-    const key = 'dave.haulVoyage';
+    const key = 'dave.haulExpedition';
     const boat = JSON.parse(localStorage.getItem(key)!);
     boat.best.splice(15, 4, 17, 18, 19, 20);
     boat.best[33] = 14000;
@@ -313,17 +313,25 @@ test('regression: HAUL keeps its button lettering and corners in every room them
   for (const b of await controls.all()) expect(await b.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
 
-test('HAUL: a beta skipper starts over once and friends can see the badge and dive together', async ({ crowd }) => {
+// A skipper who had everything before the Atlas: every boat, half a million coins and all 35 catches.
+const maxed = JSON.stringify({ beta: true, coins: 500000, hull: 4, net: 8, reel: 6, luck: 6, landed: 900, best: Array(35).fill(40) });
+test('HAUL: everyone starts over once with the Atlas, a beta skipper keeps the star and friends dive together', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
   warnings(a); warnings(b);
   await a.join();
   await b.join();
-  await a.page.evaluate(() => localStorage.setItem('dave.haul', '{"hull":1,"coins":70,"landed":8,"net":2}'));
-  await b.page.evaluate(() => localStorage.setItem('dave.haulVoyage', '{"beta":false,"best":[10,0,0,87],"gold":[3],"landed":2}'));
+  await a.page.evaluate(maxed => {
+    localStorage.setItem('dave.haul', '{"hull":1,"coins":70,"landed":8,"net":2}');
+    localStorage.setItem('dave.haulVoyage', maxed);
+    localStorage.setItem('dave.haulBuddy', '34');
+  }, maxed);
+  await b.page.evaluate(() => localStorage.setItem('dave.haulExpedition', '{"beta":false,"best":[10,0,0,87],"gold":[3],"landed":2}'));
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(tile(a).locator('.haul-news')).toContainText('Everyone starts over');
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
-  expect(await saved(a)).toMatchObject({ hull: 0, coins: 0, net: 0, landed: 0 });
+  await expect(button(a, /Sunlit Shoals/)).toBeVisible();
+  expect(await saved(a)).toMatchObject({ hull: 0, coins: 0, net: 0, landed: 0, best: [] });
   await tile(b).tap();
   await expect(button(b, 'Crew 2')).toBeVisible();
   await expect(tile(b).locator('.haul-wallet .haul-beta')).toHaveCount(0);
@@ -400,9 +408,12 @@ test('HAUL: a beta skipper starts over once and friends can see the badge and di
   await expect(chat).toBeFocused();
   expect((await saved(b)).coins).toBe(31);
   await button(a, 'Leave game').click();
-  expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haul')!).hull)).toBe(1);
+  // The boats from before are still on disk for a rollback, and the new one is not started over again.
+  expect(await a.page.evaluate(() => ['haul', 'haulVoyage', 'haulBuddy'].map(key => localStorage.getItem('dave.' + key))))
+    .toEqual(['{"hull":1,"coins":70,"landed":8,"net":2}', maxed, '34']);
   await tile(a).click();
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
+  await expect(tile(a).locator('.haul-news')).not.toContainText('Everyone starts over');
   expect((await saved(a)).coins).toBe(31);
 });
 
@@ -412,7 +423,7 @@ test('HAUL: Atlas voyages keep a checkpoint after a failed deep dive and across 
   warnings(a);
   await a.join();
   await a.page.evaluate(() => {
-    localStorage.setItem('dave.haulVoyage', JSON.stringify({ beta: true, hull: 4, reel: 6, coins: 1000000, best: [...Array(34).fill(0), 25000] }));
+    localStorage.setItem('dave.haulExpedition', JSON.stringify({ beta: true, hull: 4, reel: 6, coins: 1000000, best: [...Array(34).fill(0), 25000] }));
     localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 99, leg: 2, fish: 9, special: 7 }));
   });
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
@@ -450,7 +461,7 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
   await a.join();
   await b.join();
   await a.page.evaluate(() => {
-    localStorage.setItem('dave.haulVoyage', JSON.stringify({ beta: true, hull: 4, best: [...Array(34).fill(0), 25000] }));
+    localStorage.setItem('dave.haulExpedition', JSON.stringify({ beta: true, hull: 4, best: [...Array(34).fill(0), 25000] }));
     localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 99, leg: 2, sea: 10 }));
   });
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
@@ -511,7 +522,7 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: reel in the final Titan',
   warnings(a);
   await a.join();
   await a.page.evaluate(() => {
-    localStorage.setItem('dave.haulVoyage', JSON.stringify({ beta: true, hull: 4, reel: 6, best: [...Array(34).fill(0), 25000] }));
+    localStorage.setItem('dave.haulExpedition', JSON.stringify({ beta: true, hull: 4, reel: 6, best: [...Array(34).fill(0), 25000] }));
     localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 99, leg: 3, fish: 9, special: 7, sea: 10, forge: 20 }));
   });
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
