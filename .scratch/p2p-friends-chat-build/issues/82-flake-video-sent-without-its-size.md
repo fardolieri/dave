@@ -1,6 +1,6 @@
 # 82 · Flake: a video went out without its size, and its big view came up 4:3
 
-Status: open; the cause is likely known, not confirmed
+Status: fixed 2026-12-18 if the video's metadata had come by the give-up, which no trace shows; done once the ledger's row stops growing
 Type: flake
 
 Seen 2026-11-16, the preview run of #148 at d3f2405 (run 43887858846, Firefox shard 2), passed on its retry:
@@ -48,3 +48,11 @@ The automatic retry passed in 13.8 seconds.
 2026-12-16 UTC, #272 at 62190a5, [Firefox shard 3](https://github.com/fardolieri/dave/actions/runs/49923986694/job/153870847954).
 The enlarged video was again 560 pixels wide at `attachment.spec.ts:137`, where the test expected more than 640.
 The automatic retry passed in 10.2 seconds, and the re-run passed too. The HAUL changes leave video and attachment code alone.
+
+2026-12-18: fixed in the app. A video whose frame does not come within the 5 s now goes with the size its metadata gave,
+without a preview, so friends see it at its shape and not in a 4:3 box. The regression test makes the frame never come
+(`attachment.spec.ts`, "a video whose frame does not come in time"). The note above is wrong about one thing: the
+recorder's clip has a duration (2.2 s in Firefox, 2.07 in Chromium, here). The same steps timed alone took 20 to 300 ms
+in both engines, 12 times each. Why Firefox on CI at times takes more than 5 s (#272's trace: Send waited 5.2 s, the
+give-up) is not known, nor whether its metadata had come by then: if not, it still goes 4:3, and the row keeps
+growing. Either way, Send can wait up to 5 s for such a video.
