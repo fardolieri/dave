@@ -1,8 +1,56 @@
 // The sky and the waves share a sun. Work in display colours here, as on a painted backdrop.
 import * as T from 'three';
 import { model, skywhale } from './haulmodels';
+import { SEAS } from '../core/haulatlas';
 import { STARFALL } from '../core/haul';
 import { lanterns } from './haullanterns';
+
+// One combined mesh per visited sea. The silhouettes remain readable behind a small phone fleet.
+function skyline(index: number) {
+  const { ball, box, cone, tube, finish } = model(0);
+  const c = SEAS[index]![1], ink = 0x182444, light = 0xffe6a3;
+  for (let i = -5; i <= 5; i++) {
+    const x = i * 8, h = 3.8 + 2.6 * Math.sin(i * 3.7 + index), z = -36 + 3 * Math.cos(i * 7);
+    if (index === 0) {
+      ball(0x134e5c, x, 0, z, 6, 2, 4);
+      tube(ink, x, h / 2, z, .45, h, .45);
+      for (let j = -1; j <= 1; j++) ball(j ? c : 0xffa19e, x + j * 2, h + 1 - Math.abs(j), z, 3, 2, 2);
+    } else if (index === 1) {
+      for (let j = 0; j < 5; j++) box(j === 4 ? c : ink, x, j * .85, z, 8 - j, 1, 7 - j);
+      for (const sign of [-1, 1]) box(c, x + sign * 1.6, 5, z, .54, h, .6);
+      box(ink, x, 5 + h / 2, z, 4.5, .76, 1);
+    } else if (index === 2 || index === 5) {
+      for (let j = -2; j <= 2; j++) {
+        const height = 2 * h - Math.abs(j);
+        if (index === 2) tube(j % 2 ? c : 0x9b491e, x + j * 1.8, 0, z, 1, height, 1);
+        else cone(j % 2 ? c : 0x7388bf, x + j * 2, 0, z, 2, height * 2, 2, j * .23);
+      }
+    } else if (index === 3 || index === 9) {
+      for (let j = 0; j < 13; j++) {
+        const a = j * Math.PI / 12;
+        box(j === 6 ? light : c, x + 3.65 * Math.cos(a), h * Math.sin(a), z, .93, 1.7, 1, a);
+      }
+      if (index === 9) ball(ink, x, h + 2, z, 1.6, 1.6, 1.6);
+    } else if (index === 4 || index === 6) {
+      ball(ink, x, 0, z, 3.95, 1.46, 1.4);
+      tube(c, x, 3, z, .14, 6, .14);
+      if (index === 6) for (const sign of [-1, 1]) cone(0xabfcee, x + sign * 1.14, 3.64, z, 1.32, 4, .44);
+      else for (let j = 0; j < 4; j++) {
+        const a = j * Math.PI / 2 + i;
+        box(c, x + Math.cos(a) * 1.58, 5 + Math.sin(a) * 1.58, z, 3, .56, .26, a);
+      }
+    } else {
+      cone(ink, x, 0, z, 4.7, h * 2, 3);
+      if (index === 7) for (let j = 0; j < 4; j++) ball(0x474376, x + j, h + 3, z, 3, 1 + j % 2, 2);
+      else for (let j = 0; j < 6; j++) {
+        const a = j * Math.PI / 3;
+        ball(c, x + 1.5 * Math.cos(a), h + 1 + 1.5 * Math.sin(a), z, 1.6, .64, .5, a);
+        ball(light, x, h + 1, z, .68, .68, .68);
+      }
+    }
+  }
+  return finish();
+}
 
 // Each streak falls in a plane at a different distance. The tip hits the water just as the ripple opens.
 function meteors(scene: T.Scene) {
@@ -157,6 +205,8 @@ export function seascape(scene: T.Scene, software: boolean) {
 
   const { ball, tube, cone, box, finish } = model();
   // Beyond the first islands, each fishing ground has its own skyline.
+  const islands = new T.Group();
+  scene.add(islands);
   const ranges = [0x167967, 0x85d7fc, 0x553749, 0x413889].map((base, i) => {
     const depth = i + 1;
     const ridge = model();
@@ -218,7 +268,7 @@ export function seascape(scene: T.Scene, software: boolean) {
   rain.setAttribute('position', new T.Float32BufferAttribute(drops, 3));
   const shower = new T.LineSegments(rain, new T.LineBasicMaterial({ color: 0xb9edff, transparent: true, opacity: 0.48 }));
   scene.add(shower);
-  const colors = [0x0cafbc, 0x09958c, 0x559ecc, 0x625692, 0x14408c];
+  const colors = [0x0cafbc, 0x09958c, 0x559ecc, 0x625692, 0x14408c, ...SEAS.map(s => s[1])];
   const whale = skywhale();
   const foam = model();
   for (let i = 0; i < 87; i++) {
@@ -250,6 +300,13 @@ export function seascape(scene: T.Scene, software: boolean) {
       splash.scale.setScalar(.54 + pulse * 1.4);
       island.visible = lamp.visible = depth <= 1;
       ranges.forEach((range, i) => { range.visible = i + 1 === depth; });
+      islands.visible = depth > 4;
+      if (islands.visible && islands.name !== String(depth)) {
+        const old = islands.children[0] as ReturnType<typeof skyline> | undefined;
+        if (old) { old.geometry.dispose(); old.material.dispose(); old.removeFromParent(); }
+        islands.name = String(depth);
+        islands.add(skyline(depth - 5));
+      }
       const sun = Math.cos(t * Math.PI / 130);
       const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
       const night = Math.max(glow, eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);

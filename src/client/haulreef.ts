@@ -2,7 +2,8 @@ import * as T from 'three';
 import { model, skywhale, updateBuddy, type Buddy } from './haulmodels';
 import { nameTag, threeColourOf } from './gamekit';
 import type { Picture } from './haulview';
-import { FINISH, RESCUE, type Dive } from '../core/hauldive';
+import { SEAS } from '../core/haulatlas';
+import { marked, region, RESCUE, type Dive } from '../core/hauldive';
 
 const aqua = 0x52fff1, honey = 0xffce52, violet = 0xb783ff, navy = 0x142453;
 
@@ -148,8 +149,12 @@ function portal() {
       gl_FragColor=vec4(1.,.61,.12,.76*exp(-abs(r-.28)*32.)+.7*exp(-r*13.));
     }`,
   }));
-  group.add(ring, rim, rays, core, glow);
-  return { group, core, rays, ring, glow };
+  const cross = model();
+  for (const sign of [-1, 1]) cross.box(0xff3048, 0, 0, 0, .28, 2.2, .16, sign * .785);
+  const stop = cross.finish();
+  stop.visible = false;
+  group.add(ring, rim, rays, core, glow, stop);
+  return { group, core, rays, ring, glow, stop };
 }
 
 export function reef(lite: boolean) {
@@ -198,7 +203,7 @@ export function reef(lite: boolean) {
     const dt = T.MathUtils.clamp(view.age - last, .001, .5);
     last = view.age;
     const surge = 1 - T.MathUtils.smoothstep(t, 0, 2.4);
-    const shift = .5 - .5 * Math.cos(2 * Math.PI * t * 1000 / FINISH);
+    const shift = .5 - .5 * Math.cos(2 * Math.PI * t * 1000 / run.finish);
     const distance = t * (reduced ? 4 : 10);
     const size = Math.min(1, aspect * .92);
     const spacing = 2.89 * size;
@@ -207,8 +212,10 @@ export function reef(lite: boolean) {
     camera.lookAt(0, aspect > 2 ? .4 : 1, -4);
     camera.updateProjectionMatrix();
     sky.material.uniforms.t!.value = floor.material.uniforms.t!.value = t;
+    const sea = SEAS[region(run.track)];
     sky.material.uniforms.violet!.value = shift;
-    scene.fog!.color.setHex(0x08698e).lerp(new T.Color(0x392279), shift);
+    sun.color.setHex(sea?.[1] ?? 0xfff6d6).lerp(new T.Color(0xffffff), .45);
+    scene.fog!.color.setHex(sea?.[1] ?? 0x08698e).lerp(new T.Color(0x392279), shift);
     whale.mesh.position.set((t - 10) * 2.7, 4.65 + Math.sin(t * .74), -15 + 4 * Math.sin(t * .36));
     whale.mesh.rotation.set(.12, -.46, .14 * Math.cos(t * .74));
     whale.mesh.scale.setScalar(1.67);
@@ -220,16 +227,16 @@ export function reef(lite: boolean) {
     banks.forEach((b, i) => { b.position.z = ((distance + 80 + i * 20) % 80) - 48; });
     for (const f of forks) f.group.visible = false;
     let branch = 0;
-    gates.forEach(({ group, core, rays, ring, glow }, j) => {
+    gates.forEach(({ group, core, rays, ring, glow, stop }, j) => {
       const index = run.next + j - 1;
       const gate = run.gates[index];
       group.visible = !!gate;
       if (!gate) return;
       const until = gate.at / 1000 - t;
-      const won = !!((run.me.hits & ~run.me.forks) & (1 << index));
+      const won = marked(run.me, index) && !marked(run.me, index, true);
       if (gate.fork !== null && until > -.42) {
         const f = forks[branch++]!;
-        const hit = !!(run.me.forks & (1 << index));
+        const hit = marked(run.me, index, true);
         f.group.visible = true;
         f.group.position.set(gate.fork * spacing, .26, -until * 10);
         f.group.scale.setScalar(size * (1 + (hit ? -until * 3 : 0)));
@@ -244,15 +251,18 @@ export function reef(lite: boolean) {
       group.scale.setScalar(size * (1 + (won ? -until * 3 : 0)));
       rays.rotation.z = t * (won ? 5 : .53);
       core.rotation.y = t * 3;
-      core.visible = !won;
-      ring.material.color.setHex(won ? aqua : j === 1 ? honey : 0x61eaff);
+      stop.visible = !won && gate.rule === 'drift';
+      core.visible = !won && !stop.visible;
+      const tint = stop.visible ? 0xff3048 : gate.rule === 'pulse' ? until * 1000 > gate.window ? 0xff3654 : 0x55ff82 :
+        gate.rule === 'switch' ? 0xf995ff : j === 1 ? honey : 0x61eaff;
+      ring.material.color.setHex(won ? aqua : tint);
       glow.visible = j === 1 || won;
     });
     let peers = 0;
     for (const { ray } of riders.values()) ray.group.visible = false;
     view.boats.forEach((boat, i) => {
       const d = boat.dive;
-      if (!d || d.start !== run.me.start) return;
+      if (!d || d.start !== run.me.start || (d.track ?? 0) !== run.track) return;
       let rider = riders.get(boat.key);
       if (!rider) {
         const ray = manta(i ? threeColourOf(boat.key).getHex() : 0x19bddd);

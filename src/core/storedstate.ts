@@ -13,6 +13,7 @@
  * Not listed: what posthog-js stores itself (`ph_*`, removed when telemetry is off, client/posthog.ts) and the service
  * worker's caches, which are named per build (client/sw.ts).
  */
+import { parseAtlas } from './haulatlas';
 import { parseBuddy, parseSkipper, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
 import { parseContacts } from './names';
@@ -53,6 +54,11 @@ export const picture = (raw: string | null): string | null => (raw ? normalisePi
 
 /** localStorage, through `local` in client/storage.ts, which adds the `dave.` prefix. A missing value reads as null. */
 export const LOCAL = {
+  haulAtlas: {
+    about: "HAUL expedition checkpoints, current sea and forge level (client/haul.ts).",
+    parse: parseAtlas,
+    fixtures: { "2026-12-17, mid crossing": '{"route":12,"leg":2,"fish":4,"special":5,"forge":1,"sea":2}' },
+  },
   haulBuddy: {
     about: 'The creature travelling with my HAUL boat, or -1 to sail alone (client/haul.ts).',
     parse: parseBuddy,

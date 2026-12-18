@@ -131,7 +131,23 @@ export function specimen(id: number, gold = false) {
   const [, shape, tint] = SPECIES[id]!;
   const c = gold ? 0xffbe24 : tint;
   const { ball, box, cone, tube, finish } = model();
-  if (shape === 'phoenix' || shape === 'crown' || shape === 'dragon') {
+  if (shape === 'crab') {
+    ball(c, 0, .08, 0, .89, .52, .66);
+    ball(cream, 0, -.13, 0, .84, .33, .61);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const x = side * (.64 + i * .12);
+        ball(c, x, -.24, i * .24 - .51, .1, .48, .1, .94 * side);
+        cone(c, x + .47 * side, -.59, i * .24 - .51, .12, .62, .1, (pi + .53) * side);
+      }
+      ball(c, side * .93, .12, .54, .12, .5, .15, -.91 * side);
+      for (const jaw of [-1, 1]) ball(c, side * 1.21 + jaw * .16, .55, .58, .168, .38, .23, -jaw * .44);
+      tube(c, .32 * side, .54, .39, .061, .31, .06);
+      ball(cream, .32 * side, .72, .39, .18, .19, .18);
+      ball(ink, .32 * side, .72, .51, .13, .14, .1);
+      ball(0xffffff, .32 * side + .04, .77, .59, .043, .048, .038);
+    }
+  } else if (shape === 'phoenix' || shape === 'crown' || shape === 'dragon') {
     const ice = shape === 'crown', bird = shape === 'phoenix';
     const trim = ice ? 0xefffff : gold ? cream : id === 34 ? 0x65fff8 : 0xffc448;
     // A curling spine, swept fins and a fan of flight feathers.
@@ -186,7 +202,18 @@ export function specimen(id: number, gold = false) {
     ball(cream, 0, -0.15, 0, 0.39, 0.27, 0.68);
   } else {
     let eyeX = 0.57, eyeZ = 0.34, eyeY = 0.09;
-    if (shape === 'squid') {
+    if (shape === 'angler') {
+      ball(c, -.12, .03, 0, .93, .72, .66);
+      ball(ink, .59, -.19, 0, .39, .36, .51, -.18);
+      for (let i = 0; i < 9; i++) {
+        const a = i * .235;
+        ball(c, .11 + i * .116, .62 + .61 * Math.sin(a * 1.52), 0, .105, .078, .064, .86 * Math.cos(a * 1.52));
+        for (const side of [-1, 1]) cone(cream, .95 - .024 * (i - 4) ** 2, -.19 + side * .21, (i - 4) * .096, .052, .21, .051, side > 0 ? pi : 0);
+      }
+      ball(0x90fff5, 1.1, .61, 0, .205, .205, .205);
+      for (const sign of [-1, 1]) ball(c, -1.08, .24 * sign, 0, .19, .44, .12, -.46 * sign);
+      eyeX = .42; eyeY = .23; eyeZ = .42;
+    } else if (shape === 'squid') {
       ball(c, 0, 0.42, 0, 0.65, 0.78, 0.65);
       for (let i = 0; i < 8; i++) {
         const a = i * pi / 4;

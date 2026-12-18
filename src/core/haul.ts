@@ -1,9 +1,10 @@
 // HAUL. The sea keeps the Room's time. Each skipper keeps their own boat and the fish they have seen.
 import type { Skipper } from './haulsave';
-import { GATES, type Diver } from './hauldive';
+import { atlasFish, FIRST, SEAS, TITANS } from './haulatlas';
+import { validDive, type Diver } from './hauldive';
 import { isWho } from './rounds';
 
-export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage', 'Guardians'];
+export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage', 'Guardians', ...SEAS.map(s => s[0]), 'Titans', 'Titans'];
 export const BOATS = ['Dinghy', 'Cutter', 'Trawler', 'Icebreaker', 'Leviathan'];
 export const GEAR = {
   hull: { name: 'Boat', cost: [90, 460, 2100, 9600] },
@@ -61,7 +62,9 @@ export const SPECIES = [
   ['Dawn phoenix', 'phoenix', 0xff753d, 1530], ['Garden drake', 'dragon', 0x17c687, 9320],
   ['Polar crown', 'crown', 0x97eaff, 33540], ['Solar wyrm', 'dragon', 0xfe4834, 104500],
   ['Eclipse phoenix', 'phoenix', 0xa579ff, 1832000],
+  ...atlasFish,
 ] as const;
+export const bossFish = (id: number) => (id >= 30 && id < FIRST) || id >= TITANS;
 export type Prize = { id: number; weight: number; gold: boolean };
 export function creature(id: number) {
   const species = SPECIES[id];
@@ -82,11 +85,13 @@ export function hook(depth: number, luck: number, random: () => number): Prize {
   return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 };
 }
 
-export function land(s: Skipper, prize: Prize, perfect: boolean): number {
+export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1): number {
   const { id, weight, gold } = prize;
   const depth = depthOf(id);
-  const base = depth === 6 ? 130 * 3 ** (prize.id % 5) : depth === 5 ? 80 * 3 ** s.hull : (12 * 3 ** depth) * [1, 1.4, 2.2, 4, 9][id % 5]!;
-  const pay = Math.round(base * (perfect ? 1.5 : 1) * (gold ? 4 : 1) * (0.7 + 0.3 * weight / SPECIES[id]![3]));
+  const base = id >= TITANS ? 150000 * 2.2 ** (id - TITANS) :
+    depth === 6 ? 850 * 4 ** (id % 5) : depth === 5 ? 80 * 3 ** s.hull :
+    (id >= FIRST ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth) * [1, 1.5, 6, 25, 150][id % 5]!;
+  const pay = Math.round(base * multiplier * (perfect ? 1.5 : 1) * (gold ? 4 : 1) * (0.7 + 0.3 * weight / SPECIES[id]![3]));
   s.coins += pay;
   s.landed++;
   s.best[id] = Math.max(s.best[id] ?? 0, weight);
@@ -96,12 +101,12 @@ export function land(s: Skipper, prize: Prize, perfect: boolean): number {
 
 // The needle runs back and forth. A clean pull is worth two ordinary ones.
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
-export const effort = (id: number) => id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
+export const effort = (id: number) => id >= TITANS ? 13 + Math.floor((id - TITANS) / 3) : id >= FIRST ? 7 + id % 5 : id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
 
 // A guardian breaks the surface on every fourth sweep. The fish and the needle share this clock.
 export function sweep(id: number, seconds: number) {
-  const boss = id >= 30;
-  const speed = 1.03 + (boss ? id % 5 : depthOf(id)) * 0.07 + (boss ? 0.28 : 0);
+  const boss = bossFish(id);
+  const speed = 1.03 + (id >= FIRST ? 4 : boss ? id % 5 : depthOf(id)) * 0.07 + (boss ? 0.28 : 0);
   const time = Math.max(0, seconds);
   if (!boss) return { phase: time * speed, leap: null };
   const normal = 3 / speed, cycle = normal + 1.4;
@@ -112,14 +117,16 @@ export function sweep(id: number, seconds: number) {
 
 // Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.
 export function fight(id: number, seed: number, starfall = false) {
-  const boss = id >= 30, depth = boss ? id % 5 : depthOf(id);
+  const boss = bossFish(id), depth = id >= FIRST ? 4 : boss ? id % 5 : depthOf(id);
   let last = -1, misses = 0, stars = 0;
-  const starlit = starfall && id < 25;
+  const starlit = starfall && (id < 25 || (id >= FIRST && !boss));
   const max = effort(id);
   function meter(seconds: number, s: Skipper, boosted: boolean) {
     const { phase, leap } = sweep(id, seconds);
     const lap = Math.floor(phase);
-    const center = 0.5 + 0.18 * Math.sin(seed + lap * 2.4);
+    const pattern = id >= FIRST ? id % 3 : 0;
+    const center = 0.5 + (pattern === 1 ? .24 * Math.sin(seed + lap * 4.7 + phase * .8) :
+      pattern === 2 ? .22 * Math.cos(seed + .75 * lap) : .18 * Math.sin(seed + lap * 2.4));
     const surge = leap !== null;
     const width = surge ? zoneWidth(s, boosted) * 0.24 : zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
     const position = needle(phase);
@@ -197,18 +204,32 @@ export type BoatFrame = {
   tide: number; pulls: [string, number][];
 };
 const between = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
-// Old games only understand the original 30 ids. Leave their fields empty for the new catches.
+// Leave fields that an older crew checks empty when it cannot draw a catch or follow
+// a longer dive. They can still see the boat and join salvage during a rolling update.
 export function packBoat(f: BoatFrame, sequence: number) {
+  const newer = f.pin >= FIRST || f.caught >= FIRST || (f.buddy ?? -1) >= FIRST ||
+    (f.challenge?.id ?? -1) >= FIRST || f.dive?.track;
   return JSON.stringify({
     ...f, sequence,
-    pin: f.pin >= 30 ? -1 : f.pin, display: f.pin >= 30 ? f.pin : undefined,
-    caught: f.caught >= 30 ? -1 : f.caught, guardian: f.caught >= 30 ? f.caught : undefined,
+    pin: f.pin >= 30 ? -1 : f.pin, display: f.pin >= 30 && f.pin < FIRST ? f.pin : undefined,
+    caught: f.caught >= 30 ? -1 : f.caught, guardian: f.caught >= 30 && f.caught < FIRST ? f.caught : undefined,
+    buddy: (f.buddy ?? -1) >= FIRST ? undefined : f.buddy,
+    challenge: (f.challenge?.id ?? -1) >= FIRST ? undefined : f.challenge,
+    dive: f.dive?.track ? undefined : f.dive,
+    atlas: newer ? { pin: f.pin, caught: f.caught, buddy: f.buddy, challenge: f.challenge, dive: f.dive } : undefined,
   });
 }
 export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null {
   if (typeof raw !== 'string' || raw.length > 4096) return null;
   let f: BoatFrame;
-  try { f = JSON.parse(raw); } catch { return null; }
+  try {
+    f = JSON.parse(raw);
+    const ext = (f as { atlas?: BoatFrame }).atlas;
+    if (ext) {
+      f.pin = ext.pin; f.caught = ext.caught; f.buddy = ext.buddy;
+      f.challenge = ext.challenge; f.dive = ext.dive;
+    }
+  } catch { return null; }
   if (!f || !between(f.hull, 0, 4) || !between(f.net, 0, 8) || typeof f.cast !== 'boolean' || typeof f.pulling !== 'boolean'
     || !between(f.pin, -1, SPECIES.length - 1) || !between(f.best, 0, Number.MAX_SAFE_INTEGER)
     || (f.landing !== undefined && !between(f.landing, 0, Number.MAX_SAFE_INTEGER))
@@ -221,14 +242,14 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
   if (f.buddyGold !== undefined && typeof f.buddyGold !== 'boolean') return null;
   const c = f.challenge;
-  if (c !== undefined && (!f.cast || !c || !between(c.id, 30, SPECIES.length - 1) || !between(c.bite, 0, Number.MAX_SAFE_INTEGER))) return null;
+  if (c !== undefined && (!f.cast || !c || !between(c.id, 30, SPECIES.length - 1) || !bossFish(c.id) || !between(c.bite, 0, Number.MAX_SAFE_INTEGER))) return null;
   // Order the transitions too. A delayed invitation cannot bring a surfaced friend back underwater.
   if (f.sequence !== undefined && !between(f.sequence, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (previous?.sequence !== undefined && (f.sequence ?? -1) <= previous.sequence) return null;
   const d = f.dive;
   if (d !== undefined && (!d || !between(d.start, 0, Number.MAX_SAFE_INTEGER) || !between(d.lane, -1, 1)
-    || !between(d.hits, 0, (1 << GATES) - 1) || !between(d.forks, 0, d.hits) || (d.forks & ~d.hits))) return null;
-  for (const id of [f.guardian, f.display]) if (id !== undefined && !between(id, 30, SPECIES.length - 1)) return null;
+    || !validDive(d))) return null;
+  for (const id of [f.guardian, f.display]) if (id !== undefined && !between(id, 30, FIRST - 1)) return null;
   if (f.guardian !== undefined) f.caught = f.guardian;
   if (f.display !== undefined) f.pin = f.display;
   return f;

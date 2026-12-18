@@ -157,7 +157,7 @@ it('sharing a fork pays for different routes and never counts a message twice', 
   }
   expect(a.score()).toEqual({ count: 18, together: 18, split: 4, beacons: 3, bonus: 12, points: 60 });
   expect(b.score()).toEqual(a.score());
-  expect([0, 1, 100].map(needed)).toEqual([12, 13, 18]);
+  expect([0, 1, 4].map(needed)).toEqual([15, 25, 53]);
 });
 
 it('a solo rescue needs three clean stretches ending on blue, with one stretch to spare', () => {
@@ -227,20 +227,25 @@ it('ten minutes at the same spot cannot earn another boat, even with full gear a
     expect(s.hull).toBe(0);
     if (interval <= 320) expect(s.landed).toBe(0);
   }
+  // One tap for every ring, always to the same side: some are taken, never enough.
+  let best = 0;
   for (let start = 0; start < 100; start++) for (const lane of [-1, 0, 1]) {
     const d = dive(start, start);
-    for (let ms = 0; ms <= FINISH; ms += 80) d.advance(start + ms, lane);
-    expect(d.score().count).toBeLessThan(needed(0));
+    for (const gate of d.gates) d.advance(start + gate.at - 300, lane);
+    d.advance(start + FINISH);
+    best = Math.max(best, d.score().count);
   }
+  expect(best).toBeGreaterThan(0);
+  expect(best).toBeLessThan(needed(0));
 });
 
 it('only offers a shared course if the remaining rings can still pay for the risk', () => {
-  expect(joinable(10000, 0)).toBe(true);
-  expect(joinable(10000, 2)).toBe(false);
+  expect(joinable(7000, 0)).toBe(true);
+  expect(joinable(7000, 2)).toBe(false);
   for (let round = 0; round < 10; round++) {
     for (let now = 0; now < 11000; now += 100) {
       if (!joinable(now, round)) continue;
-      const run = dive(0, now);
+      const run = dive(0, now, round);
       expect(run.gates.filter(g => g.at >= now + 1000).length).toBeGreaterThanOrEqual(needed(round));
     }
   }

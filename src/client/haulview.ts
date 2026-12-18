@@ -9,7 +9,7 @@ import { duckTime, SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/hau
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; lanterns: number | null; depth: number; boats: Vessel[];
-  prize: number; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
+  prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
 };
 
 function dispose(root: T.Object3D) {
@@ -163,7 +163,11 @@ export function harbour(canvas: HTMLCanvasElement) {
         gl_FragColor=vec4(mix(vec3(1.,.98,.65),vec3(1.,.65,.03),r),fade*(.35+.6*rays));
       }`,
   }));
-  scene.add(burst);
+  const coins = new T.InstancedMesh(new T.CylinderGeometry(.104, .104, .033, 10),
+    new T.MeshStandardMaterial({ color: 0xffc326, emissive: 0x9c4505, roughness: .36 }), software ? 18 : 46);
+  coins.frustumCulled = false;
+  const coin = new T.Object3D();
+  scene.add(burst, coins);
   let trophy: ReturnType<typeof specimen> | undefined, shown = -1, gilded = false;
   let underwater: ReturnType<typeof reef> | undefined;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
@@ -371,15 +375,36 @@ export function harbour(canvas: HTMLCanvasElement) {
       trophy = shown < 0 ? undefined : specimen(shown, gilded);
       if (trophy) scene.add(trophy);
     }
-    burst.visible = !!trophy && view.fresh;
+    const bigPay = !view.tank && view.jackpot;
+    burst.visible = !!trophy && !view.tank && (view.fresh || bigPay);
+    coins.visible = !!trophy && bigPay && !reduced && view.raised < 1.94;
     if (trophy) {
       const f = Math.min(1, view.raised / 0.67);
-      const big = shown >= 25;
+      const big = (shown >= 25 && shown < 35) || shown >= 85 || bigPay;
       trophy.position.set(view.tank ? 0 : big ? 0.14 * space : 1.12 * space,
-        view.tank ? 2.65 : -0.5 + 2.84 * f + 0.82 * Math.sin(f * Math.PI), view.tank ? 1 : 1.5);
+        view.tank ? 2.65 : -0.5 + (bigPay && narrow < .9 ? 2.34 : 2.84) * f + 0.82 * Math.sin(f * Math.PI), view.tank ? 1 : 1.5);
       trophy.position.y += Math.sin(t * 3) * 0.12;
       trophy.rotation.set(0.08, view.tank ? view.rotation + t * 0.42 : -0.39 + f * 2 * Math.PI, 0.12 * Math.sin(t * 4));
       trophy.scale.setScalar((view.tank ? 1.48 : big ? 1.54 : view.fresh ? 1.04 : 0.83) * Math.min(1, narrow * 1.4));
+      if (coins.visible) {
+        const wallet = new T.Vector3(-.84, .83, 0);
+        wallet.z = trophy.position.clone().project(camera).z;
+        wallet.unproject(camera);
+        for (let j = 0; j < coins.count; j++) {
+          const a = j * 2.4, r = (.88 + .39 * Math.sin(31 * j)) * narrow;
+          const p = T.MathUtils.clamp((view.raised - .21 - .5 * j / coins.count) / 1.17, 0, 1);
+          const arc = 4 * p * (1 - p);
+          coin.position.lerpVectors(trophy.position, wallet, p ** 3);
+          coin.position.x += 3.1 * Math.cos(a) * arc * r;
+          coin.position.y += (1.3 + Math.sin(a) * 2.55) * arc * r;
+          coin.position.z += Math.sin(j * 7) * arc;
+          coin.scale.setScalar(narrow * Math.min(1, arc * 4));
+          coin.rotation.set(p * 12 + j, a, p * 8);
+          coin.updateMatrix();
+          coins.setMatrixAt(j, coin.matrix);
+        }
+        coins.instanceMatrix.needsUpdate = true;
+      }
       if (burst.visible) {
         burst.position.copy(trophy.position);
         burst.position.z -= 0.48;
@@ -399,5 +424,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, close() { if (underwater) dispose(underwater.scene); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }

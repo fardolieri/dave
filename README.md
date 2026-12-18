@@ -23,6 +23,7 @@ To rotate a room's secret: start a new room and send everyone its link.
     pnpm dev                          # SPA with HMR plus the Worker in workerd, one server at http://localhost:5173
     pnpm test                         # core isolation check, then vitest inside workerd
     pnpm exec vitest run test/haul.fun.test.ts  # timed pulls vs blind clicking, shared and late dives
+    pnpm exec vitest run test/haulatlas.test.ts # HAUL's hundred crossings played by a perfect pilot (hours), and how careless a pilot each course forgives
     HAUL_PLAYTEST=1 E2E_SHOTS=/tmp/haul pnpm e2e --project=chromium e2e/haul.spec.ts -g 'HAUL playtest'  # one real-time run
     pnpm vitest run test/clink.fun.test.ts   # Clink played by bots, thousands of matches: how fun, as numbers tell
     pnpm vitest run test/brawl.test.ts       # Puff Puff Pow's rules, and whole stages played by bots: how long they take

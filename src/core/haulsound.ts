@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05,
+  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
@@ -94,6 +94,20 @@ export function makeHaulSound(sound: HaulSound) {
     }
   }
   switch (sound) {
+    case 'jackpot':
+      // Ratchet up through the count, then resolve into a low impact and a wide bell chord.
+      water(0, .74);
+      for (let i = 0; i < 18; i++) {
+        const t = i / 18;
+        ratchet(.04 + .71 * t ** 1.35, .9 + t, .31);
+        ring(.04 + .71 * t ** 1.35, 620 * 2 ** (t * 1.82), .095, .059, .28 * Math.sin(2.4 * i));
+      }
+      rush(.24, .69, .08, .7, .14, .8);
+      ring(.73, 142, .6, .129, 0, 42);
+      for (const hz of [220, 330, 554, 660]) mallet(.75, hz, .055);
+      bell(.79, 880, .091);
+      bell(.92, 1318, .075);
+      break;
     case 'quack':
       quack(0, 348, .29, -.09);
       drop(.28, 395, .095, .23);
