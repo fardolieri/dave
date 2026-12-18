@@ -289,13 +289,22 @@ const dataUrl = (blob: Blob): Promise<string> => new Promise((resolve, reject) =
   reader.readAsDataURL(blob);
 });
 
-/** A frame of a video, a second in or less, and its size; null if the browser cannot play it. */
-function videoFrame(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; done: () => void } | null> {
+/**
+ * A frame of a video to make its preview from, a second in or less, and its size; null if the browser cannot play it. A
+ * frame that does not come within 5 s (Firefox on CI at times, with a short recorded clip, ticket 82) leaves the size
+ * the metadata gave, with no frame: the video still goes at its own shape, not 4:3.
+ */
+function videoFrame(file: Blob): Promise<{ source: CanvasImageSource | null; width: number; height: number; done: () => void } | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     const done = () => { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); };
-    const fail = () => { clearTimeout(timer); done(); resolve(null); };
+    const fail = () => {
+      clearTimeout(timer);
+      const { videoWidth: width, videoHeight: height } = video;
+      done();
+      resolve(width && height ? { source: null, width, height, done: () => {} } : null);
+    };
     const timer = setTimeout(fail, 5000);
     video.muted = true;
     video.preload = 'auto';
@@ -313,19 +322,20 @@ function videoFrame(file: Blob): Promise<{ source: CanvasImageSource; width: num
 export async function makePreview(file: Blob): Promise<{ preview?: string; width?: number; height?: number }> {
   const kind = inlineKind(file.type);
   if (!kind) return {};
-  let frame: { source: CanvasImageSource; width: number; height: number; done: () => void } | null = null;
+  let frame: { source: CanvasImageSource | null; width: number; height: number; done: () => void } | null = null;
   try {
     if (kind === 'image') {
       const bitmap = await createImageBitmap(file); // a GIF gives its first frame
       frame = { source: bitmap, width: bitmap.width, height: bitmap.height, done: () => bitmap.close() };
     } else frame = await videoFrame(file);
     if (!frame || !frame.width || !frame.height) return {};
+    const size = { width: frame.width, height: frame.height };
+    if (!frame.source) return size;
     const scale = Math.min(1, PREVIEW_SIDE / Math.max(frame.width, frame.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(frame.width * scale));
     canvas.height = Math.max(1, Math.round(frame.height * scale));
     canvas.getContext('2d')!.drawImage(frame.source, 0, 0, canvas.width, canvas.height);
-    const size = { width: frame.width, height: frame.height };
     for (const [type, quality] of [['image/webp', 0.6], ['image/jpeg', 0.6], ['image/jpeg', 0.3]] as const) {
       const blob = await canvasBlob(canvas, type, quality);
       // A browser that cannot write WebP writes PNG instead, which the announcement does not take.
