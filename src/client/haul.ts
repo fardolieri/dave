@@ -1,6 +1,6 @@
 import {
-  addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, land, lanternTime, LIMIT, packBoat, parseBoat,
-  duckTime, HORN_MS, RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
+  duckTime, HORN_MS, OUTFITS, outfitOf, RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -92,6 +92,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   const away = collect(s, Date.now());
   save();
+  let outfit = local.read('haulOutfit');
+  const outfits = () => wardrobe(s, atlas.route === ROUTES);
+  const look = () => outfitOf(me, outfit, outfits());
 
   const root = el('div', 'haul');
   const canvas = el('canvas', 'haul-world');
@@ -199,7 +202,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let freshCatch = false, landing = 0;
   const pulls: Pulls = new Map();
   let depth = s.hull, pin = SPECIES.findIndex((_, i) => !!s.best[i]);
-  let page: Panel | null = null, tank = -1, rotation = 0;
+  let page: Panel | null = null, tank = -1, fitting = -1, rotation = 0;
   let cast: { prize: Prize; bite: number; left: number; sounded: boolean; challenge?: BoatFrame['challenge'] } | null = null;
   let trophy: Prize | null = null, raisedAt = 0, newsUntil = 0, again = 0;
   let towing = false, stroke = '', towStart = 0, mend = 0;
@@ -240,7 +243,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     return {
       hull: s.hull, net: s.net, cast: !!cast, pin, best: s.best[pin] ?? 0,
       challenge: cast?.challenge, honk: honked !== undefined && age() - honked < HORN_MS ? honked : undefined,
-      buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined,
+      buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined, look: look(),
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -336,8 +339,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       message.prepend(badge);
     } else if (record) details.prepend(el('b', '', 'Record'));
     if (perfect) details.append(icon('star'), el('span', 'haul-sr', 'Perfect'));
-    const big = prize.gold || bossFish(prize.id) || prize.id % 5 >= 2;
-    if (big) {
+    if (jackpot(prize)) {
       message.classList.add('jackpot');
       message.classList.toggle('mythic', bossFish(prize.id) || prize.id % 5 === 4 || prize.gold);
       const tier = cleared ? atlas.route === ROUTES ? 'Atlas complete!' : `Crossing ${atlas.route} cleared` : rarity(prize.id);
@@ -633,6 +635,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   function close() {
     if (tank >= 0) { open('Logbook'); return; }
+    if (fitting >= 0) { open('Shipyard'); return; }
     page = null;
     panel.hidden = true;
     root.classList.remove('in-menu', 'in-tank');
@@ -674,6 +677,27 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const cycle = (n: number) => aquarium(ids[(ids.indexOf(i) + n + ids.length) % ids.length]!);
     body.replaceChildren(button('', '‹', () => cycle(-1)), info, button('', '›', () => cycle(1)));
   }
+  // Every outfit can be looked at, also the ones a bigger boat brings.
+  function fit(i: number) {
+    fitting = i;
+    root.classList.add('in-tank');
+    label(title, 'Wardrobe');
+    const mine = i < outfits(), worn = i === look();
+    const info = el('div', 'haul-specimen');
+    info.append(el('strong', '', OUTFITS[i]), el('small', '', worn ? 'Wearing' : mine ? 'Yours'
+      : i < 6 ? `Comes with the ${BOATS[i - 1]}` : 'For completing the Atlas'));
+    const wear = button('', worn ? 'Wearing' : 'Wear', () => {
+      outfit = i;
+      local.set('haulOutfit', String(i));
+      play('upgrade');
+      send();
+      fit(i);
+    });
+    wear.disabled = !mine || worn;
+    info.append(wear);
+    const cycle = (n: number) => fit((i + n + OUTFITS.length) % OUTFITS.length);
+    body.replaceChildren(button('', '‹', () => cycle(-1)), info, button('', '›', () => cycle(1)));
+  }
   function objective() {
     const c = contract(atlas);
     if (!c.ready) return c.progress < c.goal ? `${c.task} · ${c.progress}/${c.goal}` : `Land fish · ${atlas.fish}/${c.fish}`;
@@ -681,7 +705,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   function open(p: Panel) {
     const scroll = p === page ? body.scrollTop : 0;
-    page = p; tank = -1;
+    page = p; tank = fitting = -1;
     root.classList.add('in-menu');
     root.classList.remove('in-tank');
     panel.hidden = false;
@@ -710,6 +734,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         }));
       }
       prices();
+      row(`Outfit · ${OUTFITS[look()]}`, `${outfits()} of ${OUTFITS.length} · ${next ? 'A new one with every boat' : 'The last one is for the whole Atlas'}`,
+        'Wardrobe', () => fit(look()));
       if (unlocked()) {
         const cost = forgeCost(atlas);
         row(`Forge · ${atlas.forge}/20`, `×${bounty(atlas)} Atlas payouts · +25% per level`, atlas.forge === 20 ? 'Max' : '◉ ' + compact(cost), () => {
@@ -840,7 +866,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(routeBar, onRoute(atlas) ? `#${atlas.route + 1} · ◆ ${atlas.leg}/3` :
       unlocked() ? atlas.route === ROUTES ? '★ Atlas' : 'Open Atlas' : '');
     wallet.title = coin(s.coins);
-    if (page === 'Shipyard') prices();
+    if (page === 'Shipyard' && fitting < 0) prices();
     const progress = total(pulls);
     const waiting = !!cast && now < cast.bite;
     const maxed = towing && mine() >= LIMIT;
@@ -936,10 +962,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   };
   let drag = 0;
   canvas.onpointerdown = e => {
-    if (tank >= 0) { canvas.setPointerCapture(e.pointerId); drag = e.clientX; }
+    if (tank >= 0 || fitting >= 0) { canvas.setPointerCapture(e.pointerId); drag = e.clientX; }
   };
   canvas.onpointermove = e => {
-    if (tank >= 0 && canvas.hasPointerCapture(e.pointerId)) { rotation += (e.clientX - drag) / 70; drag = e.clientX; }
+    if ((tank >= 0 || fitting >= 0) && canvas.hasPointerCapture(e.pointerId)) { rotation += (e.clientX - drag) / 70; drag = e.clientX; }
   };
 
   let raf = 0, lastHud = 0;
@@ -955,7 +981,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
-      prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0, rotation,
+      prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
+      fitting: fitting < 0 ? null : fitting,
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
     }, now);
     raf = requestAnimationFrame(loop);
@@ -970,6 +997,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulTime: (ms: number) => { testTide = ms; return tide().starfall; },
     __daveHaulCatches: () => view?.catches() ?? null,
     __daveHaulBuddies: () => view?.buddies() ?? null,
+    __daveHaulOutfits: () => view?.outfits() ?? null,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });

@@ -326,7 +326,10 @@ test('HAUL: everyone starts over once with the Atlas, a beta skipper keeps the s
     localStorage.setItem('dave.haulVoyage', maxed);
     localStorage.setItem('dave.haulBuddy', '34');
   }, maxed);
-  await b.page.evaluate(() => localStorage.setItem('dave.haulExpedition', '{"beta":false,"best":[10,0,0,87],"gold":[3],"landed":2}'));
+  await b.page.evaluate(() => {
+    localStorage.setItem('dave.haulExpedition', '{"beta":false,"best":[10,0,0,87],"gold":[3],"landed":2}');
+    localStorage.setItem('dave.haulOutfit', '1');
+  });
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(tile(a).locator('.haul-news')).toContainText('Everyone starts over');
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
@@ -354,6 +357,30 @@ test('HAUL: everyone starts over once with the Atlas, a beta skipper keeps the s
   await button(b, 'Back').tap();
   await button(b, 'Back').tap();
   if (webgl) await expect.poll(() => buddies(a)).toEqual([3]);
+  // Bob changes out of the party hat. The outfits of bigger boats can be looked at, not worn.
+  const outfits = (f: Friend) => f.page.evaluate(() =>
+    (window as unknown as { __daveHaulOutfits: () => number[] | null }).__daveHaulOutfits());
+  if (webgl) await expect.poll(async () => (await outfits(a))?.[1]).toBe(1);
+  await button(b, 'Shipyard').tap();
+  await expect(button(b, /Outfit · Party hat/)).toContainText('2 of 7');
+  await button(b, /Outfit · Party hat/).tap();
+  await expect(button(b, 'Wearing')).toBeDisabled();
+  await shot(b, 'wardrobe');
+  await button(b, '›').tap();
+  await expect(tile(b).locator('.haul-specimen')).toContainText('Captain');
+  await expect(tile(b).locator('.haul-specimen')).toContainText('Comes with the Cutter');
+  await expect(button(b, 'Wear')).toBeDisabled();
+  await shot(b, 'wardrobe-locked');
+  await button(b, '‹').tap();
+  await button(b, '‹').tap();
+  await expect(tile(b).locator('.haul-specimen')).toContainText('Sou’wester');
+  await button(b, 'Wear').tap();
+  await expect(button(b, 'Wearing')).toBeDisabled();
+  expect(await b.page.evaluate(() => localStorage.getItem('dave.haulOutfit'))).toBe('0');
+  if (webgl) await expect.poll(async () => (await outfits(a))?.[1]).toBe(0);
+  await button(b, 'Back').tap();
+  await expect(button(b, /Outfit · Sou’wester/)).toBeVisible();
+  await button(b, 'Back').tap();
   await button(a, 'Crew 2').click();
   const bob = button(a, /Bob · Dinghy/);
   await expect(bob).toContainText('Tangerine tang');

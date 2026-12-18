@@ -1,15 +1,18 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
-import { boat, duckBoat, model, specimen, updateBuddy, type Buddy } from './haulmodels';
+import { boat, duckBoat, model, roofOf, specimen, updateBuddy, type Buddy } from './haulmodels';
+import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { duckTime, SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { duckTime, jackpot, outfitOf, SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
+  // The outfit being tried on in the wardrobe, which borrows the aquarium's tank.
+  fitting: number | null;
 };
 
 function dispose(root: T.Object3D) {
@@ -77,8 +80,22 @@ function buddyWake() {
 function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
-  const hull = boat(color, v.hull, v.net);
+  const hull = boat(color, v.hull);
   const tag = nameTag(v.name, mine);
+  // The crew ride on the hull and turn, roll and hide with it.
+  const skipper = penguin(outfitOf(v.key, v.look), color);
+  hull.add(skipper.group);
+  const hands = [v.net > 0 && [0xed493b, -.65, roofOf(v.hull), .25, .62] as const, v.net > 2 && [color, 1.13, .52, -.19, .56] as const]
+    .flatMap(spot => {
+      if (!spot) return [];
+      const [cap, x, y, z, size] = spot;
+      const mesh = deckhand(cap);
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = -.76;
+      mesh.scale.setScalar(size);
+      hull.add(mesh);
+      return [{ mesh, y, size }];
+    });
 
   const { ball, tube, finish } = model();
   ball(0xffffff, 0, 0, 0, 0.145, 0.18, 0.145);
@@ -89,7 +106,7 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, cast: 0, buddy: undefined as Buddy | undefined,
+  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
@@ -168,7 +185,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   coins.frustumCulled = false;
   const coin = new T.Object3D();
   scene.add(burst, coins);
-  let trophy: ReturnType<typeof specimen> | undefined, shown = -1, gilded = false;
+  let trophy: T.Object3D | undefined, shown = -1, gilded = false;
+  let fitted: Penguin | undefined;
   let underwater: ReturnType<typeof reef> | undefined;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
   function draw(view: Picture, now: number) {
@@ -221,7 +239,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     view.boats.forEach((v, i) => {
       const mine = i === 0;
       let obj = fleet.get(v.key);
-      if (!obj || obj.v.hull !== v.hull || obj.v.net !== v.net || obj.v.name !== v.name) {
+      if (!obj || obj.v.hull !== v.hull || obj.v.net !== v.net || obj.v.name !== v.name || obj.skipper.look !== outfitOf(v.key, v.look)) {
         if (obj) dispose(obj.group);
         obj = launch(v, mine);
         fleet.set(v.key, obj);
@@ -335,6 +353,14 @@ export function harbour(canvas: HTMLCanvasElement) {
       const leap = challenge && elapsed >= 0 && elapsed < 15 ? sweep(challenge.id, elapsed).leap : null;
       if (obj.breach) obj.breach.group.visible = leap !== null;
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
+      const cheer = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
+      pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn: -.76 }, t + i, obj.cast, cheer,
+        mine ? view.jackpot : !!lift && jackpot(lift), reduced);
+      obj.hands.forEach(({ mesh, y, size }, j) => {
+        const hop = reduced ? 1 : T.MathUtils.clamp((cheer - .25 - .15 * j) / .6, 0, 1);
+        mesh.position.y = y + size * .32 * Math.sin(Math.PI * hop);
+        mesh.rotation.z = reduced ? 0 : .06 * Math.sin(t * 2 + j * 2);
+      });
       line.visible = bobber.visible = obj.cast > 0;
       if (line.visible) {
         const end = v.pulling ? whirl : new T.Vector3(floatX, 0.08 + Math.sin(t * 3) * 0.076, z + 0.93);
@@ -369,16 +395,22 @@ export function harbour(canvas: HTMLCanvasElement) {
         line.geometry.setFromPoints(points);
       }
     });
-    if (view.prize !== shown || gilded !== view.gold) {
+    // An outfit on show is filed below the catches: -2 for the first.
+    const wanted = view.fitting === null ? view.prize : -2 - view.fitting;
+    if (wanted !== shown || gilded !== view.gold) {
       if (trophy) dispose(trophy);
-      shown = view.prize; gilded = view.gold;
-      trophy = shown < 0 ? undefined : specimen(shown, gilded);
+      shown = wanted; gilded = view.gold;
+      fitted = shown < -1 ? penguin(-2 - shown, threeColourOf(view.boats[0]!.key).getHex()) : undefined;
+      trophy = fitted?.group ?? (shown < 0 ? undefined : specimen(shown, gilded));
       if (trophy) scene.add(trophy);
     }
     const bigPay = !view.tank && view.jackpot;
     burst.visible = !!trophy && !view.tank && (view.fresh || bigPay);
     coins.visible = !!trophy && bigPay && !reduced && view.raised < 1.94;
-    if (trophy) {
+    if (fitted) {
+      // Facing the room and dancing, so every side of the outfit comes round.
+      pose(fitted, { x: 0, y: 1.55, z: 1, size: 2.25 * Math.min(1, narrow * 1.4), turn: view.rotation - Math.PI / 2 }, t, 0, 1, true, reduced);
+    } else if (trophy) {
       const f = Math.min(1, view.raised / 0.67);
       const big = (shown >= 25 && shown < 35) || shown >= 85 || bigPay;
       trophy.position.set(view.tank ? 0 : big ? 0.14 * space : 1.12 * space,
@@ -421,8 +453,11 @@ export function harbour(canvas: HTMLCanvasElement) {
   function buddies() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.buddy ? [o.buddy.id] : []);
   }
+  function outfits() {
+    return [...fleet.values()].map(o => o.skipper.look);
+  }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, land, lanternTime, LANTERNS, LIMIT, needle, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
-import { parseBuddy, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OUTFITS, outfitOf, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { parseBuddy, parseOutfit, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
   it('a reply extends the first horn, but repeated frames from the same boat cannot start a parade', () => {
@@ -207,6 +207,36 @@ describe('HAUL', () => {
       expect(parseBoat(JSON.stringify({ ...f, ...bad }))).toBeNull();
     }
   });
+});
+
+it('a skipper wears what the boat has earned, and a look nobody can draw costs no boat its place', () => {
+  const s = voyage(false);
+  expect(wardrobe(s, false)).toBe(2);
+  expect([1, 2, 3, 4].map(hull => wardrobe({ ...s, hull }, false))).toEqual([3, 4, 5, 6]);
+  // The last one is for the Atlas, which only the Leviathan sails.
+  expect(wardrobe({ ...s, hull: 4 }, true)).toBe(OUTFITS.length);
+  expect(wardrobe({ ...s, hull: 3 }, true)).toBe(5);
+  // Until someone chooses, the same key wears the same one of the first two on every screen.
+  expect(outfitOf('abcdefghijk', null)).toBe(outfitOf('abcdefghijk', undefined, 2));
+  expect(new Set(['abcdefghijk', 'abcdefghijl'].map(key => outfitOf(key, null)))).toEqual(new Set([0, 1]));
+  expect(outfitOf('abcdefghijk', 5)).toBe(5);
+  expect(outfitOf('abcdefghijk', 5, 6)).toBe(5);
+  expect(outfitOf('abcdefghijk', 5, 5)).toBeLessThan(2);
+  expect([null, '', '0', '6', '9', '10', '-1', '1.5', ' 1', 'x'].map(parseOutfit)).toEqual([null, null, 0, 6, 9, null, null, null, null, null]);
+  expect(outfitOf('abcdefghijk', parseOutfit('9'), 7)).toBeLessThan(2);
+
+  const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [] };
+  expect(parseBoat(packBoat({ ...f, look: 6 }, 1))?.look).toBe(6);
+  for (const look of [7, -1, 1.5, '3', null]) {
+    const seen = parseBoat(JSON.stringify({ ...f, look }));
+    expect(seen).toMatchObject({ hull: 4, caught: 2 });
+    expect(seen).not.toHaveProperty('look');
+  }
+});
+
+it('makes a fuss about gold, guardians, Titans and the rarer three of every five', () => {
+  expect([0, 1, 2, 3, 4, 26, 36, 37].map(id => jackpot({ id, gold: false }))).toEqual([false, false, true, true, true, false, false, true]);
+  expect([0, 30, 34, 85, SPECIES.length - 1].map(id => jackpot({ id, gold: id === 0 }))).toEqual([true, true, true, true, true]);
 });
 
 it('every original player gets the badge and a fresh boat just once', () => {

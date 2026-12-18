@@ -65,7 +65,9 @@ export function duckBoat(color: number) {
   return { group, glasses, ducklings };
 }
 
-export function boat(color: number, hull: number, net: number) {
+// The deckhouse grows with the boat. A deckhand stands on its roof.
+export const roofOf = (hull: number) => hull ? 1.38 + hull * 0.1 : 0.55;
+export function boat(color: number, hull: number) {
   const { box, ball, cone, tube, finish } = model();
   // Bow to starboard on screen. Broad rubbing strake, tapered keel, planked deck.
   for (const [y, radius, height, paint] of [
@@ -84,7 +86,7 @@ export function boat(color: number, hull: number, net: number) {
   box(teak, -0.65, 0.62, 0, 0.41, 0.14, 1.25);
   box(ink, -1.54, 0.5, 0, 0.38, 0.46, 0.37);
   box(red, -1.54, 0.76, 0, 0.41, 0.13, 0.4);
-  const roof = hull ? 1.38 + hull * 0.1 : 0.55;
+  const roof = roofOf(hull);
   if (hull) {
     box(cream, -0.56, (roof + 0.55) / 2, 0, 1.16, roof - 0.55, 0.97);
     for (const i of [-1, 1]) {
@@ -110,18 +112,7 @@ export function boat(color: number, hull: number, net: number) {
   tube(ink, mast, roof + 0.74, -0.21, 0.031, 1.51, 0.031);
   cone(color, mast - 0.36, roof + 1.23, -0.21, 0.22, 0.72, 0.053, pi / 2);
   ball(brass, mast, roof + 1.51, -0.21, 0.075, 0.075, 0.075);
-  // A bundled up skipper and the net crew.
-  function sailor(x: number, y: number, z: number, size: number, cap: number) {
-    ball(ink, x, y, z, 0.32 * size, 0.47 * size, 0.3 * size);
-    ball(cream, x + 0.1 * size, y - 0.06 * size, z + 0.11 * size, 0.23 * size, 0.34 * size, 0.21 * size);
-    ball(brass, x + 0.24 * size, y + 0.12 * size, z + 0.23 * size, 0.115 * size, 0.07 * size, 0.11 * size);
-    for (const i of [-1, 1]) ball(ink, x + (0.17 + i * 0.094) * size, y + 0.21 * size, z + (0.19 - i * 0.09) * size, 0.04 * size, 0.05 * size, 0.04 * size);
-    tube(cap, x, y + 0.36 * size, z, 0.34 * size, 0.083 * size, 0.34 * size);
-    ball(cap, x, y + 0.39 * size, z, 0.26 * size, 0.18 * size, 0.26 * size);
-  }
-  sailor(0.54, 0.97, 0, 1, brass);
-  if (net) sailor(-0.65, roof + 0.29, 0.25, 0.62, red);
-  if (net > 2) sailor(1.13, 0.78, -0.19, 0.56, color);
+  // The rod and its reel. The crew come aboard in haulview.ts.
   box(ink, 1.36, 1.47, 0.22, 0.044, 1.94, 0.044, -0.78);
   ball(brass, 0.87, 0.96, 0.25, 0.11, 0.11, 0.09);
   return finish();

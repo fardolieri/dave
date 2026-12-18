@@ -66,6 +66,19 @@ export const SPECIES = [
 ] as const;
 export const bossFish = (id: number) => (id >= 30 && id < FIRST) || id >= TITANS;
 export type Prize = { id: number; weight: number; gold: boolean };
+// The catches worth a fuss: counted up on the banner, and danced to on every screen that sees them land.
+export const jackpot = (p: { id: number; gold: boolean }) => p.gold || bossFish(p.id) || p.id % 5 >= 2;
+
+// What a skipper can wear, in the order it is earned: two from the start, one more with every boat,
+// and the last for the whole Atlas. Before anyone chooses, their key picks one of the first two.
+export const OUTFITS = ['Sou’wester', 'Party hat', 'Captain', 'Disco', 'Diva', 'Royal', 'Legend'];
+export const wardrobe = (s: Skipper, atlasDone: boolean) => 2 + s.hull + (atlasDone && s.hull === 4 ? 1 : 0);
+export function outfitOf(key: string, choice: number | null | undefined, open = OUTFITS.length) {
+  if (choice !== null && choice !== undefined && choice < open) return choice;
+  let sum = 0;
+  for (let i = 0; i < key.length; i++) sum += key.charCodeAt(i);
+  return sum % 2;
+}
 export function creature(id: number) {
   const species = SPECIES[id];
   return !!species && !['ship', 'bottle', 'chest'].includes(species[1]);
@@ -200,6 +213,7 @@ export type BoatFrame = {
   challenge?: { id: number; bite: number };
   raised?: number;
   honk?: number;
+  look?: number;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -237,6 +251,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
     || !between(f.caught, -1, SPECIES.length - 1) || !between(f.tide, 0, Number.MAX_SAFE_INTEGER)
     || !Array.isArray(f.pulls) || f.pulls.length > 64 || !f.pulls.every(p => Array.isArray(p) && isWho(p[0]) && between(p[1], 1, LIMIT))) return null;
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
+  // A look this app cannot draw is no reason to lose the boat. Dress it as if nothing had been chosen.
+  if (!between(f.look, 0, OUTFITS.length - 1)) delete f.look;
   if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
