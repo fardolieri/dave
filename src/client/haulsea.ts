@@ -99,7 +99,7 @@ function meteors(scene: T.Scene) {
 }
 
 const noise = `
-  uniform float t, night, storm, dusk, glow;
+  uniform float t, night, storm, dusk, glow, flash;
   float hash(vec2 p) {
     vec3 a = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
     a += dot(a,a.yzx+33.33);
@@ -116,6 +116,7 @@ export function seascape(scene: T.Scene, software: boolean) {
   const streaks = meteors(scene);
   const procession = lanterns(scene, software);
   const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 }, glow: { value: 0 },
+    flash: { value: 0 }, beast: { value: new T.Vector4() },
     tint: { value: new T.Color() }, sun: { value: new T.Vector3() }, wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: u,
@@ -148,6 +149,8 @@ export function seascape(scene: T.Scene, software: boolean) {
       vec3 fluff = mix(vec3(1.,.99,.91),vec3(1.,.65,.53),dusk);
       col = mix(col,fluff,smoothstep(.83,.94,cloud)*.68*(1.-night)*smoothstep(.01,.055,y));
       col = mix(col, mix(vec3(.34,.52,.62),vec3(.08,.12,.24),cloud*.68+y),storm*.92);
+      // Lightning inside the cloud deck, brightest low over the water.
+      col += flash*vec3(.5,.58,.78)*(.3+.7*cloud)*(1.-smoothstep(.0,.5,y));
       col=mix(col,col*vec3(.85,.55,1.)+vec3(.09,.01,.15),glow);
       gl_FragColor=vec4(col,1.);
     }`,
@@ -166,6 +169,7 @@ export function seascape(scene: T.Scene, software: boolean) {
     fragmentShader: noise + `
       varying vec3 v;
       uniform vec3 tint,sun,wakes[8];
+      uniform vec4 beast;
       void main(){
         vec2 p=v.xz;
         float dist=length(cameraPosition-v);
@@ -193,6 +197,16 @@ export function seascape(scene: T.Scene, software: boolean) {
             col+=vec3(.59,1.,1.)*(1.-smoothstep(.01,.1,abs(r-1.-.1*sin(t*2.+r*3.))))*smoothstep(.29,.64,b);
           }
         }
+        // Something long and dark below the surface, with a tail that sways.
+        if(beast.z>0.) {
+          vec2 d=p-beast.xy;
+          d=vec2(cos(beast.w)*d.x+sin(beast.w)*d.y,cos(beast.w)*d.y-sin(beast.w)*d.x)/beast.z;
+          float tail=1.-smoothstep(-1.5,-.2,d.x);
+          d.y+=.16*sin(d.x*2.6-t*5.)*tail;
+          float r=length(vec2(d.x*.5,d.y*(1.15+.9*tail)))+.1*(a-.5);
+          col*=1.-.76*(1.-smoothstep(.45,1.,r));
+        }
+        col+=flash*vec3(.14,.19,.28)*(.5+crest);
         float band=.07*sin(p.x*1.1+t*.18)+.16*b;
         col+=vec3(.07,.38,.28)*night*depth*smoothstep(.04,.21,band);
         col+=glow*vec3(.33,.09,.63)*smoothstep(.48,.72,crest);
@@ -281,7 +295,9 @@ export function seascape(scene: T.Scene, software: boolean) {
   const blue = new T.Color(0x22355a);
   return {
     wakes: u.wakes.value,
-    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null) {
+    // Where the boss circles: x, z, its size and its heading. No size, no shadow.
+    beast: u.beast.value,
+    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, flash = 0) {
       const glow = u.glow.value = procession(lights, aspect);
       streaks(starfall, aspect);
       const leap = t % 48;
@@ -310,7 +326,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       const sun = Math.cos(t * Math.PI / 130);
       const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
       const night = Math.max(glow, eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
-      u.t.value = t; u.night.value = night; u.dusk.value = dusk;
+      u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash;
       u.storm.value += (Number(storm) - u.storm.value) * 0.075;
       if (glow) u.storm.value = Math.min(u.storm.value, 1 - glow);
       u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();

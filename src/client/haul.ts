@@ -1,6 +1,6 @@
 import {
   addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
-  duckTime, HORN_MS, OUTFITS, outfitOf, RARITY, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  duckTime, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -50,7 +50,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
   const sounds = new Map<HaulSound, AudioBuffer>();
   const playing = new Set<AudioBufferSourceNode>();
-  function play(sound: HaulSound, rate = 1) {
+  function play(sound: HaulSound, rate = 1, gain = 1) {
     let buffer = sounds.get(sound);
     if (!buffer) {
       const { left, right } = makeHaulSound(sound);
@@ -64,7 +64,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
-    source.connect(audio.destination);
+    if (gain === 1) source.connect(audio.destination);
+    else {
+      const volume = audio.createGain();
+      volume.gain.value = gain;
+      source.connect(volume).connect(audio.destination);
+    }
     source.onended = () => { playing.delete(source); };
     playing.add(source);
     source.start();
@@ -123,6 +128,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const beacon = button('haul-beacon', '', toggleTow);
   const join = el('span', ''), clock = el('span', 'haul-clock'), together = el('span', 'haul-pips');
   beacon.append(icon('wreck'), join, together, clock);
+  // A guardian or a Titan on the line takes the beacon's place, and its rules for small tiles (haul.css).
+  const foe = el('div', 'haul-beacon haul-boss');
+  const foeTier = el('small', ''), foeName = el('strong', ''), foeLife = el('i', '');
+  const life = el('span', 'haul-life');
+  life.append(foeLife);
+  foe.append(foeTier, foeName, life);
+  foe.setAttribute('role', 'status');
+  foe.hidden = true;
+  const shade = el('div', 'haul-shade');
   const message = el('div', 'haul-news');
   message.setAttribute('role', 'status');
   const friend = el('div', view ? 'haul-sr' : 'haul-friend');
@@ -189,7 +203,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const result = el('div', 'haul-finish');
   reef.append(ascent, score, prompt, turn, result, upcoming);
   reef.hidden = true;
-  root.append(canvas, top, beacon, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, shade, top, beacon, foe, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   host.classList.add('haul-host');
   host.tabIndex = 0;
@@ -567,7 +581,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null);
       const delay = 1550 + Math.random() * 1550;
       cast = { prize, bite: now + delay, left: line.max, sounded: false };
-      if (bossFish(prize.id)) cast.challenge = { id: prize.id, bite: Math.round(age() + delay) };
+      if (bossFish(prize.id)) {
+        cast.challenge = { id: prize.id, bite: Math.round(age() + delay) };
+        play('warhorn');
+      }
       newsUntil = 0; trophy = null; stroke = '';
       play('cast', 0.98 + Math.random() * 0.04);
     } else {
@@ -882,7 +899,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       stars.lastElementChild!.classList.toggle('lit', !!cast && line.stars === 2);
     }
     zone.classList.toggle('starlit', starlit);
-    beacon.hidden = !t.active || !others.size && !towing || progress >= TARGET;
+    const boss = cast && bossFish(cast.prize.id) ? cast.prize.id : -1;
+    foe.hidden = boss < 0;
+    root.classList.toggle('showdown', boss >= 0);
+    if (boss >= 0) {
+      label(foeTier, `${rarity(boss)} · ${place.textContent}`);
+      label(foeName, nameOf(boss));
+      foeLife.style.width = `${100 * Math.max(0, cast!.left) / line.max}%`;
+    }
+    beacon.hidden = boss >= 0 || !t.active || !others.size && !towing || progress >= TARGET;
     beacon.disabled = !!cast || now < mend;
     if (!beacon.hidden) {
       label(join, now < mend ? `Repair ${Math.ceil((mend - now) / 1000)}` : towing ? 'Let go' : cast ? '' : 'Join');
@@ -911,6 +936,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const previous = painted;
       painted = aim(now);
       if (painted.surge && (!previous.surge || previous.lap !== painted.lap)) play('surge');
+      // A drum for every sweep of a boss, two notes turn about.
+      else if (boss >= 0 && previous.lap !== painted.lap) play('drum', painted.lap % 2 ? 1 : .84);
       gauge.classList.toggle('surge', painted.surge);
       marker.style.left = `${painted.position * 100}%`;
       zone.style.width = `${painted.width * 100}%`;
@@ -933,6 +960,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) =>
       `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`);
+    for (const [key, f] of others) if (f.challenge && showdown(f.challenge.id, (age() - f.challenge.bite) / 1000)) {
+      calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
+    }
     if (!horn.hidden && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];
@@ -968,6 +998,21 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if ((tank >= 0 || fitting >= 0) && canvas.hasPointerCapture(e.pointerId)) { rotation += (e.clientX - drag) / 70; drag = e.clientX; }
   };
 
+  // Thunder for every bolt in the room, quieter for a friend's. A frame heard twice or late brings no second one,
+  // and whoever arrives between two bolts waits for the next.
+  const heard = new Map<string, number>();
+  function thunder() {
+    const at = age();
+    for (const [key, c] of [[me, cast?.challenge] as const, ...[...others].map(([key, f]) => [key, f.challenge] as const)]) {
+      const fight = c && showdown(c.id, (at - c.bite) / 1000);
+      if (!fight) continue;
+      const strike = `${key} ${c.bite}`;
+      if (fight.bolts <= (heard.get(strike) ?? 0)) continue;
+      if (heard.size > 40) heard.clear();
+      heard.set(strike, fight.bolts);
+      if (fight.flash > .1) play('thunder', 1.06 - .05 * (fight.bolts % 4), key === me ? 1 : .5);
+    }
+  }
   let raf = 0, lastHud = 0;
   function loop(now: number) {
     if (now - lastHud >= 30) { hud(); lastHud = now; }
@@ -977,6 +1022,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       heardLanterns = current;
       play('lanterns');
     }
+    if (!run) thunder();
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
@@ -998,6 +1044,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulCatches: () => view?.catches() ?? null,
     __daveHaulBuddies: () => view?.buddies() ?? null,
     __daveHaulOutfits: () => view?.outfits() ?? null,
+    __daveHaulStorm: () => view?.storm() ?? null,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });

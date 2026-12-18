@@ -117,15 +117,63 @@ export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
 export const effort = (id: number) => id >= TITANS ? 13 + Math.floor((id - TITANS) / 3) : id >= FIRST ? 7 + id % 5 : id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
 
 // A guardian breaks the surface on every fourth sweep. The fish and the needle share this clock.
-export function sweep(id: number, seconds: number) {
+function tempo(id: number) {
   const boss = bossFish(id);
   const speed = 1.03 + (id >= FIRST ? 4 : boss ? id % 5 : depthOf(id)) * 0.07 + (boss ? 0.28 : 0);
+  return { boss, speed, normal: 3 / speed, cycle: 3 / speed + 1.4 };
+}
+export function sweep(id: number, seconds: number) {
+  const { boss, speed, normal, cycle } = tempo(id);
   const time = Math.max(0, seconds);
   if (!boss) return { phase: time * speed, leap: null };
-  const normal = 3 / speed, cycle = normal + 1.4;
   const elapsed = time % cycle;
   const leap = elapsed < normal ? null : (elapsed - normal) / 1.4;
   return { phase: Math.floor(time / cycle) * 4 + (leap === null ? elapsed * speed : 3 + leap), leap };
+}
+
+// A boss on a line is weather for the whole room. The sky closes in while the line runs out, a bolt falls as
+// the boss bites and another each time it breaks the surface, and the sea shakes when it falls back. Every
+// screen works this out from the boss and the moment of its bite, so the thunder is the same for everyone.
+// `seconds` counts from the bite. A bolt flickers twice, and no two bolts are closer than a second and a half.
+export const OMEN = 1.5;
+const glow = (since: number) => Math.max(Math.exp(-8 * since), since > .14 ? .8 * Math.exp(-10 * (since - .14)) : 0);
+export function showdown(id: number, seconds: number) {
+  const { boss, normal, cycle } = tempo(id);
+  if (!boss || !(seconds >= -OMEN && seconds < 15)) return null;
+  const dark = Math.min(1, (seconds + OMEN) / OMEN);
+  if (seconds < 0) return { dark, bolts: 0, since: Infinity, flash: 0, thud: 0 };
+  // The same remainder as the sweep takes, so a bolt and its leap can never fall on different frames.
+  const into = seconds % cycle, lap = Math.round((seconds - into) / cycle);
+  const leapt = into >= normal;
+  const since = leapt ? into - normal : lap ? into + 1.4 : seconds;
+  return { dark, bolts: 1 + lap + Number(leapt), since, flash: glow(since), thud: lap && !leapt ? Math.exp(-5 * into) : 0 };
+}
+
+// Which bolt lights a screen's sky, and how brightly. A bolt that was let through glows once, by the screen's own
+// clock (`now`, seconds that only go forward), and no other starts within 1.2 s of its start, however many bosses are
+// on lines there and whatever the room's clock does: a reconnect sets that one anew, and would play a bolt again.
+// With two flickers a bolt that is never three flashes in a second, and a sky that flickers faster is a danger to
+// some who watch it. A fight's own bolts are further apart than that, so one fight alone loses none. Nothing else in
+// the game may flash the whole picture. `bites` tells the fights apart; `quiet` is a screen that shows no sky now.
+export function skylight() {
+  let lit = -1, at = -Infinity, from = 0;
+  return (fights: readonly ({ bolts: number; since: number } | null)[], bites: readonly number[], now: number, quiet = false) => {
+    let held = -1, fresh = -1;
+    fights.forEach((f, i) => {
+      if (!f || !f.bolts) return;
+      if (bites[i]! * 64 + f.bolts === lit) held = i;
+      else if (glow(f.since) > .06 && (fresh < 0 || f.since < fights[fresh]!.since)) fresh = i;
+    });
+    const flash = glow(from + now - at);
+    if (flash > .06 && held >= 0 && !quiet) return { strike: held, flash };
+    // Hidden, or its fight over or set back: out for good, so that it cannot come on again as a flash of its own.
+    if (flash > .06) from = Infinity;
+    if (quiet || fresh < 0 || now - at < 1.2) return { strike: -1, flash: 0 };
+    lit = bites[fresh]! * 64 + fights[fresh]!.bolts;
+    at = now;
+    from = fights[fresh]!.since;
+    return { strike: fresh, flash: glow(from) };
+  };
 }
 
 // Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.

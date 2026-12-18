@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05,
+  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
@@ -107,6 +107,37 @@ export function makeHaulSound(sound: HaulSound) {
       for (const hz of [220, 330, 554, 660]) mallet(.75, hz, .055);
       bell(.79, 880, .091);
       bell(.92, 1318, .075);
+      break;
+    case 'thunder':
+      // The crack is close and comes first. The rumble rolls away under it, from one side to the other.
+      rush(0, .11, .95, .45, .27, .04);
+      rush(.03, .55, .5, .07, .25, .05, -.25);
+      rush(.12, 2.3, .1, .012, 1.1, .07, .2);
+      ring(.01, 82, 1.5, .065, 0, 30);
+      ring(.36, 58, 1.7, .05, -.3, 27);
+      ring(.85, 49, 1.5, .035, .3, 29);
+      break;
+    case 'warhorn':
+      // Two horns a fifth apart swell out of a drum, as from a ship beyond the horizon.
+      ring(0, 98, .55, .14, 0, 43);
+      rush(0, .09, .6, .12, .24, .05);
+      for (const [at, hz, pan] of [[.06, 73.4, -.28], [.11, 110, .28]] as const) {
+        const n = SAMPLE_RATE * 1.7;
+        let phase = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / n, j = Math.round(at * SAMPLE_RATE) + i;
+          phase += turn * hz * (1 + .005 * Math.sin(t * 34));
+          // The horn brightens as it is blown harder.
+          const brass = Math.sin(phase) + .5 * Math.sin(2 * phase) + (.36 * Math.sin(3 * phase) + .22 * Math.sin(4 * phase)) * Math.sin(Math.PI * t);
+          const v = .044 * brass * Math.min(1, t * 6) * Math.sin(Math.PI * Math.min(1, t * 1.02)) ** .5;
+          left[j]! += v * (1 - pan);
+          right[j]! += v * (1 + pan);
+        }
+      }
+      break;
+    case 'drum':
+      ring(0, 108, .33, .15, 0, 45);
+      rush(0, .05, .62, .2, .17, .1);
       break;
     case 'quack':
       quack(0, 348, .29, -.09);

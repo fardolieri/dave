@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OUTFITS, outfitOf, packBoat, parseBoat, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, showdown, SHOW_MS, skylight, SPECIES, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -232,6 +232,101 @@ it('a skipper wears what the boat has earned, and a look nobody can draw costs n
     expect(seen).toMatchObject({ hull: 4, caught: 2 });
     expect(seen).not.toHaveProperty('look');
   }
+});
+
+it('a boss fight is one storm on every screen: a bolt at the bite and at every leap, a thud at every fall, and no flicker', () => {
+  expect(showdown(3, 1)).toBeNull();
+  expect(showdown(36, 1)).toBeNull();
+  for (const id of [30, 34, 85, SPECIES.length - 1]) {
+    for (const seconds of [-OMEN - .01, 15, NaN, Infinity]) expect(showdown(id, seconds)).toBeNull();
+    // The sky closes in while the line runs out, before any bolt.
+    expect(showdown(id, -OMEN)).toEqual({ dark: 0, bolts: 0, since: Infinity, flash: 0, thud: 0 });
+    expect(showdown(id, -OMEN / 2)).toMatchObject({ bolts: 0, flash: 0 });
+    expect(showdown(id, -OMEN / 2)!.dark).toBeCloseTo(.5);
+    expect(showdown(id, 0)).toEqual({ dark: 1, bolts: 1, since: 0, flash: 1, thud: 0 });
+    const strikes = [0];
+    let airborne = false, falls = 0;
+    for (let ms = 1; ms < 15000; ms++) {
+      const now = showdown(id, ms / 1000)!, leap = sweep(id, ms / 1000).leap !== null;
+      // A bolt falls in the very millisecond the boss breaks the surface, and at no other time.
+      expect(now.bolts - strikes.length).toBe(leap && !airborne ? 1 : 0);
+      if (leap && !airborne) {
+        expect(now.flash).toBeGreaterThan(.99);
+        strikes.push(ms / 1000);
+      }
+      if (airborne && !leap) {
+        expect(now.thud).toBeGreaterThan(.99);
+        falls++;
+      }
+      if (leap || !falls) expect(now.thud).toBe(0);
+      expect(now.dark).toBe(1);
+      expect(Math.max(now.flash, now.thud)).toBeLessThanOrEqual(1);
+      // Dark again well before the next one.
+      if (ms / 1000 - strikes.at(-1)! > .8) expect(now.flash).toBeLessThan(.01);
+      airborne = leap;
+    }
+    expect(strikes.length).toBeGreaterThanOrEqual(5);
+    expect(falls).toBeGreaterThanOrEqual(3);
+    // Two flickers a bolt, bolts more than a second and a half apart: never three flashes within a second.
+    for (let i = 1; i < strikes.length; i++) expect(strikes[i]! - strikes[i - 1]!).toBeGreaterThan(1.5);
+  }
+});
+
+it('never flashes a screen three times in a second, however many bosses are on lines there and whatever the room clock does', () => {
+  // One fight alone loses nothing: every bolt of its own is seen for as long as it glows, as bright as it is.
+  const alone = skylight();
+  for (let ms = -2000; ms < 16000; ms += 16) {
+    const fight = showdown(85, ms / 1000), glows = !!fight && fight.flash > .0601;
+    const seen = alone([null, fight], [0, 700], 50 + ms / 1000);
+    if (glows || !fight || fight.flash < .0599) expect(seen.strike).toBe(glows ? 1 : -1);
+    if (seen.strike >= 0) expect(seen.flash).toBeCloseTo(fight!.flash, 6);
+    else expect(seen.flash).toBe(0);
+  }
+  // Four at once, each with its own rhythm, on a fast screen and on one that draws twice a second. And a reconnect
+  // sets the room's clock anew: a little back in the middle of a glow, or far enough on or back to look like a long quiet.
+  const ids = [85, 30, SPECIES.length - 1, 34];
+  const walks: [step: number, bites: number[], jumps: Record<number, number>][] = [
+    [10, [0, 370, 810, 1290], {}], [10, [0, 900, 1000, 1100], {}], [16, [0, 40, 2950, 3000], {}], [500, [0, 370, 810, 1290], {}],
+    [10, [0, 370, 810, 1290], { 320: -300, 2000: -310, 4210: 1500, 7000: -2500, 9050: 1300, 9300: -1300, 12000: -90, 12100: -90 }],
+    [10, [0, 0, 0, 0], { 200: 1890, 300: -1890, 400: 1890, 500: -1890, 3000: 3290, 3100: -3290 }],
+  ];
+  for (const [step, bites, jumps] of walks) {
+    const light = skylight(), rises: number[] = [];
+    let shown = 0, ahead = 0;
+    for (let ms = 0; ms < 17000; ms += step) {
+      ahead += jumps[ms] ?? 0;
+      const fights = ids.map((id, i) => showdown(id, (ms + ahead - bites[i]!) / 1000));
+      const { strike, flash } = light(fights, bites, ms / 1000);
+      expect(strike >= 0).toBe(flash > 0);
+      if (strike >= 0) expect(fights[strike]).not.toBeNull();
+      // The sky getting lighter from one picture to the next is the start of a flash.
+      if (flash > shown + .05) rises.push(ms / 1000);
+      shown = flash;
+    }
+    expect(rises.length).toBeGreaterThanOrEqual(8);
+    for (let i = 2; i < rises.length; i++) expect(rises[i]! - rises[i - 2]!).toBeGreaterThan(1);
+  }
+  // The same, step by step. A bolt is let through.
+  const light = skylight(), later = showdown(85, .32)!.flash;
+  expect(light([{ bolts: 1, since: 0 }], [7], 10)).toEqual({ strike: 0, flash: 1 });
+  // The room's clock goes back into its glow: it goes on fading by the screen's clock and does not start again.
+  const faded = light([{ bolts: 1, since: .02 }], [7], 10.32);
+  expect(faded.strike).toBe(0);
+  expect(faded.flash).toBeCloseTo(later, 9);
+  expect(later).toBeLessThan(.2);
+  // The room's clock goes far on, to another fight's bolt: that one waits out the 1.2 s, and is seen if it still glows then.
+  expect(light([{ bolts: 1, since: 1.6 }, { bolts: 2, since: 0 }], [7, 9], 10.6)).toEqual({ strike: -1, flash: 0 });
+  expect(light([{ bolts: 1, since: 2.2 }, { bolts: 2, since: .3 }], [7, 9], 11.25).strike).toBe(1);
+  // A screen that shows no sky for a moment (the tank) does not get the rest of a glow when it comes back.
+  const tank = skylight();
+  expect(tank([{ bolts: 1, since: 0 }], [7], 20).flash).toBe(1);
+  expect(tank([{ bolts: 1, since: .05 }], [7], 20.05, true)).toEqual({ strike: -1, flash: 0 });
+  expect(tank([{ bolts: 1, since: .1 }], [7], 20.1)).toEqual({ strike: -1, flash: 0 });
+  // Nor does a bolt whose fight was gone for a picture.
+  const gone = skylight();
+  expect(gone([{ bolts: 1, since: 0 }], [7], 30).flash).toBe(1);
+  expect(gone([null], [0], 30.05)).toEqual({ strike: -1, flash: 0 });
+  expect(gone([{ bolts: 1, since: .1 }], [7], 30.1)).toEqual({ strike: -1, flash: 0 });
 });
 
 it('makes a fuss about gold, guardians, Titans and the rarer three of every five', () => {

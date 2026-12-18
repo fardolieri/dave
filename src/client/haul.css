@@ -329,6 +329,8 @@
   .haul .haul-news.jackpot strong { font-size: 12px; }
   .haul .haul-news.jackpot .haul-total strong { font-size: 17px; }
   .haul-chart .haul-route { display: none; }
+  /* Said again after the route's grid, which would bring the chart back under the crew action. */
+  .haul:has(.haul-beacon:not([hidden])) .haul-chart { display: none; }
 }
 
 .haul-upcoming { position: absolute; display: flex; gap: 5px; left: 50%; translate: -50% 0; bottom: 86px; }
@@ -349,3 +351,25 @@
   .haul .haul-news.jackpot > span { flex-wrap: wrap; }
   .haul .haul-news.jackpot { padding-inline: 9px; }
 }
+
+/* A guardian or a Titan on the line. Its bar takes the salvage beacon's place, and that button's rules for small tiles. */
+.haul-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s;
+  background: radial-gradient(ellipse at 50% 45%,transparent 46%,#0a0418c4); }
+.haul.showdown .haul-shade { opacity: 1; }
+.haul .haul-boss { display: grid; justify-items: center; gap: 1px; min-width: min(250px, 70%); padding: 5px 14px 7px; border-radius: 16px; white-space: nowrap;
+  background: linear-gradient(#3a1030f2,#14081ff2); border: 2px solid #ffb84d; box-shadow: 0 3px 0 #5d1a22, 0 0 18px #ff5a2e70; pointer-events: none; }
+.haul-boss small { color: #ffb7a0; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+.haul-boss strong { color: #fff0c2; font-size: clamp(15px, 3.4cqh, 21px); font-weight: 950; line-height: 1.1; text-shadow: 0 0 9px #ff7b3b; }
+.haul-life { width: 100%; height: 8px; margin-top: 3px; border-radius: 5px; background: #000000a8; border: 1px solid #ffd9a070; overflow: hidden; }
+.haul-life i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3b3b,#ffb02e); transition: width .25s ease-out; }
+/* A low tile gets the name and the bar alone: a catch a friend lands has to fit below it (haulview.ts). */
+@container (max-height: 290px) {
+  .haul .haul-boss { padding: 2px 10px 4px; min-width: 150px; }
+  .haul-boss small { display: none; }
+  .haul-boss strong { font-size: 12px; }
+  .haul-life { height: 5px; margin-top: 1px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .haul-boss:not([hidden]) { animation: haul-boss 640ms cubic-bezier(.2,1.4,.4,1); }
+}
+@keyframes haul-boss { 0% { scale: 1.9; opacity: 0; filter: brightness(2.4); } 55% { opacity: 1; } 100% { scale: 1; } }

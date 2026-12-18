@@ -544,6 +544,78 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
   }
 });
 
+test('HAUL: a Titan on the line is named over the fight and is a storm on a friend’s screen too', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  // Alice has done everything on her first crossing but face its Titan.
+  await a.page.evaluate(() => {
+    localStorage.setItem('dave.haulExpedition', JSON.stringify({ beta: false, hull: 4, best: [...Array(34).fill(0), 25000] }));
+    localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 0, leg: 3, fish: 8, sea: 1 }));
+  });
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const age = (ms: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), ms)));
+  const storm = (f: Friend) => f.page.evaluate(() =>
+    (window as unknown as { __daveHaulStorm: () => { dark: number; bolts: number } | null }).__daveHaulStorm());
+  await age(1000);
+  const webgl = (await storm(b)) !== null;
+  if (webgl) for (const f of [a, b]) await expect.poll(() => storm(f)).toEqual({ dark: 0, bolts: 0 });
+  const titan = SPECIES[85]![0];
+  const bar = tile(a).locator('.haul-boss');
+  await expect(bar).toBeHidden();
+  await button(a, 'Challenge').click();
+  // The fight is over 15 s after the bite whatever a test does, and a page that draws by software answers late. So
+  // each page holds the room's clock at 5 s itself, when the sky is closed and the first bolt has fallen (the bite
+  // comes at most 3.1 s after the cast), waits for its own picture and says what it shows, all in one go.
+  type Seen = { storm: { dark: number; bolts: number } | null; bar: string | null; life: string; status: string };
+  const [mine, friends] = await Promise.all([a, b].map(f => f.page.evaluate(() => new Promise<Seen>(done => {
+    const w = window as unknown as { __daveHaulAge: (ms: number) => void; __daveHaulStorm: () => Seen['storm'] };
+    w.__daveHaulAge(5000);
+    const game = document.querySelector('.shares [data-game="haul"]')!, since = performance.now();
+    const look = () => {
+      const storm = w.__daveHaulStorm(), foe = game.querySelector<HTMLElement>('.haul-boss')!;
+      const status = [...game.querySelectorAll('[role="status"]')].map(s => s.textContent ?? '').find(text => text.includes('challenges')) ?? '';
+      // Twelve seconds without it and the answer is what there is, for the checks below to name what is missing.
+      if ((!storm || storm.dark === 1) && (!foe.hidden || status) || performance.now() - since > 12000) {
+        done({ storm, bar: foe.hidden ? null : foe.textContent, life: foe.querySelector<HTMLElement>('.haul-life i')!.style.width, status });
+      } else requestAnimationFrame(look);
+    };
+    look();
+  })))) as [Seen, Seen];
+  expect(mine.bar).toContain('Titan · ');
+  expect(mine.bar).toContain(titan);
+  expect(mine.life).toBe('100%');
+  expect(mine.status).toBe('');
+  expect(friends.bar).toBeNull();
+  expect(friends.status).toContain(`Alice · challenges ${titan}`);
+  if (webgl) for (const seen of [mine, friends]) {
+    expect(seen.storm!.dark).toBe(1);
+    expect(seen.storm!.bolts).toBeGreaterThanOrEqual(1);
+  }
+  await shot(a, 'showdown');
+  await shot(b, 'showdown-friend');
+  // Two pulls beside the green and the line snaps (a browser too slow for that loses the Titan to the 15 s instead).
+  // Either way it is still there to be challenged.
+  await a.page.waitForFunction(() => {
+    const reel = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (reel.textContent === 'Challenge') return true;
+    if (reel.textContent === 'Reel' && !document.querySelector('.haul-gauge.in-zone')) reel.click();
+    return false;
+  }, undefined, { timeout: 40000 });
+  await expect(tile(a).locator('.haul-news')).toContainText(/Line snapped|Got away/);
+  await expect(bar).toBeHidden();
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await expect(tile(b).getByRole('status').filter({ hasText: 'challenges' })).toHaveCount(0);
+  if (webgl) for (const f of [a, b]) await expect.poll(() => storm(f)).toEqual({ dark: 0, bolts: 0 });
+});
+
 if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: reel in the final Titan', async ({ crowd }) => {
   const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
   warnings(a);

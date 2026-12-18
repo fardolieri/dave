@@ -5,7 +5,8 @@ import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { duckTime, jackpot, outfitOf, SHOW_MS, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { bossFish, duckTime, jackpot, outfitOf, showdown, SHOW_MS, skylight, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { TITANS } from '../core/haulatlas';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
@@ -77,6 +78,55 @@ function buddyWake() {
   return foam.finish();
 }
 
+// A ribbon from the clouds to the sea, bent anew for every strike.
+function lightning() {
+  const rows = 14;
+  // A white core down the middle of a wider blue glow.
+  const mesh = new T.Mesh(new T.PlaneGeometry(1, 1, 1, rows), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { fade: { value: 0 } },
+    vertexShader: 'varying vec2 p; void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 p; uniform float fade;
+      void main(){
+        float d=abs(p.x-.5)*2.;
+        float core=1.-smoothstep(.05,.15,d);
+        gl_FragColor=vec4(mix(vec3(.5,.68,1.),vec3(1.),core),fade*(core+.55*exp(-d*5.))*(1.-smoothstep(.8,1.,d)));
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  let struck = NaN;
+  function strike(seed: number) {
+    if (seed === struck) return;
+    struck = seed;
+    const p = mesh.geometry.getAttribute('position');
+    let x = 0;
+    for (let r = 0; r <= rows; r++) {
+      const f = r / rows, wide = 1.3 - .6 * f;
+      const jolt = Math.sin(seed * 12.9898 + r * 78.233) * 43758.5453;
+      // It wanders, and is drawn back, so it comes down where it was put.
+      if (r) x += (jolt - Math.floor(jolt) - .5) * 2.6 - x * .25;
+      p.setXYZ(2 * r, x - wide, 15 * (1 - f), 0);
+      p.setXYZ(2 * r + 1, x + wide, 15 * (1 - f), 0);
+    }
+    p.needsUpdate = true;
+  }
+  return { mesh, strike };
+}
+
+// Light from above for whoever lands a guardian or a Titan.
+function pillar() {
+  return new T.Mesh(new T.CylinderGeometry(1.5, .95, 17, 24, 1, true).translate(0, 8.5, 0), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    uniforms: { t: { value: 0 }, fade: { value: 0 } },
+    vertexShader: 'varying vec2 p; void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 p; uniform float t, fade;
+      void main(){
+        float motes=.62+.38*sin(p.y*46.-t*8.+sin(p.x*37.7)*4.);
+        float shaft=.5+.5*sin(p.x*75.4+t*.6);
+        gl_FragColor=vec4(mix(vec3(1.,.83,.36),vec3(1.,.98,.86),shaft),fade*(1.-p.y)*(1.-p.y)*(.3+.34*motes*shaft));
+      }`,
+  }));
+}
+
 function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
@@ -109,6 +159,7 @@ function launch(v: Vessel, mine: boolean) {
   return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
+    pillar: undefined as ReturnType<typeof pillar> | undefined,
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
     catch: undefined as ReturnType<typeof landing> | undefined };
 }
@@ -184,7 +235,10 @@ export function harbour(canvas: HTMLCanvasElement) {
     new T.MeshStandardMaterial({ color: 0xffc326, emissive: 0x9c4505, roughness: .36 }), software ? 18 : 46);
   coins.frustumCulled = false;
   const coin = new T.Object3D();
-  scene.add(burst, coins);
+  const bolt = lightning();
+  scene.add(burst, coins, bolt.mesh);
+  let weather = { dark: 0, bolts: 0 };
+  const light = skylight();
   let trophy: T.Object3D | undefined, shown = -1, gilded = false;
   let fitted: Penguin | undefined;
   let underwater: ReturnType<typeof reef> | undefined;
@@ -215,11 +269,21 @@ export function harbour(canvas: HTMLCanvasElement) {
     const narrow = Math.min(1, w / h);
     const space = Math.min(1.7, w / h);
     const scale = Math.min(1.21, narrow * 1.37);
-    camera.position.set(0, 4.65, 11);
+    // A boss on any line here is everyone's weather. A friend's is felt a little less.
+    const fights = view.boats.map(v => v.challenge ? showdown(v.challenge.id, t - v.challenge.bite / 1000) : null);
+    const dark = Math.max(0, ...fights.map(f => f?.dark ?? 0));
+    const { strike, flash } = light(fights, view.boats.map(v => v.challenge?.bite ?? 0), now / 1000, reduced || view.tank);
+    const quake = reduced || view.tank ? 0
+      : Math.max(.35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
+    const rough = view.storm || dark > 0;
+    weather = { dark, bolts: fights.reduce((n, f) => n + (f?.bolts ?? 0), 0) };
+    camera.position.set(quake * .17 * Math.sin(t * 61), 4.65 + quake * .13 * Math.sin(t * 47), 11);
     camera.lookAt(0, 2.12, 0);
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
-    sea.draw(t, view.storm, view.depth, w / h, view.starfall, view.lanterns);
+    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, flash);
+    sea.beast.z = 0;
+    bolt.mesh.visible = strike >= 0;
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
     birds.position.x = 16 - t * 1.3 % 39;
     birds.position.y = Math.sin(t * 1.82) * 0.24;
@@ -253,7 +317,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       const strain = v.pulling ? 0.14 + Math.cos(t * 3) * 0.11 : 0;
       const x = (mine ? -1.55 : side * (2.78 + row * 0.56)) * space * (1 - strain) + Math.sin(t * 0.67 + i) * 0.13;
       const z = mine ? -0.5 : -5.3 - row * 5.2 - (side === 0 ? 1.64 : 0);
-      hull.position.set(x, Math.sin(2 * t + i) * (view.storm ? 0.17 : 0.074), z);
+      hull.position.set(x, Math.sin(2 * t + i) * (rough ? 0.17 : 0.074), z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068);
       hull.scale.setScalar(size);
       const call = !v.cast && !v.pulling && !v.dive && duckTime(t * 1000, v, view.boats);
@@ -303,6 +367,17 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.catch = lift ? landing(lift) : undefined;
         if (obj.catch) group.add(obj.catch.group);
       }
+      const won = mine ? (view.prize >= 0 && view.fitting === null && bossFish(view.prize) ? view.raised : -1)
+        : lift && bossFish(lift.id) ? (now - lift.at) / 1000 : -1;
+      const glory = won < 0 || won * 1000 >= SHOW_MS ? 0 : reduced ? .7 : Math.min(1, won / .25, (SHOW_MS / 1000 - won) / .9);
+      if (glory && !obj.pillar) group.add(obj.pillar = pillar());
+      if (obj.pillar) {
+        obj.pillar.visible = glory > 0;
+        obj.pillar.position.set(x, 0, z);
+        obj.pillar.scale.set(size * (1.2 - .2 * glory), 1, size * (1.2 - .2 * glory));
+        obj.pillar.material.uniforms.t!.value = reduced ? 0 : t;
+        obj.pillar.material.uniforms.fade!.value = glory;
+      }
       const tagY = call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
       tag.visible = !mine && (view.prize < 0 || !!lift);
       tag.position.set(x, tagY, z);
@@ -321,7 +396,9 @@ export function harbour(canvas: HTMLCanvasElement) {
         // The chart and salvage control are fixed in screen pixels. Check the landing spot in that
         // space before animating the jump, especially for the middle boat and a phone on its side.
         const spot = fish.position.set(x + side * 0.39 * space, high, z + 0.48).project(camera);
-        const top = h <= 235 ? 41 : view.salvage ? h <= 400 ? 94 : 114 : h <= 400 ? 50 : 59;
+        // My own boss is named in a taller bar where the salvage control would be, on all but the low tiles (haul.css).
+        const top = h <= 235 ? 41 : view.boats[0]!.challenge ? h <= 290 ? 94 : h <= 400 ? 114 : 134
+          : view.salvage ? h <= 400 ? 94 : 114 : h <= 400 ? 50 : 59;
         if (Math.abs(spot.x) * w / 2 < 105 + h * 0.11) {
           spot.y = Math.min(spot.y, 1 - 2 * Math.min(0.43, top / h + 0.09));
         }
@@ -352,6 +429,17 @@ export function harbour(canvas: HTMLCanvasElement) {
       const elapsed = challenge ? t - challenge.bite / 1000 : -1;
       const leap = challenge && elapsed >= 0 && elapsed < 15 ? sweep(challenge.id, elapsed).leap : null;
       if (obj.breach) obj.breach.group.visible = leap !== null;
+      // A Titan dwarfs the boat that hooked it.
+      const colossal = challenge && challenge.id >= TITANS ? 1.75 : 1.35;
+      if (strike === i) {
+        // To one side of the sky and then the other, clear of what is written in the middle, and nearer on a tile
+        // that is taller than wide, where its wandering would take it off the edge.
+        const n = fights[i]!.bolts + challenge!.bite;
+        bolt.strike(challenge!.bite % 1000 + 7 * fights[i]!.bolts);
+        bolt.mesh.position.set((n % 2 ? 1 : -1) * 10.2 * Math.min(1.9, w / h) * (.5 + .14 * (n % 3)) * (w < h ? .85 : 1), 0, -15);
+        bolt.mesh.scale.x = Math.min(1, w / h);
+        bolt.mesh.material.uniforms.fade!.value = flash;
+      }
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
       const cheer = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn: -.76 }, t + i, obj.cast, cheer,
@@ -366,7 +454,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const end = v.pulling ? whirl : new T.Vector3(floatX, 0.08 + Math.sin(t * 3) * 0.076, z + 0.93);
         if (obj.breach && leap !== null) {
           const { fish, foam, wave } = obj.breach;
-          const k = narrow * (mine ? 1.16 : .86);
+          const k = narrow * (mine ? 1.16 : .86) * colossal;
           const dir = x > 0 ? 1 : -1;
           const f = reduced ? .5 : leap, arc = 4 * f * (1 - f);
           const impact = f < .5 ? 2 * f : 2 * (1 - f);
@@ -383,6 +471,12 @@ export function harbour(canvas: HTMLCanvasElement) {
           end.copy(fish.position);
           end.y = Math.max(.08, end.y);
           if (!reduced) hull.rotation.z -= arc * .17;
+        }
+        if (fights[i] && leap === null && !sea.beast.z) {
+          // It circles the float until it comes up, wider before the bite than after.
+          const turn = reduced ? 1 : t * 1.5 + i, reach = narrow * colossal * (elapsed < 0 ? 1.9 : 1.25);
+          sea.beast.set(end.x + reach * Math.cos(turn), end.z + .6 * reach * Math.sin(turn), narrow * colossal * 1.45,
+            Math.atan2(.6 * Math.cos(turn), -Math.sin(turn)));
         }
         line.material.color.setHex(leap === null ? 0xfffada : 0xff6935);
         const tip = hull.localToWorld(new T.Vector3(2.04, 2.14, 0.22));
@@ -453,11 +547,14 @@ export function harbour(canvas: HTMLCanvasElement) {
   function buddies() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.buddy ? [o.buddy.id] : []);
   }
+  function storm() {
+    return weather;
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, storm, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }
