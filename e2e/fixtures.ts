@@ -246,6 +246,17 @@ export class Friend {
     // What would have gone is kept, so a test can check that an event was sent. The app sends through its own Worker
     // (`/diag/`, worker/posthog.ts); a request straight to posthog.com is caught too, so a test can tell it happened.
     await this.context.route(/posthog\.com|\/diag\//, (r) => { this.posthog.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+    // The wire's socket to the server is the browser's own, inside Playwright's mock. A frame the page sends just as the
+    // server closes that socket reaches it while it is closing, the close not yet passed on to the page: Chromium then
+    // logs "WebSocket is already in CLOSING or CLOSED state." in the friend's console, which fails the test (ticket 95: a
+    // slow Room on a preview closed a handshake it had given up). The app's own socket never sends so: it sends only while
+    // open, and the close comes to it at once. So the browser's socket drops such a frame without a word, as the spec has
+    // it; only the line is Chromium's. Before the route: Playwright puts its mock in the page with the first one, and this
+    // has to find the browser's own WebSocket there.
+    await this.context.addInitScript(() => {
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (this: WebSocket, data) { if (this.readyState === WebSocket.OPEN || this.readyState === WebSocket.CONNECTING) send.call(this, data); };
+    });
     await this.context.routeWebSocket(/\/ws\//, (ws) => this.wire.attach(ws));
     // posthog-js also takes navigator.webdriver (set by Playwright) and a "HeadlessChrome" brand in userAgentData for a bot.
     if (this.options.plainUserAgent) {

@@ -89,6 +89,25 @@ test('the arrow keys step through the pictures of the log in the viewer, and sto
   await expect(bob.page.locator('dialog.viewer')).not.toBeVisible();
 });
 
+/** A real video, 2 s at 320 by 180, recorded from a canvas in the friend's browser: a recorder is all both engines have to make one. */
+const recordVideo = async (f: Friend): Promise<Buffer> => Buffer.from(await f.page.evaluate(async () => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+  const g = canvas.getContext('2d')!;
+  const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: 'video/webm' });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  const done = new Promise((resolve) => { recorder.onstop = resolve; });
+  recorder.start();
+  for (let i = 0; i < 50; i++) {
+    g.fillStyle = i % 2 ? '#6c8cff' : '#f5b642';
+    g.fillRect(0, 0, 320, 180);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  recorder.stop();
+  await done;
+  return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+}));
+
 test('a video goes big over the page on its button and back, playing on, the same video, the chat where it was', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
@@ -96,24 +115,7 @@ test('a video goes big over the page on its button and back, playing on, the sam
   await bob.page.setViewportSize({ width: 800, height: 500 });
   for (let i = 1; i <= 24; i++) await alice.say(`line ${i}`);
   await expect(bob.page.locator('.chat-log .msg-text').last()).toHaveText('line 24');
-  // A real one, 2 s at 320 by 180, recorded from a canvas in Alice's browser: a recorder is all both engines have to make one.
-  const webm = Buffer.from(await alice.page.evaluate(async () => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
-    const g = canvas.getContext('2d')!;
-    const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: 'video/webm' });
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    const done = new Promise((resolve) => { recorder.onstop = resolve; });
-    recorder.start();
-    for (let i = 0; i < 50; i++) {
-      g.fillStyle = i % 2 ? '#6c8cff' : '#f5b642';
-      g.fillRect(0, 0, 320, 180);
-      await new Promise((r) => setTimeout(r, 40));
-    }
-    recorder.stop();
-    await done;
-    return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
-  }));
+  const webm = await recordVideo(alice);
   await alice.attach({ name: 'flicker.webm', mimeType: 'video/webm', buffer: webm });
 
   const media = bob.page.locator('.chat-log figure.att-media');
@@ -147,6 +149,20 @@ test('a video goes big over the page on its button and back, playing on, the sam
   const back = (await media.boundingBox())!;
   expect([back.x, back.y, back.width, back.height].map(Math.round)).toEqual([small.x, small.y, small.width, small.height].map(Math.round));
   expect(await playing()).toBe(true);
+});
+
+test('regression: a video whose frame does not come in time still goes at its own shape, not 4:3', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  const webm = await recordVideo(alice);
+  // Alice's browser never gets to the frame the preview is taken from: it seeks nowhere, as Firefox on CI at times did not
+  // within the 5 s the app waits (ticket 82). Its size is known before that, from the video's metadata.
+  await alice.page.evaluate(() => { Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: () => 0, set: () => {} }); });
+  await alice.attach({ name: 'clip.webm', mimeType: 'video/webm', buffer: webm });
+  const media = bob.page.locator('.chat-log figure.att-media');
+  await expect(media.locator('video')).toHaveCount(1, { timeout: 30_000 });
+  const box = (await media.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
 });
 
 test('past 80 % of the relay this month a file link offers no relay, and a picture still comes directly', async ({ crowd }) => {
