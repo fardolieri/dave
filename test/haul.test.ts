@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, showdown, SHOW_MS, skylight, SPECIES, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, chest, claim, collect, companion, crewCatches, duckTime, effort, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -254,6 +254,52 @@ it('a run of catches pays more with every fish, hooks gold on every fifth cast a
     const seen = parseBoat(JSON.stringify({ ...f, run }));
     expect(seen).toMatchObject({ hull: 4, caught: 2 });
     expect(seen).not.toHaveProperty('run');
+  }
+});
+
+it('fish landed make a rank, every rank brings a chest that is a prize in any sea, and friends are told the rank', () => {
+  // Nine ranks by fish landed, the first after ten, and each is held until the next one's count.
+  const at = [0, 10, 25, 50, 100, 175, 275, 400, 600];
+  expect(RANKS).toHaveLength(at.length);
+  at.forEach((landed, rank) => {
+    expect(standing(landed)).toEqual({ rank, name: RANKS[rank], next: at[rank + 1] ?? 600 + STAR });
+    if (rank) expect(standing(landed - 1).rank).toBe(rank - 1);
+    expect(rankName(rank)).toBe(RANKS[rank]);
+  });
+  // Past the last rank every 200 fish add a star: there is always a next one.
+  expect(standing(799)).toEqual({ rank: 8, name: 'Sea legend', next: 800 });
+  expect(standing(800)).toEqual({ rank: 9, name: 'Sea legend ★1', next: 1000 });
+  expect(standing(600 + 7 * STAR + 3)).toEqual({ rank: 15, name: 'Sea legend ★7', next: 600 + 8 * STAR });
+  expect(rankName(15)).toBe('Sea legend ★7');
+  let last = -1;
+  for (let landed = 0; landed < 3000; landed++) {
+    const { rank, next } = standing(landed);
+    expect(rank - last).toBeGreaterThanOrEqual(0);
+    expect(rank - last).toBeLessThanOrEqual(1);
+    expect(next).toBeGreaterThan(landed);
+    last = rank;
+  }
+
+  // A chest is worth so many of a water's plainest fish at full weight: 15 for the first rank, 80 from the last.
+  const plain = (id: number) => land(voyage(false), { id, weight: SPECIES[id]![3], gold: false }, false);
+  for (const [depth, id] of [[0, 0], [2, 10], [4, 20], [7, 35], [16, 80]] as const) {
+    expect(chest(0, depth)).toBe(0);
+    expect(chest(1, depth) / plain(id)).toBeCloseTo(15, 3);
+    expect(chest(8, depth) / plain(id)).toBeCloseTo(80, 3);
+    expect(chest(40, depth)).toBe(chest(8, depth));
+    for (let rank = 2; rank <= 8; rank++) expect(chest(rank, depth)).toBeGreaterThan(chest(rank - 1, depth));
+  }
+  expect(chest(1, 0)).toBe(180);
+
+  // A boat tells its skipper's rank once there is one. One that cannot be read costs the boat nothing but its
+  // title, and a boat of before the ranks says nothing of one.
+  const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [] };
+  expect(parseBoat(packBoat({ ...f, rank: 3 }, 1))?.rank).toBe(3);
+  expect(parseBoat(packBoat(f, 1))).not.toHaveProperty('rank');
+  for (const rank of [0, -1, 2.5, 10000, '3', null]) {
+    const seen = parseBoat(JSON.stringify({ ...f, rank }));
+    expect(seen).toMatchObject({ hull: 4, caught: 2 });
+    expect(seen).not.toHaveProperty('rank');
   }
 });
 

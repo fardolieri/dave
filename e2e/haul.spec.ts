@@ -1,7 +1,7 @@
 import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
 import { course, FINISH, gateAt } from '../src/core/hauldive';
-import { SPECIES } from '../src/core/haul';
-import { parseSkipper } from '../src/core/haulsave';
+import { chest, heat, land, SPECIES } from '../src/core/haul';
+import { parseSkipper, voyage } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
@@ -544,7 +544,7 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
   }
 });
 
-test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is told and a lost fish ends it', async ({ crowd, browserName }) => {
+test('HAUL: a run of catches pays more, its fifth cast is golden and makes a rank, a friend is told and a lost fish ends it', async ({ crowd, browserName }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);
   // What a phone would feel in the hand: the test keeps what the game asks the browser to vibrate.
@@ -575,6 +575,9 @@ test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is to
   if (browserName === 'chromium' || await cues()) await expect.poll(heard, { timeout: 20000 }).not.toEqual([]);
   expect((await heard()).filter(sound => !['wash', 'gull', 'bell', 'gust'].includes(sound))).toEqual([]);
   expect(await felt()).toEqual([]);
+  // Nine fish landed so far: the next one makes her an Angler, and the hint between casts says so.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulLanded: (n: number) => void }).__daveHaulLanded(9));
+  await expect(tile(a).locator('.haul-hint')).toHaveText('1 catch to Angler');
   // Alice has landed four in a row: the wallet says so, and her fifth cast is golden.
   await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
   await expect(run).toHaveText('4+20%');
@@ -589,16 +592,26 @@ test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is to
     b.page.waitForFunction(() => [...document.querySelectorAll('.shares [data-game="haul"] [role="status"]')]
       .map(status => status.textContent ?? '').find(text => text.includes('in a row')) ?? false).then(handle => handle.jsonValue()),
     expect(tile(a).locator('.haul-news')).toContainText('5catches in a row').then(() => shot(a, 'run-catch')),
+    expect(tile(a).locator('.haul-news .haul-tier')).toHaveText('Rank up · Angler'),
     aim(a, 'Reel'),
   ]);
   const boat = await saved(a);
   expect(boat.gold).toHaveLength(1);
   const fish = SPECIES[boat.gold[0]!]![0];
   expect(told).toContain(`Alice · Golden ${fish} · 5 in a row`);
-  // The hand felt the bite first, then every pull, and a jackpot last.
+  // The rank's chest came up with the fish: what the catch pays on a run of four, and 15 plain fish of these waters.
+  expect(boat.landed).toBe(10);
+  const id = boat.gold[0]!;
+  expect([false, true].map(perfect => land(voyage(false), { id, weight: boat.best[id]!, gold: true }, perfect, heat(4)) + chest(1, 0)))
+    .toContain(boat.coins);
+  // Bob reads her rank on the crew's page.
+  await button(b, 'Crew 2').tap();
+  await expect(button(b, /Alice · Dinghy/).locator('.haul-beta')).toHaveText('Angler');
+  await button(b, 'Back').tap();
+  // The hand felt the bite first, then every pull, and the new rank last, longer than a jackpot.
   const landed = await felt();
   expect(landed[0]).toEqual([40, 50, 40]);
-  expect(landed.at(-1)).toEqual([35, 40, 35, 40, 120]);
+  expect(landed.at(-1)).toEqual([35, 40, 35, 40, 35, 40, 160]);
   expect(landed.length).toBeGreaterThan(2);
   expect(landed.slice(1, -1).filter(pull => ![12, 22, 55].includes(pull as number))).toEqual([]);
   await expect(run).toHaveText('5+25%');

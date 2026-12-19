@@ -98,12 +98,14 @@ export function hook(depth: number, luck: number, random: () => number): Prize {
   return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 };
 }
 
+// What the plainest fish of a water is worth: three times as much with every boat, and from 4,500 in the Atlas.
+const common = (depth: number) => depth >= 7 ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth;
 export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1): number {
   const { id, weight, gold } = prize;
   const depth = depthOf(id);
   const base = id >= TITANS ? 150000 * 2.2 ** (id - TITANS) :
     depth === 6 ? 850 * 4 ** (id % 5) : depth === 5 ? 80 * 3 ** s.hull :
-    (id >= FIRST ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth) * [1, 1.5, 6, 25, 150][id % 5]!;
+    common(depth) * [1, 1.5, 6, 25, 150][id % 5]!;
   const pay = Math.round(base * multiplier * (perfect ? 1.5 : 1) * (gold ? 4 : 1) * (0.7 + 0.3 * weight / SPECIES[id]![3]));
   s.coins += pay;
   s.landed++;
@@ -119,6 +121,24 @@ export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1)
 export const HOT = 10;
 export const heat = (run: number) => 1 + .05 * Math.min(HOT, Math.max(0, run));
 export const gilds = (run: number) => run % 5 === 4;
+
+// A skipper's rank with the harbour, by fish landed. Every rank comes with a chest worth so many of the plainest
+// fish of the waters it is reached in (`depth`: 0 to 4 by boat, 7 and up in the Atlas), so it is a prize in any
+// sea. Past the last rank every 200 fish add a star, with a chest as large as the last. Nothing of it is saved:
+// the fish landed say it all, so a rank held before ranks were is held without its chest.
+export const RANKS = ['Deckhand', 'Angler', 'Bosun', 'Mate', 'Skipper', 'Captain', 'Commodore', 'Admiral', 'Sea legend'];
+const RANK_AT = [0, 10, 25, 50, 100, 175, 275, 400, 600], CHEST = [0, 15, 20, 25, 30, 40, 50, 60, 80];
+export const STAR = 200;
+export const rankName = (rank: number) => rank < RANKS.length ? RANKS[Math.max(0, rank)]! : `${RANKS.at(-1)} ★${rank - RANKS.length + 1}`;
+export function standing(landed: number): { rank: number; name: string; next: number } {
+  const top = RANKS.length - 1;
+  let rank = 0;
+  while (rank < top && landed >= RANK_AT[rank + 1]!) rank++;
+  if (rank < top) return { rank, name: RANKS[rank]!, next: RANK_AT[rank + 1]! };
+  const stars = Math.floor((landed - RANK_AT[top]!) / STAR);
+  return { rank: top + stars, name: rankName(top + stars), next: RANK_AT[top]! + (stars + 1) * STAR };
+}
+export const chest = (rank: number, depth: number) => Math.round(common(depth) * CHEST[Math.min(rank, CHEST.length - 1)]!);
 
 // The needle runs back and forth. A clean pull is worth two ordinary ones.
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
@@ -274,6 +294,8 @@ export type BoatFrame = {
   look?: number;
   // The run this boat is on, from its second catch.
   run?: number;
+  // Its skipper's rank, from the first one earned.
+  rank?: number;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -315,6 +337,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!between(f.look, 0, OUTFITS.length - 1)) delete f.look;
   // Nor is a run it cannot read: the boat sails on without its flame.
   if (!between(f.run, 2, 9999)) delete f.run;
+  if (!between(f.rank, 1, 9999)) delete f.rank;
   if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;

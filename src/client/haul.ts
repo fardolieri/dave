@@ -1,6 +1,6 @@
 import {
-  addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
-  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  addPull, BOATS, bossFish, buy, chart as progressOf, chest, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -272,6 +272,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       challenge: cast?.challenge, honk: honked !== undefined && age() - honked < HORN_MS ? honked : undefined,
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined, look: look(),
       run: streak >= 2 ? Math.min(9999, streak) : undefined,
+      rank: standing(s.landed).rank || undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -319,7 +320,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       for (const [k, n] of f.pulls) addPull(pulls, k, n);
       if (f.raised !== undefined && total(pulls) >= TARGET) wreckAt = Math.min(wreckAt ?? Infinity, f.raised);
     }
-    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy)) open(page);
+    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy || f.rank !== before.rank)) open(page);
   });
   const unwatch = links.onChange(() => {
     const keys = links.connected();
@@ -344,7 +345,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const fresh = !s.best[prize.id];
     const record = prize.weight > (s.best[prize.id] ?? 0);
     const wreck = depthOf(prize.id) === 5;
-    const pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak)));
+    const before = standing(s.landed).rank;
+    let pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak)));
+    // The fish that makes a rank brings its chest up with it, counted into the one figure on the banner.
+    const { rank, name: title } = standing(s.landed);
+    const promoted = rank > before;
+    if (promoted) {
+      const coins = chest(rank, atlas.sea ? 6 + atlas.sea : depth);
+      s.coins += coins;
+      pay += coins;
+    }
     if (!wreck && gilds(++streak)) owed++;
     if (!wreck && streak > bestRun) local.set('haulRun', String(bestRun = Math.min(9999, streak)));
     const cleared = logCatch(atlas, prize.id, prize.weight >= SPECIES[prize.id]![3], prize.gold, !line.misses, perfect, perfectPulls);
@@ -370,23 +380,26 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       message.prepend(badge);
     } else if (record) details.prepend(el('b', '', 'Record'));
     if (perfect) details.append(icon('star'), el('span', 'haul-sr', 'Perfect'));
-    if (jackpot(prize)) {
+    if (jackpot(prize) || promoted) {
       message.classList.add('jackpot');
-      message.classList.toggle('mythic', bossFish(prize.id) || prize.id % 5 === 4 || prize.gold);
-      const tier = cleared ? atlas.route === ROUTES ? 'Atlas complete!' : `Crossing ${atlas.route} cleared` : rarity(prize.id);
+      message.classList.toggle('mythic', promoted || bossFish(prize.id) || prize.id % 5 === 4 || prize.gold);
+      const tier = cleared ? atlas.route === ROUTES ? 'Atlas complete!' : `Crossing ${atlas.route} cleared` :
+        promoted ? `Rank up · ${title}` : rarity(prize.id);
       details.prepend(el('b', 'haul-tier', tier));
+      if (cleared && promoted) details.append(el('b', '', title));
       const total = el('div', 'haul-total');
       const node = el('strong', '', '+' + coin(pay));
       node.setAttribute('aria-hidden', 'true');
       total.append(icon('coin'), node, el('span', 'haul-sr', `+${coin(pay)} coins`));
       message.append(total);
       if (!still) payout = { node, pay };
-      play('jackpot', prize.id % 5 === 4 || bossFish(prize.id) ? 1 : 1.18);
+      if (jackpot(prize)) play('jackpot', prize.id % 5 === 4 || bossFish(prize.id) ? 1 : 1.18);
+      else play('treasure');
     } else {
       details.append(icon('coin'), '+' + coin(pay), el('span', 'haul-sr', 'coins'));
       play(depthOf(prize.id) === 5 ? 'crew' : fresh || record ? 'discovery' : 'catch');
     }
-    buzz(jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
+    buzz(promoted ? [35, 40, 35, 40, 35, 40, 160] : jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
     if (!wreck && streak >= 2) {
       // A jackpot's line is full already: the count alone, as in the wallet.
       if (jackpot(prize)) details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
@@ -830,7 +843,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (cast) body.prepend(el('p', '', 'Finish your cast to sail.'));
     } else if (p === 'Logbook') {
       label(title, `Logbook · ${SPECIES.filter((_, i) => known(i)).length}/${SPECIES.length}`);
-      body.append(el('p', '', `${s.landed} landed`));
+      const { rank, name, next } = standing(s.landed);
+      body.append(el('p', '', `${name} · ${s.landed} landed · ${next - s.landed} to ${rankName(rank + 1)}`));
       SPECIES.forEach((_, i) => {
         if (i % 5 === 0 && i <= TITANS) body.append(el('h3', '', WATERS[depthOf(i)]));
         if (i === 30) body.append(el('p', '', 'Dive in each sea. A perfect run draws out gold.'));
@@ -861,7 +875,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           });
         member.disabled = !own && (!found || known(f.pin));
         if (f.buddy !== undefined) member.firstElementChild!.append(el('small', 'haul-companion', `♥ ${nameOf(f.buddy)}`));
-        if (f.beta) member.firstElementChild!.prepend(el('span', 'haul-beta', '★ Beta tester'));
+        const badge = [f.beta && '★ Beta tester', f.rank && rankName(f.rank)].filter(Boolean).join(' · ');
+        if (badge) member.firstElementChild!.prepend(el('span', 'haul-beta', badge));
       }
       if (!others.size) body.append(el('p', '', 'Invite a friend to salvage together.'));
     }
@@ -998,8 +1013,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const mission = onRoute(atlas) && !cast && !towing && message.hidden ? objective() : '';
     const lucky = golden();
     action.classList.toggle('gilded', lucky);
+    // With nothing else to say between casts, the next rank when it is three fish away or nearer.
+    const { rank, next } = standing(s.landed);
+    const climb = next - s.landed <= 3 && message.hidden ? `${next - s.landed === 1 ? '1 catch' : `${next - s.landed} catches`} to ${rankName(rank + 1)}` : '';
     label(hint, (lucky && message.hidden ? 'Next cast is golden' : '') || mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
-      effortBar.hidden ? '' : painted.ready ? target : stroke));
+      effortBar.hidden ? climb : painted.ready ? target : stroke));
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) => {
       const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
@@ -1105,6 +1123,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulOutfits: () => view?.outfits() ?? null,
     __daveHaulStorm: () => view?.storm() ?? null,
     __daveHaulRun: (n: number) => { streak = n; owed = Number(gilds(n)); },
+    __daveHaulLanded: (n: number) => { s.landed = n; },
     __daveHaulRuns: () => view?.runs() ?? null,
     __daveHaulAmbience: () => ambience,
     __daveHaulDucks: () => view?.ducks() ?? null,
