@@ -34,3 +34,12 @@ nor Pixel grove, the two places where #267 changes the app.
 The same poll at resilience.spec.ts:1159 timed out, with Bob's playback context running, and the automatic retry
 passed. #286 changes HAUL alone (ranks by fish landed), and this test opens no game. The failed jobs alone ran again
 under the flake rule. Third sighting in a week, each on a change that touches nothing on this path.
+
+2026-12-19 UTC, #288 at 8a10f92, [Chromium shard 1](https://github.com/fardolieri/dave/actions/runs/50443017132/job/155643791597).
+A sibling test this time, and before any microphone ended: "regression: a microphone that ends in a call is opened
+again, and friends hear me again" timed out at its first poll, resilience.spec.ts:1079 ("Bob hears Alice"). Two
+friends had just joined, Bob's playback context was running (the poll runs only then), and Alice's `speaking` stayed
+false for 15 s. `bob.hearing('Alice')` comes after that poll, so this try does not say whether her sound arrived. The
+automatic retry passed. #288 changes HAUL alone, whose code this test never loads. The failed jobs alone ran again
+under the flake rule. So the reopening is not needed for the ring to stay dark: look first at how Bob comes to see a
+friend speak at all, right after a join.
