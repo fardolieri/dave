@@ -414,5 +414,9 @@
  {
   "match": "^themes\\.spec\\.ts › Pixel grove also answers three touches locally, except with reduced motion \\| expect\\(received\\)\\.toBeGreaterThan\\(expected\\)$",
   "ticket": "116"
+ },
+ {
+  "match": "^haul\\.spec\\.ts › HAUL: everyone starts over once with the Atlas, a beta skipper keeps the star and friends dive together \\| expect\\(locator\\)\\.toContainText\\(expected\\)",
+  "ticket": "118"
  }
 ]
