@@ -1,6 +1,6 @@
 import {
   addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
-  duckTime, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -107,7 +107,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const top = el('div', 'haul-top');
   const wallet = el('div', 'haul-wallet');
   const money = el('b', ''), rate = el('small', '');
-  wallet.append(icon('coin'), money, rate);
+  // A run of catches takes the nets' line while it lasts.
+  const ran = el('small', 'haul-run'), ranCount = el('b', ''), ranBonus = el('span', '');
+  ran.append(icon('flame'), ranCount, ranBonus);
+  ran.hidden = true;
+  wallet.append(icon('coin'), money, rate, ran);
   if (s.beta) {
     const badge = el('span', 'haul-beta', '★ Beta');
     badge.title = 'Beta tester';
@@ -222,6 +226,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let towing = false, stroke = '', towStart = 0, mend = 0;
   let line = fight(0, 0), painted = line.meter(0, s, false);
   let perfectPulls = 0;
+  // The run lasts as long as the game stays open. Only its record is kept. The golden casts it has earned are owed
+  // until casts that can take them: a guardian or a Titan in such a place is what it is.
+  let streak = 0, owed = 0, bestRun = local.read('haulRun');
   let rig = 0;
   const glass = () => atlas.sea && rig === 2;
   const rigNames = ['Balanced', 'Prism', 'Glass cannon'];
@@ -258,6 +265,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       hull: s.hull, net: s.net, cast: !!cast, pin, best: s.best[pin] ?? 0,
       challenge: cast?.challenge, honk: honked !== undefined && age() - honked < HORN_MS ? honked : undefined,
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined, look: look(),
+      run: streak >= 2 ? Math.min(9999, streak) : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -329,7 +337,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function reward(prize: Prize, perfect: boolean) {
     const fresh = !s.best[prize.id];
     const record = prize.weight > (s.best[prize.id] ?? 0);
-    const pay = land(s, prize, perfect, prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1);
+    const wreck = depthOf(prize.id) === 5;
+    const pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak)));
+    if (!wreck && gilds(++streak)) owed++;
+    if (!wreck && streak > bestRun) local.set('haulRun', String(bestRun = Math.min(9999, streak)));
     const cleared = logCatch(atlas, prize.id, prize.weight >= SPECIES[prize.id]![3], prize.gold, !line.misses, perfect, perfectPulls);
     if (choice === null && creature(prize.id)) choose(prize.id);
     pin = prize.id;
@@ -368,6 +379,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     } else {
       details.append(icon('coin'), '+' + coin(pay), el('span', 'haul-sr', 'coins'));
       play(depthOf(prize.id) === 5 ? 'crew' : fresh || record ? 'discovery' : 'catch');
+    }
+    if (!wreck && streak >= 2) {
+      // A jackpot's line is full already: the count alone, as in the wallet.
+      if (jackpot(prize)) details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
+      else details.append(icon('flame'), `${streak} in a row`);
+      if (!still) ran.animate([{ scale: 1.45 }, { scale: 1 }], { duration: 420, easing: 'ease-out' });
     }
     send();
   }
@@ -563,6 +580,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     send();
     host.focus({ preventScroll: true });
   }
+  const golden = () => owed > 0 && !cast && !towing && !guardian && !titanReady();
   function act() {
     const now = performance.now();
     const wasTowing = towing;
@@ -574,8 +592,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     again = now + 190;
     if (!cast && !towing) {
       const titan = contract(atlas).id;
+      const lucky = golden();
       const prize = guardian ?? (titanReady() ? { id: titan, weight: Math.round(SPECIES[titan]![3] * (1 + atlas.route % 10 / 6)), gold: atlas.route % 10 === 9 }
         : hook(atlas.sea ? 6 + atlas.sea : depth, s.luck + (atlas.sea && rig === 1 ? 6 : 0), Math.random));
+      if (lucky) { prize.gold = true; owed--; }
       perfectPulls = 0;
       guardian = null; rounds = stake = 0; gilded = false;
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null);
@@ -633,12 +653,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
 
   function escaped(snapped = false) {
+    // A salvage line that snaps loses no fish.
+    const lost = cast ? streak : 0;
+    if (cast) streak = owed = 0;
     cast = null;
     again = performance.now() + 900;
     if (page === 'Chart') open(page);
     play('lost');
-    if (snapped) announce('Line snapped', 'Once per sweep · aim for green');
-    else announce('Got away', 'Reel within 15s');
+    announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run of ${lost} ended${bestRun > lost ? ` · best ${bestRun}` : ''}`
+      : snapped ? 'Once per sweep · aim for green' : 'Reel within 15s');
     send();
   }
 
@@ -876,6 +899,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     label(money, s.coins >= 1000000 ? compact(s.coins) : coin(s.coins));
     label(rate, s.net ? `+${income(s)}/min` : '');
+    rate.hidden = streak >= 2;
+    ran.hidden = streak < 2;
+    if (streak >= 2) {
+      label(ranCount, String(streak));
+      label(ranBonus, `+${Math.round(100 * (heat(streak) - 1))}%`);
+      const name = `Run of ${streak} catches · coins +${ranBonus.textContent!.slice(1)}`;
+      if (ran.title !== name) ran.title = name;
+    }
     label(count, String(1 + others.size));
     const crewName = `Crew ${count.textContent}`;
     if (crew.getAttribute('aria-label') !== crewName) crew.setAttribute('aria-label', crewName);
@@ -955,11 +986,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       line.stars === 2 ? 'Golden! Reel it in' : 'Gold · 2 perfect pulls in a row';
     const target = painted.surge ? 'Wait or hit gold · +3' : 'Tap on green';
     const mission = onRoute(atlas) && !cast && !towing && message.hidden ? objective() : '';
-    label(hint, mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
+    const lucky = golden();
+    action.classList.toggle('gilded', lucky);
+    label(hint, (lucky && message.hidden ? 'Next cast is golden' : '') || mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
       effortBar.hidden ? '' : painted.ready ? target : stroke));
     catches.expire(now);
-    const calls = [...catches.active].map(([key, lift]) =>
-      `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}`);
+    const calls = [...catches.active].map(([key, lift]) => {
+      const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
+      return `${faceOf(key).name} · ${lift.gold ? 'Golden ' : ''}${nameOf(lift.id)}${run >= 3 ? ` · ${run} in a row` : ''}`;
+    });
     for (const [key, f] of others) if (f.challenge && showdown(f.challenge.id, (age() - f.challenge.bite) / 1000)) {
       calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
     }
@@ -1045,6 +1080,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulBuddies: () => view?.buddies() ?? null,
     __daveHaulOutfits: () => view?.outfits() ?? null,
     __daveHaulStorm: () => view?.storm() ?? null,
+    __daveHaulRun: (n: number) => { streak = n; owed = Number(gilds(n)); },
+    __daveHaulRuns: () => view?.runs() ?? null,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });

@@ -373,3 +373,15 @@
   .haul-boss:not([hidden]) { animation: haul-boss 640ms cubic-bezier(.2,1.4,.4,1); }
 }
 @keyframes haul-boss { 0% { scale: 1.9; opacity: 0; filter: brightness(2.4); } 55% { opacity: 1; } 100% { scale: 1; } }
+
+/* A run of catches takes the nets' line in the wallet while it lasts, and its fifth cast is golden. */
+.haul .haul-run { display: flex; align-items: center; justify-content: center; gap: 3px; color: #ffb45e; font-weight: 800; }
+.haul-run .haul-icon { width: 13px; height: 13px; }
+.haul-wallet .haul-run b { font-size: 12px; color: #ffe2a8; }
+.haul .haul-action.gilded { color: #352316; background: linear-gradient(#fffef2,#ffe14a 55%,#ffb300); border-color: white;
+  box-shadow: 0 4px 0 #b65723, 0 0 0 3px #fff3a8, 0 0 20px 5px #ffe66bcc; }
+@media (prefers-reduced-motion: no-preference) {
+  .haul .haul-action.gilded { animation: haul-gilded 1.3s ease-in-out infinite; }
+}
+@keyframes haul-gilded { 50% { box-shadow: 0 4px 0 #b65723, 0 0 0 5px #fff3a8, 0 0 30px 10px #ffe66b; } }
+

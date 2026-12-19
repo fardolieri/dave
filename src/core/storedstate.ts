@@ -14,7 +14,7 @@
  * worker's caches, which are named per build (client/sw.ts).
  */
 import { parseAtlas } from './haulatlas';
-import { parseBuddy, parseOutfit, parseSkipper, parseVoyage } from './haulsave';
+import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
 import { parseContacts } from './names';
 import { normalisePicture } from './protocol';
@@ -73,6 +73,11 @@ export const LOCAL = {
     about: 'What my HAUL skipper wears, as a place in OUTFITS (core/haul.ts). Missing until one is chosen (client/haul.ts).',
     parse: parseOutfit,
     fixtures: { '2026-12-18, party hat': '1' },
+  },
+  haulRun: {
+    about: 'My longest run of catches in HAUL with no fish lost between them (client/haul.ts).',
+    parse: parseRun,
+    fixtures: { '2026-12-19, twelve in a row': '12' },
   },
   haulBuddy: {
     about: 'The creature travelling with the boat in haulVoyage. Left as it was when everyone started over; not read.',

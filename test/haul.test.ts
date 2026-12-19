@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, showdown, SHOW_MS, skylight, SPECIES, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
-import { parseBuddy, parseOutfit, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
+import { addPull, buy, chart, claim, collect, companion, crewCatches, duckTime, effort, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, showdown, SHOW_MS, skylight, SPECIES, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
   it('a reply extends the first horn, but repeated frames from the same boat cannot start a parade', () => {
@@ -231,6 +231,29 @@ it('a skipper wears what the boat has earned, and a look nobody can draw costs n
     const seen = parseBoat(JSON.stringify({ ...f, look }));
     expect(seen).toMatchObject({ hull: 4, caught: 2 });
     expect(seen).not.toHaveProperty('look');
+  }
+});
+
+it('a run of catches pays more with every fish, hooks gold on every fifth cast and is told to friends', () => {
+  // The first catch pays as ever, the eleventh half as much again, and no run pays more than that.
+  expect([0, 1, 2, 9, 10, 11, 500].map(heat)).toEqual([1, 1.05, 1.1, 1.45, 1.5, 1.5, 1.5]);
+  expect(heat(-3)).toBe(1);
+  const pay = (run: number) => land(voyage(false), { id: 4, weight: SPECIES[4]![3], gold: false }, false, heat(run));
+  expect(pay(4) / pay(0)).toBeCloseTo(1.2, 2);
+  expect(pay(40)).toBe(pay(10));
+  // Four in a row earn a golden cast, the fifth of the run. So do nine and fourteen.
+  expect(Array.from({ length: 16 }, (_, run) => run).filter(gilds)).toEqual([4, 9, 14]);
+  expect([null, '', '0', '12', '9999', '10000', '-1', '1.5', ' 1', 'x'].map(parseRun)).toEqual([0, 0, 0, 12, 9999, 0, 0, 0, 0, 0]);
+
+  // A boat tells its run from the second catch. One that cannot be read costs the boat nothing but its flame,
+  // and a boat of before the runs says nothing of one.
+  const f: BoatFrame = { hull: 4, net: 8, pin: -1, cast: false, best: 0, caught: 2, pulling: true, tide: 1, pulls: [] };
+  expect(parseBoat(packBoat({ ...f, run: 7 }, 1))?.run).toBe(7);
+  expect(parseBoat(packBoat(f, 1))).not.toHaveProperty('run');
+  for (const run of [1, 0, -1, 2.5, 10000, '3', null]) {
+    const seen = parseBoat(JSON.stringify({ ...f, run }));
+    expect(seen).toMatchObject({ hull: 4, caught: 2 });
+    expect(seen).not.toHaveProperty('run');
   }
 });
 

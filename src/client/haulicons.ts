@@ -1,4 +1,6 @@
 // The same brass and enamel as the boats. All the marks fit a 24 by 24 square.
+// The flame of a run of catches, outer and inner. The harbour draws it on a friend's name tag too (haulview.ts).
+export const FLAME = ['M12 1c1 5 7 7 7 13a7 7 0 0 1-14 0c0-3 1.5-5 3-6.5.5 2 1.5 3 2.5 3C10.5 7 10 4 12 1z', 'M12 12c.5 2 3 3 3 5.5a3 3 0 0 1-6 0c0-2 2-3 3-5.5z'] as const;
 const shapes = {
   horn: '<path fill="#ff8060" d="M8 11a3.5 3.5 0 1 0 0 4Z"/><path fill="#ffbf35" d="M8 11q5 0 8-6v15q-3-5-8-5z"/><path d="M19 9l2-2m-2 6h3m-3 4 2 2"/>',
   heart: '<path d="M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z"/>',
@@ -14,6 +16,7 @@ const shapes = {
   fish: '<path fill="currentColor" stroke="none" d="M7 12Q15-1 23 12 15 25 7 12L1 18Q3 12 1 6z"/><circle cx="17" cy="11" r="1.45" stroke="none" fill="#173c49"/>',
   wreck: '<path fill="#ffb34e" d="M2 10h20v10H2zM2 10Q2 4 6 4h12q4 0 4 6z"/><path d="M6 4v16M18 4v16"/><rect fill="#fff4be" x="10" y="9" width="4" height="5" rx="1"/>',
   boost: '<path fill="#fff3ad" stroke="none" d="M2 9l10-7 10 7v5l-10-7-10 7zM2 17l10-7 10 7v5l-10-7-10 7z"/>',
+  flame: `<path fill="#ff7a1a" stroke="none" d="${FLAME[0]}"/><path fill="#ffd34d" stroke="none" d="${FLAME[1]}"/>`,
   star: '<path fill="#ffda55" d="m12 1 3.1 7 7.5.8-5.6 5.3 1.5 7.5-6.5-3.8-6.5 3.8L7 14.1 1.4 8.8 9 8z"/>',
 };
 export function icon(shape: keyof typeof shapes) {

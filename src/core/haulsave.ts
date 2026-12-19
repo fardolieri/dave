@@ -14,6 +14,11 @@ export function parseOutfit(raw: string | null) {
   return raw !== null && /^\d$/.test(raw) ? Number(raw) : null;
 }
 
+// The longest run of catches so far (core/haul.ts). None yet reads as 0.
+export function parseRun(raw: string | null) {
+  return raw !== null && /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
+}
+
 export function parseSkipper(raw: string | null): Skipper {
   let s: Partial<Skipper> | null = null;
   try { s = JSON.parse(raw ?? 'null'); } catch { /* a new boat */ }

@@ -112,6 +112,14 @@ export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1)
   return pay;
 }
 
+// A run: catches with no fish lost between them. Every catch already in it adds a twentieth to the next one's pay,
+// up to half as much again from the tenth. A run that reaches four, nine, fourteen… has earned a golden cast, its
+// fifth, tenth, fifteenth. A lost fish ends the run. A wreck raised with the crew is no catch of one's own: it
+// neither counts nor ends a run, and is paid as ever.
+export const HOT = 10;
+export const heat = (run: number) => 1 + .05 * Math.min(HOT, Math.max(0, run));
+export const gilds = (run: number) => run % 5 === 4;
+
 // The needle runs back and forth. A clean pull is worth two ordinary ones.
 export const needle = (seconds: number) => 1 - Math.abs(1 - seconds % 2);
 export const effort = (id: number) => id >= TITANS ? 13 + Math.floor((id - TITANS) / 3) : id >= FIRST ? 7 + id % 5 : id >= 30 ? 8 + id % 5 : 3 + Math.floor(depthOf(id) / 2) + (id % 5);
@@ -262,6 +270,8 @@ export type BoatFrame = {
   raised?: number;
   honk?: number;
   look?: number;
+  // The run this boat is on, from its second catch.
+  run?: number;
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -301,6 +311,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (f.beta !== undefined && typeof f.beta !== 'boolean') return null;
   // A look this app cannot draw is no reason to lose the boat. Dress it as if nothing had been chosen.
   if (!between(f.look, 0, OUTFITS.length - 1)) delete f.look;
+  // Nor is a run it cannot read: the boat sails on without its flame.
+  if (!between(f.run, 2, 9999)) delete f.run;
   if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;

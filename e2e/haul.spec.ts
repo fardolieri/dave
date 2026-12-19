@@ -544,6 +544,66 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
   }
 });
 
+test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is told and a lost fish ends it', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const runs = () => b.page.evaluate(() => (window as unknown as { __daveHaulRuns: () => number[] | null }).__daveHaulRuns());
+  const webgl = (await runs()) !== null;
+  const run = tile(a).locator('.haul-run'), action = tile(a).locator('.haul-action');
+  await expect(run).toBeHidden();
+  await expect(action).not.toHaveClass(/gilded/);
+  // Alice has landed four in a row: the wallet says so, and her fifth cast is golden.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
+  await expect(run).toHaveText('4+20%');
+  await expect(action).toHaveClass(/gilded/);
+  await expect(tile(a).locator('.haul-hint')).toHaveText('Next cast is golden');
+  await shot(a, 'run');
+  await button(a, 'Cast').click();
+  await expect(action).not.toHaveClass(/gilded/);
+  await expect(button(a, 'Reel')).toBeVisible();
+  // Watch Bob's screen from before the last pull: the catch is on it for a few seconds only.
+  const [told] = await Promise.all([
+    b.page.waitForFunction(() => [...document.querySelectorAll('.shares [data-game="haul"] [role="status"]')]
+      .map(status => status.textContent ?? '').find(text => text.includes('in a row')) ?? false).then(handle => handle.jsonValue()),
+    expect(tile(a).locator('.haul-news')).toContainText('5catches in a row').then(() => shot(a, 'run-catch')),
+    aim(a, 'Reel'),
+  ]);
+  const boat = await saved(a);
+  expect(boat.gold).toHaveLength(1);
+  const fish = SPECIES[boat.gold[0]!]![0];
+  expect(told).toContain(`Alice · Golden ${fish} · 5 in a row`);
+  await expect(run).toHaveText('5+25%');
+  expect(await a.page.evaluate(() => localStorage.getItem('dave.haulRun'))).toBe('5');
+  if (webgl) await expect.poll(runs).toContain(5);
+  await shot(b, 'run-friend');
+  // Two pulls beside the green and the line snaps (a browser too slow for that loses the fish to the 15 s instead).
+  // Either way the run is over, and its record stays.
+  // The game takes no cast for a moment after a catch: press in the page until one is out.
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return cast.textContent !== 'Cast';
+  });
+  await a.page.waitForFunction(() => {
+    const reel = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (reel.textContent === 'Cast') return true;
+    if (reel.textContent === 'Reel' && !document.querySelector('.haul-gauge.in-zone')) reel.click();
+    return false;
+  }, undefined, { timeout: 40000 });
+  await expect(tile(a).locator('.haul-news')).toContainText('Run of 5 ended');
+  await expect(run).toBeHidden();
+  expect(await a.page.evaluate(() => localStorage.getItem('dave.haulRun'))).toBe('5');
+  if (webgl) await expect.poll(runs).not.toContain(5);
+});
+
 test('HAUL: a Titan on the line is named over the fight and is a storm on a friend’s screen too', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });

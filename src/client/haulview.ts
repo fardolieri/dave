@@ -2,6 +2,7 @@ import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { boat, duckBoat, model, roofOf, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
+import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
@@ -127,6 +128,37 @@ function pillar() {
   }));
 }
 
+// A friend's run of catches, written after the name on the tag: the same pill as gamekit's, drawn again.
+function flagRun(tag: T.Sprite, name: string, run: number) {
+  const map = tag.material.map!, g = (map.image as HTMLCanvasElement).getContext('2d')!;
+  g.clearRect(0, 0, 512, 96);
+  g.font = 'bold 52px system-ui, sans-serif';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  const count = String(run), wide = Math.min(g.measureText(name).width, run ? 330 : 460);
+  const w = wide + 40 + (run ? 62 + g.measureText(count).width : 0);
+  g.fillStyle = 'rgba(10, 30, 50, 0.65)';
+  g.beginPath();
+  g.roundRect(256 - w / 2, 10, w, 76, 38);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.fillText(name, 276 - w / 2, 50, wide);
+  if (run) {
+    const x = 276 - w / 2 + wide + 8;
+    g.save();
+    g.translate(x, 21);
+    g.scale(2.2, 2.2);
+    g.fillStyle = '#ff7a1a';
+    g.fill(new Path2D(FLAME[0]));
+    g.fillStyle = '#ffd34d';
+    g.fill(new Path2D(FLAME[1]));
+    g.restore();
+    g.fillStyle = '#ffd9a0';
+    g.fillText(count, x + 54, 50);
+  }
+  map.needsUpdate = true;
+}
+
 function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
@@ -156,7 +188,7 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, buddy: undefined as Buddy | undefined,
+  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
     pillar: undefined as ReturnType<typeof pillar> | undefined,
@@ -380,6 +412,9 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       const tagY = call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
       tag.visible = !mine && (view.prize < 0 || !!lift);
+      // A run is worth showing off from its third catch.
+      const run = !mine && (v.run ?? 0) >= 3 ? v.run! : 0;
+      if (run !== obj.run) flagRun(tag, v.name, obj.run = run);
       tag.position.set(x, tagY, z);
       tag.scale.set(5.2, 0.975, 1).multiplyScalar(Math.min(1.2, narrow * 1.38));
       const wake = sea.wakes[i];
@@ -550,11 +585,14 @@ export function harbour(canvas: HTMLCanvasElement) {
   function storm() {
     return weather;
   }
+  function runs() {
+    return [...fleet.values()].map(o => o.run);
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, storm, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, storm, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }
