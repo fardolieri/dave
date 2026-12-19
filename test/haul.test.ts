@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, beyond, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, beyond, buy, chart, CHEER_MS, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -151,6 +151,47 @@ describe('HAUL', () => {
     const back = parseSkipper(JSON.stringify(s));
     expect(claim(back, 'abcdefgh/1')).toBe(false);
     expect(claim(back, 'abcdefgh/2')).toBe(true);
+  });
+
+  it('offers a friend’s catch worth a fuss for a cheer, once and for ten seconds, and tells the room which', () => {
+    const crew = crewCatches();
+    // A plain fish is no fuss. A golden one is, and so is a rare one.
+    crew.report('a', { tide: 0, landing: 1, caught: 0, gold: false }, 0);
+    expect(crew.cheerable(1)).toBeNull();
+    crew.report('a', { tide: 0, landing: 2, caught: 0, gold: true }, 1000);
+    expect(crew.cheerable(1000 + CHEER_MS - 1)).toEqual({ key: 'a', landing: 2 });
+    expect(crew.cheerable(1000 + CHEER_MS)).toBeNull();
+    // The link repeats the boat: the same landing is not offered again once cheered. The next one is.
+    crew.cheered();
+    crew.report('a', { tide: 0, landing: 2, caught: 0, gold: true }, 2000);
+    expect(crew.cheerable(2001)).toBeNull();
+    crew.report('b', { tide: 0, landing: 7, caught: 3, gold: false }, 3000);
+    expect(crew.cheerable(3001)).toEqual({ key: 'b', landing: 7 });
+    // Their next landing takes the offer along, whatever it is: a cheer for the one before would reach nobody.
+    crew.report('b', { tide: 0, landing: 8, caught: 0, gold: false }, 3500);
+    expect(crew.cheerable(3501)).toBeNull();
+    crew.report('b', { tide: 0, landing: 9, caught: 3, gold: false }, 3600);
+    expect(crew.cheerable(3601)).toEqual({ key: 'b', landing: 9 });
+    crew.report('b', { tide: 1, landing: 10, caught: 27, gold: false }, 3700);
+    expect(crew.cheerable(3701)).toBeNull();
+    crew.report('b', { tide: 1, landing: 11, caught: 3, gold: false }, 3800);
+    expect(crew.cheerable(3801)).toEqual({ key: 'b', landing: 11 });
+    // A friend who leaves takes the offer along. The crew's own salvage and a boat that counts no landings offer none.
+    crew.leave('b');
+    expect(crew.cheerable(3002)).toBeNull();
+    crew.report('a', { tide: 0, landing: 3, caught: 27, gold: false }, 4000);
+    crew.report('c', { tide: 0, landing: undefined, caught: 4, gold: false }, 4000);
+    expect(crew.cheerable(4001)).toBeNull();
+
+    // On the wire: a cheer comes through, and one this app cannot read costs the boat nothing but the cheer.
+    const boat: BoatFrame = { hull: 0, net: 0, cast: false, pin: -1, best: 0, caught: -1, pulling: false, tide: 0, pulls: [] };
+    const who = 'abcdefghijk';
+    expect(parseBoat(packBoat({ ...boat, cheer: { to: who, landing: 4 } }, 1))?.cheer).toEqual({ to: who, landing: 4 });
+    for (const cheer of [{ to: who, landing: 0 }, { to: 'x y', landing: 4 }, { to: who }, 'a', null]) {
+      const parsed = parseBoat(packBoat({ ...boat, cheer: cheer as BoatFrame['cheer'] }, 1));
+      expect(parsed?.hull).toBe(0);
+      expect(parsed?.cheer).toBeUndefined();
+    }
   });
 
   it('shows a catch through a recast, without replaying repeated or late landings', () => {

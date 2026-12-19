@@ -1026,3 +1026,73 @@ test('HAUL: a skipper ventures into the water beyond the boat, where one slip lo
   await expect(tile(a).locator('.haul-hearts')).toHaveText('♥♥');
   await expect.poll(dread).toEqual({ level: 0, beats: 0 });
 });
+
+test('HAUL: a friend’s catch worth a fuss can be cheered once, with a heart in the horn’s place, and the skipper is told who cheered', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  type Cheers = { fans: string[]; can: string | null };
+  const cheers = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulCheers: () => Cheers }).__daveHaulCheers());
+  const heart = button(b, 'Cheer Alice'), horn = button(b, 'Sound horn');
+  // Nothing to cheer yet: Bob has his horn.
+  await expect(horn).toBeVisible();
+  await expect(heart).toBeHidden();
+  expect(await cheers(a)).toEqual({ fans: [], can: null });
+  // Alice's next cast is golden (a run of four behind her): a catch worth a fuss. The fight's clock is held, so a
+  // slow browser does not lose the fish to the 15 s.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
+  await button(a, 'Cast').click();
+  await expect(button(a, 'Reel')).toBeVisible();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000));
+  // Bob taps the heart as soon as it is there (in the page: it is offered for ten seconds, and a slow browser's
+  // round trips are long), and Alice is told while her screen still says so.
+  const [told, seen] = await Promise.all([
+    a.page.waitForFunction(() => document.querySelector('.shares [data-game="haul"] .haul-cheers:not([hidden])')?.textContent || false,
+      undefined, { timeout: 30000 }).then(handle => handle.jsonValue()),
+    b.page.waitForFunction(() => {
+      const root = document.querySelector('.shares [data-game="haul"]')!;
+      const heart = root.querySelector<HTMLButtonElement>('.haul-cheer:not([hidden])');
+      if (!heart) return false;
+      const seen = { name: heart.getAttribute('aria-label'), horn: !root.querySelector('.haul-horn:not(.haul-cheer)')!.hasAttribute('hidden'), gone: false };
+      heart.click();
+      seen.gone = heart.hasAttribute('hidden');
+      return seen;
+    }, undefined, { timeout: 30000 }).then(handle => handle.jsonValue()),
+    aim(a, 'Reel'),
+  ]);
+  // The heart named her, stood in the horn's place, and went with the tap: a catch is cheered once.
+  expect(seen).toEqual({ name: 'Cheer Alice', horn: false, gone: true });
+  expect(told).toBe('♥ Bob cheers!');
+  expect((await cheers(a)).fans).toEqual(['Bob']);
+  // The horn is back in its place.
+  await expect(heart).toBeHidden();
+  await expect(horn).toBeVisible();
+  expect((await cheers(b)).can).toBeNull();
+  // Her screen stops saying so after a few seconds. Who cheered stays known until her next landing.
+  await expect(tile(a).locator('.haul-cheers')).toBeHidden({ timeout: 15000 });
+  expect((await cheers(a)).fans).toEqual(['Bob']);
+  // Her next landing starts with no cheers, and offers Bob the heart again.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return cast.textContent !== 'Cast';
+  });
+  await expect(button(a, 'Reel')).toBeVisible();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000));
+  await aim(a, 'Reel');
+  await expect(heart).toBeVisible();
+  expect((await cheers(a)).fans).toEqual([]);
+  if (shots) {
+    await shot(b, 'cheer');
+    await heart.tap();
+    await shot(a, 'cheered');
+  }
+});

@@ -324,6 +324,9 @@ export type BoatFrame = {
   run?: number;
   // Its skipper's rank, from the first one earned.
   rank?: number;
+  // The friend's landing this boat cheers: who (`whoOf`), and which by that friend's own count. Sent for a few
+  // seconds after the press.
+  cheer?: { to: string; landing: number };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -366,6 +369,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   // Nor is a run it cannot read: the boat sails on without its flame.
   if (!between(f.run, 2, 9999)) delete f.run;
   if (!between(f.rank, 1, 9999)) delete f.rank;
+  // Nor a cheer: the boat stays, and nobody is applauded.
+  if (f.cheer !== undefined && !(f.cheer && isWho(f.cheer.to) && between(f.cheer.landing, 1, Number.MAX_SAFE_INTEGER))) delete f.cheer;
   if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;
   if (f.raised !== undefined && (!between(f.raised, 0, Number.MAX_SAFE_INTEGER) || Math.floor(f.raised / 100000) !== f.tide)) return null;
   if (f.buddy !== undefined && (!between(f.buddy, 0, SPECIES.length - 1) || !creature(f.buddy))) return null;
@@ -406,10 +411,14 @@ export const SHOW_MS = 3600;
 export type Lift = { id: number; gold: boolean; at: number };
 
 // The game link is unordered. Remember the last landing even after its model goes away, until the boat leaves.
+// A friend's catch worth a fuss can be cheered for this long.
+export const CHEER_MS = 10000;
 export function crewCatches() {
   const active = new Map<string, Lift>();
   const seen = new Map<string, number>();
   let wreck = -1;
+  // The latest catch worth a fuss that I have not cheered yet: whose, and which of theirs.
+  let fuss: { key: string; landing: number; at: number } | null = null;
   // A friend's catch widens the target for one pull. A busy crew can refill it but cannot stack it.
   let boosted = false;
   function report(key: string, f: Pick<BoatFrame, 'landing' | 'caught' | 'gold' | 'tide'>, now: number) {
@@ -421,22 +430,33 @@ export function crewCatches() {
     } else {
       if (f.caught < 0 || f.landing <= (seen.get(key) ?? -1)) return;
       seen.set(key, f.landing);
+      // Their next landing, whatever it is, takes the offer for the one before along: its cheer would reach nobody.
+      if (fuss?.key === key) fuss = null;
     }
     if (depthOf(f.caught) === 5) {
       if (f.tide <= wreck) return;
       wreck = f.tide;
-    } else boosted = true;
+    } else {
+      boosted = true;
+      // An older boat counts no landings, so there is nothing to tell it which one is meant.
+      if (f.landing !== undefined && jackpot({ id: f.caught, gold: !!f.gold })) fuss = { key, landing: f.landing, at: now };
+    }
     active.set(key, { id: f.caught, gold: !!f.gold, at: now });
   }
+  // Whose catch can be cheered right now, and which landing of theirs. Once cheered, it is not offered again.
+  function cheerable(now: number) {
+    return fuss && now - fuss.at < CHEER_MS ? { key: fuss.key, landing: fuss.landing } : null;
+  }
+  function cheered() { fuss = null; }
   function won(tide: number) {
     // All contributors send the same prize. Our own celebration takes over, even if we cast again right away.
     wreck = tide;
     for (const [k, lift] of active) if (depthOf(lift.id) === 5) active.delete(k);
   }
-  function leave(key: string) { seen.delete(key); active.delete(key); }
+  function leave(key: string) { seen.delete(key); active.delete(key); if (fuss?.key === key) fuss = null; }
   function expire(now: number) {
     for (const [k, lift] of active) if (now - lift.at >= SHOW_MS) active.delete(k);
   }
   function pull() { boosted = false; }
-  return { active, report, won, leave, expire, pull, get boosted() { return boosted; } };
+  return { active, report, won, leave, expire, pull, cheerable, cheered, get boosted() { return boosted; } };
 }

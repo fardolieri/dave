@@ -6,7 +6,7 @@
   background: linear-gradient(#68bee8, #fff1c8 28%, #207198 28%, #066679);
   --glass: #072539e8; --gold: #ffce58; --foam: #91f3d9;
 }
-.haul [hidden], .haul.in-menu :is(.haul-top,.haul-bottom,.haul-beacon,.haul-news,.haul-friend,.haul-omen) { display: none !important; }
+.haul [hidden], .haul.in-menu :is(.haul-top,.haul-bottom,.haul-beacon,.haul-news,.haul-friend,.haul-omen,.haul-cheers) { display: none !important; }
 .haul-world { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
 .haul button, .haul-wallet {
   background: var(--glass); color: #fff9e7; border-radius: 15px; border: 1px solid #d5faff47;
@@ -30,6 +30,10 @@
 .haul .haul-chart { border-radius: 24px; }
 .haul .haul-crew { font-size: 16px; }
 .haul .haul-horn { position: absolute; top: calc(100% + 11px); left: 0; width: 44px; padding: 0; border-radius: 50%; }
+/* A friend's catch can be cheered: a heart where the horn is, and on the cheered skipper's screen who did. */
+.haul .haul-cheer { color: #ff5d7d; background: #fff1f4; border-color: white; }
+.haul-cheers { position: absolute; left: 50%; top: 45%; translate: -50% 0; width: max-content; max-width: 92%; pointer-events: none; padding: 4px 12px; border-radius: 18px;
+  background: #5a1230e0; color: #ffe3ea; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .haul .haul-horn.answer { color: #162e4b; background: var(--foam); border-color: white; }
 .haul .haul-horn:disabled { opacity: .8; }
 .haul-horn:disabled::after { content: ''; position: absolute; inset: 0; border-radius: inherit;

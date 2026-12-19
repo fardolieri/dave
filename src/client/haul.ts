@@ -136,7 +136,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   horn.title = 'Sound horn';
   horn.setAttribute('aria-label', horn.title);
   horn.append(icon('horn'));
-  top.append(wallet, chart, crew, horn);
+  // A friend's catch worth a fuss can be cheered for a few seconds: the heart takes the horn's place meanwhile.
+  const cheer = button('haul-horn haul-cheer', '', applaud);
+  cheer.append(icon('heart'));
+  cheer.hidden = true;
+  top.append(wallet, chart, crew, horn, cheer);
   const beacon = button('haul-beacon', '', toggleTow);
   const join = el('span', ''), clock = el('span', 'haul-clock'), together = el('span', 'haul-pips');
   beacon.append(icon('wreck'), join, together, clock);
@@ -151,6 +155,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
   const omen = el('div', 'haul-omen');
+  const cheers = el('div', 'haul-cheers');
+  cheers.setAttribute('role', 'status');
+  cheers.hidden = true;
   const message = el('div', 'haul-news');
   message.setAttribute('role', 'status');
   const friend = el('div', view ? 'haul-sr' : 'haul-friend');
@@ -219,6 +226,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   reef.hidden = true;
   root.append(canvas, shade, edge, omen, top, beacon, foe, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
+  // Last, so it is over the catch's banner on a short tile and over the text mode's label.
+  root.append(cheers);
   host.classList.add('haul-host');
   host.tabIndex = 0;
   host.append(root);
@@ -286,6 +295,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined, look: look(),
       run: streak >= 2 ? Math.min(9999, streak) : undefined,
       rank: standing(s.landed).rank || undefined,
+      cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -298,6 +308,19 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (f.honk !== undefined && now >= f.honk && now - f.honk < HORN_MS / 2) return true;
     }
     return false;
+  }
+  // Cheering: what I last cheered (told to the room for a few seconds), and who has cheered my latest landing.
+  let sent: { to: string; landing: number; at: number } | null = null, fansAt = 0;
+  const fans = new Set<string>();
+  function applaud() {
+    const now = performance.now(), fuss = catches.cheerable(now);
+    if (!fuss) return;
+    catches.cheered();
+    sent = { to: whoOf(fuss.key), landing: fuss.landing, at: now };
+    play('perfect');
+    host.focus({ preventScroll: true });
+    send();
+    hud();
   }
   function honk() {
     const now = Math.floor(age());
@@ -329,6 +352,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       run.meet(f.dive);
     }
     catches.report(key, f, performance.now());
+    // A friend cheers the fish I just landed: once each, however often the link repeats it.
+    if (f.cheer && f.cheer.to === who && f.cheer.landing === landing && !fans.has(key)) {
+      fans.add(key);
+      fansAt = performance.now();
+      play('gift');
+      buzz([25, 40, 25]);
+    }
     if (f.tide === current) {
       for (const [k, n] of f.pulls) addPull(pulls, k, n);
       if (f.raised !== undefined && total(pulls) >= TARGET) wreckAt = Math.min(wreckAt ?? Infinity, f.raised);
@@ -337,7 +367,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   });
   const unwatch = links.onChange(() => {
     const keys = links.connected();
-    for (const k of others.keys()) if (!keys.includes(k)) { others.delete(k); catches.leave(k); }
+    for (const k of others.keys()) if (!keys.includes(k)) { others.delete(k); catches.leave(k); fans.delete(k); }
     if (page === 'Crew' && tank < 0) open(page);
     send();
   });
@@ -374,6 +404,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (choice === null && creature(prize.id)) choose(prize.id);
     pin = prize.id;
     landing++;
+    fans.clear();
     freshCatch = fresh;
     if (fresh) {
       discoveries.add(prize.id);
@@ -938,10 +969,22 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (play('deep', 1, .85)) groans++;
     }
     omen.classList.toggle('shown', passing && t.below! < PASSAGE - 3 && message.hidden === true);
+    // The heart is there whatever I am doing, in the horn's place: a cheer costs no cast.
+    const fuss = catches.cheerable(now);
+    cheer.hidden = !fuss;
+    if (fuss) {
+      const name = `Cheer ${faceOf(fuss.key).name}`;
+      if (cheer.title !== name) { cheer.title = name; cheer.setAttribute('aria-label', name); }
+    }
+    // Who cheered my catch, for a few seconds after the latest of them.
+    const clapping = fans.size > 0 && now - fansAt < 4000;
+    if (clapping) label(cheers, `♥ ${[...fans].map(key => faceOf(key).name).join(', ')} ${fans.size > 1 ? 'cheer' : 'cheers'}!`);
+    if (cheers.hidden === clapping) cheers.hidden = !clapping;
     if (run) { swim(age()); return; }
-    horn.hidden = !!cast || towing || !!guardian && !!atlas.sea;
+    const busy = !!cast || towing || !!guardian && !!atlas.sea;
+    horn.hidden = busy || !!fuss;
     // Nobody has charted a dive out there.
-    plunge.hidden = horn.hidden || far;
+    plunge.hidden = busy || far;
     const ms = age();
     const remaining = honked === undefined ? 0 : Math.max(0, honked + HORN_MS - ms);
     if (horn.disabled !== (remaining > 0)) horn.disabled = remaining > 0;
@@ -1074,7 +1117,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     for (const [key, f] of others) if (f.challenge && showdown(f.challenge.id, (age() - f.challenge.bite) / 1000)) {
       calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
     }
-    if (!horn.hidden && (answering || remaining > HORN_MS / 2)) {
+    if (!busy && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];
       calls.push(flock.some(f => duckTime(ms, f, flock)?.together) ? 'Duck parade!' : 'Quack!');
@@ -1176,6 +1219,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulDread: () => ({ level: fear, beats: cast?.beats ?? 0 }),
     __daveHaulHearts: () => thumps,
     __daveHaulRuns: () => view?.runs() ?? null,
+    // Who has cheered my latest landing, and whose catch I could cheer now.
+    __daveHaulCheers: () => ({ fans: [...fans].map(key => faceOf(key).name), can: catches.cheerable(performance.now())?.key ?? null }),
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for what passes below: how far in it is, how often
     // its call started here, the line on the screen and the shadow's size in the water (null without a scene).
     __daveHaulBelow: (ms?: number) => {
