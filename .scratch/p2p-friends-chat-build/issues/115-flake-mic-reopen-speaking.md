@@ -29,3 +29,8 @@ only Bob's speaking detection lags: read the trace of a failing try, and Alice's
 The same poll at resilience.spec.ts:1159 timed out after the microphone reopened while the page was being shown.
 Bob's playback context was running. The automatic retry passed in 10.8 seconds. This test opens neither HAUL
 nor Pixel grove, the two places where #267 changes the app.
+
+2026-12-19 UTC, #286 at 0ad3479, [Chromium shard 2](https://github.com/fardolieri/dave/actions/runs/50432152412/job/155608394833).
+The same poll at resilience.spec.ts:1159 timed out, with Bob's playback context running, and the automatic retry
+passed. #286 changes HAUL alone (ranks by fish landed), and this test opens no game. The failed jobs alone ran again
+under the flake rule. Third sighting in a week, each on a change that touches nothing on this path.
