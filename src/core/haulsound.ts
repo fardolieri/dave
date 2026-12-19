@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36,
+  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -118,6 +118,13 @@ export function makeHaulSound(sound: HaulSound) {
       for (const hz of [220, 330, 554, 660]) mallet(.75, hz, .055);
       bell(.79, 880, .091);
       bell(.92, 1318, .075);
+      break;
+    case 'heart':
+      // Two thumps, low enough to be felt, with enough above them for a phone's speaker to say them at all.
+      ring(0, 150, .13, .2, 0, 52);
+      ring(0, 310, .045, .05, 0, 150);
+      ring(.17, 120, .17, .16, 0, 44);
+      ring(.17, 250, .045, .04, 0, 120);
       break;
     // The harbour between casts. Each is played far quieter than a cue (haul.ts).
     case 'wash':

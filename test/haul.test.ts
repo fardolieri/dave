@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, chest, claim, collect, companion, crewCatches, duckTime, effort, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -301,6 +301,39 @@ it('fish landed make a rank, every rank brings a chest that is a prize in any se
     expect(seen).toMatchObject({ hull: 4, caught: 2 });
     expect(seen).not.toHaveProperty('rank');
   }
+});
+
+it('a fight’s last five seconds are its danger, with a heart that beats ever faster, and a fish landed in the last three is a close call', () => {
+  // Nothing before the bite, and nothing for the first ten seconds of a line that holds.
+  expect(dread(-1, true)).toEqual({ level: 0, beats: 0 });
+  expect(dread(0, false)).toEqual({ level: 0, beats: 0 });
+  expect(dread(9.99, false)).toEqual({ level: 0, beats: 0 });
+  // A line that has strained once is in danger all along, without a heartbeat until the last seconds.
+  expect(dread(2, true)).toEqual({ level: .35, beats: 0 });
+  // Then the danger rises to the end, over the strained line's too.
+  expect(dread(10, false)).toEqual({ level: 0, beats: 1 });
+  expect(dread(11, true)).toEqual({ level: .35, beats: 2 });
+  expect(dread(13.2, false)).toEqual({ level: .64, beats: 4 });
+  expect(dread(FIGHT, false)).toEqual({ level: 1, beats: 9 });
+  expect(dread(FIGHT + 3, true)).toEqual({ level: 1, beats: 9 });
+  // Nine beats: a second apart, then closer and closer, and never one taken back.
+  const at: number[] = [];
+  let last = 0, level = 0;
+  for (let ms = 0; ms <= FIGHT * 1000; ms += 10) {
+    const now = dread(ms / 1000, false);
+    expect(now.beats - last === 0 || now.beats - last === 1).toBe(true);
+    expect(now.level).toBeGreaterThanOrEqual(level);
+    if (now.beats > last) at.push(ms / 1000);
+    last = now.beats;
+    level = now.level;
+  }
+  expect(at).toHaveLength(9);
+  expect(at.slice(0, 3)).toEqual([10, 11, 12]);
+  const gaps = at.slice(1).map((t, i) => Math.round((t - at[i]!) * 100) / 100);
+  for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeLessThanOrEqual(gaps[i - 1]!);
+  expect(gaps.at(-1)).toBeLessThan(.4);
+
+  expect([0, 11.99, 12, 14.9, FIGHT].map(closeCall)).toEqual([false, false, true, true, true]);
 });
 
 it('a boss fight is one storm on every screen: a bolt at the bite and at every leap, a thud at every fall, and no flicker', () => {

@@ -122,6 +122,19 @@ export const HOT = 10;
 export const heat = (run: number) => 1 + .05 * Math.min(HOT, Math.max(0, run));
 export const gilds = (run: number) => run % 5 === 4;
 
+// A fish gets away 15 s after the bite. The last five of them, and a line that has strained once, are the fight's
+// danger: `level` says how near the fish is to getting away, from 0 to 1, and `beats` how many heartbeats the fight
+// has had by now, a second apart at first and then ever closer. A fish landed in its last three seconds is a close call.
+export const FIGHT = 15, DREAD = 5;
+const BEATS = [5, 4, 3, 2.3, 1.7, 1.2, .8, .45, .15];
+export function dread(since: number, strained: boolean): { level: number; beats: number } {
+  if (since < 0) return { level: 0, beats: 0 };
+  const left = FIGHT - since;
+  const level = Math.max(strained ? .35 : 0, Math.min(1, (DREAD - left) / DREAD));
+  return { level: Math.round(level * 100) / 100, beats: BEATS.filter(at => left <= at).length };
+}
+export const closeCall = (since: number) => since >= FIGHT - 3;
+
 // A skipper's rank with the harbour, by fish landed. Every rank comes with a chest worth so many of the plainest
 // fish of the waters it is reached in (`depth`: 0 to 4 by boat, 7 and up in the Atlas), so it is a prize in any
 // sea. Past the last rank every 200 fish add a star, with a chest as large as the last. Nothing of it is saved:

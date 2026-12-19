@@ -613,7 +613,8 @@ test('HAUL: a run of catches pays more, its fifth cast is golden and makes a ran
   expect(landed[0]).toEqual([40, 50, 40]);
   expect(landed.at(-1)).toEqual([35, 40, 35, 40, 35, 40, 160]);
   expect(landed.length).toBeGreaterThan(2);
-  expect(landed.slice(1, -1).filter(pull => ![12, 22, 55].includes(pull as number))).toEqual([]);
+  // (A browser slow enough to take the fight into its last five seconds feels the heart too.)
+  expect(landed.slice(1, -1).filter(pull => ![12, 22, 55].includes(pull as number) && String(pull) !== '20,60,30')).toEqual([]);
   await expect(run).toHaveText('5+25%');
   expect(await a.page.evaluate(() => localStorage.getItem('dave.haulRun'))).toBe('5');
   if (webgl) await expect.poll(runs).toContain(5);
@@ -826,4 +827,74 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
   expect((await saved(a)).best[30]).toBeGreaterThan(0);
   await button(a, 'Crew 2').click();
   await expect(tile(a).locator('.haul-row').first()).toContainText(SPECIES[30]![0]);
+});
+
+test('HAUL: a fight’s last seconds beat in the ear and the hand and close in red, a fish landed in them is a close call, and a strained line is in danger all along', async ({ crowd, browserName }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  // What a phone would feel in the hand, as in the run's test.
+  await a.page.evaluate(() => {
+    const felt: (number | number[])[] = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (pattern: number | number[]) => (felt.push(pattern), true) });
+    (window as unknown as { __felt: typeof felt }).__felt = felt;
+  });
+  const felt = () => a.page.evaluate(() => (window as unknown as { __felt: (number | number[])[] }).__felt);
+  await a.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  // The fight's own clock, held: so long after the bite, of the 15 s a fish gives.
+  const fight = (ms: number) => a.page.evaluate(ms => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(ms), ms);
+  const dread = () => a.page.evaluate(() => (window as unknown as { __daveHaulDread: () => { level: number; beats: number } }).__daveHaulDread());
+  const edge = () => tile(a).locator('.haul-dread').evaluate(node => Number(getComputedStyle(node).opacity));
+  expect(await dread()).toEqual({ level: 0, beats: 0 });
+  expect(await edge()).toBe(0);
+
+  await button(a, 'Cast').click();
+  await expect(button(a, 'Reel')).toBeVisible();
+  if (browserName === 'chromium') await expect.poll(async () => (await a.hook<{ cues: string | null }>('playback')).cues, { message: 'the cues can sound' }).toMatch(/^(running|asleep)$/);
+  // 1.8 s are left: the heart has beaten four times, the screen's edge is red, and the clock says 2.
+  await fight(13200);
+  await expect.poll(dread).toEqual({ level: .64, beats: 4 });
+  await expect.poll(edge).toBeGreaterThan(.5);
+  await expect(tile(a).locator('.haul-effort .haul-clock')).toHaveText('2');
+  await expect(tile(a).locator('.haul-effort .haul-clock')).toHaveClass(/urgent/);
+  expect(await felt()).toContainEqual([20, 60, 30]);
+  // The heart was heard too, where the cues can sound: in Chromium since her first click, as in the run's test.
+  if (browserName === 'chromium') expect(await a.page.evaluate(() => (window as unknown as { __daveHaulHearts: () => number }).__daveHaulHearts())).toBeGreaterThan(0);
+  await shot(a, 'dread');
+  // Landed with so little left: a close call, on a ribbon under her first discovery's.
+  await Promise.all([
+    expect(tile(a).locator('.haul-news em')).toHaveText([/New discovery/, 'Close call']).then(() => shot(a, 'close-call')),
+    aim(a, 'Reel'),
+  ]);
+  await expect.poll(dread).toEqual({ level: 0, beats: 0 });
+  await expect.poll(edge).toBe(0);
+
+  // The next line holds at first: no danger two seconds in. One pull beside the green strains it, and the edge
+  // stays red though the heart is quiet. Then the 15 s are over, and the fish is away.
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return cast.textContent !== 'Cast';
+  });
+  await expect(button(a, 'Reel')).toBeVisible();
+  await fight(2000);
+  expect(await dread()).toEqual({ level: 0, beats: 0 });
+  await a.page.waitForFunction(() => {
+    const reel = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    const strained = document.querySelector('.haul-hearts.strained');
+    if (!strained && reel.textContent === 'Reel' && !document.querySelector('.haul-gauge.in-zone')) reel.click();
+    return !!strained;
+  }, undefined, { timeout: 20000 });
+  await expect.poll(dread).toEqual({ level: .35, beats: 0 });
+  await expect.poll(edge).toBeGreaterThan(.25);
+  await shot(a, 'strained');
+  const before = (await felt()).length;
+  await fight(15000);
+  await expect(tile(a).locator('.haul-news')).toContainText('Got away');
+  await expect(button(a, 'Cast')).toBeVisible();
+  expect((await felt()).slice(before).at(-1)).toEqual([110, 50, 110]);
+  await expect.poll(dread).toEqual({ level: 0, beats: 0 });
+  await expect.poll(edge).toBe(0);
 });
