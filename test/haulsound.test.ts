@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
-import { makeHaulSound, type HaulSound, SAMPLE_RATE } from '../src/core/haulsound';
+import { ambient, makeHaulSound, type HaulSound, SAMPLE_RATE } from '../src/core/haulsound';
+import { sunAt } from '../src/core/haul';
 
 it('HAUL sounds start and finish quietly and leave room for the reel and the catch to play together', () => {
-  const cues: HaulSound[] = ['jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'thunder', 'warhorn', 'drum', 'lanterns', 'quack', 'chorus'];
+  const cues: HaulSound[] = ['jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'thunder', 'warhorn', 'drum', 'wash', 'gull', 'bell', 'gust', 'lanterns', 'quack', 'chorus'];
   for (const cue of cues) {
     const { left, right } = makeHaulSound(cue);
     expect(left.length).toBe(right.length);
@@ -18,6 +19,34 @@ it('HAUL sounds start and finish quietly and leave room for the reel and the cat
       expect(Math.sqrt(energy / samples.length), cue).toBeGreaterThan(0.01);
     }
   }
+});
+
+it('the harbour is heard between casts: the sea, gulls by day, a bell at night, the wind in a storm, all of it quiet', () => {
+  const lasts = new Map<HaulSound, number>();
+  const length = (sound: HaulSound) => lasts.get(sound)
+    ?? lasts.set(sound, 1000 * makeHaulSound(sound).left.length / SAMPLE_RATE).get(sound)!;
+  const heard = (storm: boolean, night: boolean) => {
+    const sounds = new Set<HaulSound>();
+    for (let roll = 0; roll < 1; roll += .01) for (const wait of [0, .5, .999]) {
+      const a = ambient(storm, night, roll, wait);
+      sounds.add(a.sound);
+      // Far quieter than a cue, never twice the same pitch, and over before the next one starts.
+      expect(a.gain).toBeLessThan(.6);
+      expect(a.rate).toBeGreaterThanOrEqual(.9);
+      expect(a.rate).toBeLessThan(1.1);
+      expect(a.next).toBeGreaterThan(length(a.sound) / a.rate);
+      expect(a.next).toBeLessThanOrEqual(storm ? 8500 : 14000);
+    }
+    return [...sounds].sort();
+  };
+  expect(heard(false, false)).toEqual(['gull', 'wash']);
+  expect(heard(false, true)).toEqual(['bell', 'wash']);
+  expect(heard(true, false)).toEqual(['gust', 'wash']);
+  expect(heard(true, true)).toEqual(['gust', 'wash']);
+  // Mostly the sea.
+  expect(ambient(false, false, .5, 0).sound).toBe('wash');
+  // Noon when the room opens, midnight 130 s on, noon again at 260 s.
+  expect([0, 65, 130, 260].map(s => Math.round(sunAt(s) * 1000) / 1000)).toEqual([1, 0, -1, 1]);
 });
 
 it('even in mono the splash stands out when the bobber lands', () => {

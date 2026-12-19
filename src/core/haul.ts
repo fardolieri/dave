@@ -245,6 +245,8 @@ export function claim(s: Skipper, key: string): boolean {
 }
 
 export const STARFALL = 12;
+// The sun over the harbour by the room's clock, from 1 at noon to -1 at midnight: a day lasts 260 s.
+export const sunAt = (seconds: number) => Math.cos(seconds * Math.PI / 130);
 export function tideAt(elapsedMs: number, start: number) {
   const age = Math.max(0, elapsedMs / 1000);
   const tide = Math.floor(age / 100);

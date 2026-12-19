@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { model, skywhale } from './haulmodels';
 import { SEAS } from '../core/haulatlas';
-import { STARFALL } from '../core/haul';
+import { STARFALL, sunAt } from '../core/haul';
 import { lanterns } from './haullanterns';
 
 // One combined mesh per visited sea. The silhouettes remain readable behind a small phone fleet.
@@ -323,7 +323,7 @@ export function seascape(scene: T.Scene, software: boolean) {
         islands.name = String(depth);
         islands.add(skyline(depth - 5));
       }
-      const sun = Math.cos(t * Math.PI / 130);
+      const sun = sunAt(t);
       const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
       const night = Math.max(glow, eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
       u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash;

@@ -544,9 +544,16 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
   }
 });
 
-test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is told and a lost fish ends it', async ({ crowd }) => {
+test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is told and a lost fish ends it', async ({ crowd, browserName }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);
+  // What a phone would feel in the hand: the test keeps what the game asks the browser to vibrate.
+  await a.page.evaluate(() => {
+    const felt: (number | number[])[] = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (pattern: number | number[]) => (felt.push(pattern), true) });
+    (window as unknown as { __felt: typeof felt }).__felt = felt;
+  });
+  const felt = () => a.page.evaluate(() => (window as unknown as { __felt: (number | number[])[] }).__felt);
   const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
   warnings(a); warnings(b);
   await a.join();
@@ -560,6 +567,14 @@ test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is to
   const run = tile(a).locator('.haul-run'), action = tile(a).locator('.haul-action');
   await expect(run).toBeHidden();
   await expect(action).not.toHaveClass(/gilded/);
+  // The harbour is heard before anyone casts: the sea, and now and then what lives on it. The game counts what
+  // started on the cues' context, which runs in Chromium since Alice's first click (and sleeps between sounds).
+  const heard = () => a.page.evaluate(() => (window as unknown as { __daveHaulAmbience: () => string[] }).__daveHaulAmbience());
+  const cues = async () => ['running', 'asleep'].includes((await a.hook<{ cues: string | null }>('playback')).cues ?? '');
+  if (browserName === 'chromium') await expect.poll(cues, { message: 'the cues can sound' }).toBe(true);
+  if (browserName === 'chromium' || await cues()) await expect.poll(heard, { timeout: 20000 }).not.toEqual([]);
+  expect((await heard()).filter(sound => !['wash', 'gull', 'bell', 'gust'].includes(sound))).toEqual([]);
+  expect(await felt()).toEqual([]);
   // Alice has landed four in a row: the wallet says so, and her fifth cast is golden.
   await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
   await expect(run).toHaveText('4+20%');
@@ -580,6 +595,12 @@ test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is to
   expect(boat.gold).toHaveLength(1);
   const fish = SPECIES[boat.gold[0]!]![0];
   expect(told).toContain(`Alice · Golden ${fish} · 5 in a row`);
+  // The hand felt the bite first, then every pull, and a jackpot last.
+  const landed = await felt();
+  expect(landed[0]).toEqual([40, 50, 40]);
+  expect(landed.at(-1)).toEqual([35, 40, 35, 40, 120]);
+  expect(landed.length).toBeGreaterThan(2);
+  expect(landed.slice(1, -1).filter(pull => ![12, 22, 55].includes(pull as number))).toEqual([]);
   await expect(run).toHaveText('5+25%');
   expect(await a.page.evaluate(() => localStorage.getItem('dave.haulRun'))).toBe('5');
   if (webgl) await expect.poll(runs).toContain(5);
@@ -599,6 +620,10 @@ test('HAUL: a run of catches pays more, its fifth cast is golden, a friend is to
     return false;
   }, undefined, { timeout: 40000 });
   await expect(tile(a).locator('.haul-news')).toContainText('Run of 5 ended');
+  // A lost fish is the longest shake of all, after the strain of the pull that missed.
+  const lost = (await felt()).slice(landed.length);
+  expect(lost.at(-1)).toEqual([110, 50, 110]);
+  if (await tile(a).locator('.haul-news').filter({ hasText: 'Line snapped' }).count()) expect(lost).toContainEqual(55);
   await expect(run).toBeHidden();
   expect(await a.page.evaluate(() => localStorage.getItem('dave.haulRun'))).toBe('5');
   if (webgl) await expect.poll(runs).not.toContain(5);

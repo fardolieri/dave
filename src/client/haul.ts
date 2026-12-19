@@ -1,6 +1,6 @@
 import {
   addPull, BOATS, bossFish, buy, chart as progressOf, claim, collect, companion, creature, crewCatches, depthOf, fight, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
-  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, RARITY, showdown, SHOW_MS, SPECIES, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -9,7 +9,7 @@ import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
 import { cueAudio } from './sound';
-import { makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
+import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -60,7 +60,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       sounds.set(sound, buffer);
     }
     const audio = cueAudio(buffer.duration / rate);
-    if (!audio) return;
+    if (!audio) return false;
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
@@ -73,6 +73,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     source.onended = () => { playing.delete(source); };
     playing.add(source);
     source.start();
+    return true;
+  }
+  // A phone lets the hand feel the line: the bite, each pull, a strain, the snap and the landing. Where there is
+  // no motor, or the browser will not have it, nothing happens.
+  function buzz(pattern: number | number[]) {
+    try { navigator.vibrate?.(pattern); } catch { /* not here */ }
   }
 
   const { at, id } = game.mine()!;
@@ -380,6 +386,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       details.append(icon('coin'), '+' + coin(pay), el('span', 'haul-sr', 'coins'));
       play(depthOf(prize.id) === 5 ? 'crew' : fresh || record ? 'discovery' : 'catch');
     }
+    buzz(jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
     if (!wreck && streak >= 2) {
       // A jackpot's line is full already: the count alone, as in the wallet.
       if (jackpot(prize)) details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
@@ -620,9 +627,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           return;
         }
         play('strain');
+        buzz(55);
         hud();
         return;
       }
+      buzz(n >= 2 ? 22 : 12);
       const perfect = n >= 2;
       if (perfect) perfectPulls++;
       stroke = n === 3 ? 'Counter! +3' : perfect ? 'Perfect!' : 'Nice!';
@@ -660,6 +669,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     again = performance.now() + 900;
     if (page === 'Chart') open(page);
     play('lost');
+    buzz([110, 50, 110]);
     announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run of ${lost} ended${bestRun > lost ? ` · best ${bestRun}` : ''}`
       : snapped ? 'Once per sweep · aim for green' : 'Reel within 15s');
     send();
@@ -890,7 +900,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(diveName, guardian ? `Risk · ${needed(track())}` : !invite ? 'Dive' : counts(invite.track ?? 0) ? 'Join dive' : 'Ride along');
     plunge.classList.toggle('invited', !!invite);
     if (cast && now - cast.bite >= 15000) escaped();
-    if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; play('bite'); }
+    if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; play('bite'); buzz([40, 50, 40]); }
     if (message.hidden !== (now >= newsUntil)) message.hidden = now >= newsUntil;
     if (payout) {
       const f = Math.min(1, (now - raisedAt) / 790);
@@ -1048,6 +1058,19 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (fight.flash > .1) play('thunder', 1.06 - .05 * (fight.bolts % 4), key === me ? 1 : .5);
     }
   }
+  // The harbour is never silent (`ambient`): something of it every few seconds, by this loop's clock, so not while
+  // the page is hidden. Under water the dive has sounds of its own. `ambience`: what of it started, for the tests.
+  let ambientAt = performance.now() + 2500;
+  const ambience: string[] = [];
+  function murmur(now: number) {
+    if (now < ambientAt) return;
+    const weather = tide().storm && others.size > 0 && wreckAt === undefined
+      || !!cast?.challenge || [...others.values()].some(f => f.challenge);
+    const a = ambient(weather, sunAt(age() / 1000) < -.2, Math.random(), Math.random());
+    ambientAt = now + a.next;
+    if (run) return;
+    if (play(a.sound, a.rate, a.gain) && exposeHooks) ambience.push(a.sound);
+  }
   let raf = 0, lastHud = 0;
   function loop(now: number) {
     if (now - lastHud >= 30) { hud(); lastHud = now; }
@@ -1058,6 +1081,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       play('lanterns');
     }
     if (!run) thunder();
+    murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
@@ -1082,6 +1106,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulStorm: () => view?.storm() ?? null,
     __daveHaulRun: (n: number) => { streak = n; owed = Number(gilds(n)); },
     __daveHaulRuns: () => view?.runs() ?? null,
+    __daveHaulAmbience: () => ambience,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });

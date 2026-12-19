@@ -3,10 +3,21 @@
 export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36,
+  wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
 export type HaulSound = keyof typeof lengths;
+
+// What the harbour sounds like between casts, and how long until the next of it. Mostly the sea against the hull,
+// with gulls by day, a bell buoy at night and the wind when the weather turns. Each is a sound of its own that ends:
+// nothing loops and nothing runs on a hidden page, and all of it is far quieter than a cue. The cues' context stays
+// awake 5 s past every sound, so with HAUL open it sleeps a quarter of calm weather and hardly at all in a storm.
+export function ambient(storm: boolean, night: boolean, roll: number, wait: number): { sound: HaulSound; gain: number; rate: number; next: number } {
+  const [sound, gain] = storm ? roll < .6 ? ['gust', .5] as const : ['wash', .55] as const
+    : roll < .22 ? night ? ['bell', .3] as const : ['gull', .28] as const : ['wash', .42] as const;
+  return { sound, gain, rate: .9 + .2 * wait, next: storm ? 4000 + 4500 * wait : 6000 + 8000 * wait };
+}
 
 export function makeHaulSound(sound: HaulSound) {
   const size = Math.round(lengths[sound] * SAMPLE_RATE);
@@ -107,6 +118,33 @@ export function makeHaulSound(sound: HaulSound) {
       for (const hz of [220, 330, 554, 660]) mallet(.75, hz, .055);
       bell(.79, 880, .091);
       bell(.92, 1318, .075);
+      break;
+    // The harbour between casts. Each is played far quieter than a cue (haul.ts).
+    case 'wash':
+      // A swell lifts the hull, breaks along it and runs out as foam.
+      rush(0, 2.7, .03, .16, 2.2, .45, -.15);
+      rush(.95, 1.9, .34, .08, .5, .3, .2);
+      break;
+    case 'gull':
+      // Two birds, one nearer than the other: each cry climbs and then falls away.
+      for (const [at, gain, pan] of [[0, .12, -.3], [.52, .1, -.3], [.98, .07, .3]] as const) {
+        ring(at, 1650, .15, gain * .8, pan, 2150);
+        ring(at + .13, 2150, .3, gain, pan, 1280);
+      }
+      break;
+    case 'bell':
+      // A buoy's bell, struck once by the swell and once more, softer, as it rolls back.
+      for (const [at, gain] of [[0, 1], [1.15, .55]] as const) {
+        ring(at, 587, 1.35, .1 * gain, .25);
+        ring(at, 1197, 1, .06 * gain, .25);
+        ring(at, 1873, .6, .035 * gain, .25);
+      }
+      break;
+    case 'gust':
+      // Wind over open water: it leans in, whistles in the rigging and drops.
+      rush(0, 3, .015, .09, 2.6, .5, -.2);
+      rush(.5, 2.3, .14, .04, .6, .4, .25);
+      ring(.9, 730, 1.5, .012, .3, 810);
       break;
     case 'thunder':
       // The crack is close and comes first. The rumble rolls away under it, from one side to the other.

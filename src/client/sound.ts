@@ -25,6 +25,9 @@ let asleep = false;
 let waking = false;
 let sleepTimer: ReturnType<typeof setTimeout> | undefined;
 let busyUntil = 0;
+/** During a mic test (ticket 40) I hear nothing but myself: a game that asks for the context then gets none. */
+let hushed = false;
+export const hushCues = (on: boolean): void => { hushed = on; };
 
 function sleepLater(ms: number): void {
   busyUntil = Math.max(busyUntil, Date.now() + ms);
@@ -58,13 +61,13 @@ function wake(c: AudioContext): void {
 }
 
 /**
- * The cues' context to schedule a sound on, woken if it sleeps; null while no gesture has unlocked it. `seconds`: how
+ * The cues' context to schedule a sound on, woken if it sleeps; null while no gesture has unlocked it, and during a mic test. `seconds`: how
  * long the sound lasts, so the context stays awake through it. Every sound until it runs again waits on its stopped
  * clock beside the first, a fanfare's notes and two friends' cues alike.
  */
 export function cueAudio(seconds: number): AudioContext | null {
   const c = ctx;
-  if (!c) return null;
+  if (!c || hushed) return null;
   if (asleep) wake(c);
   else if (!waking && c.state !== 'running') return null;
   sleepLater(seconds * 1000 + SLEEP_AFTER_MS);
@@ -106,7 +109,7 @@ export function tryUnlockSound(): void { unlock(); }
 /** Starts listening for the gesture that unlocks audio; the returned function stops everything. */
 export function armSound(): () => void {
   startUnlocking();
-  return () => { stopUnlocking(); clearTimeout(sleepTimer); asleep = false; waking = false; void ctx?.close(); ctx = null; };
+  return () => { stopUnlocking(); clearTimeout(sleepTimer); asleep = false; waking = false; hushed = false; void ctx?.close(); ctx = null; };
 }
 
 /** The cues' context, for the inspection hooks; null until the first unlock. */

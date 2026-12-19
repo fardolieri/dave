@@ -309,8 +309,12 @@ export function harbour(canvas: HTMLCanvasElement) {
       : Math.max(.35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
     const rough = view.storm || dark > 0;
     weather = { dark, bolts: fights.reduce((n, f) => n + (f?.bolts ?? 0), 0) };
-    camera.position.set(quake * .17 * Math.sin(t * 61), 4.65 + quake * .13 * Math.sin(t * 47), 11);
+    // The deck is never quite still under whoever watches: the horizon rides the swell, more in rough weather.
+    const swell = reduced || view.tank ? 0 : rough ? 1.8 : 1;
+    camera.position.set(quake * .17 * Math.sin(t * 61) + swell * .05 * Math.sin(t * .53),
+      4.65 + quake * .13 * Math.sin(t * 47) + swell * .045 * Math.sin(t * .9), 11);
     camera.lookAt(0, 2.12, 0);
+    camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
     sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, flash);

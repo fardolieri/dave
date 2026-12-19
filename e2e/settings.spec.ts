@@ -298,6 +298,14 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   await expect.poll(() => alice.inCall().then((n) => n.length)).toBe(3);
   await alice.page.waitForTimeout(500);
   expect(await alice.cuesPlayed()).toEqual([]);
+  // Nor a game's sound, which asks for the cues' context itself as this hook does: it gets none until the test is over.
+  const sounded = () => alice.page.evaluate(() => {
+    const w = window as unknown as { __cuesPlayed: string[]; __davePlayCues: (n: number) => void };
+    w.__cuesPlayed.splice(0);
+    w.__davePlayCues(1);
+    return w.__cuesPlayed.splice(0).length;
+  });
+  expect(await sounded()).toBe(0);
   await noiseRemoval(alice.page, 'Off').check();
   await expect.poll(async () => (await alice.hook<{ sending: string }>('audio')).sending).toBe('microphone');
   expect((await test40()).follows).toBe('microphone');
@@ -305,6 +313,8 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   expect((await test40()).wire).toBe('silence');
   await live.click(); // the lit button ends it
   await expect.poll(async () => (await test40()).phase).toBe(null);
+  // Where this test runs in Firefox at all, nothing here says its cues' context runs as well.
+  if (browserName === 'chromium') await expect.poll(sounded, { message: 'sounds are back after the test' }).toBeGreaterThan(0);
   if (browserName === 'chromium') await expect.poll(echo, { message: 'echo cancellation is back' }).toBe(true);
   expect((await test40()).wire).toBe('voice');
   await expect(aliceRow).not.toContainText('muted');

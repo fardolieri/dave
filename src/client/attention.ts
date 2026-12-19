@@ -1,7 +1,7 @@
 import { createEffect, onCleanup, untrack } from 'solid-js';
 import { callDiff, sharesStarted, titleFace, titleFor, type MyVoice } from '../core/attention';
 import { MESSAGE_CUE, joinCue, leaveCue, shareCue, type Cue } from '../core/cue';
-import { armSound, playCue } from './sound';
+import { armSound, hushCues, playCue } from './sound';
 import { getPicture } from './invite';
 import { contactOf } from './contacts';
 import { displayName } from '../core/names';
@@ -74,6 +74,8 @@ export function createAttention(links: () => RoomLink[], myKey: string, privateT
   const disarm = armSound();
   /** During a mic test (ticket 40) I hear nothing but myself, cues included. */
   const cue = (c: Cue) => { if (!untrack(() => links().some((l) => l.call.micTest() !== null))) playCue(c); };
+  // Nor a game's sounds, which ask for the cues' context themselves: HAUL's harbour would sound every few seconds.
+  createEffect(() => links().some((l) => l.call.micTest() !== null), (testing) => { hushCues(testing); });
   /** The last picture presence showed for each friend: one kept on a connection leaves after presence has let them go. */
   const lastPicture = new Map<string, string | undefined>();
   /** Callers the Room said left with a Leave (`left`, which comes before the presence without them), by participant tag. */
