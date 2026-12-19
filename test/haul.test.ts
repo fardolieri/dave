@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -73,6 +73,41 @@ describe('HAUL', () => {
     expect(parseSkipper(JSON.stringify(s)).best[24]).toBe(prize.weight);
     expect(needle(0.5)).toBe(needle(1.5));
     for (let id = 0; id < 25; id++) expect(effort(id)).toBeLessThanOrEqual(9);
+  });
+
+  it('lets something pass below about one tide in four, for everyone at once, with no shower and no wreck beside it', () => {
+    let passages = 0;
+    const tides = 400, waits = new Set<number>();
+    for (const start of [174, 1765000000000]) {
+      let last = 0;
+      for (let tide = 0; tide < tides; tide++) {
+        const seconds = [...Array(100).keys()].filter(second => tideAt((tide * 100 + second) * 1000, start).below !== null);
+        if (!seconds.length) continue;
+        passages++;
+        waits.add(tide - last);
+        last = tide;
+        // Fourteen seconds on end, counted from 0, in the stretch the shower leaves free.
+        expect(seconds).toHaveLength(PASSAGE);
+        expect(seconds.at(-1)! - seconds[0]!).toBe(PASSAGE - 1);
+        expect([10, 86]).toContain(seconds[0]);
+        expect(seconds.map(second => tideAt((tide * 100 + second) * 1000, start).below)).toEqual([...Array(PASSAGE).keys()]);
+        for (let second = seconds[0]! - 3; second < seconds.at(-1)! + 4; second++) {
+          const t = tideAt((tide * 100 + second) * 1000, start);
+          expect([t.starfall, t.active, t.storm]).toEqual([null, false, false]);
+        }
+      }
+    }
+    expect(passages).toBeGreaterThan(2 * tides / 4 * .7);
+    expect(passages).toBeLessThan(2 * tides / 4 * 1.3);
+    // Nobody can wait for it: two tides running at times, a dozen without at others.
+    expect(waits.has(1)).toBe(true);
+    expect(waits.size).toBeGreaterThan(8);
+    // A room's first seconds are quiet, and the half second counts as the second it is in.
+    expect(tideAt(0, 174).below).toBeNull();
+    const first = [...Array(100000).keys()].find(second => tideAt(second * 1000, 174).below === 0)!;
+    expect(tideAt(first * 1000 + 500, 174).below).toBe(.5);
+    expect(tideAt(first * 1000 - 1, 174).below).toBeNull();
+    expect(tideAt((first + PASSAGE) * 1000, 174).below).toBeNull();
   });
 
   it('uses the same wreck for late arrivals, and a single boat or replayed pulls cannot lift it', () => {

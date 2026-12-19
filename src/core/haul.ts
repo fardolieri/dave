@@ -280,6 +280,8 @@ export function claim(s: Skipper, key: string): boolean {
 export const STARFALL = 12;
 // The sun over the harbour by the room's clock, from 1 at noon to -1 at midnight: a day lasts 260 s.
 export const sunAt = (seconds: number) => Math.cos(seconds * Math.PI / 130);
+// About one tide in four, something vast passes beneath the boats for this many seconds. Nobody knows what it is.
+export const PASSAGE = 14;
 export function tideAt(elapsedMs: number, start: number) {
   const age = Math.max(0, elapsedMs / 1000);
   const tide = Math.floor(age / 100);
@@ -288,9 +290,16 @@ export function tideAt(elapsedMs: number, start: number) {
   // Everyone sees the shower together, in one of the two quiet stretches around the wreck.
   const seed = Math.imul(start + tide, 0x9e3779b1) >>> 0;
   const shower = age % 100 - (seed < 0x80000000 ? 11 + seed % 8 : 72 + seed % 15);
+  // And what passes below in the other of the two, so neither takes the eye from the other, and late enough for a
+  // wreck's lanterns to have gone by. Which tides have one is scrambled once more: the low bits of a plain product
+  // would make it every fourth tide on the dot, and nobody should be able to wait for it.
+  const mix = Math.imul(seed ^ seed >>> 15, 0x85ebca6b) >>> 0;
+  const passes = (mix >>> 13) % 4 === 0;
+  const below = age % 100 - (seed < 0x80000000 ? 86 : 10);
   return {
     tide, since, active: since >= 0 && since < 38,
     starfall: shower >= 0 && shower < STARFALL ? shower : null,
+    below: passes && below >= 0 && below < PASSAGE ? below : null,
     storm: since >= 0 && since < 38 && (tide % 3 === 0),
     prize: { id, weight: SPECIES[id]![3], gold: false },
   };

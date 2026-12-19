@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46,
+  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -126,6 +126,22 @@ export function makeHaulSound(sound: HaulSound) {
       ring(.17, 120, .17, .16, 0, 44);
       ring(.17, 250, .045, .04, 0, 120);
       break;
+    case 'deep': {
+      // A call from far below: it swells out of nothing, bends upward and sinks away, with a breath of water over it.
+      // The tones above the lowest are for a phone's speaker, which has no bass to say it with.
+      const n = SAMPLE_RATE * 3.6;
+      let phase = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / n, pan = .3 * Math.sin(t * 3);
+        phase += turn * (58 + 34 * Math.sin(Math.PI * t) ** 2 - 14 * t);
+        const v = Math.sin(Math.PI * t) ** 1.5 * (1 + .2 * Math.sin(t * 40))
+          * (.13 * Math.sin(phase) + .06 * Math.sin(2 * phase) + .03 * Math.sin(3 * phase + 1));
+        left[i]! += v * (1 - pan);
+        right[i]! += v * (1 + pan);
+      }
+      rush(.2, 3.2, .02, .006, .5, .4);
+      break;
+    }
     // The harbour between casts. Each is played far quieter than a cue (haul.ts).
     case 'wash':
       // A swell lifts the hull, breaks along it and runs out as foam.

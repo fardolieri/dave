@@ -3,7 +3,7 @@ import { ambient, makeHaulSound, type HaulSound, SAMPLE_RATE } from '../src/core
 import { sunAt } from '../src/core/haul';
 
 it('HAUL sounds start and finish quietly and leave room for the reel and the catch to play together', () => {
-  const cues: HaulSound[] = ['jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'thunder', 'warhorn', 'drum', 'wash', 'gull', 'bell', 'gust', 'heart', 'lanterns', 'quack', 'chorus'];
+  const cues: HaulSound[] = ['jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'deep', 'thunder', 'warhorn', 'drum', 'wash', 'gull', 'bell', 'gust', 'heart', 'lanterns', 'quack', 'chorus'];
   for (const cue of cues) {
     const { left, right } = makeHaulSound(cue);
     expect(left.length).toBe(right.length);

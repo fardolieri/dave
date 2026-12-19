@@ -6,12 +6,12 @@ import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { bossFish, duckTime, jackpot, outfitOf, showdown, SHOW_MS, skylight, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { bossFish, duckTime, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 
 type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
 export type Picture = {
-  age: number; run: Dive | null; storm: boolean; starfall: number | null; lanterns: number | null; depth: number; boats: Vessel[];
+  age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
   // The outfit being tried on in the wardrobe, which borrows the aquarium's tank.
   fitting: number | null;
@@ -269,7 +269,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   const coin = new T.Object3D();
   const bolt = lightning();
   scene.add(burst, coins, bolt.mesh);
-  let weather = { dark: 0, bolts: 0 };
+  let weather = { dark: 0, bolts: 0 }, lurking = 0;
   const light = skylight();
   let trophy: T.Object3D | undefined, shown = -1, gilded = false;
   let fitted: Penguin | undefined;
@@ -528,6 +528,16 @@ export function harbour(canvas: HTMLCanvasElement) {
         line.geometry.setFromPoints(points);
       }
     });
+    // Now and then something far bigger than any boss passes beneath every boat, from one side of the harbour to the
+    // other, weaving a little. With reduced motion it is simply there, under the boats, and then it is not. A boss
+    // has the water to itself: its own shadow goes with every leap, and this one must not take its place then.
+    lurking = 0;
+    if (view.below !== null && !fights.some(Boolean)) {
+      const f = view.below / PASSAGE, size = 4.2 * Math.max(.7, narrow);
+      if (reduced) sea.beast.set(0, 1.2, size * Math.sin(Math.PI * f), 0);
+      else sea.beast.set((f - .5) * 52, 1.2 + 1.5 * Math.sin(f * 5), size, Math.atan2(7.5 * Math.cos(f * 5), 52));
+      lurking = sea.beast.z;
+    }
     // An outfit on show is filed below the catches: -2 for the first.
     const wanted = view.fitting === null ? view.prize : -2 - view.fitting;
     if (wanted !== shown || gilded !== view.gold) {
@@ -592,11 +602,15 @@ export function harbour(canvas: HTMLCanvasElement) {
   function runs() {
     return [...fleet.values()].map(o => o.run);
   }
+  // How big the shadow of what passes below is in the water right now: 0 with none.
+  function shadow() {
+    return lurking;
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, storm, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }

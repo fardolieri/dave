@@ -1,5 +1,5 @@
 import {
-  addPull, BOATS, bossFish, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat,
+  addPull, BOATS, bossFish, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE,
   duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
@@ -33,6 +33,8 @@ const compact = (n: number) => short.format(n);
 const coin = (n: number) => n.toLocaleString('en-US');
 const rarity = (id: number) => bossFish(id) ? id >= TITANS ? 'Titan' : 'Guardian' : depthOf(id) === 5 ? 'Crew salvage' : RARITY[id % 5]!;
 const nameOf = (id: number) => SPECIES[id]![0];
+// What the screen says while something passes below. None of them says what.
+const WHISPERS = ['Something passes below…', 'Something vast moves under the boats…', 'The sea holds its breath…'];
 function label(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -148,6 +150,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   foe.hidden = true;
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
+  const omen = el('div', 'haul-omen');
   const message = el('div', 'haul-news');
   message.setAttribute('role', 'status');
   const friend = el('div', view ? 'haul-sr' : 'haul-friend');
@@ -214,7 +217,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const result = el('div', 'haul-finish');
   reef.append(ascent, score, prompt, turn, result, upcoming);
   reef.hidden = true;
-  root.append(canvas, shade, edge, top, beacon, foe, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, shade, edge, omen, top, beacon, foe, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   host.classList.add('haul-host');
   host.tabIndex = 0;
@@ -242,7 +245,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let rig = 0;
   const glass = () => atlas.sea && rig === 2;
   const rigNames = ['Balanced', 'Prism', 'Glass cannon'];
-  let heardShower = -1;
+  let heardShower = -1, passed = -1, groans = 0;
   let paintedAt = -Infinity;
   function aim(now: number) {
     return line.meter((now - (cast?.bite ?? towStart)) / 1000, s, catches.boosted);
@@ -908,6 +911,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function hud() {
     const now = performance.now();
     const t = settle();
+    // Something vast passes below (`tideAt`): a call from the deep, and a line that explains nothing. Not for a
+    // diver, who has a sea of their own, not over a page, and not while a boss has the water (as in the scene). Whoever
+    // comes to it in its last seconds gets the line without the call, which would outlast the shadow.
+    const passing = !run && !page && t.below !== null && !cast?.challenge && ![...others.values()].some(f => f.challenge);
+    if (passing) label(omen, WHISPERS[t.tide % WHISPERS.length]!);
+    if (passing && passed !== t.tide && t.below! < PASSAGE - 4) {
+      passed = t.tide;
+      if (play('deep', 1, .85)) groans++;
+    }
+    omen.classList.toggle('shown', passing && t.below! < PASSAGE - 3 && message.hidden === true);
     if (run) { swim(age()); return; }
     plunge.hidden = !!cast || towing || !!guardian && !!atlas.sea;
     horn.hidden = plunge.hidden;
@@ -1118,7 +1131,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
-      age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
+      age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting,
@@ -1144,6 +1157,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulDread: () => ({ level: fear, beats: cast?.beats ?? 0 }),
     __daveHaulHearts: () => thumps,
     __daveHaulRuns: () => view?.runs() ?? null,
+    // The room's clock held at `ms`, as `__daveHaulTime` does it, for what passes below: how far in it is, how often
+    // its call started here, the line on the screen and the shadow's size in the water (null without a scene).
+    __daveHaulBelow: (ms?: number) => {
+      if (ms !== undefined) testTide = ms;
+      return { at: tide().below, calls: groans, shown: omen.classList.contains('shown'), shadow: view?.shadow() ?? null };
+    },
     __daveHaulAmbience: () => ambience,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),

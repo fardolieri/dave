@@ -898,3 +898,45 @@ test('HAUL: a fight’s last seconds beat in the ear and the hand and close in r
   await expect.poll(dread).toEqual({ level: 0, beats: 0 });
   await expect.poll(edge).toBe(0);
 });
+
+test('HAUL: now and then something vast passes beneath the boats, with a call from the deep and a line that explains nothing', async ({ crowd, browserName }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  type Below = { at: number | null; calls: number; shown: boolean; shadow: number | null };
+  // The room's clock, held: what passes below, the line on the screen and the shadow in the water at that moment.
+  const below = (ms?: number) => a.page.evaluate(ms => (window as unknown as { __daveHaulBelow: (ms?: number) => Below }).__daveHaulBelow(ms), ms);
+  const omen = tile(a).locator('.haul-omen');
+  // A room's first seconds are quiet.
+  const { calls, shadow } = await below(0);
+  const webgl = shadow !== null;
+  await expect.poll(below).toMatchObject({ at: null, shown: false });
+  await expect(omen).toHaveCSS('opacity', '0');
+  if (browserName === 'chromium') await expect.poll(async () => (await a.hook<{ cues: string | null }>('playback')).cues, { message: 'the cues can sound' }).toMatch(/^(running|asleep)$/);
+  // The middle of the first passage after this room's first tide, which the page may have seen a part of by its
+  // own clock: about one tide in four has one.
+  const middle = await a.page.evaluate(() => {
+    const at = (window as unknown as { __daveHaulBelow: (ms: number) => { at: number | null } }).__daveHaulBelow;
+    for (let ms = 100000; ms < 20000000; ms += 1000) if (at(ms).at === 7) return ms;
+    throw new Error('Nothing passes');
+  });
+  await expect.poll(below).toMatchObject({ at: 7, shown: true });
+  await expect(omen).toHaveText(/^(Something passes below…|Something vast moves under the boats…|The sea holds its breath…)$/);
+  await expect.poll(() => omen.evaluate(node => Number(getComputedStyle(node).opacity))).toBeGreaterThan(.9);
+  // Its shadow is in the water, far bigger than a boss's, and its call was heard once (in Chromium, where the cues can sound).
+  if (webgl) await expect.poll(async () => (await below()).shadow).toBeGreaterThan(2.9);
+  if (browserName === 'chromium') expect((await below()).calls).toBe(calls + 1);
+  await shot(a, 'below');
+  // The line goes before the shadow does, and then the sea is as it was. It called once, not once a frame.
+  await below(middle + 5000);
+  await expect.poll(below).toMatchObject({ at: 12, shown: false });
+  if (webgl) expect((await below()).shadow).toBeGreaterThan(2.9);
+  await below(middle + 8000);
+  await expect.poll(below).toMatchObject({ at: null, shown: false, ...webgl ? { shadow: 0 } : {} });
+  await expect.poll(() => omen.evaluate(node => Number(getComputedStyle(node).opacity))).toBe(0);
+  const heard = (await below()).calls - calls;
+  expect(browserName === 'chromium' ? [1] : [0, 1]).toContain(heard);
+});
