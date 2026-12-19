@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-19T00:43 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-19T01:48 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 126, branch 127.
+Runs recorded: preview 127, branch 128.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -20,6 +20,7 @@ Runs recorded: preview 126, branch 127.
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 1, branch 1 | skid.spec.ts › skid: a race counted down on the grid, each kart seen by the other, places on both screens, ended when one leaves | Alice held on the grid through the countdown | [11-22](https://github.com/fardolieri/dave/actions/runs/45047144263/attempts/1) | [11-22](https://github.com/fardolieri/dave/actions/runs/45061133654/attempts/1) | 93 |
+| 1 | 1 | preview 1 | haul.spec.ts › HAUL: everyone starts over once with the Atlas, a beta skipper keeps the star and friends dive together | expect(locator).toContainText(expected) failed | [12-19](https://github.com/fardolieri/dave/actions/runs/50426391997/attempts/1) | [12-19](https://github.com/fardolieri/dave/actions/runs/50426391997/attempts/1) |  |
 | 1 | 1 | preview 1 | themes.spec.ts › Kino's house lights are on with nobody sharing, go down under a share and come up when it ends | console warnings, errors or exceptions nobody expected: Alice: warning: [JavaScript Warning: \"“danielmittereder.workers.dev” has been classified as a bounce tr | [12-16](https://github.com/fardolieri/dave/actions/runs/49830691234/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49830691234/attempts/1) | 80 |
 | 1 | 1 | preview 1 | attachment.spec.ts › a large file stopped part way goes on from there, and arrives whole | console warnings, errors or exceptions nobody expected: Bob: warning: [JavaScript Warning: \"“danielmittereder.workers.dev” has been classified as a bounce trac | [12-16](https://github.com/fardolieri/dave/actions/runs/49793807080/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49793807080/attempts/1) | 80 |
 | 1 | 1 | preview 1 | resilience.spec.ts › regression: an ICE restart whose offer went unanswered does not hold back the next one, and the call comes back | Alice waits for an answer | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | [12-13](https://github.com/fardolieri/dave/actions/runs/49150122648/attempts/1) | 114 |
