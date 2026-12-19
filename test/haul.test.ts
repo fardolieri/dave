@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, beyond, buy, chart, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -108,6 +108,18 @@ describe('HAUL', () => {
     expect(tideAt(first * 1000 + 500, 174).below).toBe(.5);
     expect(tideAt(first * 1000 - 1, 174).below).toBeNull();
     expect(tideAt((first + PASSAGE) * 1000, 174).below).toBeNull();
+  });
+
+  it('lets a boat venture one water beyond its own, for half of what the fish pay there', () => {
+    expect([0, 1, 2, 3, 4].map(beyond)).toEqual([1, 2, 3, 4, -1]);
+    // The same plain fish of every water: half again as much as at home, half of what the boat that belongs there
+    // earns, so the next boat is still worth its price.
+    const plain = (water: number, multiplier = 1) => land(voyage(false), { id: water * 5, weight: SPECIES[water * 5]![3], gold: false }, false, multiplier);
+    for (const hull of [0, 1, 2, 3]) {
+      const far = plain(beyond(hull), VENTURE_PAY);
+      expect(far / plain(hull)).toBeCloseTo(1.5, 1);
+      expect(far / plain(beyond(hull))).toBeCloseTo(.5, 1);
+    }
   });
 
   it('uses the same wreck for late arrivals, and a single boat or replayed pulls cannot lift it', () => {

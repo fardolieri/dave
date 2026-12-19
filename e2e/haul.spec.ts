@@ -1,6 +1,6 @@
 import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
 import { course, FINISH, gateAt } from '../src/core/hauldive';
-import { chest, heat, land, SPECIES } from '../src/core/haul';
+import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
 import { parseSkipper, voyage } from '../src/core/haulsave';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -939,4 +939,90 @@ test('HAUL: now and then something vast passes beneath the boats, with a call fr
   await expect.poll(() => omen.evaluate(node => Number(getComputedStyle(node).opacity))).toBe(0);
   const heard = (await below()).calls - calls;
   expect(browserName === 'chromium' ? [1] : [0, 1]).toContain(heard);
+});
+
+test('HAUL: a skipper ventures into the water beyond the boat, where one slip loses the fish and a catch pays half of what it would there', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  // No shower takes the hint's place, and no cast is starlit.
+  await tide(a);
+  const chart = tile(a).locator('.haul-chart'), hint = tile(a).locator('.haul-hint');
+  await expect(chart).toHaveText(/Sunlit Shoals/);
+  await expect(chart).not.toHaveClass(/far/);
+  await expect(button(a, 'Dive')).toBeVisible();
+  // The chart offers the Kelp Forest, which her dinghy is not built for. What lies beyond that stays locked.
+  await chart.click();
+  await expect(button(a, /Kelp Forest.*Uncharted · one heart · 0\/5 landed.*Venture/)).toBeEnabled();
+  await expect(button(a, /Glacier Bay.*Locked/)).toBeDisabled();
+  await shot(a, 'venture-chart');
+  await button(a, /Kelp Forest.*Venture/).click();
+  await expect(tile(a).locator('.haul-news')).toContainText('Uncharted waters');
+  await expect(chart).toHaveText(/Kelp Forest/);
+  await expect(chart).toHaveClass(/far/);
+  // Nobody has charted a dive out there.
+  await expect(button(a, 'Dive')).toBeHidden();
+  await expect(hint).toHaveText('Uncharted waters · one slip loses the fish', { timeout: 15000 });
+  // The line has one heart from the bite on, and the danger's red with it.
+  const fight = (ms: number) => a.page.evaluate(ms => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(ms), ms);
+  const dread = () => a.page.evaluate(() => (window as unknown as { __daveHaulDread: () => { level: number; beats: number } }).__daveHaulDread());
+  await button(a, 'Cast').click();
+  await expect(button(a, 'Reel')).toBeVisible();
+  await fight(2000);
+  await expect(tile(a).locator('.haul-hearts')).toHaveText('♥');
+  await expect.poll(dread).toEqual({ level: .35, beats: 0 });
+  await shot(a, 'venture');
+  // She lands one without a slip: a fish of the Kelp Forest, for half of what it pays a boat that belongs there. On
+  // a renderer that draws twice a second a press can meet a needle that has moved on since the last frame, which
+  // costs a line with two hearts nothing and this one the fish: she casts again until one comes in.
+  await expect(async () => {
+    await a.page.waitForFunction(() => {
+      const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+      if (cast.textContent === 'Cast') cast.click();
+      return cast.textContent !== 'Cast';
+    });
+    await fight(2000);
+    await aim(a, 'Reel');
+    expect((await saved(a)).landed).toBe(1);
+  }).toPass({ timeout: 100000 });
+  const boat = await saved(a);
+  const id = boat.best.findIndex(Boolean);
+  expect(depthOf(id)).toBe(1);
+  expect(boat.landed).toBe(1);
+  expect([false, true].map(perfect => land(voyage(false), { id, weight: boat.best[id]!, gold: boat.gold.includes(id) }, perfect, VENTURE_PAY)))
+    .toContain(boat.coins);
+  // The next one she pulls beside the green once, and the line snaps at that.
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return cast.textContent !== 'Cast';
+  });
+  await expect(button(a, 'Reel')).toBeVisible();
+  await fight(2000);
+  await a.page.waitForFunction(() => {
+    const reel = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (reel.textContent === 'Reel' && !document.querySelector('.haul-gauge.in-zone')) reel.click();
+    return reel.textContent !== 'Reel';
+  }, undefined, { timeout: 20000 });
+  await expect(tile(a).locator('.haul-news')).toContainText('Line snapped');
+  expect((await saved(a)).landed).toBe(1);
+  // Home again: the Shoals, two hearts' worth of line and the dive.
+  await chart.click();
+  await expect(button(a, /Kelp Forest.*1\/5 landed.*Here/)).toBeVisible();
+  await button(a, /Sunlit Shoals.*Sail/).click();
+  await expect(chart).toHaveText(/Sunlit Shoals/);
+  await expect(chart).not.toHaveClass(/far/);
+  await expect(button(a, 'Dive')).toBeVisible();
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return cast.textContent !== 'Cast';
+  });
+  await expect(button(a, 'Reel')).toBeVisible();
+  await fight(2000);
+  await expect(tile(a).locator('.haul-hearts')).toHaveText('♥♥');
+  await expect.poll(dread).toEqual({ level: 0, beats: 0 });
 });

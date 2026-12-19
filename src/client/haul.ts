@@ -1,6 +1,6 @@
 import {
-  addPull, BOATS, bossFish, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE,
-  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  addPull, beyond, BOATS, bossFish, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, VENTURE_PAY, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -229,6 +229,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const discoveries = new Set<number>();
   let freshCatch = false, landing = 0;
   const pulls: Pulls = new Map();
+  // Venturing: fishing the water beyond the boat's own, until the skipper sails home or the page closes. `fished`:
+  // which of the home waters the next cast goes into.
+  let far = false;
+  const fished = () => far && beyond(s.hull) >= 0 ? beyond(s.hull) : depth;
   let depth = s.hull, pin = SPECIES.findIndex((_, i) => !!s.best[i]);
   let page: Panel | null = null, tank = -1, fitting = -1, rotation = 0;
   let cast: { prize: Prize; bite: number; left: number; sounded: boolean; beats: number; challenge?: BoatFrame['challenge'] } | null = null;
@@ -244,6 +248,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let streak = 0, owed = 0, bestRun = local.read('haulRun');
   let rig = 0;
   const glass = () => atlas.sea && rig === 2;
+  // One heart: the glass rig's bargain, and a line out of its depth (not a boss's or the crew's salvage out there).
+  const brittle = () => !!glass() || (far && !!cast && cast.prize.id < 25);
   const rigNames = ['Balanced', 'Prism', 'Glass cannon'];
   let heardShower = -1, passed = -1, groans = 0;
   let paintedAt = -Infinity;
@@ -353,7 +359,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const record = prize.weight > (s.best[prize.id] ?? 0);
     const wreck = depthOf(prize.id) === 5;
     const before = standing(s.landed).rank;
-    let pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak)));
+    let pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : far && prize.id < 25 ? VENTURE_PAY : 1) * (wreck ? 1 : heat(streak)));
     // The fish that makes a rank brings its chest up with it, counted into the one figure on the banner.
     const { rank, name: title } = standing(s.landed);
     const promoted = rank > before;
@@ -623,7 +629,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const titan = contract(atlas).id;
       const lucky = golden();
       const prize = guardian ?? (titanReady() ? { id: titan, weight: Math.round(SPECIES[titan]![3] * (1 + atlas.route % 10 / 6)), gold: atlas.route % 10 === 9 }
-        : hook(atlas.sea ? 6 + atlas.sea : depth, s.luck + (atlas.sea && rig === 1 ? 6 : 0), Math.random));
+        : hook(atlas.sea ? 6 + atlas.sea : fished(), s.luck + (atlas.sea && rig === 1 ? 6 : 0), Math.random));
       if (lucky) { prize.gold = true; owed--; }
       perfectPulls = 0;
       guardian = null; rounds = stake = 0; gilded = false;
@@ -644,7 +650,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       catches.pull();
       if (!n) {
         stroke = 'Line strained!';
-        if (line.misses >= 2 || (cast && glass())) {
+        if (line.misses >= 2 || (cast && brittle())) {
           if (towing) { towing = false; mend = now + 6000; }
           escaped(true);
           return;
@@ -800,6 +806,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         const cost = g.cost[s[part]];
         upgrades.set(part, row(`${g.name} · ${s[part]}/${g.cost.length}`, details[part], cost === undefined ? 'Max' : `◉ ${coin(cost)}`, () => {
           if (buy(s, part, Date.now())) {
+            if (part === 'hull') far = false;
             if (part === 'hull' && !guardian) depth = s.hull;
             play('upgrade'); send();
           }
@@ -838,16 +845,26 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         for (let i = frontier(atlas); i >= 0; i--) {
           const here = atlas.sea === i + 1;
           row(SEAS[i]![0], `${Math.min(10, atlas.route - i * 10)}/10 crossings`, here ? 'Here' : 'Sail', () => {
-            atlas.sea = i + 1; save(); close();
+            atlas.sea = i + 1; far = false; save(); close();
           }).disabled = here || !!cast || !!guardian;
         }
       }
       body.append(el('h3', '', 'Home waters'));
       WATERS.slice(0, 5).forEach((water, i) => {
         const found = s.best.slice(5 * i, 5 * i + 5).filter(Boolean).length;
-        row(water, `${BOATS[i]} · ${found}/5 landed · ${s.best[i + 30] ? '★' : '☆'}`, !atlas.sea && i === depth ? 'Here' : i > s.hull ? 'Locked' : 'Sail', () => {
-          depth = i; atlas.sea = 0; save(); close();
-        }).disabled = i > s.hull || !!cast || !!guardian;
+        // The first water the boat is not built for can be ventured into: its fish, on a line with no second chance.
+        const out = i === beyond(s.hull);
+        row(water, out ? `Uncharted · one heart · ${found}/5 landed` : `${BOATS[i]} · ${found}/5 landed · ${s.best[i + 30] ? '★' : '☆'}`,
+          !atlas.sea && i === fished() ? 'Here' : out ? 'Venture' : i > s.hull ? 'Locked' : 'Sail', () => {
+            const set = out && !far;
+            far = out; atlas.sea = 0;
+            if (!out) depth = i;
+            save(); close();
+            if (set) {
+              announce('Uncharted waters', `Your ${BOATS[s.hull]} is out of its depth · one slip loses the fish`, 5000);
+              play('warhorn');
+            }
+          }).disabled = (i > s.hull && !out) || !!cast || !!guardian;
       });
       if (guardian) body.prepend(el('p', '', 'Finish the challenge before sailing.'));
       if (cast) body.prepend(el('p', '', 'Finish your cast to sail.'));
@@ -922,8 +939,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     omen.classList.toggle('shown', passing && t.below! < PASSAGE - 3 && message.hidden === true);
     if (run) { swim(age()); return; }
-    plunge.hidden = !!cast || towing || !!guardian && !!atlas.sea;
-    horn.hidden = plunge.hidden;
+    horn.hidden = !!cast || towing || !!guardian && !!atlas.sea;
+    // Nobody has charted a dive out there.
+    plunge.hidden = horn.hidden || far;
     const ms = age();
     const remaining = honked === undefined ? 0 : Math.max(0, honked + HORN_MS - ms);
     if (horn.disabled !== (remaining > 0)) horn.disabled = remaining > 0;
@@ -937,7 +955,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (cast && now >= cast.bite && fought(now) >= FIGHT * 1000) escaped();
     if (cast && now >= cast.bite && !cast.sounded) { cast.sounded = true; play('bite'); buzz([40, 50, 40]); }
     // The fish is nearly away: red closes in from the edges, and a heart beats ever faster, in the ear and in the hand.
-    const peril = cast && now >= cast.bite ? dread(fought(now) / 1000, line.misses > 0 || !!glass()) : null;
+    const peril = cast && now >= cast.bite ? dread(fought(now) / 1000, line.misses > 0 || brittle()) : null;
     if ((peril?.level ?? 0) !== fear) edge.style.setProperty('--dread', String(fear = peril?.level ?? 0));
     if (cast && peril && peril.beats > cast.beats) {
       cast.beats = peril.beats;
@@ -964,7 +982,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(count, String(1 + others.size));
     const crewName = `Crew ${count.textContent}`;
     if (crew.getAttribute('aria-label') !== crewName) crew.setAttribute('aria-label', crewName);
-    label(place, atlas.sea ? SEAS[atlas.sea - 1]![0] : WATERS[depth]!);
+    label(place, atlas.sea ? SEAS[atlas.sea - 1]![0] : WATERS[fished()]!);
+    chart.classList.toggle('far', far);
     label(routeBar, onRoute(atlas) ? `#${atlas.route + 1} · ◆ ${atlas.leg}/3` :
       unlocked() ? atlas.route === ROUTES ? '★ Atlas' : 'Open Atlas' : '');
     wallet.title = coin(s.coins);
@@ -1030,7 +1049,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       gauge.classList.toggle('spent', !painted.ready);
       gauge.classList.toggle('on-star', starlit && painted.ready && painted.perfect);
       gauge.classList.toggle('in-zone', painted.ready && Math.abs(painted.position - painted.center) < painted.width / 2);
-      label(hearts, line.misses || cast && glass() ? '♥' : '♥♥');
+      label(hearts, line.misses || cast && brittle() ? '♥' : '♥♥');
       hearts.classList.toggle('strained', !!line.misses);
       pips(progressBar, cast ? line.max - cast.left : mine(), cast ? line.max : LIMIT);
       countdown.hidden = !cast;
@@ -1046,7 +1065,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const { rank, next } = standing(s.landed);
     const climb = next - s.landed <= 3 && message.hidden ? `${next - s.landed === 1 ? '1 catch' : `${next - s.landed} catches`} to ${rankName(rank + 1)}` : '';
     label(hint, (lucky && message.hidden ? 'Next cast is golden' : '') || mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
-      effortBar.hidden ? climb : painted.ready ? target : stroke));
+      effortBar.hidden ? climb || (far && message.hidden ? 'Uncharted waters · one slip loses the fish' : '') : painted.ready ? target : stroke));
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) => {
       const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
@@ -1131,7 +1150,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
-      age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : depth,
+      age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting,

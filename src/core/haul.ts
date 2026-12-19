@@ -98,6 +98,12 @@ export function hook(depth: number, luck: number, random: () => number): Prize {
   return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 };
 }
 
+// A skipper can venture one water beyond what the boat is built for (-1: there is none, the Atlas lies beyond the
+// last). Out there the line has no second chance, and a fish pays half of what it does for a boat that belongs there:
+// half again as much as the same fish at home, so the boat is still worth buying.
+export const beyond = (hull: number) => hull < 4 ? hull + 1 : -1;
+export const VENTURE_PAY = .5;
+
 // What the plainest fish of a water is worth: three times as much with every boat, and from 4,500 in the Atlas.
 const common = (depth: number) => depth >= 7 ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth;
 export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1): number {

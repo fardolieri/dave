@@ -296,6 +296,9 @@
 
 .haul .haul-chart:has(.haul-route:not(:empty)) { display: grid; grid-template-columns: auto auto; gap: 1px 5px; padding-block: 4px; }
 .haul-chart .haul-route { grid-column: span 2; font-size: 11px; }
+/* Venturing beyond the boat's own water: the chart's button says where, in the amber of a warning. */
+.haul .haul-chart.far { color: #ffe2b0; }
+.haul .haul-chart.far:not(:focus-visible) { outline: 2px dashed #ffb347; outline-offset: -3px; }
 .haul-route:empty { display: none; }
 .haul-contract { display: grid; gap: 5px; margin-block: 6px; padding: 14px; border-radius: 15px;
   background: linear-gradient(120deg,#0d6678,#192454); border: 1px solid #6afff4; color: #ffe193; }
