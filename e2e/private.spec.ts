@@ -247,14 +247,16 @@ test('unread senders open in one click from the chat, on a phone and a wide scre
     await alice.composer.press('Enter');
   }
   await expect.poll(() => threads(bob)).toEqual(['Alice (2)']);
-  const aliceButton = page.getByRole('button', { name: '2 private messages from Alice', exact: true });
+  const aliceButton = page.getByRole('button', { name: '2 private messages from Alice, new key', exact: true });
   await expect(aliceButton).toBeInViewport();
+  await expect(aliceButton.locator('.new')).toBeVisible();
+  await expect(page).toHaveTitle('(2) dave');
   await expect(page.locator('aside.side')).toBeHidden();
   await expect(page.locator('.unread-direct')).not.toContainText('two');
   await openFromOnline(carol, 'Bob');
   await carol.composer.fill('three');
   await carol.composer.press('Enter');
-  const carolButton = page.getByRole('button', { name: '1 private message from Carol', exact: true });
+  const carolButton = page.getByRole('button', { name: '1 private message from Carol, new key', exact: true });
   await expect(carolButton).toBeInViewport();
   await aliceButton.tap();
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
@@ -265,6 +267,7 @@ test('unread senders open in one click from the chat, on a phone and a wide scre
   await carolButton.click();
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Carol', text: 'three' }]);
   await expect(page.locator('.unread-direct button')).toHaveCount(0);
+  await expect(page).toHaveTitle('dave');
   await page.locator('.private-back').click();
   await expect(bob.composer).toHaveValue('room draft');
 });

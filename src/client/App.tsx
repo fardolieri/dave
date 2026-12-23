@@ -236,7 +236,8 @@ function Workspace(props: WorkspaceProps) {
     identity, rooms: () => links().map((l) => ({ room: l.room, name: l.saved.name })),
     makeRoom: (o) => createRoom({ ...o, name: untrack(() => props.name), picture: getPicture(), hold: holding, allNews: true }),
   });
-  createAttention(links, me, privates.onText);
+  const dmsUnread = createMemo(() => privates.threads().reduce((n, t) => n + privates.unread(t.friend.publicKey), 0));
+  createAttention(links, me, privates.onText, dmsUnread);
   // What a time hidden did to the rooms, private conversations' too, and the call (client/away.ts): rooms refused or
   // another tab's are not waited for.
   onCleanup(watchAway(() => untrack(() => {
@@ -487,9 +488,14 @@ function Workspace(props: WorkspaceProps) {
     if (k && !dms.open) { dms.open = true; unfoldedForIt = true; }
     else if (!k && unfoldedForIt) { dms.open = false; unfoldedForIt = false; }
   });
-  /** Every unread private text: on Direct messages while it is folded; unfolded, each friend's row has its own count. */
+  /** The same order as Direct messages, newest first. */
   const threadKeys = createMemo<string[]>(() => privates.threads().map((t) => t.friend.publicKey), { equals: sameItems });
-  const dmsUnread = createMemo(() => privates.threads().reduce((n, t) => n + privates.unread(t.friend.publicKey), 0));
+  const unreadKeys = createMemo(() => threadKeys().filter((key) => privates.unread(key) > 0), { equals: sameItems });
+  /** Both ways into a conversation show the friend as presence has them now, else as I last saw them. */
+  const threadFriend = (key: string) => {
+    let last = untrack(() => privates.threads().find((t) => t.friend.publicKey === key)!.friend);
+    return () => (last = present(key) ?? privates.threads().find((t) => t.friend.publicKey === key)?.friend ?? last);
+  };
   /** The private conversation on screen: the friend as presence has them now, else as I last saw them. */
   const privateFriend = createMemo(() => {
     const key = privates.openWith();
@@ -616,7 +622,7 @@ function Workspace(props: WorkspaceProps) {
     menu.scrollTop = 0;
     if (!still) menu.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], { duration: MENU_IN_MS, easing: 'cubic-bezier(.22, 1, .36, 1)' });
     // The page behind takes no key and no click while the menu is over it: a tap there only puts the menu away.
-    const behind = [...(app?.querySelectorAll<HTMLElement>(':scope > :is(.topbar, .callstrip, .chat-input), :scope > .scroll > :is(.chat, .shares, .banner)') ?? [])];
+    const behind = [...(app?.querySelectorAll<HTMLElement>(':scope > :is(.topbar, .callstrip, .unread-direct, .chat-input), :scope > .scroll > :is(.chat, .shares, .banner)') ?? [])];
     for (const el of behind) el.inert = true;
     menu.focus({ preventScroll: true }); // off the composer, so a phone's keyboard goes too
     const away = (e: Event) => {
@@ -673,8 +679,8 @@ function Workspace(props: WorkspaceProps) {
     for (const [type, f] of on) document.addEventListener(type, f, true);
     return () => { for (const [type, f] of on) document.removeEventListener(type, f, true); clearTimeout(late); };
   });
-  /** What waits for me where I am not looking, on the menu's button: every room's unread texts and every private one. */
-  const menuUnread = createMemo(() => links().reduce((n, l) => n + l.room.unread(), 0) + dmsUnread());
+  /** The menu counts rooms only. Private messages have their own buttons in view. */
+  const menuUnread = createMemo(() => links().reduce((n, l) => n + l.room.unread(), 0));
   /** The room whose call I am in while something else is on screen: said on the menu's button, its controls on its row in the menu. */
   const callAway = () => { const a = active(); return a && (a !== current() || privates.openWith() !== null) ? a : null; };
   const [roomDraft, setRoomDraft] = createSignal('');
@@ -721,7 +727,7 @@ function Workspace(props: WorkspaceProps) {
   type CallOf = ReturnType<typeof callOf>;
   /**
    * One of a room's faces, beside its name or in its call's row: a green ring for one in its call. Out of PostHog's
-   * recordings with its name (its list is `ph-no-capture`); it carries its friend's unread private texts. A picture, no
+   * recordings with its name (its list is `ph-no-capture`); a picture, no
    * button: a click on it is a click on what it is in. `speaking`: where the call's row shows who talks. `vt`: the name
    * it flies to its row in the box under the call's row by (stripmove.ts).
    */
@@ -733,7 +739,6 @@ function Workspace(props: WorkspaceProps) {
     return (
       <span class={['face', { 'in-call': inCall() }]} style={{ '--vt': vt?.() }}>
         <span class={['avatar', { pic: !!label().picture, speaking: !!speaking?.() }]} title={`${label().shown}${key === me ? ' (you)' : ''}${inCall() ? ', in the call' : ''}${label().known || key === me ? '' : ', a new key'}`}>{label().picture ?? label().shown[0]}</span>
-        <Show when={privates.unread(key) > 0}><b class="unread" title="New private messages">{privates.unread(key)}</b></Show>
         <Show when={!label().known}><b class="newdot" title="new" /></Show>
       </span>
     );
@@ -896,7 +901,7 @@ function Workspace(props: WorkspaceProps) {
             <button class="menu-button" ref={menuButton} aria-expanded={menuOpen() ? 'true' : 'false'} title="Rooms, direct messages and you"
               aria-label={`Rooms and direct messages${menuUnread() > 0 ? `, ${menuUnread()} new messages` : ''}${callAway() ? `, in the call in ${callAway()!.saved.name}` : ''}`} onClick={() => setMenuOpen(true)}>
               <Icon name="menu" />
-              <Show when={menuUnread() > 0}><b class="unread" title="New messages in another room or conversation">{menuUnread()}</b></Show>
+              <Show when={menuUnread() > 0}><b class="unread" title="New messages in another room">{menuUnread()}</b></Show>
               <Show when={callAway()}>{(a) => <i class="in-call-dot" title={`You are in the call in ${a().saved.name}`} />}</Show>
             </button>
             <span class={['room-title', { 'ph-no-capture person': !!privateFriend() }]}>{privateFriend() ? labelOf(privateFriend()!.friend).shown : cur().saved.name}</span>
@@ -904,6 +909,25 @@ function Workspace(props: WorkspaceProps) {
           </header>
           <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
         </Show>
+        {/* Outside the scrolling area and the phone menu. Announce the sender and count, never the text. */}
+        <div class="unread-direct ph-no-capture" aria-live="polite">
+          <For each={unreadKeys()}>{(key) => {
+            const friend = threadFriend(key);
+            const label = labelFor(friend);
+            const count = () => privates.unread(key);
+            const what = () => count() === 1 ? 'Private message' : 'Private messages';
+            return (
+              <button title={label().title} aria-label={`${count()} ${what().toLowerCase()} from ${label().shown}${label().known ? '' : ', new key'}`} onClick={() => openPrivate(friend())}>
+                <span class={['avatar', { pic: !!label().picture }]}>{label().picture ?? label().shown[0]}</span>
+                <span class="sender">
+                  <span><strong>{label().shown}</strong><Show when={!label().known}><span class="new">new</span></Show></span>
+                  <small>{what()}</small>
+                </span>
+                <b>{count()}</b><Icon name="arrow-left" />
+              </button>
+            );
+          }}</For>
+        </div>
         <div class="scroll">
           {/* In the phone layout it is the menu: a popover, out of the page until it is opened (styles.css) */}
           <aside class="side" ref={side} popover={topMenu() ? 'manual' : undefined} tabindex={topMenu() ? -1 : undefined} aria-label={topMenu() ? 'Rooms, direct messages and you' : undefined} onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
@@ -985,7 +1009,7 @@ function Workspace(props: WorkspaceProps) {
                       <Show when={l.room.unread() > 0}><b class="unread" title="new messages">{l.room.unread()}</b></Show>
                     </button>
                     <Show when={!expanded() && roomFaceKeys().length > 0}>
-                      {/* Out of PostHog's recordings with its names (`ph-no-capture`); a face carries its friend's unread private texts.
+                      {/* Out of PostHog's recordings with its names (`ph-no-capture`).
                           Only pictures, no buttons: a click on them is a click on the room, which opens it */}
                       <div class="roomfaces ph-no-capture" title={faces().map((p) => `${labelOf(p).shown}${p.role === 'participant' ? ' (in the call)' : ''}`).join(', ')}>
                         <For each={roomFaceKeys()}>{(key) => roomFace(l, key, faces)}</For>
@@ -1022,10 +1046,7 @@ function Workspace(props: WorkspaceProps) {
                 <ul class="away" aria-label="Direct messages">
                   {/* Keyed by friend: a conversation whose list entry is made anew (its texts still waiting) keeps its row, and the focus in it */}
                   <For each={threadKeys()}>{(key) => {
-                    let last = untrack(() => privates.threads().find((x) => x.friend.publicKey === key)!);
-                    const t = () => (last = privates.threads().find((x) => x.friend.publicKey === key) ?? last);
-                    // The friend as presence has them now, else as I last saw them
-                    const friend = () => present(key) ?? t().friend;
+                    const friend = threadFriend(key);
                     const label = labelFor(friend);
                     return (
                     <li class={{ offline: !present(key), on: privates.openWith() === key }} onClick={() => openPrivate(friend())}>

@@ -25,7 +25,7 @@ export type RoomLink = { room: ReturnType<typeof createRoom>; call: ReturnType<t
  * messages, and the screen kept awake while watching a share or, on a phone, while in a call. Everything derives from
  * room and call signals.
  */
-export function createAttention(links: () => RoomLink[], myKey: string, privateTexts?: (l: () => void) => () => void): void {
+export function createAttention(links: () => RoomLink[], myKey: string, privateTexts: (l: () => void) => () => void, privateUnread: () => number): void {
 
   // Participants are keyed per room, so a friend in two calls at once counts twice: two things are happening.
   const tag = (roomId: string, publicKey: string) => `${roomId} ${publicKey}`;
@@ -68,7 +68,10 @@ export function createAttention(links: () => RoomLink[], myKey: string, privateT
     // Muted first: the speaking ring holds a moment after the last sound, and Mute pressed mid-word is muted at once.
     return mine.length === 0 ? 'out' : mine.every((l) => l.call.muted()) ? 'muted' : mine.some((l) => l.call.speakingSelf()) ? 'talking' : 'quiet';
   };
-  createEffect(() => titleFor(faces(), myVoice()), (title) => { document.title = title; });
+  createEffect(() => {
+    const n = privateUnread();
+    return (n ? `(${n}) ` : '') + titleFor(faces(), myVoice());
+  }, (title) => { document.title = title; });
 
   // ---- chimes: each friend's own cue from their profile picture (ticket 23)
   const disarm = armSound();
@@ -150,7 +153,7 @@ export function createAttention(links: () => RoomLink[], myKey: string, privateT
     return () => { for (const stop of stops) stop(); };
   });
   // A friend's private text, once per text (client/privates.ts), whichever room carried it.
-  if (privateTexts) onCleanup(privateTexts(() => { cues++; cue(MESSAGE_CUE); }));
+  onCleanup(privateTexts(() => { cues++; cue(MESSAGE_CUE); }));
   if (exposeHooks) (window as unknown as { __daveCues?: () => number }).__daveCues = () => cues;
   // Plays the message cue `n` times at once, as friends' texts or joins that come together do (sound.ts, a sleeping context).
   if (exposeHooks) (window as unknown as { __davePlayCues?: (n: number) => void }).__davePlayCues = (n) => { for (let i = 0; i < n; i++) playCue(MESSAGE_CUE); };

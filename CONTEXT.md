@@ -37,7 +37,7 @@ A text to one friend, in our room of two, so that only the two of us can read it
 _Avoid_: DM, whisper, direct message (in UI copy)
 
 **Private conversation**:
-All private texts and files between me and one friend, apart from every room: our room of two. Opened from Message on the friend's profile card, from their row under Direct messages, or straight from the unread count on their row in a room's lists, with their profile as its head.
+All private texts and files between me and one friend, apart from every room: our room of two. Opened from the sender button above the chat, from Message on the friend's profile card, from their row under Direct messages, or from the unread count on their row in a room's lists. Their profile heads the conversation.
 
 **Room of two**:
 The room a private conversation is in underneath: its secret derived by the two browsers alone from their private text keys, and entered under a key each makes for it, so the server cannot tell whose it is (ADR 0011). Not listed among the rooms.
@@ -183,7 +183,7 @@ The URL a friend receives to enter a room. Carries the shared secret and the roo
 _Avoid_: Join link, room URL
 
 **Unread**:
-Texts from others that arrived in a room while another room was on screen. Shown as a count beside the room's name.
+Texts from others that arrived while their room or private conversation was off screen. Counted beside the room’s name or on the sender’s button above the chat.
 _Avoid_: Notifications, badge count (in UI copy)
 
 **Identity**:

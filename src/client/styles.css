@@ -75,10 +75,10 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .update-line { position: fixed; top: 0; left: 0; right: 0; z-index: 900; height: 3px; background: color-mix(in srgb, var(--acc) 25%, transparent); pointer-events: none; }
 .update-line > div { height: 100%; background: var(--acc); transition: width .2s ease-out; }
 
-/* One grid for the whole room: the sidebar spans every row on the left; shares, chat log and composer
+/* One grid for the whole room: the sidebar spans every row on the left; unread friends, shares, chat log and composer
    are rows of the right column. The composer being its own grid item is what lets phones pin it. */
-.app { --side-w: 300px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side-w) 1fr; grid-template-rows: 0 minmax(0, 1fr) auto; }
-.app.split { grid-template-rows: 52% minmax(0, 1fr) auto; }
+.app { --side-w: 300px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side-w) 1fr; grid-template-rows: auto 0 minmax(0, 1fr) auto; }
+.app.split { grid-template-rows: auto 52% minmax(0, 1fr) auto; }
 .app > *, .scroll > * { min-width: 0; min-height: 0; }
 /* On desktop the wrapper is invisible to layout (its children are grid items of .app); phones turn it into the scrolling part above the composer. */
 .scroll { display: contents; }
@@ -102,7 +102,6 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .roomfaces { display: flex; flex: none; padding: 0 2px; }
 .roomfaces .face { position: relative; display: inline-flex; margin-left: -6px; border-radius: 50%; }
 .roomfaces .face:first-child { margin-left: 0; }
-.roomfaces .face .unread { position: absolute; z-index: 1; pointer-events: none; top: -6px; right: -8px; font-size: 9px; line-height: 14px; padding: 0 4px; }
 aside.side .room-head .roomfaces .avatar { width: 22px; height: 22px; font-size: 11px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--line); }
 aside.side .room-head .roomfaces .face.in-call .avatar { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ok); }
 aside.side .room-head .roomfaces .avatar.pic { font-size: 13px; } /* over any theme's size for avatars: a busy room keeps its name */
@@ -207,12 +206,12 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 
 /* Server-state notice: a pill hanging from the top edge of the main area, out of the layout flow so
    nothing moves when it comes and goes. */
-.banner { position: absolute; top: 0; left: calc(var(--side-w) + (100% - var(--side-w)) / 2); transform: translateX(-50%); z-index: 20; max-width: calc(100% - 28px); padding: 6px 16px; border-radius: 0 0 12px 12px; font-size: 13px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.banner { position: absolute; top: var(--unread-h, 0px); left: calc(var(--side-w) + (100% - var(--side-w)) / 2); transform: translateX(-50%); z-index: 20; max-width: calc(100% - 28px); padding: 6px 16px; border-radius: 0 0 12px 12px; font-size: 13px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 .banner button.link { color: inherit; font-size: inherit; }
 .banner-warn { background: #4a3a12; color: var(--warn); }
 .banner-bad { background: #4a1a1a; color: var(--bad); }
 
-.chat { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 14px; }
+.chat { grid-column: 2; grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 14px; }
 /* Lines in reading order, oldest first, so a drag selects text the way it reads (a reversed column selected
    backwards, report of Sep 20). Few lines sit at the bottom through the first line's auto margin; staying at
    the newest line across new lines and size changes is the script's job in ChatLog, browser anchoring is off.
@@ -322,6 +321,21 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .private-where .here.on::before { background: var(--ok); }
 .private-where .link { font-size: 12px; padding: 4px 0; }
 .chat-empty { align-self: center; margin: auto 0 12px; font-size: 13px; color: var(--dim); }
+/* A private message stays in reach until read, even over a long list of shares. A row of senders scrolls
+   sideways when it runs out of room. Its empty live region stays mounted for the first arrival. */
+.app:has(> .unread-direct button) { --unread-h: 62px; }
+.unread-direct { grid-area: 1 / 2; display: flex; gap: 8px; overflow-x: auto; height: var(--unread-h, 0px); padding-inline: 12px; align-items: center; scrollbar-width: thin; background: var(--panel); }
+.unread-direct button { flex: 1 0 178px; max-width: 380px; min-width: 0; display: flex; align-items: center; gap: 10px; height: 50px; padding: 4px 12px; text-align: left; border: 1px solid var(--acc); border-radius: 12px; background: color-mix(in srgb, var(--acc) 18%, var(--panel)); color: var(--fg); }
+.unread-direct button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--acc) 30%, var(--panel)); }
+.unread-direct .sender { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.unread-direct .sender > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.unread-direct .sender > span { display: flex; align-items: center; }
+.unread-direct strong { overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.unread-direct small { font-size: 12px; }
+.unread-direct b { border-radius: 99px; padding: 0 6px; min-width: 22px; background: var(--fg); color: var(--panel); font-size: 13px; line-height: 22px; text-align: center; }
+.unread-direct button:not(:only-child) { gap: 6px; padding-inline: 8px; }
+.unread-direct button:not(:only-child) .icon { display: none; }
+.unread-direct .icon { rotate: 180deg; width: 18px; height: 18px; }
 /* The room on screen behind a private conversation: still the room the head's back link returns to, dimmed */
 .room.selected.behind .room-title { color: var(--dim); }
 /* The conversation on screen: its row under Direct messages, the one highlighted. The ground reaches 4px past the row by
@@ -433,7 +447,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 dialog.viewer { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96dvh; cursor: zoom-out; }
 dialog.viewer::backdrop { background: rgba(0,0,0,.85); }
 dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-fit: contain; }
-.chat-input { grid-column: 2; grid-row: 3; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 14px; }
+.chat-input { grid-column: 2; grid-row: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 14px; }
 /* Files waiting for Send: one row above the field, each with its picture (a GIF moves), name and size. More than fit
    scroll sideways, so the composer grows by one row however many there are (a phone's chat keeps its height). */
 .staged { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; }
@@ -537,7 +551,7 @@ button.room-hear + button.room-leave, button.room-unmute + button.room-leave { m
 button.unblock { background: #4a3a12; color: var(--warn); border-color: transparent; font-weight: 600; }
 
 /* shares */
-.shares { grid-column: 2; grid-row: 1; margin: 14px 14px 0; display: grid; gap: 10px; min-height: 0; }
+.shares { grid-column: 2; grid-row: 2; margin: 14px 14px 0; display: grid; gap: 10px; min-height: 0; }
 .shares > * { min-width: 0; min-height: 0; }
 .share { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; min-height: 140px; cursor: pointer; }
 .share-own, .share-locked { cursor: default; }
@@ -1017,20 +1031,21 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
   .party .party-queue .queued-move { width: 32px; height: 30px; } /* a finger's */
   .chat { grid-column: 1; min-height: 180px; padding-bottom: 8px; } /* breathing room between the newest line and the composer's top border */
   /* A private conversation is brought into view whole: its head and room for its lines below it, the composer under that */
-  .chat.private { min-height: calc(100dvh - 120px); }
+  .chat.private { min-height: calc(100dvh - 120px - var(--unread-h, 0px)); }
   .chat-input.private { padding-inline: 14px; }
   .chat-input { grid-column: 1; border-top: 1px solid var(--line); padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); }
   .emoji-picker[popover] { width: calc(100vw - 16px); } /* the whole width: the finger is the pointer here */
 }
-.app.topmenu { --head-h: 52px; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
+.app.topmenu { --head-h: 52px; grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
 .app.topmenu:has(> .callstrip) { --head-h: 99px; }
 .app.topmenu > .topbar { grid-row: 1; }
 .app.topmenu > .callstrip { grid-row: 2; }
-.app.topmenu > .scroll { grid-row: 3; grid-template-rows: auto minmax(180px, 1fr); }
+.app.topmenu > .unread-direct { grid-area: 3 / 1; }
+.app.topmenu > .scroll { grid-row: 4; grid-template-rows: auto minmax(180px, 1fr); }
 .app.topmenu .shares { grid-row: 1; }
 .app.topmenu .chat { grid-row: 2; }
-.app.topmenu > .chat-input { grid-row: 4; }
-.app.topmenu .banner { top: var(--head-h); } /* under the bar and the call's row: over them it would cover Mute and Leave */
+.app.topmenu > .chat-input { grid-row: 5; }
+.app.topmenu .banner { top: calc(var(--head-h) + var(--unread-h, 0px)); } /* under the bar and the call's row: over them it would cover Mute and Leave */
 /* The bar. The name is the room's, in the type its box in the sidebar names it in, centred between two buttons of one
    size. The menu's button is the two lines of a drawer's, the second shorter; on it, how much waits unread elsewhere,
    and a green dot while the call I am in is not the one on screen. */
