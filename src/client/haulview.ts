@@ -483,8 +483,10 @@ export function harbour(canvas: HTMLCanvasElement) {
       const strain = v.pulling ? 0.14 + Math.cos(t * 3) * 0.11 : 0;
       const x = (mine ? -1.55 : side * (2.78 + row * 0.56)) * space * (1 - strain) + Math.sin(t * 0.67 + i) * 0.13;
       const z = mine ? -0.5 : -5.3 - row * 5.2 - (side === 0 ? 1.64 : 0);
+      // A boat on the right points the other way. The one in the middle sways to both sides and keeps to its own.
+      const right = side === 1;
       hull.position.set(x + size * .1 * pull, Math.sin(2 * t + i) * (rough ? 0.17 : 0.074) - size * .05 * pull, z);
-      hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068 - .1 * pull);
+      hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (right ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068 - .1 * pull);
       hull.scale.setScalar(size);
       // Whoever has no line out is taken for a spin by the twister, and comes to rest the way they were.
       const loose = blow > 0 && !reduced && !v.cast && !v.pulling && !v.dive;
@@ -503,7 +505,7 @@ export function harbour(canvas: HTMLCanvasElement) {
           group.add(obj.duck.group);
         }
         const { group: duck, glasses, ducklings } = obj.duck;
-        const dir = x > 0 ? -1 : 1;
+        const dir = right ? -1 : 1;
         const beat = reduced ? 0 : Math.sin(t * 8);
         const pop = reduced ? 0 : Math.sin(Math.PI * Math.min(1, call.seconds / .45));
         duck.visible = true;
@@ -525,7 +527,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const age = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
         const jump = reduced ? 1 : T.MathUtils.clamp(age / 1.16, 0, 1);
         const height = 4 * jump * (1 - jump);
-        const dir = side === 1 ? -1 : 1;
+        const dir = right ? -1 : 1;
         mesh.scale.setScalar(size * .45);
         mesh.position.set(x + dir * size * (1.79 + .34 * Math.sin(phase * 1.45) + .29 * height),
           size * (.23 + .08 * Math.sin(phase * 4) + 1.14 * height), z + size * (1.38 + .15 * Math.cos(phase * 1.45)));
@@ -577,7 +579,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       // Only I know how my fight goes: a friend's float stays where it is.
       const want = mine && v.cast ? reach(tug.done, leap !== null) : obj.cast ? obj.out : 1;
       obj.out = reduced ? want : obj.out + (want - obj.out) * Math.min(1, dt / 90);
-      const floatX = x + (x > 0 ? -1 : 1) * size * 3.04 * obj.out;
+      const floatX = x + (right ? -1 : 1) * size * 3.04 * obj.out;
       if (obj.catch) {
         const { fish, spray, stars, lift } = obj.catch;
         const age = Math.max(0, now - lift.at) / 1000;
@@ -639,8 +641,8 @@ export function harbour(canvas: HTMLCanvasElement) {
       const cheer = party ? beat : landed;
       const rest = v.cocoa >= 0 ? 1 : 0;
       obj.rest = reduced ? rest : T.MathUtils.clamp(obj.rest + (rest ? dt / 900 : -dt / 300), 0, 1);
-      // A boat on the right points the other way. Its crew still turn towards whoever watches.
-      const turn = x > 0 ? .76 : -.76;
+      // However the boat points, its crew turn towards whoever watches.
+      const turn = right ? .76 : -.76;
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
         party || (mine ? view.jackpot : !!lift && jackpot(lift)), reduced, obj.rest);
       obj.skipper.group.rotation.z += .26 * pull;
@@ -670,7 +672,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         if (obj.breach && leap !== null) {
           const { fish, foam, wave } = obj.breach;
           const k = narrow * (mine ? 1.16 : .86) * colossal;
-          const dir = x > 0 ? 1 : -1;
+          const dir = right ? 1 : -1;
           const f = reduced ? .5 : leap, arc = 4 * f * (1 - f);
           const impact = f < .5 ? 2 * f : 2 * (1 - f);
           const base = floatX + dir * (f - .5) * 1.4 * k;
