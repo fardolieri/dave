@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, beyond, breaks, buy, chart, CHEER_MS, chest, claim, closeCall, COCOA_MS, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, beyond, breaks, buy, chart, CHEER_MS, chest, claim, closeCall, COCOA_MS, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, GULP, gulping, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, swallower, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -346,6 +346,40 @@ it('a run of catches pays more with every fish, hooks gold on every fifth cast a
     const seen = parseBoat(JSON.stringify({ ...f, run }));
     expect(seen).toMatchObject({ hull: 4, caught: 2 });
     expect(seen).not.toHaveProperty('run');
+  }
+});
+
+it('now and then a bigger fish of the same water swallows the one at the line, and never a boss, a treasure or a wreck', () => {
+  // The first roll is whether, the second which, the third its weight.
+  const rolls = (...n: number[]) => () => n.shift() ?? 0;
+  expect(swallower({ id: 0, weight: 9, gold: false }, rolls(GULP, 0, 0))).toBeNull();
+  expect(swallower({ id: 0, weight: 9, gold: true }, rolls(0, .5, 0))).toEqual({ id: 2, weight: Math.ceil(37 * .8), gold: true });
+  expect(swallower({ id: 1, weight: 9, gold: false }, rolls(0, .99, 1))).toMatchObject({ id: 3, gold: false });
+  for (let id = 0; id < SPECIES.length; id++) {
+    let fish: { id: number; weight: number; gold: boolean } | null = { id, weight: 1, gold: false }, times = 0;
+    for (let next = swallower(fish, () => 0); next; next = swallower(fish, () => 0)) {
+      expect(Math.floor(next.id / 5)).toBe(Math.floor(id / 5));
+      expect(next.id).toBeGreaterThan(fish.id);
+      expect(next.id % 5).toBeGreaterThanOrEqual(2);
+      expect(['chest', 'bottle', 'ship']).not.toContain(SPECIES[next.id]![1]);
+      // Always worth more than what it swallowed, and never beyond a fight's fifteen seconds.
+      expect(land(parseSkipper(null), next, false)).toBeGreaterThan(land(parseSkipper(null), fish, false));
+      fish = next; times++;
+    }
+    if ((id >= 25 && id < 35) || id >= 85 || ['chest', 'bottle', 'ship'].includes(SPECIES[id]![1])) expect(times).toBe(0);
+    // Every water has something for its plain fish to fear.
+    else if (id % 5 < 2) expect(times).toBeGreaterThan(0);
+    expect(times).toBeLessThan(4);
+  }
+  // Friends are told for as long as the fight can last, and not of one on a boat without a line, or at no time.
+  const f: BoatFrame = { hull: 1, net: 0, pin: -1, cast: true, best: 0, caught: -1, pulling: false, tide: 1, pulls: [], gulped: 60000 };
+  expect(parseBoat(packBoat(f, 1))?.gulped).toBe(60000);
+  expect([50, 58.9, 60, 74.9, 75, 900].map(now => gulping(f, now))).toEqual([false, true, true, true, false, false]);
+  expect(gulping({}, 60)).toBe(false);
+  for (const bad of [{ ...f, cast: false }, { ...f, gulped: true }, { ...f, gulped: -1 }, { ...f, gulped: null }]) {
+    const seen = parseBoat(JSON.stringify(bad));
+    expect(seen).toMatchObject({ hull: 1 });
+    expect(seen).not.toHaveProperty('gulped');
   }
 });
 

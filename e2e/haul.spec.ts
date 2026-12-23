@@ -1237,3 +1237,72 @@ test('HAUL: a skipper with nothing to do for twenty seconds settles down with a 
   if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(0);
   if (heard) expect((await cocoa(a)).kettles).toBe(1);
 });
+
+test('HAUL: now and then something bigger swallows the fish at the line: a new fight begins, a friend is told, both fish come aboard, and a run outlives a line that snaps on it', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // She fishes until it happens, which is with the first fish but for a ray or a bottle: no water has a bigger one
+  // alive. All in the page, with the fight's clock held, as a slow browser's answers come after the moment.
+  const swallowed = () => a.page.waitForFunction(() => {
+    const w = window as unknown as { __daveHaulGulp: number; __daveHaulFight: (ms: number) => void };
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    w.__daveHaulGulp = 0;
+    if (action.textContent === 'Cast') action.click();
+    if (action.textContent !== 'Reel') return false;
+    w.__daveHaulFight(2000);
+    if (!document.querySelector('.haul-gauge.in-zone')) return false;
+    action.click();
+    const news = document.querySelector('.haul-news.gulped:not([hidden]) strong');
+    if (!news) return false;
+    w.__daveHaulGulp = 1;
+    w.__daveHaulFight(2000);
+    return { news: news.textContent!, action: action.textContent as string, before: localStorage.getItem('dave.haulSkipper')! };
+  }, undefined, { timeout: 60000 }).then(handle => handle.jsonValue());
+  const told = b.page.waitForFunction(() => [...document.querySelectorAll('.shares [data-game="haul"] [role="status"]')]
+    .some(status => status.textContent!.includes('Alice · something bigger swallowed the catch')), undefined, { timeout: 60000 });
+  const { news, action, before: raw } = await swallowed() as { news: string; action: string; before: string };
+  await told;
+  const before = parseSailor(raw)!;
+  const small = SPECIES.findIndex(([name]) => news === `${name} swallowed!`);
+  expect(small).toBeGreaterThanOrEqual(0);
+  expect(action).toBe('Swallowed!');
+  await shot(a, 'swallowed');
+  await shot(b, 'swallowed-friend');
+  // The bigger one is on the line, and has a whole fight in it.
+  await expect(button(a, 'Reel')).toBeVisible();
+  await Promise.all([
+    expect(tile(a).locator('.haul-news .haul-inside')).toHaveText(`${SPECIES[small]![0]} inside`).then(() => shot(a, 'inside')),
+    aim(a, 'Reel'),
+  ]);
+  const after = await saved(a);
+  expect(after.landed).toBe(before.landed + 2);
+  expect(after.best[small]).toBeGreaterThan(0);
+  // Paid for both: more than for the bigger one alone, whose pay a perfect last pull may have raised.
+  const big = small === 2 ? 3 : 2;
+  const alone = land(voyage(false), { id: big, weight: Math.ceil(.8 * SPECIES[big]![3]), gold: false }, false, heat(before.landed));
+  expect(after.coins - before.coins).toBeGreaterThan(alone);
+  expect(after.coins).toBe(after.haul);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'swallowed the catch' })).toHaveCount(0);
+
+  // The next time she pulls beside the green twice. Both fish are gone, and her run of three is not.
+  await swallowed();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(3));
+  await expect(button(a, 'Reel')).toBeVisible();
+  await a.page.waitForFunction(() => {
+    const reel = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (reel.textContent !== 'Reel') return true;
+    if (!document.querySelector('.haul-gauge.in-zone')) reel.click();
+    return reel.textContent !== 'Reel';
+  }, undefined, { timeout: 20000 });
+  await expect(tile(a).locator('.haul-news')).toContainText(/Line snapped.*With both fish · your run of 3 keeps/);
+  await expect(tile(a).locator('.haul-run')).toBeVisible();
+});

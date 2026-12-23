@@ -9,7 +9,7 @@ import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { bossFish, duckTime, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
@@ -528,6 +528,12 @@ export function harbour(canvas: HTMLCanvasElement) {
           // It circles the float until it comes up, wider before the bite than after.
           const turn = reduced ? 1 : t * 1.5 + i, reach = narrow * colossal * (elapsed < 0 ? 1.9 : 1.25);
           sea.beast.set(end.x + reach * Math.cos(turn), end.z + .6 * reach * Math.sin(turn), narrow * colossal * 1.45,
+            Math.atan2(.6 * Math.cos(turn), -Math.sin(turn)));
+        }
+        // So does whatever has just swallowed a skipper's fish, smaller and closer in, while no boss has the water.
+        if (gulping(v, t) && !fights.some(Boolean) && !sea.beast.z) {
+          const turn = reduced ? 1 : t * 2.1 + i, reach = narrow * .95;
+          sea.beast.set(end.x + reach * Math.cos(turn), end.z + .6 * reach * Math.sin(turn), narrow * 1.35,
             Math.atan2(.6 * Math.cos(turn), -Math.sin(turn)));
         }
         line.material.color.setHex(leap === null ? 0xfffada : 0xff6935);

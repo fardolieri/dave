@@ -106,6 +106,23 @@ export function hook(depth: number, luck: number, random: () => number, gold = 0
   return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 + gold };
 }
 
+// Now and then a fish is swallowed at the last pull by a bigger one of its water, and the fight starts over with that:
+// no boss, no treasure, and nothing where there is nothing bigger alive. That one can be swallowed in its turn. What is
+// inside comes aboard with it, and the gold is the bigger one's now.
+export const GULP = 1 / 12;
+export function swallower({ id, gold }: Prize, random: () => number): Prize | null {
+  if (bossFish(id) || depthOf(id) === 5 || !creature(id) || random() >= GULP) return null;
+  const bigger = [1, 2, 3, 4].map(n => id + n).filter(n => depthOf(n) === depthOf(id) && n % 5 >= 2 && creature(n));
+  if (!bigger.length) return null;
+  const roll = random(), next = bigger[Math.min(bigger.length - 1, roll < .8 ? 0 : roll < .97 ? 1 : 2)]!;
+  return { id: next, weight: Math.ceil(SPECIES[next]![3] * (.8 + random() ** 2 * 1.4)), gold };
+}
+
+// Whether that fight is on, at so many seconds of the room's clock. A boat whose page sleeps keeps its line out for
+// longer, and its friends are told no more than a fight's worth of it.
+export const gulping = ({ gulped }: { gulped?: number }, now: number) =>
+  gulped !== undefined && now >= gulped / 1000 - 3 && now < gulped / 1000 + FIGHT;
+
 // A skipper can venture one water beyond what the boat is built for (-1: there is none, the Atlas lies beyond the
 // last). Out there the line has no second chance, and a fish pays half of what it does for a boat that belongs there:
 // half again as much as the same fish at home, so the boat is still worth buying.
@@ -338,6 +355,8 @@ export type BoatFrame = {
   // The friend's landing this boat cheers: who (`whoOf`), and which by that friend's own count. Sent for a few
   // seconds after the press.
   cheer?: { to: string; landing: number };
+  // Something bigger has swallowed the fish on this boat's line: when it bites, in the room's ms.
+  gulped?: number;
   // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
   sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
@@ -382,6 +401,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   // Nor is a run it cannot read: the boat sails on without its flame.
   if (!between(f.run, 2, 9999)) delete f.run;
   if (!between(f.rank, 1, 9999)) delete f.rank;
+  if (!f.cast || !between(f.gulped, 0, Number.MAX_SAFE_INTEGER)) delete f.gulped;
   if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
     && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.

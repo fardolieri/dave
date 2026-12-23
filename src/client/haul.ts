@@ -1,6 +1,6 @@
 import {
-  addPull, beyond, BOATS, bossFish, breaks, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE, price,
-  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  addPull, beyond, BOATS, bossFish, breaks, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, gulping, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE, price,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, swallower, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -267,7 +267,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const fished = () => far && beyond(s.hull) >= 0 ? beyond(s.hull) : depth;
   let depth = s.hull, pin = SPECIES.findIndex((_, i) => !!s.best[i]);
   let page: Panel | null = null, tank = -1, fitting = -1, rotation = 0;
-  let cast: { prize: Prize; bite: number; left: number; sounded: boolean; beats: number; challenge?: BoatFrame['challenge'] } | null = null;
+  // `inside`: what the fish on the line has swallowed on the way up, first to last.
+  let cast: { prize: Prize; inside: Prize[]; bite: number; left: number; sounded: boolean; beats: number; challenge?: BoatFrame['challenge']; gulped?: number } | null = null;
   // How long the fight has lasted, in ms. A test holds it (`__daveHaulFight`), as it holds the room's clock.
   let heldFight: number | undefined, fear = 0, thumps = 0;
   const fought = (now: number) => heldFight ?? now - cast!.bite;
@@ -321,6 +322,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       buddy: buddy >= 0 ? buddy : undefined, buddyGold: s.gold.includes(buddy) || undefined, look: look(),
       run: streak >= 2 ? Math.min(9999, streak) : undefined,
       rank: standing(s.landed).rank || undefined,
+      gulped: cast?.gulped,
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
@@ -408,7 +410,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let payout: { node: HTMLElement; pay: number } | null = null;
   function announce(line: string, detail: string, duration = SHOW_MS) {
     payout = null;
-    message.classList.remove('discovery', 'jackpot', 'mythic');
+    message.classList.remove('discovery', 'jackpot', 'mythic', 'gulped');
     message.classList.toggle('with-crew', !!others.size);
     message.replaceChildren(el('strong', '', line), el('span', '', detail));
     newsUntil = performance.now() + duration;
@@ -432,14 +434,19 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     shellNote.replaceChildren(...notes);
     shellUntil = performance.now() + 5000;
   }
-  function reward(prize: Prize, perfect: boolean, close = false) {
+  function reward(prize: Prize, perfect: boolean, close = false, inside: Prize[] = []) {
     const fresh = !s.best[prize.id];
     const record = prize.weight > (s.best[prize.id] ?? 0);
     const wreck = depthOf(prize.id) === 5;
     const before = standing(s.landed).rank;
     const out = far && prize.id < 25, home = prize.id === HOME && !s.today.includes(HOME);
-    let pay = land(s, prize, perfect, (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1)
-      * worth(odds, prize, { perfect, close, far: out }) * (wreck ? 1 : heat(streak, .05 + odds.heat)));
+    const times = (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak, .05 + odds.heat));
+    let pay = land(s, prize, perfect, times * worth(odds, prize, { perfect, close, far: out }));
+    // What it had swallowed comes aboard with it.
+    for (const fish of inside) {
+      if (!s.best[fish.id]) { discoveries.add(fish.id); log.classList.add('unseen'); }
+      pay += land(s, fish, false, times * worth(odds, fish, { far: out }));
+    }
     // The day's haul is what the home waters paid. Everyone starts in the same dinghy there, and the Atlas has its crossings.
     if (prize.id < FIRST) s.haul += pay;
     // The fish that makes a rank brings its chest up with it, counted into the one figure on the banner.
@@ -453,19 +460,23 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!wreck && gilds(++streak)) owed++;
     if (wreck) deed('crew');
     else {
-      const tier = bossFish(prize.id) ? -1 : prize.id % 5;
-      deed('land'); deed('run', streak);
+      for (const { id } of [...inside, prize]) {
+        const tier = bossFish(id) ? -1 : id % 5;
+        deed('land');
+        if (out || (id >= FIRST && tier >= 0)) deed('far');
+        if (tier < 0) deed('boss');
+        if (tier >= 2) deed('rare');
+        if (tier >= 3) deed('epic');
+      }
+      deed('run', streak);
       if (prize.gold) deed('gold');
       if (perfect) deed('perfect');
       if (close) deed('close');
-      if (out || (prize.id >= FIRST && tier >= 0)) deed('far');
-      if (tier < 0) deed('boss');
-      if (tier >= 2) deed('rare');
-      if (tier >= 3) deed('epic');
       if (home) deed('home');
     }
     deed('haul', s.haul);
     if (!wreck && streak > bestRun) local.set('haulRun', String(bestRun = Math.min(9999, streak)));
+    for (const fish of inside) logCatch(atlas, fish.id, fish.weight >= SPECIES[fish.id]![3], false, false, false, 0);
     const cleared = logCatch(atlas, prize.id, prize.weight >= SPECIES[prize.id]![3], prize.gold, !line.misses, perfect, perfectPulls);
     if (choice === null && creature(prize.id)) choose(prize.id);
     pin = prize.id;
@@ -492,6 +503,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // Landed with the fish all but away: a ribbon in the red of the fight's last seconds, under a discovery's.
     if (close) details.previousElementSibling!.before(el('em', 'haul-close', 'Close call'));
     if (perfect) details.append(icon('star'), el('span', 'haul-sr', 'Perfect'));
+    if (inside.length) message.append(el('small', 'haul-inside', `${inside.map(fish => nameOf(fish.id)).join(' and ')} inside`));
     if (jackpot(prize) || promoted) {
       message.classList.add('jackpot');
       message.classList.toggle('mythic', promoted || bossFish(prize.id) || prize.id % 5 === 4 || prize.gold);
@@ -746,7 +758,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null, odds);
       const delay = (1550 + Math.random() * 1550) * odds.wait;
       heldFight = undefined;
-      cast = { prize, bite: now + delay, left: line.max, sounded: false, beats: 0 };
+      cast = { prize, inside: [], bite: now + delay, left: line.max, sounded: false, beats: 0 };
       if (bossFish(prize.id)) {
         cast.challenge = { id: prize.id, bite: Math.round(age() + delay) };
         play('warhorn');
@@ -786,10 +798,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         }
         cast.left -= n;
         if (cast.left <= 0) {
-          const prize = cast.prize, close = closeCall(fought(now) / 1000);
-          cast = null;
-          reward(prize, perfect, close);
-          again = now + 850;
+          const { prize, inside } = cast, close = closeCall(fought(now) / 1000);
+          const bigger = swallower(prize, chance);
+          if (bigger) gulp(bigger, now);
+          else {
+            cast = null;
+            reward(prize, perfect, close, inside);
+            again = now + 850;
+          }
         }
       } else if (t.active) {
         addPull(pulls, who, mine() + n);
@@ -800,16 +816,34 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     hud();
   }
 
+  // Something bigger has the fish that was as good as aboard: a new fight, with a new line and all its time.
+  const chance = () => exposeHooks ? (window as { __daveHaulGulp?: number }).__daveHaulGulp ?? 1 : Math.random();
+  function gulp(prize: Prize, now: number) {
+    const gone = cast!.prize;
+    line = fight(prize.id, Math.random() * 6.28, line.starlit, odds);
+    heldFight = undefined;
+    cast = { prize, inside: [...cast!.inside, { ...gone, gold: false }], bite: now + 1100, left: line.max, sounded: false, beats: 0, gulped: Math.round(age() + 1100) };
+    stroke = '';
+    const n = cast.inside.length + 1;
+    announce(`${nameOf(gone.id)} swallowed!`, `Something bigger is on your line. Land ${n > 2 ? `all ${n}` : 'both'}!`, 2600);
+    message.classList.add('gulped');
+    play('gulp');
+    buzz([90, 40, 140]);
+  }
+
   function escaped(snapped = false) {
-    // A salvage line that snaps loses no fish.
-    const lost = cast ? streak : 0;
-    if (cast) streak = owed = 0;
+    // A salvage line that snaps loses no fish, and a run does not end with a fish that was as good as aboard.
+    const spared = cast?.inside.length ?? 0;
+    const all = spared > 1 ? `all ${spared + 1} fish` : 'both fish';
+    const lost = cast && !spared ? streak : 0;
+    if (cast && !spared) streak = owed = 0;
     cast = null;
     again = performance.now() + 900;
     if (page === 'Chart' || page === 'Voyage') open(page);
     play('lost');
     buzz([110, 50, 110]);
     announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run of ${lost} ended${bestRun > lost ? ` · best ${bestRun}` : ''}`
+      : spared ? streak >= 2 ? `With ${all} · your run of ${streak} keeps` : `With ${all}`
       : snapped ? 'Once per sweep · aim for green' : 'Reel within 15s');
     send();
   }
@@ -1225,7 +1259,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (beacon.getAttribute('aria-label') !== name) beacon.setAttribute('aria-label', name);
     }
     action.disabled = waiting || maxed;
-    label(verb, waiting ? 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : guardian || titanReady() ? 'Challenge' : 'Cast');
+    label(verb, waiting ? cast!.inside.length ? 'Swallowed!' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : guardian || titanReady() ? 'Challenge' : 'Cast');
     action.classList.toggle('challenge', !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
     action.classList.toggle('reeling', !!cast || towing);
     if (boost.hidden === catches.boosted) {
@@ -1283,6 +1317,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     for (const [key, f] of others) if (f.challenge && showdown(f.challenge.id, (age() - f.challenge.bite) / 1000)) {
       calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
     }
+    for (const [key, f] of others) if (gulping(f, age() / 1000)) calls.push(`${faceOf(key).name} · something bigger swallowed the catch`);
     if (!busy && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];

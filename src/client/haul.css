@@ -63,6 +63,9 @@
 .haul-news em { display: flex; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(#fff0a5,#ffc431); color: #553215;
   font: 950 12px/1 system-ui; text-transform: uppercase; letter-spacing: 1px; padding: 4px 10px; margin: -20px auto 3px; border-radius: 12px; transform: rotate(-3deg); }
 .haul-news em .haul-icon, .haul-news .haul-shell .haul-icon { margin: 0; }
+/* Something bigger has the fish: said while the fight with it begins. */
+.haul-news.gulped { border: 2px solid #ff8f6b; background: linear-gradient(155deg,#5b1f3f,#0b1c33); }
+.haul .haul-inside { display: block; color: #ffd9c4; font-size: 13px; font-weight: 750; }
 .haul-news .haul-shell { width: fit-content; margin: 5px auto 1px; }
 .haul-bottom { display: grid; width: min(94%, 355px); bottom: 17px; gap: 9px; }
 .haul-hint, .haul-friend { margin: auto; max-width: 100%; font-size: 13px; background: #06263bde; padding: 4px 11px; border-radius: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -351,7 +354,7 @@
 }
 @container (height <= 235px) {
   .haul .haul-news.jackpot { top: 44px; left: 50%; translate: -50% 0; padding: 2px 6px; }
-  .haul .haul-news.jackpot > span, .haul .haul-news.jackpot em { display: none; }
+  .haul .haul-news.jackpot > span, .haul .haul-news.jackpot em, .haul .haul-inside { display: none; }
   .haul .haul-news.jackpot strong { font-size: 12px; }
   .haul .haul-news.jackpot .haul-total strong { font-size: 17px; }
   .haul-chart .haul-route { display: none; }

@@ -4,7 +4,7 @@ export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
-  starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
+  starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
 export type HaulSound = keyof typeof lengths;
@@ -304,6 +304,14 @@ export function makeHaulSound(sound: HaulSound) {
       ratchet(0, 0.55, 1);
       ratchet(0.073, 0.85, 0.9);
       mallet(0.075, 185, 0.18);
+      break;
+    case 'gulp':
+      // The water is drawn in, jaws shut on it, and a big body goes down with it.
+      rush(0, .34, .06, .5, .4, .8);
+      ring(.3, 210, .5, .24, 0, 46);
+      ring(.3, 420, .12, .1, 0, 120);
+      water(.33, .9);
+      for (let i = 0; i < 5; i++) drop(.52 + i * .09, 240 + 70 * i, .08 - i * .012, i % 2 ? .3 : -.3);
       break;
     case 'lost':
       rush(0, 0.36, 0.45, 0.03, 0.31, 0.14);
