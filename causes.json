@@ -458,5 +458,9 @@
  {
   "match": "^resilience\\.spec\\.ts › a join asked again after a reconnect and left unanswered is not asked once more for the next join \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
   "ticket": "55"
+ },
+ {
+  "match": "^party\\.spec\\.ts › a watch party's queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now \\| expect\\(received\\)\\.toBe\\(expected\\)",
+  "ticket": "119"
  }
 ]
