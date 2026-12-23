@@ -160,11 +160,15 @@ function tyres(m: Brush, hull: Hull) {
   }
 }
 
-// The rod stands in a brass holder beside the skipper, where either flipper reaches it.
-function rod(m: Brush) {
+// The rod stands in a brass holder beside the skipper, where either flipper reaches it. It is a mesh of its own, for a
+// fish to bend.
+const TIP: Point = [2.04, 2.14, .22];
+const bow = (y: number, drag: number) => drag * Math.min(1, Math.max(0, (y - .84) / (TIP[1] - .84))) ** 2;
+export function rod() {
+  const m = model(1, true);
   stack(m, put(1, .5, .16), [[.09, 0, brass], [.09, .035, brass], [.055, .05, brass], [.05, .14, brass], [.062, .15, brass],
     [.062, .18, brass], [.03, .18]], round, 7);
-  const path: Point[] = [[1.08, .84, .166], [1.15, 1.02, .17], [1.32, 1.4, .182], [1.62, 1.82, .2], [2.04, 2.14, .22]];
+  const path: Point[] = [[1.08, .84, .166], [1.15, 1.02, .17], [1.32, 1.4, .182], [1.62, 1.82, .2], TIP];
   m.limb((u: number) => Math.floor(u * 15) % 4 === 3 ? brass : u > .93 ? red : 0x26364a, path, [.03, .026, .02, .014, .01], { cols: 5, rows: 15 });
   m.limb(0xd9a066, [[.998, .6, .16], [1.05, .75, .163], [1.105, .91, .167]], [.045, .038, .045], { cols: 6, rows: 5 });
   // The reel, with its crank.
@@ -172,6 +176,20 @@ function rod(m: Brush) {
     [.066, .075, red], [.095, .08, brass], [.095, .1, brass], [0, .105]], round, 10);
   pole(m, ink, [1.21, .93, .33], [1.27, .99, .33], .014, .014, 4);
   m.ball(cream, 1.275, .995, .345, .026, .026, .03);
+  const mesh = m.finish(), tip = new T.Vector3(...TIP), at = mesh.geometry.getAttribute('position'), rest = at.array.slice();
+  let bent = 0;
+  // `drag`: how hard the line pulls, from 0 for a straight rod to 1 and a bit. Under 0 it whips back.
+  function bend(drag: number) {
+    if (Math.abs(drag - bent) < .003) return;
+    bent = drag;
+    for (let i = 0; i < at.count; i++) {
+      const x = rest[3 * i]!, y = rest[3 * i + 1]!, by = bow(y, drag);
+      at.setXY(i, x + .28 * by, y - .62 * by);
+    }
+    at.needsUpdate = true;
+    tip.set(TIP[0] + .28 * drag, TIP[1] - .62 * drag, TIP[2]);
+  }
+  return { mesh, tip, bend };
 }
 
 function dinghy(m: Brush, hull: Hull, color: number) {
@@ -352,7 +370,6 @@ const TRIMS: Trim[] = [
 export function boat(color: number, hull: number) {
   const m = model(1, true), lines = lofted(LINES[hull]!);
   shell(m, lines, color, TRIMS[hull]!);
-  rod(m);
   if (hull < 4) tyres(m, lines);
   if (hull === 0) dinghy(m, lines, color);
   else [cutter, trawler, icebreaker, leviathan][hull - 1]!(m, color, lines);

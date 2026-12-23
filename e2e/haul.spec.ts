@@ -5,6 +5,7 @@ import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
 import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
 import { FALL, FLIGHT, FULL } from '../src/core/hauldrift';
+import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -195,7 +196,7 @@ test('HAUL: cast under shooting stars and reel with Space, a friend can collect 
       return handle.jsonValue();
     }),
     expect(tile(a).locator('.haul-news')).toContainText('New!').then(() => shot(a, 'catch')),
-    aim(a, 'Reel', '.haul-gauge.on-star'),
+    aim(a, 'Reel', '.haul-gauge.sweet'),
   ]);
   const id = (await saved(a)).best.findIndex(n => !!n);
   expect((await saved(a)).gold).toContain(id);
@@ -1226,6 +1227,53 @@ test('HAUL: a skipper with nothing to do for twenty seconds settles down with a 
   await button(a, 'Cast').click();
   if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(0);
   if (heard) expect((await cocoa(a)).kettles).toBe(1);
+});
+
+test('HAUL: every pull brings the float nearer, and perfect ones in a row are counted until one is not', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  // She pulls in the bright middle until two in a row were perfect, over as many fish as it takes, and then beside it
+  // with a fish still on the line. All in the page, with the fight's clock held. A slow browser may miss the middle
+  // now and then, so every pull is judged by what it was worth.
+  const pulls = await a.page.evaluate(() => new Promise<{ power: number; chain: number; text: string }[]>(resolve => {
+    const w = window as unknown as { __daveHaulTug: () => { n: number; power: number; chain: number }; __daveHaulFight: (ms: number) => void };
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!, seen: { power: number; chain: number; text: string }[] = [];
+    let twice = false;
+    function turn() {
+      if (action.textContent === 'Cast') action.click();
+      if (action.textContent === 'Reel') {
+        w.__daveHaulFight(2000);
+        if (document.querySelector(twice ? '.haul-gauge.in-zone:not(.sweet)' : '.haul-gauge.sweet')) {
+          const { n } = w.__daveHaulTug();
+          action.click();
+          const { n: now, power, chain } = w.__daveHaulTug();
+          if (now > n) seen.push({ power, chain, text: document.querySelector('.haul-chain')!.textContent! });
+          if (twice && now > n && power === 1 && action.textContent === 'Reel' as string) { resolve(seen); return; }
+          twice ||= chain > 1;
+        }
+      }
+      requestAnimationFrame(turn);
+    }
+    turn();
+  }));
+  let row = 0;
+  for (const { power, chain, text } of pulls) {
+    row = power > 1 ? row + 1 : 0;
+    expect({ chain, text }).toEqual({ chain: row, text: row > 1 ? `×${row}` : '' });
+  }
+  expect(pulls.map(pull => pull.text)).toContain('×2');
+  expect(row).toBe(0);
+  // The float has come in as far as the fish has.
+  const line = tile(a).locator('.haul-pips[aria-label="Your pulls"]');
+  const [made, all] = await Promise.all(['aria-valuenow', 'aria-valuemax'].map(name => line.getAttribute(name).then(Number)));
+  expect(made).toBeGreaterThan(0);
+  const out = () => a.page.evaluate(() => (window as unknown as { __daveHaulTug: () => { out: number | null } }).__daveHaulTug().out);
+  if (await out() !== null) await expect.poll(out).toBeCloseTo(reach(made! / all!), 2);
 });
 
 test('HAUL: now and then something bigger swallows the fish at the line: a new fight begins, a friend is told, both fish come aboard, and a run outlives a line that snaps on it', async ({ crowd }) => {

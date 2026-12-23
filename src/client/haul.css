@@ -247,7 +247,17 @@
 .haul-stars .lit { filter: drop-shadow(0 0 3px #ffd660); }
 .haul-gauge.spent .haul-zone { opacity: .24; }
 .haul-gauge.in-zone .haul-marker { background: white; box-shadow: 0 0 10px 4px #baff81; }
-.haul-gauge.on-star .haul-marker { background: #fff; box-shadow: 0 0 11px 5px #ffcd25; }
+.haul-gauge.sweet .haul-marker { background: #fff; box-shadow: 0 0 11px 5px #ffcd25; }
+/* A ring where the pull was made: red for a miss, green for a good one, and rays of gold for a perfect one. */
+.haul-stamp { --c: #a9ffc4; position: absolute; top: 50%; width: 34px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  opacity: 0; pointer-events: none; background: radial-gradient(closest-side, transparent 62%, var(--c) 68% 92%, transparent); }
+.haul-stamp[data-power="0"] { --c: #ff5f45; }
+.haul-stamp:is([data-power="2"], [data-power="3"]) { --c: #ffdb4d; width: 58px;
+  background: repeating-conic-gradient(var(--c) 0 9deg, transparent 13deg 32deg, var(--c) 36deg); mask: radial-gradient(closest-side, transparent 34%, #000 38% 70%, transparent); }
+.haul-stamp[data-power="3"] { width: 84px; }
+.haul-chain { position: absolute; right: -6px; top: -24px; rotate: 7deg; pointer-events: none; color: #ffe04a;
+  font: 900 calc(19px + 1.1px * var(--n, 2))/1 system-ui; text-shadow: 0 2px 0 #7a3200, 0 0 7px #ff8a1f; }
+.haul-chain:empty { display: none; }
 .haul-gauge.surge { background: repeating-linear-gradient(120deg,#7a1932 0 6px,#a62c39 6px 12px); border-color: #ff9772; }
 .haul-gauge.surge .haul-zone { background: #ffbd23; border-color: #fffbd4; box-shadow: 0 0 9px #ffcb42; }
 .haul-gauge.surge .haul-zone::before { width: 10px; height: 10px; position: absolute; top: -11px; left: 50%;

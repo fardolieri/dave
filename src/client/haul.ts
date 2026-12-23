@@ -7,6 +7,7 @@ import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onR
 import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, worth, type Deed } from '../core/haulday';
 import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry } from '../core/haulderby';
 import { DRIFTERS, drifterAt, FALL, FLIGHT, FULL, pilewatch, toppled, toss, type Pile } from '../core/hauldrift';
+import { climb } from '../core/haulfeel';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
@@ -190,7 +191,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const controls = el('div', 'haul-controls');
   const gauge = el('div', 'haul-gauge');
   const zone = el('div', 'haul-zone'), marker = el('div', 'haul-marker');
-  gauge.append(zone, marker);
+  // What a pull leaves on the gauge, where it was made, and how many perfect ones there have been in a row.
+  const stamp = el('div', 'haul-stamp'), chained = el('b', 'haul-chain');
+  gauge.append(zone, stamp, marker, chained);
   const effortBar = el('div', 'haul-effort');
   const progressBar = el('span', 'haul-pips'), countdown = el('span', 'haul-clock');
   const hint = el('span', 'haul-hint');
@@ -284,6 +287,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let towing = false, stroke = '', towStart = 0, mend = 0;
   let line = fight(0, 0), painted = line.meter(0, s, false);
   let perfectPulls = 0;
+  // The last pull, for the scene to feel (core/haulfeel.ts), and the perfect ones in a row, from one fish to the next.
+  let tug = { n: 0, at: -Infinity, power: 0 }, chain = 0;
   // My entry in the derby that is on or was the last one, the standings as this screen knows them, a result still to be
   // told, who was ahead a moment ago and whose head the crown is over.
   let race: Entry | null = null, cups = local.read('haulCups'), second = 0, ahead: string | undefined, crowned: string | undefined;
@@ -867,8 +872,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     } else {
       // Judge the marker the player actually saw, unless the page has been asleep.
       const before = line.stars;
-      const n = line.strike(now - paintedAt < 100 ? painted : aim(now));
+      const hit = now - paintedAt < 100 ? painted : aim(now);
+      const n = line.strike(hit);
       catches.pull();
+      // Of the whole fish, how much was in before this pull.
+      const done = cast ? 1 - cast.left / line.max : mine() / LIMIT;
+      felt(n, hit.position, cast ? line.max - cast.left : mine());
       if (!n) {
         stroke = 'Strained!';
         if (lives() <= 0) {
@@ -886,9 +895,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (perfect) perfectPulls++;
       stroke = n === 3 ? 'Counter +3' : perfect ? 'Perfect!' : 'Nice!';
       // Climb the same scale as the landing tune as the line comes in.
-      const pulled = cast ? line.max - cast.left : mine();
-      const semitones = [0, 2, 4, 7, 9][Math.min(4, pulled)]!;
-      play(n === 3 ? 'counter' : perfect ? 'perfect' : 'reel', 2 ** (semitones / 12));
+      play(n === 3 ? 'counter' : perfect ? 'perfect' : 'reel', climb(done));
       if (cast) {
         if (line.stars === 2 && before < 2) {
           cast.prize.gold = true;
@@ -915,6 +922,29 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     hud();
   }
 
+  // Let a pull be seen: a mark where it was made, and the green, the button and the pips it filled jump. A miss shakes
+  // the gauge. With reduced motion the words, the pips and the count tell it alone.
+  function felt(n: number, where: number, pulled: number) {
+    tug = { n: tug.n + 1, at: performance.now(), power: n };
+    chain = n > 1 ? chain + 1 : 0;
+    label(chained, chain > 1 ? `×${chain}` : '');
+    chained.style.setProperty('--n', String(Math.min(chain, 10)));
+    if (still) return;
+    stamp.style.left = `${where * 100}%`;
+    stamp.dataset['power'] = String(n);
+    stamp.animate([{ opacity: 1, scale: .4 }, { opacity: 1, scale: 1.1, offset: .3 }, { opacity: 0, scale: 1.5 }], { duration: 300 + 130 * n, easing: 'ease-out' });
+    if (!n) {
+      gauge.animate([0, -6, 5, -4, 2, 0].map(x => ({ translate: `${x}px 0`, borderColor: '#ff6a4d' })), 280);
+      hearts.animate([{ scale: 1.9 }, { scale: 1 }], { duration: 320, easing: 'ease-out' });
+      return;
+    }
+    zone.animate([{ scale: `1 ${1.3 + .3 * n}`, opacity: 1, filter: 'brightness(1.5)' }, { scale: '1 1', opacity: 1, filter: 'none' }], { duration: 260, easing: 'ease-out' });
+    action.animate([{ scale: .93 }, { scale: 1 + .02 * n }, { scale: 1 }], { duration: 230, easing: 'ease-out' });
+    if (chain > 1) chained.animate([{ scale: 1.9 }, { scale: 1 }], { duration: 340, easing: 'cubic-bezier(.3,1.7,.5,1)' });
+    [...progressBar.children].slice(pulled, pulled + n).forEach((pip, i) =>
+      pip.animate([{ scale: '2.4 1.7', filter: 'brightness(1.6)' }, { scale: '1 1', filter: 'none' }], { duration: 330, delay: 55 * i, easing: 'ease-out' }));
+  }
+
   // Something bigger has the fish that was as good as aboard: a new fight, with a new line and all its time.
   const chance = () => exposeHooks ? (window as { __daveHaulGulp?: number }).__daveHaulGulp ?? 1 : Math.random();
   function gulp(prize: Prize, now: number) {
@@ -933,6 +963,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // A salvage line that snaps loses no fish, and a run does not end with a fish that was as good as aboard.
     const spared = cast?.inside.length ?? 0;
     const lost = cast && !spared ? streak : 0;
+    chain = 0;
+    label(chained, '');
     if (cast && !spared) streak = owed = 0;
     cast = null;
     again = performance.now() + 900;
@@ -1436,7 +1468,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       zone.style.left = `${painted.center * 100}%`;
       zone.style.setProperty('--sweet', `${40 * odds.sweet}%`);
       gauge.classList.toggle('spent', !painted.ready);
-      gauge.classList.toggle('on-star', starlit && painted.ready && painted.perfect);
+      gauge.classList.toggle('sweet', painted.ready && painted.perfect);
       gauge.classList.toggle('in-zone', painted.ready && Math.abs(painted.position - painted.center) < painted.width / 2);
       label(hearts, '♥'.repeat(Math.max(1, lives())));
       hearts.classList.toggle('strained', !!line.misses);
@@ -1568,6 +1600,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
+      tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1 },
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -1589,6 +1622,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulFight: (ms?: number) => { heldFight = ms; },
     __daveHaulDread: () => ({ level: fear, beats: cast?.beats ?? 0 }),
     __daveHaulHearts: () => thumps,
+    // The last pull, the perfect ones in a row, and how far out the float is in the scene (null without one).
+    __daveHaulTug: () => ({ n: tug.n, power: tug.power, chain, out: view?.out() ?? null }),
     __daveHaulRuns: () => view?.runs() ?? null,
     // Who has cheered my latest landing, and whose catch I could cheer now.
     __daveHaulCheers: () => ({ fans: [...fans].map(key => faceOf(key).name), can: catches.cheerable(performance.now())?.key ?? null }),

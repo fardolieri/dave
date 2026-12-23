@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import * as T from 'three';
 import { SPECIES } from '../src/core/haul';
-import { boat } from '../src/client/haulboats';
+import { boat, rod } from '../src/client/haulboats';
 import { duckBoat, skywhale, specimen } from '../src/client/haulmodels';
 import { drifter, gift } from '../src/client/hauldrift';
 import { DRIFTERS } from '../src/core/hauldrift';
@@ -45,6 +45,27 @@ it('every boat, skipper and deckhand can be drawn, and so can the duck and the s
   check('duck', duckBoat(0x35b8ff).group, 4500, 4);
   check('sky whale', skywhale().mesh, 5000, 12);
 }, 60000);
+
+it('a rod bends down to whatever pulls on it and springs back, with the end of the line on its tip all the while', () => {
+  const { mesh, tip, bend } = rod(), at = mesh.geometry.getAttribute('position');
+  check('rod', mesh, 700, 2.4);
+  const spots = () => Array.from({ length: at.count }, (_, i) => new T.Vector3().fromBufferAttribute(at, i));
+  const straight = spots(), start = tip.clone();
+  let low = Infinity;
+  for (const drag of [-.4, 0, .4, .8, 1.5]) {
+    bend(drag);
+    const now = spots();
+    expect(Math.min(...now.map(p => p.distanceTo(tip)))).toBeLessThan(.03);
+    // The reel and what holds the rod stay where they are.
+    now.forEach((p, i) => { if (straight[i]!.y < 1) expect(p.distanceTo(straight[i]!)).toBeLessThan(.02); });
+    expect(tip.y).toBeLessThan(low);
+    low = tip.y;
+  }
+  expect(low).toBeGreaterThan(1);
+  bend(0);
+  expect(tip.distanceTo(start)).toBeCloseTo(0);
+  spots().forEach((p, i) => expect(p.distanceTo(straight[i]!)).toBeCloseTo(0));
+});
 
 it('everybody who drifts by can be drawn, and whatever they toss', () => {
   DRIFTERS.forEach(({ name, gift: tossed }, kind) => {
