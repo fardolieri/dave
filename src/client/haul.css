@@ -34,6 +34,12 @@
 .haul .haul-cheer { color: #ff5d7d; background: #fff1f4; border-color: white; }
 .haul-cheers { position: absolute; left: 50%; top: 45%; translate: -50% 0; width: max-content; max-width: 92%; pointer-events: none; padding: 4px 12px; border-radius: 18px;
   background: #5a1230e0; color: #ffe3ea; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.haul .haul-day { left: 52px; }
+.haul-shells { display: grid; justify-items: center; gap: 4px; width: min(100%, 410px); padding: 0 13px 10px; background: #092639f7; }
+.haul-shell { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 13px; border-radius: 18px; background: #5b2f56ee;
+  border: 1px solid #ffb9ab; color: #ffeae0; font-size: 13px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.haul-shell .haul-icon { width: 18px; height: 18px; }
+@media (prefers-reduced-motion: no-preference) { .haul-shell { animation: haul-discover 420ms ease-out; } }
 .haul .haul-horn.answer { color: #162e4b; background: var(--foam); border-color: white; }
 .haul .haul-horn:disabled { opacity: .8; }
 .haul-horn:disabled::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
@@ -56,7 +62,8 @@
 .haul-news.discovery strong { color: #fffce5; }
 .haul-news em { display: flex; align-items: center; justify-content: center; gap: 4px; background: linear-gradient(#fff0a5,#ffc431); color: #553215;
   font: 950 12px/1 system-ui; text-transform: uppercase; letter-spacing: 1px; padding: 4px 10px; margin: -20px auto 3px; border-radius: 12px; transform: rotate(-3deg); }
-.haul-news em .haul-icon { margin: 0; }
+.haul-news em .haul-icon, .haul-news .haul-shell .haul-icon { margin: 0; }
+.haul-news .haul-shell { width: fit-content; margin: 5px auto 1px; }
 .haul-bottom { display: grid; width: min(94%, 355px); bottom: 17px; gap: 9px; }
 .haul-hint, .haul-friend { margin: auto; max-width: 100%; font-size: 13px; background: #06263bde; padding: 4px 11px; border-radius: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .haul-friend { top: 37%; width: max-content; max-width: 94%; }
@@ -94,6 +101,17 @@
 .haul .haul-row.unseen { position: relative; border-color: var(--gold); background: #265462; }
 .haul-row strong { color: var(--gold); white-space: nowrap; }
 .haul-row small { margin-top: 4px; }
+/* The page of the day: its weather, the charms to choose from, and lines that only tell. */
+.haul-body .haul-weather { color: #fff6db; font-size: 15px; margin-top: 0; }
+.haul .haul-row.haul-card { border-color: #d9a4ff; background: linear-gradient(120deg,#46306f,#1d3d63); }
+.haul-line { display: flex; align-items: center; gap: 9px; padding: 6px 4px; border-bottom: 1px solid #ffffff14; font-weight: 750; }
+.haul-line > span { flex: 1; min-width: 0; }
+.haul-line b { font-weight: 750; }
+.haul-line .haul-icon { width: 20px; height: 20px; }
+.haul-line strong { color: var(--gold); white-space: nowrap; }
+.haul-line:not(.done) > .haul-icon:has(+ span + strong:not(:empty)) { opacity: .55; }
+.haul-line.done b { color: var(--foam); }
+.haul-line small:empty { display: none; }
 .haul .haul-row:disabled { opacity: 1; background: #0e3245; box-shadow: none; border-color: transparent; }
 .haul .haul-row:disabled strong { color: #b4c7cf; }
 .haul-unknown { text-align: center; color: #87c2c9; background: #ffffff0a; border-radius: 8px; margin: 4px 0; padding: 4px; }
@@ -150,6 +168,7 @@
   .haul .haul-beacon { top: 3px; min-height: 36px; font-size: 12px; padding: 3px 8px; }
   .haul:has(.haul-beacon:not([hidden])) .haul-chart { display: none; }
   .haul-bottom { bottom: 5px; width: min(96%, 360px); }
+  .haul-news .haul-shell { display: none; }
   .haul .haul-controls button { min-height: 35px; padding: 4px 2px; }
   .haul-gauge { height: 13px; }
   .haul .haul-news { top: 49px; padding: 2px 6px; }
@@ -210,7 +229,7 @@
 @keyframes haul-glow { to { filter: brightness(1.32); } }
 
 .haul-zone { position: absolute; translate: -50% 0; border-radius: 6px; }
-.haul-zone::before { content: ''; display: block; width: 40%; height: 100%; margin: auto; background: #e6ff85; }
+.haul-zone::before { content: ''; display: block; width: var(--sweet, 40%); height: 100%; margin: auto; background: #e6ff85; }
 .haul-zone.starlit::before { background: #ffda47; box-shadow: inset 0 0 0 2px #fff3a7, 0 0 8px #fff38f; }
 .haul .haul-action.starlit { color: #fff5bd; background: linear-gradient(#7444ca,#331c73); box-shadow: 0 3px 0 #211340, 0 0 16px #ed9eff; }
 .haul-stars { position: absolute; top: -9px; left: -4px; display: flex; padding: 2px 4px; background: #2b165f;

@@ -136,6 +136,17 @@ One tower, from the stakes closing to its fall or its top. A match of Clink is t
 **HAUL**:
 A fishing game that goes on as friends come and go. Each friend has their own boat and logbook, kept by this browser. They can fish alone or help one another bring up something too heavy for one boat.
 
+**Voyage** (in HAUL):
+One day of it, from four in the morning UTC to the next, under a weather that is the same for everyone. It starts in a dinghy without a coin. Boat, gear, coins and charms end with it. The logbook, the rank, the outfits, the Atlas and the shells stay.
+_Avoid_: Run (that is catches in a row), season
+
+**Charm** (in HAUL):
+What a skipper picks from three cards in the morning and with every new boat: it changes how that one voyage plays or pays.
+
+**Notice** (in HAUL):
+One of the day's five tasks, the same for everyone. Each brings a **shell**, which stays and is never spent: with enough of them come new charms and better mornings, for good.
+_Avoid_: Quest, mission
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

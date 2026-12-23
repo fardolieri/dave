@@ -101,6 +101,8 @@ function meteors(scene: T.Scene) {
 
 const noise = `
   uniform float t, night, storm, dusk, glow, flash;
+  // The colour of the day's weather, by daylight.
+  uniform vec3 hue;
   float hash(vec2 p) {
     vec3 a = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
     a += dot(a,a.yzx+33.33);
@@ -117,7 +119,7 @@ export function seascape(scene: T.Scene, software: boolean) {
   const streaks = meteors(scene);
   const procession = lanterns(scene, software);
   const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 }, glow: { value: 0 },
-    flash: { value: 0 }, beast: { value: new T.Vector4() },
+    flash: { value: 0 }, hue: { value: new T.Vector3(1, 1, 1) }, beast: { value: new T.Vector4() },
     tint: { value: new T.Color() }, sun: { value: new T.Vector3() }, wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: u,
@@ -149,6 +151,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       float cloud = noise2(q)+.45*noise2(q*2.7)+.16*noise2(q*6.);
       vec3 fluff = mix(vec3(1.,.99,.91),vec3(1.,.65,.53),dusk);
       col = mix(col,fluff,smoothstep(.83,.94,cloud)*.68*(1.-night)*smoothstep(.01,.055,y));
+      col *= mix(hue,vec3(1.),night*.6);
       col = mix(col, mix(vec3(.34,.52,.62),vec3(.08,.12,.24),cloud*.68+y),storm*.92);
       // Lightning inside the cloud deck, brightest low over the water.
       col += flash*vec3(.5,.58,.78)*(.3+.7*cloud)*(1.-smoothstep(.0,.5,y));
@@ -211,6 +214,7 @@ export function seascape(scene: T.Scene, software: boolean) {
         float band=.07*sin(p.x*1.1+t*.18)+.16*b;
         col+=vec3(.07,.38,.28)*night*depth*smoothstep(.04,.21,band);
         col+=glow*vec3(.33,.09,.63)*smoothstep(.48,.72,crest);
+        col*=mix(hue,vec3(1.),night*.6);
         col=mix(col,mix(vec3(.67,.86,.92),vec3(.14,.23,.38),max(night,storm)),smoothstep(27.,93.,dist));
         gl_FragColor=vec4(col,1.);
       }`,
@@ -298,7 +302,7 @@ export function seascape(scene: T.Scene, software: boolean) {
     wakes: u.wakes.value,
     // Where the boss circles: x, z, its size and its heading. No size, no shadow.
     beast: u.beast.value,
-    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, flash = 0) {
+    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0) {
       const glow = u.glow.value = procession(lights, aspect);
       streaks(starfall, aspect);
       const leap = t % 48;
@@ -327,7 +331,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       const sun = sunAt(t);
       const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
       const night = Math.max(glow, eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
-      u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash;
+      u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash; u.hue.value.set(...hue);
       u.storm.value += (Number(storm) - u.storm.value) * 0.075;
       if (glow) u.storm.value = Math.min(u.storm.value, 1 - glow);
       u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();

@@ -17,6 +17,9 @@ const shapes = {
   wreck: '<path fill="#ffb34e" d="M2 10h20v10H2zM2 10Q2 4 6 4h12q4 0 4 6z"/><path d="M6 4v16M18 4v16"/><rect fill="#fff4be" x="10" y="9" width="4" height="5" rx="1"/>',
   boost: '<path fill="#fff3ad" stroke="none" d="M2 9l10-7 10 7v5l-10-7-10 7zM2 17l10-7 10 7v5l-10-7-10 7z"/>',
   flame: `<path fill="#ff7a1a" stroke="none" d="${FLAME[0]}"/><path fill="#ffd34d" stroke="none" d="${FLAME[1]}"/>`,
+  sun: '<path stroke="#ffd257" d="M12 1.5v3M3.5 5l2 2M20.5 5l-2 2M1 13h3M20 13h3"/><path fill="#ffc531" stroke="#fff0b0" d="M5.5 15a6.5 6.5 0 0 1 13 0z"/><path stroke="#6ff0e4" d="M2 18.5q2.5-2 5 0t5 0 5 0 5 0M5 22q2-1.5 3.5 0t3.5 0 3.5 0 3.5 0"/>',
+  shell: '<path fill="#ffb3a3" stroke="#fff1e6" d="M12 3C6 3 2 8 2 13q4 2 7 7h6q3-5 7-7c0-5-4-10-10-10z"/><path stroke="#c4604f" stroke-width="1.5" d="M12 5v14M7.5 6.5 10 19M16.5 6.5 14 19M4.5 11l5 8M19.5 11l-5 8"/>',
+  charm: '<path stroke="#ffe7a0" d="M12 1v5"/><path fill="#c77dff" stroke="#f5e1ff" d="M12 6l6 6-6 11-6-11z"/><path stroke="#f5e1ff" stroke-width="1.2" d="M6 12h12M12 6l-2.5 6L12 23l2.5-11z"/>',
   star: '<path fill="#ffda55" d="m12 1 3.1 7 7.5.8-5.6 5.3 1.5 7.5-6.5-3.8-6.5 3.8L7 14.1 1.4 8.8 9 8z"/>',
 };
 export function icon(shape: keyof typeof shapes) {

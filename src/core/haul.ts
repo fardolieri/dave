@@ -6,39 +6,47 @@ import { isWho } from './rounds';
 
 export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage', 'Guardians', ...SEAS.map(s => s[0]), 'Titans', 'Titans'];
 export const BOATS = ['Dinghy', 'Cutter', 'Trawler', 'Icebreaker', 'Leviathan'];
+// Priced for one day (core/haulday.ts): a boat costs well more than the guardian before it pays, so the climb from the
+// dinghy to the Leviathan takes a good angler about half an hour.
 export const GEAR = {
-  hull: { name: 'Boat', cost: [90, 460, 2100, 9600] },
-  net: { name: 'Nets', cost: [35, 115, 320, 780, 1800, 4400, 10500, 24000] },
-  reel: { name: 'Reel', cost: [60, 180, 540, 1620, 4860, 14580] },
-  luck: { name: 'Lure', cost: [70, 220, 680, 2040, 6120, 18360] },
+  hull: { name: 'Boat', cost: [600, 13000, 190000, 2000000] },
+  net: { name: 'Nets', cost: [50, 250, 1500, 9000, 50000, 250000, 1000000, 4000000] },
+  reel: { name: 'Reel', cost: [100, 900, 8000, 70000, 600000, 5000000] },
+  luck: { name: 'Lure', cost: [150, 1400, 12000, 100000, 900000, 8000000] },
 };
 export type Gear = keyof typeof GEAR;
-export const income = (s: Skipper) => [0, 6, 18, 36, 72, 144, 276, 498, 900][s.net]!;
+export const income = (s: Skipper) => [0, 10, 40, 200, 1200, 6000, 25000, 80000, 250000][s.net]!;
 export const zoneWidth = (s: Skipper, boosted = false) => 0.31 + 0.024 * s.reel + (boosted ? 0.14 : 0);
 
-// Gold, gifts and coin income cannot buy the right to sail. Show exactly what the next hull needs.
+// Gold, gifts, coin income and an old logbook cannot buy the right to sail: the next hull asks for this voyage's catches.
 export function chart(s: Skipper) {
-  const found = s.best.slice(5 * s.hull, 5 * s.hull + 5).filter(Boolean).length;
+  const found = new Set(s.today.filter(id => depthOf(id) === s.hull)).size;
   const need = [2, 3, 3, 4, 0][s.hull]!;
-  const guardian = !!s.best[30 + s.hull];
+  const guardian = s.today.includes(30 + s.hull);
   return { found, need, guardian, ready: found >= need && guardian };
 }
 
 // Pay whole ten-second ticks. The hold fills after two hours away. Save the cursor with the payout so leaving
-// between ticks loses nothing, and settle at the old rate before fitting a new net.
-export function collect(s: Skipper, now: number): number {
+// between ticks loses nothing, and settle at the old rate before fitting a new net. `times`: what the day and a charm
+// make of the nets (core/haulday.ts).
+export function collect(s: Skipper, now: number, times = 1): number {
   if (!s.paid || now < s.paid) s.paid = now;
   const ticks = Math.floor((now - s.paid) / 10000);
   s.paid += ticks * 10000;
-  const pay = Math.floor(Math.min(720, ticks) * income(s) / 6);
+  const pay = Math.floor(Math.min(720, ticks) * income(s) * times / 6);
   s.coins += pay;
   return pay;
 }
 
-export function buy(s: Skipper, part: Gear, now: number): boolean {
-  collect(s, now);
-  if (part === 'hull' && !chart(s).ready) return false;
+// What the next one costs, undefined past the last.
+export function price(s: Skipper, part: Gear, times = 1): number | undefined {
   const cost = GEAR[part].cost[s[part]];
+  return cost === undefined ? undefined : Math.ceil(cost * times);
+}
+export function buy(s: Skipper, part: Gear, now: number, { cost: times = 1, nets = 1 } = {}): boolean {
+  collect(s, now, nets);
+  if (part === 'hull' && !chart(s).ready) return false;
+  const cost = price(s, part, times);
   if (cost === undefined || cost > s.coins) return false;
   s.coins -= cost;
   s[part]++;
@@ -69,10 +77,10 @@ export type Prize = { id: number; weight: number; gold: boolean };
 // The catches worth a fuss: counted up on the banner, and danced to on every screen that sees them land.
 export const jackpot = (p: { id: number; gold: boolean }) => p.gold || bossFish(p.id) || p.id % 5 >= 2;
 
-// What a skipper can wear, in the order it is earned: two from the start, one more with every boat,
+// What a skipper can wear, in the order it is earned: two from the start, one more with every boat ever sailed (`top`),
 // and the last for the whole Atlas. Before anyone chooses, their key picks one of the first two.
 export const OUTFITS = ['Sou’wester', 'Party hat', 'Captain', 'Disco', 'Diva', 'Royal', 'Legend'];
-export const wardrobe = (s: Skipper, atlasDone: boolean) => 2 + s.hull + (atlasDone && s.hull === 4 ? 1 : 0);
+export const wardrobe = (top: number, atlasDone: boolean) => 2 + top + (atlasDone && top === 4 ? 1 : 0);
 export function outfitOf(key: string, choice: number | null | undefined, open = OUTFITS.length) {
   if (choice !== null && choice !== undefined && choice < open) return choice;
   let sum = 0;
@@ -92,10 +100,10 @@ export function companion(s: Skipper, choice: number | null) {
 export const RARITY = ['Common', 'Unusual', 'Rare', 'Epic', 'Mythic'];
 export const depthOf = (id: number) => Math.floor(id / 5);
 
-export function hook(depth: number, luck: number, random: () => number): Prize {
+export function hook(depth: number, luck: number, random: () => number, gold = 0): Prize {
   const roll = random() ** (1 + luck * 0.12);
   const id = depth * 5 + (roll < 0.018 ? 4 : roll < 0.085 ? 3 : roll < 0.25 ? 2 : roll < 0.54 ? 1 : 0);
-  return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 };
+  return { id, weight: Math.ceil(SPECIES[id]![3] * (0.55 + random() ** 2 * 1.65)), gold: random() < 0.025 + luck * 0.008 + gold };
 }
 
 // A skipper can venture one water beyond what the boat is built for (-1: there is none, the Atlas lies beyond the
@@ -116,6 +124,7 @@ export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1)
   s.coins += pay;
   s.landed++;
   s.best[id] = Math.max(s.best[id] ?? 0, weight);
+  if (!s.today.includes(id)) s.today.push(id);
   if (gold && !s.gold.includes(id)) s.gold.push(id);
   return pay;
 }
@@ -125,7 +134,7 @@ export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1)
 // fifth, tenth, fifteenth. A lost fish ends the run. A wreck raised with the crew is no catch of one's own: it
 // neither counts nor ends a run, and is paid as ever.
 export const HOT = 10;
-export const heat = (run: number) => 1 + .05 * Math.min(HOT, Math.max(0, run));
+export const heat = (run: number, step = .05) => 1 + step * Math.min(HOT, Math.max(0, run));
 export const gilds = (run: number) => run % 5 === 4;
 
 // A fish gets away 15 s after the bite. The last five of them, and a line that has strained once, are the fight's
@@ -224,13 +233,15 @@ export function skylight() {
 }
 
 // Each sweep has one sweet spot. Keep moving the target, with narrower, faster runs in deeper water.
-export function fight(id: number, seed: number, starfall = false) {
+// `pace` and `sweet` are the day's (core/haulday.ts): the needle's speed, but never a boss's, and how much of the zone is
+// its bright middle.
+export function fight(id: number, seed: number, starfall = false, { pace = 1, sweet = 1 } = {}) {
   const boss = bossFish(id), depth = id >= FIRST ? 4 : boss ? id % 5 : depthOf(id);
   let last = -1, misses = 0, stars = 0;
   const starlit = starfall && (id < 25 || (id >= FIRST && !boss));
   const max = effort(id);
   function meter(seconds: number, s: Skipper, boosted: boolean) {
-    const { phase, leap } = sweep(id, seconds);
+    const { phase, leap } = sweep(id, boss ? seconds : seconds * pace);
     const lap = Math.floor(phase);
     const pattern = id >= FIRST ? id % 3 : 0;
     const center = 0.5 + (pattern === 1 ? .24 * Math.sin(seed + lap * 4.7 + phase * .8) :
@@ -238,7 +249,7 @@ export function fight(id: number, seed: number, starfall = false) {
     const surge = leap !== null;
     const width = surge ? zoneWidth(s, boosted) * 0.24 : zoneWidth(s, boosted) - depth * 0.023 - (boss ? 0.07 : 0);
     const position = needle(phase);
-    return { lap, position, center, width, surge, ready: lap !== last, perfect: Math.abs(position - center) <= width * 0.2 };
+    return { lap, position, center, width, surge, ready: lap !== last, perfect: Math.abs(position - center) <= width * 0.2 * sweet };
   }
   function pull(m: ReturnType<typeof meter>) {
     if (!m.ready || last === m.lap) { misses++; return 0; }
@@ -327,6 +338,8 @@ export type BoatFrame = {
   // The friend's landing this boat cheers: who (`whoOf`), and which by that friend's own count. Sent for a few
   // seconds after the press.
   cheer?: { to: string; landing: number };
+  // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
+  sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
   tide: number; pulls: [string, number][];
 };
@@ -369,6 +382,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   // Nor is a run it cannot read: the boat sails on without its flame.
   if (!between(f.run, 2, 9999)) delete f.run;
   if (!between(f.rank, 1, 9999)) delete f.rank;
+  if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
+    && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.
   if (f.cheer !== undefined && !(f.cheer && isWho(f.cheer.to) && between(f.cheer.landing, 1, Number.MAX_SAFE_INTEGER))) delete f.cheer;
   if (f.honk !== undefined && !between(f.honk, 0, Number.MAX_SAFE_INTEGER)) return null;

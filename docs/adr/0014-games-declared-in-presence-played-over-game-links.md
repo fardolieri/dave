@@ -121,3 +121,15 @@ players trust each other.
 The boat, logbook and the last 64 tides paid live under a new key in this browser. A friend's displayed catch can go
 in my logbook as a gift, with no sale or record for me. Nets earn for up to two hours away by this device's clock,
 settled when the game next runs. No game state or timer on the server.
+
+**A voyage a day (2026-12-23).** Once somebody had every boat there was nothing left to come back for. So the climb from
+the dinghy to the last boat now takes a day's sitting (about half an hour) and starts over with the next day, and what a
+skipper has found, earned or worn stays. The day's weather, notices and the cards a skipper is dealt all follow from the
+day's number (`src/core/haulday.ts`): friends sail the same day with no message and no server. What each has hauled goes
+along with the boat, and a browser remembers the friends it met that day. The day turns for a skipper when they open the
+game or set sail for it, never in the middle of a catch. As with everything else in HAUL, a player who sets their clock
+forward fools only themselves.
+
+The skipper lives under a third key, `haulSkipper`. It is made once out of the one before, `haulExpedition`: logbook, rank,
+gifts and beta star come along, the biggest boat sailed brings its outfit and a shell for each step to it, and the boat,
+the gear and the coins stay behind. Nothing writes to the old key any more, so a rollback finds the old boat in it.

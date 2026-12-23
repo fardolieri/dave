@@ -22,17 +22,19 @@ describe('HAUL', () => {
   it('settles whole ticks once at the old rate, with a two hour hold even over a reload or a clock reset', () => {
     const s = parseSkipper(null);
     const start = 12345678;
-    s.coins = 35;
+    s.coins = 50;
     expect(buy(s, 'net', start)).toBe(true);
-    expect(collect(s, start + 59999)).toBe(5);
+    expect(collect(s, start + 59999)).toBe(8);
     expect(collect(s, start + 60000)).toBe(1);
     expect(collect(s, start + 60000)).toBe(0);
-    expect(buy(s, 'net', start + 1150000)).toBe(true);
-    expect(s.coins).toBe(0);
+    // Paid out of what the first net brought in the meantime, and not a coin of it at the second's rate.
+    expect(buy(s, 'net', start + 60000 + 1450000)).toBe(true);
+    expect(s.coins).toBe(8 + 1 + 241 - 250);
     const back = parseSkipper(JSON.stringify(s));
     expect(collect(back, start + 86400000)).toBe(income(back) * 120);
     expect(collect(back, start)).toBe(0);
-    expect(collect(back, start + 10000)).toBe(3);
+    expect(collect(back, start + 10000)).toBe(6);
+    expect(collect(back, start + 20000, 5)).toBe(33);
   });
 
   it('needs personal catches to sail, even with unlimited coins, and every boat is reachable solo', () => {
@@ -40,12 +42,16 @@ describe('HAUL', () => {
     s.coins = 100000;
     s.shared.push(0, 1, 2, 3);
     expect(buy(s, 'hull', 1)).toBe(false);
-    s.best = [1, 2];
     s.shared.push(30);
+    // Nor does the logbook of the days before: the boat asks for what this voyage landed.
+    s.best = [1, 2, 3, 4, 5];
+    s.best[30] = 6;
+    expect(chart(s)).toEqual({ found: 0, need: 2, guardian: false, ready: false });
     expect(buy(s, 'hull', 1)).toBe(false);
     s.coins = 0;
-    while (s.hull < 4 && s.landed < 100) {
-      land(s, hook(s.hull, 0, () => [0.6, 0.42, 0.2, 0.05][s.landed % 4]!), false);
+    while (s.hull < 4 && s.landed < 600) {
+      // Steady hands and no luck: never a mythic, no gear, no charm.
+      land(s, hook(s.hull, 0, () => [0.6, 0.42, 0.2, 0.05][s.landed % 4]!), true, heat(10));
       expect(chart(s).found).toBeGreaterThan(0);
       if (!chart(s).guardian) land(s, { id: 30 + s.hull, weight: 1500, gold: false }, false);
       buy(s, 'hull', 1);
@@ -53,7 +59,7 @@ describe('HAUL', () => {
     expect(s.hull).toBe(4);
     expect(s.coins).toBeGreaterThanOrEqual(0);
     for (const part of Object.keys(GEAR) as Gear[]) {
-      s.coins = 100000;
+      s.coins = 100000000;
       while (buy(s, part, 1)) expect(s[part]).toBeLessThanOrEqual(GEAR[part].cost.length);
       expect(s[part]).toBe(GEAR[part].cost.length);
     }
@@ -298,12 +304,10 @@ describe('HAUL', () => {
 });
 
 it('a skipper wears what the boat has earned, and a look nobody can draw costs no boat its place', () => {
-  const s = voyage(false);
-  expect(wardrobe(s, false)).toBe(2);
-  expect([1, 2, 3, 4].map(hull => wardrobe({ ...s, hull }, false))).toEqual([3, 4, 5, 6]);
+  expect([0, 1, 2, 3, 4].map(top => wardrobe(top, false))).toEqual([2, 3, 4, 5, 6]);
   // The last one is for the Atlas, which only the Leviathan sails.
-  expect(wardrobe({ ...s, hull: 4 }, true)).toBe(OUTFITS.length);
-  expect(wardrobe({ ...s, hull: 3 }, true)).toBe(5);
+  expect(wardrobe(4, true)).toBe(OUTFITS.length);
+  expect(wardrobe(3, true)).toBe(5);
   // Until someone chooses, the same key wears the same one of the first two on every screen.
   expect(outfitOf('abcdefghijk', null)).toBe(outfitOf('abcdefghijk', undefined, 2));
   expect(new Set(['abcdefghijk', 'abcdefghijl'].map(key => outfitOf(key, null)))).toEqual(new Set([0, 1]));
@@ -324,7 +328,7 @@ it('a skipper wears what the boat has earned, and a look nobody can draw costs n
 
 it('a run of catches pays more with every fish, hooks gold on every fifth cast and is told to friends', () => {
   // The first catch pays as ever, the eleventh half as much again, and no run pays more than that.
-  expect([0, 1, 2, 9, 10, 11, 500].map(heat)).toEqual([1, 1.05, 1.1, 1.45, 1.5, 1.5, 1.5]);
+  expect([0, 1, 2, 9, 10, 11, 500].map(run => heat(run))).toEqual([1, 1.05, 1.1, 1.45, 1.5, 1.5, 1.5]);
   expect(heat(-3)).toBe(1);
   const pay = (run: number) => land(voyage(false), { id: 4, weight: SPECIES[4]![3], gold: false }, false, heat(run));
   expect(pay(4) / pay(0)).toBeCloseTo(1.2, 2);

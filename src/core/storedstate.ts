@@ -14,7 +14,7 @@
  * worker's caches, which are named per build (client/sw.ts).
  */
 import { parseAtlas } from './haulatlas';
-import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage } from './haulsave';
+import { parseBuddy, parseOutfit, parseRun, parseSailor, parseSkipper, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
 import { parseContacts } from './names';
 import { normalisePicture } from './protocol';
@@ -59,8 +59,13 @@ export const LOCAL = {
     parse: parseAtlas,
     fixtures: { "2026-12-17, mid crossing": '{"route":12,"leg":2,"fish":4,"special":5,"forge":1,"sea":2}' },
   },
+  haulSkipper: {
+    about: 'My HAUL skipper since every day is a voyage of its own: the day’s boat, coins, charms and notices, and what stays of them (client/haul.ts).',
+    parse: parseSailor,
+    fixtures: { '2026-12-23, second voyage': '{"coins":1890,"hull":1,"net":2,"reel":1,"luck":0,"paid":1798012800000,"landed":57,"best":[12,30,0,0,14],"gold":[4],"shared":[1],"wrecks":["abcd1234/3"],"today":[0,1,30],"beta":true,"day":20810,"haul":4200,"charms":[2],"cards":[4,9,0],"done":[12,0,4,0,1],"dealt":false,"shells":6,"top":4,"log":[{"day":20809,"haul":812000,"hull":3,"shells":2}],"heard":[{"who":"abcd1234","name":"Bob","haul":9100,"hull":2}]}' },
+  },
   haulExpedition: {
-    about: 'My boat, earnings and discoveries in HAUL since the Atlas. Everyone started over with it (client/haul.ts).',
+    about: 'My boat, earnings and discoveries in HAUL from the Atlas to the daily voyages. The first of those starts from its logbook and rank; left as it was (client/haul.ts).',
     parse: parseVoyage,
     fixtures: { '2026-12-18, second boat': '{"beta":true,"coins":1890,"hull":1,"net":2,"reel":1,"luck":0,"paid":1797600000000,"landed":7,"best":[12,30,0,0,14],"gold":[4],"shared":[1],"wrecks":["abcd1234/3"]}' },
   },

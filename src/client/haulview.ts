@@ -19,6 +19,8 @@ export type Picture = {
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
   // The outfit being tried on in the wardrobe, which borrows the aquarium's tank.
   fitting: number | null;
+  // The colour of the day's weather (core/haulday.ts).
+  hue: readonly [number, number, number];
 };
 
 function dispose(root: T.Object3D) {
@@ -321,7 +323,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
-    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, flash);
+    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash);
     sea.beast.z = 0;
     bolt.mesh.visible = strike >= 0;
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
