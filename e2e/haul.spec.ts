@@ -3,6 +3,7 @@ import { course, FINISH, gateAt } from '../src/core/hauldive';
 import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
 import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
+import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
@@ -1305,4 +1306,77 @@ test('HAUL: now and then something bigger swallows the fish at the line: a new f
   }, undefined, { timeout: 20000 });
   await expect(tile(a).locator('.haul-news')).toContainText(/Line snapped.*With both fish · your run of 3 keeps/);
   await expect(tile(a).locator('.haul-run')).toBeVisible();
+});
+
+test('HAUL: a cleared crossing is fireworks on every screen, the same ones at the same time, and a new boat gets a salute', async ({ crowd, browserName }) => {
+  const a = await crowd.open('Alice');
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  // Alice has done everything on her first crossing but land its Titan. Bob can have his second boat.
+  await sail(a, { hull: 4, top: 4, reel: 6, best: [...Array(34).fill(0), 25000] });
+  await a.page.evaluate(() => localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 0, leg: 3, fish: 8, sea: 1 })));
+  await sail(b, { coins: 5000, best: SPECIES.map((_, i) => Number(i < 5 || i === 30)), today: [0, 1, 2, 3, 30] });
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // Both hold the room's clock, as a page that draws by software is late for most of what goes on in the sky.
+  const age = (ms: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), ms)));
+  type Show = { shows: { name: string; at: number; of: number }[]; open: number | null; booms: number };
+  const show = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulShow: () => Show }).__daveHaulShow());
+  await age(1000);
+  for (const f of [a, b]) expect((await show(f)).shows).toEqual([]);
+  const webgl = (await show(b)).open !== null;
+  if (browserName === 'chromium') await expect.poll(async () => (await a.hook<{ cues: string | null }>('playback')).cues, { message: 'the cues can sound' }).toMatch(/^(running|asleep)$/);
+  // The Titan has all the time in the world, and whenever the line snaps it is there to be challenged again. With no
+  // picture to draw meanwhile, a press is not late for the green it saw.
+  await a.page.evaluate(() => { document.querySelector<HTMLElement>('.haul-world')!.style.display = 'none'; });
+  await a.page.waitForFunction(() => {
+    const act = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (document.querySelector('.haul-news')!.textContent!.includes('Crossing 1 cleared')) return true;
+    if (act.textContent === 'Reel') (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000);
+    if (act.textContent === 'Challenge' || (act.textContent === 'Reel' && document.querySelector('.haul-gauge.in-zone'))) act.click();
+    return false;
+  }, undefined, { timeout: 60000 });
+  await a.page.evaluate(() => { document.querySelector<HTMLElement>('.haul-world')!.style.display = ''; });
+  // It begins when the banner has had its moment, at one time for both.
+  const at = 3400, crossing = { name: 'Alice', at, of: CROSSING };
+  for (const f of [a, b]) await expect.poll(async () => (await show(f)).shows).toEqual([crossing]);
+  const omen = (f: Friend) => tile(f).locator('.haul-omen');
+  await age(at + 2500);
+  await expect(omen(b)).toHaveText('Alice cleared a crossing!');
+  await expect(omen(b)).toHaveClass(/shown/);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice cleared a crossing!' })).toHaveCount(1);
+  // Alice has her banner, and needs nobody to tell her.
+  await expect(omen(a)).not.toHaveClass(/shown/);
+  // The finale: as many in the sky on both screens as the show says, and heard on both.
+  const heard = (await show(b)).booms;
+  await age(at + 18900);
+  const open = aloft([{ at, of: CROSSING }], (at + 18900) / 1000).filter(burst => burst.age >= 0).length;
+  expect(open).toBeGreaterThan(4);
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await show(f)).open).toBe(open);
+  if (browserName === 'chromium') await expect.poll(async () => (await show(b)).booms).toBeGreaterThan(heard);
+  await expect(omen(b)).not.toHaveClass(/shown/);
+  await Promise.all([shot(a, 'fireworks'), shot(b, 'fireworks-phone')]);
+  // Then the sky is as it was.
+  const end = Math.ceil(at + 1000 * lasts(crossing) + 1000);
+  await age(end);
+  for (const f of [a, b]) await expect.poll(() => show(f)).toMatchObject({ shows: [], ...webgl ? { open: 0 } : {} });
+  // Bob buys the Cutter. His salute waits until he is back on deck.
+  await button(b, 'Shipyard').tap();
+  await button(b, /Boat · 0/).tap();
+  await expect(tile(b).locator('.haul-body')).toContainText('Choose a charm for today');
+  expect((await show(b)).shows).toEqual([]);
+  await button(b, 'Back').tap();
+  const salute = { name: 'Bob', at: end + 300, of: BOAT };
+  for (const f of [a, b]) await expect.poll(async () => (await show(f)).shows).toEqual([salute]);
+  await age(salute.at + 3000);
+  await expect(omen(a)).toHaveText('Bob has a new boat!');
+  await expect(omen(a)).toHaveClass(/shown/);
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await show(f)).open).toBeGreaterThan(1);
+  await shot(a, 'salute');
 });

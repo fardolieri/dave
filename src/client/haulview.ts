@@ -9,6 +9,7 @@ import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
+import { fireworks, type Aloft } from './haulfireworks';
 import { bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 
@@ -21,6 +22,8 @@ export type Picture = {
   fitting: number | null;
   // The colour of the day's weather (core/haulday.ts).
   hue: readonly [number, number, number];
+  // The fireworks in the air (core/haulshow.ts), and how dark it is for them.
+  show: { flying: Aloft; dark: number };
 };
 
 function dispose(root: T.Object3D) {
@@ -193,7 +196,7 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0,
+  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
     cocoa: undefined as ReturnType<typeof cocoa> | undefined, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
@@ -212,6 +215,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 160);
   const sea = seascape(scene, software);
+  const rockets = fireworks(scene, software);
   const fleet = new Map<string, ReturnType<typeof launch>>();
   const { ball, finish } = model();
   for (let i = 0; i < 13; i++) {
@@ -310,7 +314,9 @@ export function harbour(canvas: HTMLCanvasElement) {
     // A boss on any line here is everyone's weather. A friend's is felt a little less.
     const fights = view.boats.map(v => v.challenge ? showdown(v.challenge.id, t - v.challenge.bite / 1000) : null);
     const dark = Math.max(0, ...fights.map(f => f?.dark ?? 0));
-    const { strike, flash } = light(fights, view.boats.map(v => v.challenge?.bite ?? 0), now / 1000, reduced || view.tank);
+    // Fireworks have the sky to themselves: with a storm's bolts among them it could flash more than is safe.
+    const { flying, dark: evening } = view.show;
+    const { strike, flash } = light(fights, view.boats.map(v => v.challenge?.bite ?? 0), now / 1000, reduced || view.tank || evening > 0);
     const quake = reduced || view.tank ? 0
       : Math.max(.35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
     const rough = view.storm || dark > 0;
@@ -319,11 +325,17 @@ export function harbour(canvas: HTMLCanvasElement) {
     const swell = reduced || view.tank ? 0 : rough ? 1.8 : 1;
     camera.position.set(quake * .17 * Math.sin(t * 61) + swell * .05 * Math.sin(t * .53),
       4.65 + quake * .13 * Math.sin(t * 47) + swell * .045 * Math.sin(t * .9), 11);
-    camera.lookAt(0, 2.12, 0);
+    // For fireworks it looks up a little and takes in more, so that there is a sky to see them in.
+    const up = reduced || view.tank ? 0 : evening;
+    if (camera.fov !== 42 + 8 * up) { camera.fov = 42 + 8 * up; camera.updateProjectionMatrix(); }
+    camera.lookAt(0, 2.12 + .98 * up, 0);
     camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
-    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash);
+    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash, evening);
+    // The slopes at which the settled picture ends, from the camera's angles above.
+    rockets.draw(view.tank ? [] : flying, camera, { rise: reduced ? .14 : .306, reach: (reduced ? .384 : .466) * Math.min(1.9, w / h),
+      pixels: renderer.domElement.height, lite, still: reduced }, sea.lights);
     sea.beast.z = 0;
     bolt.mesh.visible = strike >= 0;
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
@@ -486,13 +498,18 @@ export function harbour(canvas: HTMLCanvasElement) {
         bolt.mesh.material.uniforms.fade!.value = flash;
       }
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
-      const cheer = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
+      const landed = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
+      // Whoever has both flippers free leaps and dances for as long as there are fireworks.
+      // They start with a leap and finish the last one.
+      const beat = (t + i * .8) % 3.4, free = landed === Infinity && !v.cast && !v.pulling && !v.dive && v.cocoa < 0;
+      const party = obj.party = free && (evening === 1 ? obj.party || beat < (software ? .5 : .1) : obj.party && beat < .9);
+      const cheer = party ? beat : landed;
       const rest = v.cocoa >= 0 ? 1 : 0;
       obj.rest = reduced ? rest : T.MathUtils.clamp(obj.rest + (rest ? dt / 900 : -dt / 300), 0, 1);
       // A boat on the right points the other way. Its crew still turn towards whoever watches.
       const turn = x > 0 ? .76 : -.76;
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
-        mine ? view.jackpot : !!lift && jackpot(lift), reduced, obj.rest);
+        party || (mine ? view.jackpot : !!lift && jackpot(lift)), reduced, obj.rest);
       if (obj.rest && !obj.cocoa) obj.skipper.group.add((obj.cocoa = cocoa()).group);
       obj.cocoa?.show(t + i, obj.rest, Math.max(0, -sunAt(t)), reduced);
       obj.hands.forEach(({ mesh, y, size }, j) => {
@@ -629,11 +646,15 @@ export function harbour(canvas: HTMLCanvasElement) {
   function mugs() {
     return [...fleet.values()].filter(o => o.group.visible && o.hull.visible && o.rest > 0).length;
   }
+  // How many bursts the scene has open.
+  function show() {
+    return rockets.shown;
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, mugs, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, mugs, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

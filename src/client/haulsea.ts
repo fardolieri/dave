@@ -101,6 +101,8 @@ function meteors(scene: T.Scene) {
 
 const noise = `
   uniform float t, night, storm, dusk, glow, flash;
+  // How far the evening of a show of fireworks has come down: the aurora and the glitter stand back for them.
+  uniform float show;
   // The colour of the day's weather, by daylight.
   uniform vec3 hue;
   float hash(vec2 p) {
@@ -119,8 +121,11 @@ export function seascape(scene: T.Scene, software: boolean) {
   const streaks = meteors(scene);
   const procession = lanterns(scene, software);
   const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 }, glow: { value: 0 },
-    flash: { value: 0 }, hue: { value: new T.Vector3(1, 1, 1) }, beast: { value: new T.Vector4() },
-    tint: { value: new T.Color() }, sun: { value: new T.Vector3() }, wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
+    flash: { value: 0 }, show: { value: 0 }, hue: { value: new T.Vector3(1, 1, 1) }, beast: { value: new T.Vector4() },
+    tint: { value: new T.Color() }, sun: { value: new T.Vector3() },
+    // Fireworks on the water (haulfireworks.ts): which way each is, and in z how bright.
+    ways: { value: Array.from({ length: 4 }, () => new T.Vector3()) }, shines: { value: Array.from({ length: 4 }, () => new T.Color()) },
+    wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: u,
     vertexShader: `varying vec3 dir;
@@ -143,7 +148,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       float ribbon=.084+.04*sin(ray.x*12.+t*.18)+.017*cos(ray.x*26.-t*.21);
       float curtain=exp(-abs(y-ribbon)*19.)*smoothstep(ribbon-.013,ribbon+.01,y);
       col+=mix(vec3(.12,.95,.77),vec3(.72,.15,.98),.5+.5*sin(ray.x*11.+t*.25))
-        *curtain*(.44+.56*noise2(vec2(ray.x*154.-t*.37,y*3.)))*night;
+        *curtain*(.44+.56*noise2(vec2(ray.x*154.-t*.37,y*3.)))*(night-.75*show);
       vec3 light = mix(vec3(1.,.77,.34),vec3(.47,.92,1.),night);
       col += light*(.47*exp(-l*10.)+.65*exp(-l*27.));
       col = mix(col, mix(vec3(1.,1.,.91),vec3(.85,1.,1.),night),1.-smoothstep(.036,.038,l));
@@ -172,7 +177,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       }`,
     fragmentShader: noise + `
       varying vec3 v;
-      uniform vec3 tint,sun,wakes[8];
+      uniform vec3 tint,sun,wakes[8],ways[4],shines[4];
       uniform vec4 beast;
       void main(){
         vec2 p=v.xz;
@@ -186,12 +191,17 @@ export function seascape(scene: T.Scene, software: boolean) {
         vec3 col=mix(tint,vec3(.04,.31,.54),depth);
         col+=vec3(.12,.28,.25)*(crest-.43+v.y*1.4);
         col=mix(col,vec3(.064,.12,.25)+crest*.09,dusk*.35+night*.78+storm*.43);
-        col+=vec3(.16,.76,.8)*smoothstep(.67,.85,crest)*(.5+night);
+        col+=vec3(.16,.76,.8)*smoothstep(.67,.85,crest)*(.5+night-.7*show);
         float shine = abs(normalize(v-cameraPosition).x-sun.x+(a-.5)*.24+(b-.5)*.12);
         vec3 glint=mix(vec3(1.,.95,.71),vec3(1.,.53,.21),dusk);
         glint=mix(glint,vec3(.35,.91,1.),night);
         col+=glint*(1.-storm)*(.27*exp(-shine*6.)+smoothstep(.43,.59,c)*exp(-shine*18.))*(.25+.75*depth);
-        col+=vec3(.85,1.,1.)*smoothstep(.78,.89,crest);
+        // The sun's road over the water again, once for each burst in the sky and in its colour.
+        for(int i=0;i<4;i++) if(ways[i].z>0.) {
+          float off=abs(normalize(v-cameraPosition).x-ways[i].x+(a-.5)*.2+(b-.5)*.12);
+          col+=shines[i]*ways[i].z*(.34*exp(-off*6.)+1.1*smoothstep(.4,.6,c)*exp(-off*10.))*(.4+.6*depth);
+        }
+        col+=vec3(.85,1.,1.)*smoothstep(.78,.89,crest)*(1.-.5*show);
         for(int i=0;i<8;i++){
           vec3 w=wakes[i];
           if(w.z>0.) {
@@ -302,7 +312,8 @@ export function seascape(scene: T.Scene, software: boolean) {
     wakes: u.wakes.value,
     // Where the boss circles: x, z, its size and its heading. No size, no shadow.
     beast: u.beast.value,
-    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0) {
+    lights: { way: u.ways.value, colour: u.shines.value },
+    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0, show = 0) {
       const glow = u.glow.value = procession(lights, aspect);
       streaks(starfall, aspect);
       const leap = t % 48;
@@ -330,10 +341,10 @@ export function seascape(scene: T.Scene, software: boolean) {
       }
       const sun = sunAt(t);
       const eclipse = starfall === null ? 0 : T.MathUtils.smoothstep(Math.min(starfall, STARFALL - starfall), 0, 1.5);
-      const night = Math.max(glow, eclipse, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
-      u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash; u.hue.value.set(...hue);
+      const night = Math.max(glow, eclipse, show, T.MathUtils.smoothstep(-sun, 0, 0.52)), dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun), 0, 0.6);
+      u.t.value = t; u.night.value = night; u.dusk.value = dusk; u.flash.value = flash; u.show.value = show; u.hue.value.set(...hue);
       u.storm.value += (Number(storm) - u.storm.value) * 0.075;
-      if (glow) u.storm.value = Math.min(u.storm.value, 1 - glow);
+      if (glow || show) u.storm.value = Math.min(u.storm.value, 1 - Math.max(glow, show));
       u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();
       u.tint.value.setHex(colors[depth]!, T.LinearSRGBColorSpace);
       const dark = Math.max(night, u.storm.value * 0.83);
@@ -341,7 +352,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       hemi.intensity = 1.92 - dark * 0.81;
       key.intensity = 2.04 - dark * 0.7;
       key.color.setHex(night > 0.45 ? 0xa2caff : 0xffe4bd);
-      shower.visible = storm;
+      shower.visible = storm && show < .5;
       shower.position.y = -(t * 13 % 10);
       lamp.scale.setScalar(0.86 + 0.33 * Math.sin(t * 2));
     },

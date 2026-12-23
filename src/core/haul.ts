@@ -2,6 +2,7 @@
 import type { Skipper } from './haulsave';
 import { atlasFish, FIRST, SEAS, TITANS } from './haulatlas';
 import { validDive, type Diver } from './hauldive';
+import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
 export const WATERS = ['Sunlit Shoals', 'Kelp Forest', 'Glacier Bay', 'Ember Rift', 'Midnight Trench', 'Crew salvage', 'Guardians', ...SEAS.map(s => s[0]), 'Titans', 'Titans'];
@@ -357,6 +358,9 @@ export type BoatFrame = {
   cheer?: { to: string; landing: number };
   // Something bigger has swallowed the fish on this boat's line: when it bites, in the room's ms.
   gulped?: number;
+  // The fireworks its skipper is being given, while they last: when they start, in the room's ms, and what for
+  // (core/haulshow.ts).
+  show?: Show;
   // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
   sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
@@ -402,6 +406,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!between(f.run, 2, 9999)) delete f.run;
   if (!between(f.rank, 1, 9999)) delete f.rank;
   if (!f.cast || !between(f.gulped, 0, Number.MAX_SAFE_INTEGER)) delete f.gulped;
+  if (f.show !== undefined && !(f.show && between(f.show.at, 0, Number.MAX_SAFE_INTEGER) && between(f.show.of, BOAT, WHOLE_ATLAS))) delete f.show;
   if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
     && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.

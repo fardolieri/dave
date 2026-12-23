@@ -133,3 +133,12 @@ forward fools only themselves.
 The skipper lives under a third key, `haulSkipper`. It is made once out of the one before, `haulExpedition`: logbook, rank,
 gifts and beta star come along, the biggest boat sailed brings its outfit and a shell for each step to it, and the boat,
 the gear and the coins stay behind. Nothing writes to the old key any more, so a rollback finds the old boat in it.
+
+**Fireworks (2026-12-23).** What a skipper has done used to be a banner on their own screen and nothing on anyone else's.
+Now it is a show over everyone's harbour. The boat sends when it starts, on the Room's clock, and what it is for, for as
+long as it lasts; every rocket of it follows from those two (`src/core/haulshow.ts`). A friend who comes in halfway sees the
+second half, as long as the skipper it is for is still there to send it, one whose link drops misses nothing, and an old app
+sees none of it. Rockets open on a beat of the Room's clock, about three to a second, and never two on the same one, however
+many shows are on at once; the lightning of a boss stays out of the sky meanwhile: more than three flashes in a second are a
+danger to some who watch. Whether a rocket flies hangs on its own beat alone. An earlier version left out whatever opened
+too soon after the rocket before, and with three shows at once the end of one could change every rocket after it.

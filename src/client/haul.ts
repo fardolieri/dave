@@ -6,6 +6,7 @@ import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
 import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, weekday, worth, type Deed } from '../core/haulday';
 import { sailor } from '../core/haulsave';
+import { aloft, BOAT, CROSSING, nightfall, over, RISE, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
@@ -36,6 +37,8 @@ const rarity = (id: number) => bossFish(id) ? id >= TITANS ? 'Titan' : 'Guardian
 const nameOf = (id: number) => SPECIES[id]![0];
 // What the screen says while something passes below. None of them says what.
 const WHISPERS = ['Something passes below…', 'Something vast moves under the boats…', 'The sea holds its breath…'];
+// And what a friend has done, under their fireworks, by what those are for (core/haulshow.ts).
+const FEATS = ['has a new boat!', 'completed the voyage!', 'cleared a crossing!', 'completed the Atlas!'];
 function label(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -312,6 +315,25 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let current = tide().tide;
   let wreckAt: number | undefined, heardLanterns = -1;
   let honked: number | undefined, lastQuack = -Infinity;
+  // Every show over the harbour that is not over yet, mine and my friends', whether or not they are still here.
+  // `from`: when I first heard of it.
+  let shows: (Show & { key: string; name: string; from: number })[] = [];
+  let fired = -Infinity, opened = -Infinity;
+  let booms = 0;
+  function celebrate(key: string, { at, of }: Show) {
+    const now = age() / 1000;
+    // Not one that is long over or far off, by a clock that is not the room's.
+    if (over({ at, of }, now) || at / 1000 > now + 10 || shows.some(show => show.key === key && show.at === at)) return;
+    shows.push({ key, at, of, name: faceOf(key).name, from: now });
+  }
+  // Mine. A salute for a boat is not worth another while one of mine is still on.
+  // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it.
+  const spellbound = (key: string, now: number) => shows.length > 0 && pauses.cocoa(key, now) < 0;
+  function fireworks(of: number, wait: number) {
+    if (of === BOAT && shows.some(show => show.key === me)) return;
+    celebrate(me, { at: Math.round(age() + wait), of });
+    send();
+  }
   const known = (i: number) => !!s.best[i] || s.shared.includes(i);
   const mine = () => pulls.get(who) ?? 0;
   const frame = (): BoatFrame => {
@@ -323,6 +345,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       run: streak >= 2 ? Math.min(9999, streak) : undefined,
       rank: standing(s.landed).rank || undefined,
       gulped: cast?.gulped,
+      show: shows.filter(show => show.key === me).map(({ at, of }) => ({ at, of })).at(-1),
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
@@ -365,7 +388,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const f = parseBoat(raw, before);
     if (!f) return;
     others.set(key, f);
-    pauses.note(key, f, performance.now());
+    pauses.note(key, { ...f, cast: f.cast || spellbound(key, performance.now()) }, performance.now());
     // The link repeats a boat every quarter second. Never replay a greeting on rejoin
     // or let a whole flock drown out a bite.
     if (before && f.honk !== undefined && f.honk !== before.honk && Math.abs(age() - f.honk) < 1200
@@ -386,6 +409,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (page === 'Voyage') open(page);
     }
     catches.report(key, f, performance.now());
+    if (f.show) celebrate(key, f.show);
     // A friend cheers the fish I just landed: once each, however often the link repeats it.
     if (f.cheer && f.cheer.to === who && f.cheer.landing === landing && !fans.has(key)) {
       fans.add(key);
@@ -532,6 +556,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     tellShells();
     send();
+    // Once the banner has had its moment.
+    if (cleared || home) fireworks(!cleared ? VOYAGE : atlas.route === ROUTES ? WHOLE_ATLAS : CROSSING, 2400);
   }
 
   // The page of the day waits for the salvage line (`tied` below).
@@ -849,6 +875,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
 
   const upgrades = new Map<Gear, HTMLButtonElement>();
+  let launched = false;
   function prices() {
     label(title, `Shipyard · ◉ ${coin(s.coins)}`);
     for (const [part, b] of upgrades) {
@@ -862,6 +889,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     page = null;
     panel.hidden = true;
     root.classList.remove('in-menu', 'in-tank');
+    // A new boat's salute waits until its skipper is back on deck.
+    if (launched) { launched = false; fireworks(BOAT, 300); }
     host.focus({ preventScroll: true });
   }
   function row(name: string, detail: string, price: string, press: () => void) {
@@ -953,6 +982,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           const sailed = buy(s, part, Date.now(), odds) && part === 'hull';
           if (s[part] > had) { deed('gear'); play('upgrade'); tellShells(); send(); }
           if (sailed) {
+            launched = true;
             far = false;
             s.top = Math.max(s.top, s.hull);
             if (!guardian) depth = s.hull;
@@ -1145,14 +1175,21 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // diver, who has a sea of their own, not over a page, and not while a boss has the water (as in the scene). Whoever
     // comes to it in its last seconds gets the line without the call, which would outlast the shadow.
     const passing = !run && !page && t.below !== null && !cast?.challenge && ![...others.values()].some(f => f.challenge);
-    if (passing) label(omen, WHISPERS[t.tide % WHISPERS.length]!);
+    // What the fireworks are for, under a friend's: they cannot see that friend's banner.
+    const sky = age() / 1000;
+    shows = shows.filter(show => !over(show, sky));
+    const news = !run && !page ? shows.find(({ key, at }) => key !== me && sky >= at / 1000 + 1 && sky < at / 1000 + 7) : undefined;
+    if (news || passing) {
+      label(omen, news ? `${news.name} ${FEATS[news.of]}` : WHISPERS[t.tide % WHISPERS.length]!);
+      omen.classList.toggle('feast', !!news);
+    }
     if (passing && passed !== t.tide && t.below! < PASSAGE - 4) {
       passed = t.tide;
       if (play('deep', 1, .85)) groans++;
     }
-    omen.classList.toggle('shown', passing && t.below! < PASSAGE - 3 && message.hidden === true);
+    omen.classList.toggle('shown', message.hidden === true && (!!news || passing && t.below! < PASSAGE - 3));
     // Nothing to do for a while, so the kettle goes on. It is heard as I settle down, and not over a page.
-    pauses.note(me, { cast: !!cast, pulling: towing, dive: run }, now);
+    pauses.note(me, { cast: !!cast || spellbound(me, now), pulling: towing, dive: run }, now);
     const resting = pauses.cocoa(me, now) >= 0;
     if (resting !== settled) {
       settled = resting;
@@ -1318,6 +1355,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
     }
     for (const [key, f] of others) if (gulping(f, age() / 1000)) calls.push(`${faceOf(key).name} · something bigger swallowed the catch`);
+    if (news) calls.push(omen.textContent!);
     if (!busy && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];
@@ -1368,6 +1406,21 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (fight.flash > .1) play('thunder', 1.06 - .05 * (fight.bolts % 4), key === me ? 1 : .5);
     }
   }
+  // A rocket's whistle and its bang, softer for a friend's show. One that went by unheard, under water or behind a page,
+  // stays unheard.
+  function crackle(flying: ReturnType<typeof aloft>) {
+    const loud = shows.some(show => show.key === me) ? 1 : .6;
+    for (const { opens, age, x, size, shape } of flying) {
+      if (age < 0 && opens > fired) {
+        fired = opens;
+        if (!run && !page && age < .4 - RISE) play('rocket', .9 + .25 * Math.abs(x), .3 * loud);
+      }
+      if (age >= 0 && opens > opened) {
+        opened = opens;
+        if (!run && !page && age < .4 && play(shape === 'willow' ? 'willow' : 'firework', 1.25 - .25 * size, .6 * loud)) booms++;
+      }
+    }
+  }
   // The harbour is never silent (`ambient`): something of it every few seconds, by this loop's clock, so not while
   // the page is hidden. Under water the dive has sounds of its own. `ambience`: what of it started, for the tests.
   let ambientAt = performance.now() + 2500;
@@ -1391,13 +1444,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       play('lanterns');
     }
     if (!run) thunder();
+    const flying = shows.length ? aloft(shows, age() / 1000) : [];
+    crackle(flying);
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
-      fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue,
+      fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
     }, now);
     raf = requestAnimationFrame(loop);
@@ -1431,6 +1486,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // The mugs in the scene (null without one), and how often the kettle was started here.
     __daveHaulCocoa: () => ({ mugs: view?.mugs() ?? null, kettles }),
     __daveHaulAmbience: () => ambience,
+    // The shows I know of, how many bursts the scene has open (null without one) and how many bangs were heard here.
+    __daveHaulShow: () => ({ shows: shows.map(({ name, at, of }) => ({ name, at, of })), open: view?.show() ?? null, booms }),
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });

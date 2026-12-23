@@ -3,6 +3,7 @@
 export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
+  rocket: 1.15, firework: 1.5, willow: 2.4,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -149,6 +150,25 @@ export function makeHaulSound(sound: HaulSound) {
       mallet(1.16, 277, .1, -.12);
       mallet(1.42, 415, .085, .14);
       ring(1.16, 139, 1, .06);
+      break;
+    case 'rocket':
+      // A hiss that thins out as it climbs, with a whistle in it.
+      rush(0, 1.05, .5, .9, .26, .12, -.1);
+      ring(.05, 620, 1, .06, .12, 1750);
+      ring(.05, 1244, .8, .018, -.12, 3400);
+      break;
+    case 'firework':
+    case 'willow':
+      // The bang, its echo off the islands, and the sparks. A willow's crackle all the way down.
+      ring(0, 132, .5, .2, 0, 38);
+      ring(0, 260, .12, .1, 0, 90);
+      rush(0, .5, .62, .06, .42, .03, -.12);
+      rush(.2, 1.1, .13, .02, .55, .16, .3);
+      for (let i = 0; i < (sound === 'willow' ? 90 : 22); i++) {
+        const t = i / (sound === 'willow' ? 90 : 22);
+        const when = .22 + (sound === 'willow' ? 1.95 : .95) * t + .02 * noise();
+        rush(when, .016, .98, .7, (sound === 'willow' ? .34 : .2) * (1 - t) ** .6 * (.6 + .4 * noise()), .05, .7 * noise());
+      }
       break;
     // The harbour between casts. Each is played far quieter than a cue (haul.ts).
     case 'wash':
