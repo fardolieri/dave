@@ -1210,6 +1210,60 @@ test('ADR 0009: a picture from the server whose socket drops under a fetch is as
   expectOnePullOf(bob, pieces);
 });
 
+test('regression: pictures whose socket drops as they come from the server wait for the next socket, none failed, none left out', async ({ crowd }) => {
+  // More than are pulled at once (two): the drop finds some under way and the others in the queue.
+  const alice = await crowd.open('Alice');
+  const pictures = [0, 1, 2, 3, 4].map((n) => heavy(png(640, 480), 300 * 1024 + n)); // one piece each
+  for (const [n, buffer] of pictures.entries()) await alice.attach({ name: `${n}.png`, mimeType: 'image/png', buffer });
+  const pieces = pictures.reduce((sum, p) => sum + Math.ceil(p.length / KEPT_PIECE_BYTES), 0);
+  await expect.poll(() => alice.wire.frames<{ ok: boolean }>('down', 'kept').filter((k) => k.ok).length).toBe(pieces);
+  await alice.close();
+  const bob = await crowd.open('Bob', { connect: false });
+  // Everything his tiles say, from the first on: a word of failure is gone again within a second or two.
+  await bob.page.addInitScript(() => {
+    const said = new Set<string>();
+    (window as unknown as { tilesSaid: Set<string> }).tilesSaid = said;
+    new MutationObserver(() => { for (const el of document.querySelectorAll('.att-state')) said.add(el.textContent ?? ''); })
+      .observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  let dropped = false;
+  bob.wire.down = (frame) => {
+    if (dropped || !frame.startsWith('{"t":"piece"')) return frame;
+    dropped = true;
+    void bob.wire.cut().then(() => bob.wire.restore());
+    return null;
+  };
+  await bob.open();
+  await expect(bob.page.locator('.chat-log .att-media img:not(.att-preview)')).toHaveCount(pictures.length, { timeout: 20_000 });
+  expect(dropped).toBe(true);
+  const said = await bob.page.evaluate(() => [...(window as unknown as { tilesSaid: Set<string> }).tilesSaid]);
+  expect(said.length, 'the tiles were watched').toBeGreaterThan(0);
+  expect(said.filter((t) => !/^\d+% of /.test(t)), 'every tile only ever said how far it was').toEqual([]);
+});
+
+test('ADR 0009: pictures wanted before the Room said who is here come from their sender, who is, not from the server', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  const captions = bob.page.locator('.chat-log .att-media figcaption');
+  // Bob's page is opened again while a picture is on its way: he has its announcement, and not its bytes.
+  bob.wire.down = (frame) => (frame.includes('"t":"link"') ? null : frame);
+  await alice.attach({ name: 'before.png', mimeType: 'image/png', buffer: heavy(png(640, 480), 300 * 1024) });
+  await expect(captions).toHaveText([/0% of/]);
+  // Let in, and not told yet who is here: a moment, held open by the test. Another picture comes in it. Still no link: the
+  // old page could end its pull before the new one opens.
+  bob.wire.down = (frame) => (frame.startsWith('{"t":"presence"') || frame.includes('"t":"link"') ? null : frame);
+  await bob.page.reload();
+  await bob.connected();
+  await alice.attach({ name: 'after.png', mimeType: 'image/png', buffer: heavy(png(640, 480), 301 * 1024) });
+  await expect(captions).toHaveText([/0% of/, /0% of/]);
+  await expect.poll(() => alice.wire.frames<{ ok: boolean }>('down', 'kept').filter((k) => k.ok).length).toBe(2);
+  // Carol comes, and the Room says who is here.
+  bob.wire.down = null;
+  await crowd.open('Carol');
+  await expect(bob.page.locator('.chat-log .att-media img:not(.att-preview)')).toHaveCount(2, { timeout: 30_000 });
+  expect(bob.wire.frames('up', 'fetch'), 'nothing asked of the server').toEqual([]);
+});
+
 test('ADR 0009: a picture whose sender is online but cannot be reached comes from the server', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
