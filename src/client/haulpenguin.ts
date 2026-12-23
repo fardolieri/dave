@@ -151,21 +151,76 @@ export function deckhand(cap: number) {
 type Stage = { x: number; y: number; z: number; size: number; turn: number };
 // Lean back into the reel, leap and spin for a catch, then dance for as long as a big one is counted.
 // `cheer` is the time since the catch in seconds.
-export function pose(p: Penguin, at: Stage, t: number, reel: number, cheer: number, party: boolean, still: boolean) {
+// `rest`, from 0 to 1, is how far they have settled down with their cocoa.
+export function pose(p: Penguin, at: Stage, t: number, reel: number, cheer: number, party: boolean, still: boolean, rest = 0) {
   const leap = still ? 1 : Math.min(1, cheer / .9);
   const dance = party && !still && leap === 1 && cheer < 3.5 ? 1 : 0;
   const air = leap < 1 ? Math.sin(Math.PI * leap) : 0;
   const beat = Math.sin(t * 9);
   const stretch = still ? 1 : 1 + .12 * air + .015 * Math.sin(t * 2.3) + dance * .05 * beat;
-  p.group.position.set(at.x, at.y + at.size * (.55 * air + dance * .13 * Math.abs(beat)), at.z);
+  p.group.position.set(at.x, at.y + at.size * (.55 * air + dance * .13 * Math.abs(beat) - .06 * rest), at.z);
   p.group.rotation.set(0, at.turn + (leap < 1 ? 2 * Math.PI * leap * leap * (3 - 2 * leap) : dance * .45 * Math.sin(t * 4.5)),
-    .16 * reel + (still ? 0 : .04 * Math.sin(t * 1.3)) + dance * .1 * beat);
+    .16 * reel + .09 * rest + (still ? 0 : .04 * Math.sin(t * 1.3)) + dance * .1 * beat);
   p.group.scale.set(at.size / Math.sqrt(stretch), at.size * stretch, at.size / Math.sqrt(stretch));
   p.flippers.forEach((flipper, i) => {
     const side = i ? 1 : -1;
     const up = leap < 1 ? 2.3 * air : dance * (1.5 + .8 * Math.sin(t * 9 + i * Math.PI));
     // Now and then a quick shake of both flippers, for no reason at all.
     const idle = still ? 0 : .1 * Math.sin(t * 2.3 + i) + (t % 7 < .7 ? .5 * Math.abs(Math.sin(t * 14)) : 0);
-    flipper.rotation.set(-side * (.28 + up + idle * (1 - reel)), 0, reel * (.9 + (i ? .35 * Math.sin(t * 11) : 0)));
+    // Both of them around the mug on a break.
+    flipper.rotation.set(-side * (.28 + up + idle * (1 - reel)) * (1 - rest), side * .55 * rest,
+      reel * (.9 + (i ? .35 * Math.sin(t * 11) : 0)) + rest * (1.2 + .3 * sip(t, still)));
   });
+}
+
+// A sip every few seconds, from 0 to 1 and back.
+const sip = (t: number, still: boolean) => still ? 0 : Math.sin(Math.PI * Math.min(1, t % 6.5 / 1.6));
+
+// A mug of cocoa with marshmallows, the steam off it and the warm light around whoever holds it.
+export function cocoa() {
+  const cup = model();
+  cup.tube(ruby, 0, 0, 0, .115, .22, .115);
+  cup.tube(0xffffff, 0, .03, 0, .118, .05, .118);
+  cup.tube(0x5a2d16, 0, .111, 0, .095, .01, .095);
+  for (const [x, z] of [[.03, .035], [-.03, -.03]] as const) cup.box(cream, x, .125, z, .055, .05, .055, 0, x * 20);
+  const mug = cup.finish();
+  const steam = [0, 1].map(() => {
+    const puff = model();
+    for (let i = 0; i < 3; i++) puff.ball(0xffffff, .035 * Math.sin(i * 2.6), .085 * i, .03 * Math.cos(i * 2.6), .05 - .008 * i, .06, .05 - .008 * i);
+    const mesh = puff.finish();
+    mesh.material.transparent = true;
+    mesh.material.depthWrite = false;
+    return mesh;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!, warm = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  warm.addColorStop(0, '#ffa23cff');
+  warm.addColorStop(.45, '#ff7a1c78');
+  warm.addColorStop(1, '#ff6a1000');
+  g.fillStyle = warm;
+  g.fillRect(0, 0, 64, 64);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const glow = new T.Sprite(new T.SpriteMaterial({ map, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
+  const group = new T.Group();
+  group.add(mug, ...steam, glow);
+  // `night`, from 0 to 1: the light is there by day too, and carries further in the dark.
+  function show(t: number, rest: number, night: number, still: boolean) {
+    const up = sip(t, still);
+    group.visible = rest > 0;
+    mug.position.set(.46 - .03 * up, .5 + .13 * up, 0);
+    mug.rotation.z = .55 * up;
+    mug.scale.setScalar(rest);
+    steam.forEach((puff, i) => {
+      const f = still ? .35 + .3 * i : (t * .42 + i / 2) % 1;
+      puff.position.set(.47 + (still ? 0 : .03 * Math.sin(t * 1.7 + i * 3) * f), .66 + .42 * f, 0);
+      puff.scale.setScalar(rest * (.6 + .9 * f));
+      puff.material.opacity = .55 * rest * (1 - up) * Math.sin(Math.PI * f);
+    });
+    glow.position.set(.2, .55, 0);
+    glow.scale.setScalar(2.2 + .7 * night);
+    glow.material.opacity = rest * (.45 + .4 * night) * (still ? 1 : 1 + .07 * Math.sin(t * 5.3) * Math.sin(t * 2.1));
+  }
+  return { group, show };
 }

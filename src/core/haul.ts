@@ -410,6 +410,29 @@ export function duckTime(now: number, boat: Horn, boats: Horn[]) {
 export const SHOW_MS = 3600;
 export type Lift = { id: number; gold: boolean; at: number };
 
+// A boat with no line out, no hand on the wreck and nobody diving for this long is on its break: the skipper sits down
+// with a mug of cocoa until there is something to do again. Every screen works it out for itself from what the boats
+// send anyway, so the mug of a friend on an older app is there too.
+export const COCOA_MS = 20000;
+export function breaks() {
+  const boats = new Map<string, { busy: boolean; at: number }>();
+  return {
+    // What the boat at `key` is up to at `now`. Whoever is new here starts from now.
+    note(key: string, boat: { cast: boolean; pulling: boolean; dive?: unknown }, now: number) {
+      const busy = boat.cast || boat.pulling || !!boat.dive;
+      boats.set(key, { busy, at: busy ? now : boats.get(key)?.at ?? now });
+    },
+    // How long its skipper has had the mug, in seconds, or -1 without one. A boat last heard with its line out has
+    // none, however long ago that was.
+    cocoa(key: string, now: number) {
+      const boat = boats.get(key);
+      const idle = !boat || boat.busy ? -1 : now - boat.at - COCOA_MS;
+      return idle < 0 ? -1 : idle / 1000;
+    },
+    leave(key: string) { boats.delete(key); },
+  };
+}
+
 // The game link is unordered. Remember the last landing even after its model goes away, until the boat leaves.
 // A friend's catch worth a fuss can be cheered for this long.
 export const CHEER_MS = 10000;

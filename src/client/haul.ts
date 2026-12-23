@@ -1,5 +1,5 @@
 import {
-  addPull, beyond, BOATS, bossFish, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE,
+  addPull, beyond, BOATS, bossFish, breaks, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE,
   duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, TARGET, tideAt, total, VENTURE_PAY, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
@@ -235,6 +235,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
 
   const others = new Map<string, BoatFrame>();
   const catches = crewCatches();
+  const pauses = breaks();
+  let settled = false, kettles = 0;
   const discoveries = new Set<number>();
   let freshCatch = false, landing = 0;
   const pulls: Pulls = new Map();
@@ -336,6 +338,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const f = parseBoat(raw, before);
     if (!f) return;
     others.set(key, f);
+    pauses.note(key, f, performance.now());
     // The link repeats a boat every quarter second. Never replay a greeting on rejoin
     // or let a whole flock drown out a bite.
     if (before && f.honk !== undefined && f.honk !== before.honk && Math.abs(age() - f.honk) < 1200
@@ -367,7 +370,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   });
   const unwatch = links.onChange(() => {
     const keys = links.connected();
-    for (const k of others.keys()) if (!keys.includes(k)) { others.delete(k); catches.leave(k); fans.delete(k); }
+    for (const k of others.keys()) if (!keys.includes(k)) { others.delete(k); catches.leave(k); pauses.leave(k); fans.delete(k); }
     if (page === 'Crew' && tank < 0) open(page);
     send();
   });
@@ -969,6 +972,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (play('deep', 1, .85)) groans++;
     }
     omen.classList.toggle('shown', passing && t.below! < PASSAGE - 3 && message.hidden === true);
+    // Nothing to do for a while, so the kettle goes on. It is heard as I settle down, and not over a page.
+    pauses.note(me, { cast: !!cast, pulling: towing, dive: run }, now);
+    const resting = pauses.cocoa(me, now) >= 0;
+    if (resting !== settled) {
+      settled = resting;
+      if (resting && !page && play('cocoa', 1, .7)) kettles++;
+    }
     // The heart is there whatever I am doing, in the horn's place: a cheer costs no cast.
     const fuss = catches.cheerable(now);
     cheer.hidden = !fuss;
@@ -1107,8 +1117,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // With nothing else to say between casts, the next rank when it is three fish away or nearer.
     const { rank, next } = standing(s.landed);
     const climb = next - s.landed <= 3 && message.hidden ? `${next - s.landed === 1 ? '1 catch' : `${next - s.landed} catches`} to ${rankName(rank + 1)}` : '';
+    // On a break, who else is on theirs, and that a run waits for its skipper.
+    const company = [...others.keys()].filter(key => pauses.cocoa(key, now) >= 0);
+    const cocoa = resting && message.hidden ? `Cocoa break${!company.length ? '' : ` with ${company.length > 1 ? `${company.length} friends` : faceOf(company[0]!).name}`}${
+      streak >= 2 ? ` · your run of ${streak} keeps` : ''}` : '';
     label(hint, (lucky && message.hidden ? 'Next cast is golden' : '') || mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
-      effortBar.hidden ? climb || (far && message.hidden ? 'Uncharted waters · one slip loses the fish' : '') : painted.ready ? target : stroke));
+      effortBar.hidden ? climb || (far && message.hidden ? 'Uncharted waters · one slip loses the fish' : cocoa) : painted.ready ? target : stroke));
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) => {
       const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
@@ -1194,7 +1208,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
-      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key) })),
+      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting,
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
@@ -1227,6 +1241,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (ms !== undefined) testTide = ms;
       return { at: tide().below, calls: groans, shown: omen.classList.contains('shown'), shadow: view?.shadow() ?? null };
     },
+    // The mugs in the scene (null without one), and how often the kettle was started here.
+    __daveHaulCocoa: () => ({ mugs: view?.mugs() ?? null, kettles }),
     __daveHaulAmbience: () => ambience,
     __daveHaulDucks: () => view?.ducks() ?? null,
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),

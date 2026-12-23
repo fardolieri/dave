@@ -1096,3 +1096,40 @@ test('HAUL: a friend’s catch worth a fuss can be cheered once, with a heart in
     await shot(a, 'cheered');
   }
 });
+
+test('HAUL: a skipper with nothing to do for twenty seconds settles down with a mug of cocoa, friends on theirs are company, and the next cast ends it', async ({ crowd, browserName }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // A stretch of the tide with nothing in it, held, so the line above the button has nothing else to say.
+  await tide(a, 5000);
+  type Cocoa = { mugs: number | null; kettles: number };
+  const cocoa = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulCocoa: () => Cocoa }).__daveHaulCocoa());
+  const hint = tile(a).locator('.haul-hint');
+  // Null in a browser that has no scene to draw them in.
+  const { mugs } = await cocoa(a);
+  // The twenty seconds are real ones here.
+  await expect(hint).toHaveText('Cocoa break with Bob', { timeout: 60000 });
+  // Firefox has no audio device to start a sound on where these run.
+  const heard = browserName === 'chromium';
+  if (heard) await expect.poll(async () => (await cocoa(a)).kettles).toBe(1);
+  if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(2);
+  await shot(a, 'cocoa');
+  await shot(b, 'cocoa-phone');
+  // Bob casts: his mug is gone on her screen, and she has hers to herself.
+  await button(b, 'Cast').tap();
+  await expect(hint).toHaveText('Cocoa break');
+  if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(1);
+  // So is hers with her own next cast. The kettle went on once for the whole break.
+  await button(a, 'Cast').click();
+  await expect(hint).not.toHaveText(/Cocoa/);
+  if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(0);
+  if (heard) expect((await cocoa(a)).kettles).toBe(1);
+});

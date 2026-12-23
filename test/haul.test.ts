@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, beyond, buy, chart, CHEER_MS, chest, claim, closeCall, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, beyond, breaks, buy, chart, CHEER_MS, chest, claim, closeCall, COCOA_MS, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
 
 describe('HAUL', () => {
@@ -517,6 +517,38 @@ it('never flashes a screen three times in a second, however many bosses are on l
   expect(gone([{ bolts: 1, since: 0 }], [7], 30).flash).toBe(1);
   expect(gone([null], [0], 30.05)).toEqual({ strike: -1, flash: 0 });
   expect(gone([{ bolts: 1, since: .1 }], [7], 30.1)).toEqual({ strike: -1, flash: 0 });
+});
+
+it('a boat with nothing to do goes on its break after a while, and anything it does ends that', () => {
+  const idle = { cast: false, pulling: false }, all = breaks();
+  // Nobody arrives with a mug in hand, and nobody unheard of has one.
+  all.note('bob', idle, 5000);
+  expect(all.cocoa('bob', 5000)).toBe(-1);
+  expect(all.cocoa('carol', 1e9)).toBe(-1);
+  // Hearing the same idle boat again does not start its clock over.
+  for (let now = 5250; now < 5000 + COCOA_MS; now += 250) all.note('bob', idle, now);
+  expect(all.cocoa('bob', 4999 + COCOA_MS)).toBe(-1);
+  expect(all.cocoa('bob', 5000 + COCOA_MS)).toBe(0);
+  expect(all.cocoa('bob', 8000 + COCOA_MS)).toBe(3);
+  // A cast, a hand on the wreck or a dive ends it, and it is a whole break's wait from the end of that.
+  let now = 100000;
+  for (const busy of [{ cast: true, pulling: false }, { cast: false, pulling: true }, { ...idle, dive: { start: 1 } }]) {
+    expect(all.cocoa('bob', now)).toBeGreaterThan(0);
+    all.note('bob', busy, now);
+    expect(all.cocoa('bob', now)).toBe(-1);
+    all.note('bob', busy, now + 9000);
+    // A page that froze with its line out still has it out.
+    expect(all.cocoa('bob', now + 9000 + 2 * COCOA_MS)).toBe(-1);
+    all.note('bob', idle, now + 9250);
+    expect(all.cocoa('bob', now + 8999 + COCOA_MS)).toBe(-1);
+    expect(all.cocoa('bob', now + 9000 + COCOA_MS)).toBe(0);
+    now += 100000;
+  }
+  // Whoever leaves and comes back starts from then.
+  all.leave('bob');
+  expect(all.cocoa('bob', now)).toBe(-1);
+  all.note('bob', idle, now);
+  expect(all.cocoa('bob', now + COCOA_MS - 1)).toBe(-1);
 });
 
 it('makes a fuss about gold, guardians, Titans and the rarer three of every five', () => {

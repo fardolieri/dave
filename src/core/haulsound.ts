@@ -2,7 +2,7 @@
 // then play it as a single short stereo sample. No audio device needed to make one.
 export const SAMPLE_RATE = 24000;
 const lengths = {
-  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8,
+  jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -142,6 +142,14 @@ export function makeHaulSound(sound: HaulSound) {
       rush(.2, 3.2, .02, .006, .5, .4);
       break;
     }
+    case 'cocoa':
+      // Poured into a mug, which sounds higher the fuller it gets, then set down with two warm notes.
+      rush(0, 1.15, .1, .34, .3, .2, -.1);
+      for (let i = 0; i < 13; i++) drop(.09 + i * .072, 330 + i * 38 + 40 * noise(), .05, .2 * noise());
+      mallet(1.16, 277, .1, -.12);
+      mallet(1.42, 415, .085, .14);
+      ring(1.16, 139, 1, .06);
+      break;
     // The harbour between casts. Each is played far quieter than a cue (haul.ts).
     case 'wash':
       // A swell lifts the hull, breaks along it and runs out as foam.

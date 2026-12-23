@@ -1,15 +1,16 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { boat, duckBoat, model, roofOf, specimen, updateBuddy, type Buddy } from './haulmodels';
-import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
+import { cocoa, deckhand, penguin, pose, type Penguin } from './haulpenguin';
 import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
-import { bossFish, duckTime, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { bossFish, duckTime, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 
-type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined };
+// `cocoa`: how long its skipper has been on a break, in seconds, or -1.
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
@@ -173,7 +174,6 @@ function launch(v: Vessel, mine: boolean) {
       const [cap, x, y, z, size] = spot;
       const mesh = deckhand(cap);
       mesh.position.set(x, y, z);
-      mesh.rotation.y = -.76;
       mesh.scale.setScalar(size);
       hull.add(mesh);
       return [{ mesh, y, size }];
@@ -188,7 +188,8 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, buddy: undefined as Buddy | undefined,
+  return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0,
+    cocoa: undefined as ReturnType<typeof cocoa> | undefined, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
     pillar: undefined as ReturnType<typeof pillar> | undefined,
@@ -481,11 +482,18 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
       const cheer = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
-      pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn: -.76 }, t + i, obj.cast, cheer,
-        mine ? view.jackpot : !!lift && jackpot(lift), reduced);
+      const rest = v.cocoa >= 0 ? 1 : 0;
+      obj.rest = reduced ? rest : T.MathUtils.clamp(obj.rest + (rest ? dt / 900 : -dt / 300), 0, 1);
+      // A boat on the right points the other way. Its crew still turn towards whoever watches.
+      const turn = x > 0 ? .76 : -.76;
+      pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
+        mine ? view.jackpot : !!lift && jackpot(lift), reduced, obj.rest);
+      if (obj.rest && !obj.cocoa) obj.skipper.group.add((obj.cocoa = cocoa()).group);
+      obj.cocoa?.show(t + i, obj.rest, Math.max(0, -sunAt(t)), reduced);
       obj.hands.forEach(({ mesh, y, size }, j) => {
         const hop = reduced ? 1 : T.MathUtils.clamp((cheer - .25 - .15 * j) / .6, 0, 1);
         mesh.position.y = y + size * .32 * Math.sin(Math.PI * hop);
+        mesh.rotation.y = turn;
         mesh.rotation.z = reduced ? 0 : .06 * Math.sin(t * 2 + j * 2);
       });
       line.visible = bobber.visible = obj.cast > 0;
@@ -606,11 +614,15 @@ export function harbour(canvas: HTMLCanvasElement) {
   function shadow() {
     return lurking;
   }
+  // How many skippers are drawn with a mug in their flippers.
+  function mugs() {
+    return [...fleet.values()].filter(o => o.group.visible && o.hull.visible && o.rest > 0).length;
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, mugs, close() { if (underwater) dispose(underwater.scene); coins.dispose(); dispose(scene); renderer.dispose(); } };
 }
