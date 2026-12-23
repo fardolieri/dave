@@ -158,6 +158,10 @@ _Avoid_: Tournament, race
 Somebody silly who floats through everyone's harbour twice in five minutes: a cat in a bathtub, a sheep on balloons, a snail with a teapot, a frog in a paper boat. Poked, they toss a **gift** onto the poker's penguin, which everyone sees. Gifts pile up until one too many brings the **pile** down. It is only for fun: nothing is won or kept.
 _Avoid_: Visitor, NPC, hat (that is part of an outfit)
 
+**Fishnado** (in HAUL):
+A twister that now and then carries fish, some of them golden, and one cow through everyone's harbour for twenty seconds. Whoever grabs them gets coins. Boats without a line out are spun around.
+_Avoid_: Storm (that is the weather of a wreck or a boss), tornado
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

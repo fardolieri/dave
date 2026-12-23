@@ -133,7 +133,7 @@ export const beyond = (hull: number) => hull < 4 ? hull + 1 : -1;
 export const VENTURE_PAY = .5;
 
 // What the plainest fish of a water is worth: three times as much with every boat, and from 4,500 in the Atlas.
-const common = (depth: number) => depth >= 7 ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth;
+export const common = (depth: number) => depth >= 7 ? 4500 * 2.2 ** (depth - 7) : 12 * 3 ** depth;
 export function land(s: Skipper, prize: Prize, perfect: boolean, multiplier = 1): number {
   const { id, weight, gold } = prize;
   const depth = depthOf(id);
@@ -319,6 +319,8 @@ export const STARFALL = 12;
 export const sunAt = (seconds: number) => Math.cos(seconds * Math.PI / 130);
 // About one tide in four, something vast passes beneath the boats for this many seconds. Nobody knows what it is.
 export const PASSAGE = 14;
+// And now and then a twister full of fish tears through all of it for this many seconds (core/haulnado.ts).
+export const BLOWS = 20;
 export function tideAt(elapsedMs: number, start: number) {
   const age = Math.max(0, elapsedMs / 1000);
   const tide = Math.floor(age / 100);
@@ -333,11 +335,16 @@ export function tideAt(elapsedMs: number, start: number) {
   const mix = Math.imul(seed ^ seed >>> 15, 0x85ebca6b) >>> 0;
   const passes = (mix >>> 13) % 4 === 0;
   const below = age % 100 - (seed < 0x80000000 ? 86 : 10);
+  // The fishnado comes in the water after a wreck, when there is no shower in it, nothing passes below and no derby is
+  // about to begin. The first three minutes and more are for fishing.
+  const blows = tide > 1 && tide % 3 !== 1 && seed < 0x80000000 && !passes, nado = age % 100 - 78;
   return {
     tide, since, active: since >= 0 && since < 38,
     starfall: shower >= 0 && shower < STARFALL ? shower : null,
     below: passes && below >= 0 && below < PASSAGE ? below : null,
     storm: since >= 0 && since < 38 && (tide % 3 === 0),
+    // How long it has blown, or by how much it is still to come.
+    nado: blows && nado < BLOWS ? nado : null,
     prize: { id, weight: SPECIES[id]![3], gold: false },
   };
 }

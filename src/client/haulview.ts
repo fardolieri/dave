@@ -12,9 +12,11 @@ import { seascape } from './haulsea';
 import { fireworks, type Aloft } from './haulfireworks';
 import { drifter, gift, prepare, prepared, TALL } from './hauldrift';
 import { splash } from './haultug';
-import { bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { fishnado, type Spot } from './haulnado';
+import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
+import { eye } from '../core/haulnado';
 import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
@@ -34,6 +36,8 @@ export type Picture = {
   // My own line (core/haulfeel.ts): the number of the last pull on it, how many seconds ago that was and what it was
   // worth, whether something has bitten, and how much of the fish is in, from 0 to 1.
   tug: { n: number; since: number; power: number; on: boolean; done: number };
+  // How long the fishnado has blown, or by how much it is still to come, and what of it I have grabbed.
+  nado: number | null; got: ReadonlySet<number>;
 };
 
 function dispose(root: T.Object3D) {
@@ -210,6 +214,8 @@ function launch(v: Vessel, mine: boolean) {
   return { group, hull, rod, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
     // How hard its line drags, and how far out the float is (core/haulfeel.ts).
     drag: 0, out: 1,
+    // How far the fishnado has turned it round.
+    spin: 0,
     crown: undefined as { mesh: T.Mesh; since: number } | undefined,
     // What is piled up over the hat, from the bottom, and how high it reaches.
     pile: [] as { kind: number; mesh: T.Mesh }[], high: 0,
@@ -298,6 +304,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   scene.add(burst, coins, bolt.mesh, spat.group);
   // Ready before the first pull, which is no moment to wait for a shader.
   renderer.compile(spat.group, camera, scene);
+  const twister = fishnado(scene, renderer);
+  let airborne: Spot[] = [];
   let weather = { dark: 0, bolts: 0 }, lurking = 0, tugs = 0;
   const light = skylight();
   let trophy: T.Object3D | undefined, shown = -1, gilded = false;
@@ -414,9 +422,10 @@ export function harbour(canvas: HTMLCanvasElement) {
     // Fireworks have the sky to themselves: with a storm's bolts among them it could flash more than is safe.
     const { flying, dark: evening } = view.show;
     const { strike, flash } = light(fights, view.boats.map(v => v.challenge?.bite ?? 0), now / 1000, reduced || view.tank || evening > 0);
+    const blow = view.nado !== null && view.nado >= 0 && view.nado < BLOWS && !view.tank ? eye(view.nado).strength : 0;
     const quake = reduced || view.tank ? 0
-      : Math.max(.35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
-    const rough = view.storm || dark > 0;
+      : Math.max(.2 * blow, .35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
+    const rough = view.storm || dark > 0 || blow > 0;
     weather = { dark, bolts: fights.reduce((n, f) => n + (f?.bolts ?? 0), 0) };
     // The deck is never quite still under whoever watches: the horizon rides the swell, more in rough weather.
     const swell = reduced || view.tank ? 0 : rough ? 1.8 : 1;
@@ -454,6 +463,8 @@ export function harbour(canvas: HTMLCanvasElement) {
     }
     for (const wake of sea.wakes) wake.z = 0;
     drift(view, w, h, scale);
+    airborne = twister.draw(view.tank ? null : view.nado, { camera, w, h, size: scale, still: reduced, got: view.got,
+      idle: !tug.on && !view.boats[0]!.pulling && view.prize < 0 });
     spat.show(reduced || view.tank ? -1 : tug.since, tug.power);
     view.boats.forEach((v, i) => {
       const mine = i === 0;
@@ -475,6 +486,14 @@ export function harbour(canvas: HTMLCanvasElement) {
       hull.position.set(x + size * .1 * pull, Math.sin(2 * t + i) * (rough ? 0.17 : 0.074) - size * .05 * pull, z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (x > 0 ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068 - .1 * pull);
       hull.scale.setScalar(size);
+      // Whoever has no line out is taken for a spin by the twister, and comes to rest the way they were.
+      const loose = blow > 0 && !reduced && !v.cast && !v.pulling && !v.dive;
+      obj.spin = loose ? obj.spin + dt * .0045 * blow : Math.min(obj.spin + dt * .0045, Math.ceil(obj.spin / (2 * Math.PI)) * 2 * Math.PI) % (2 * Math.PI);
+      hull.rotation.y += obj.spin;
+      if (loose) {
+        hull.position.y += size * .32 * blow * Math.abs(Math.sin(t * 3.3 + i));
+        hull.rotation.z += .2 * blow * Math.sin(t * 5.1 + i);
+      }
       const call = !v.cast && !v.pulling && !v.dive && duckTime(t * 1000, v, view.boats);
       hull.visible = !call;
       if (obj.duck) obj.duck.group.visible = !!call;
@@ -625,6 +644,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
         party || (mine ? view.jackpot : !!lift && jackpot(lift)), reduced, obj.rest);
       obj.skipper.group.rotation.z += .26 * pull;
+      if (loose && v.cocoa < 0) obj.skipper.flippers.forEach((flipper, j) => { flipper.rotation.set((j ? -1 : 1) * (2.4 + .5 * Math.sin(t * 24 + 2 * j)), 0, 0); });
       heap(obj, v, t, dt);
       if (obj.rest && !obj.cocoa) obj.skipper.group.add((obj.cocoa = cocoa()).group);
       obj.cocoa?.show(t + i, obj.rest, Math.max(0, -sunAt(t)), reduced);
@@ -796,5 +816,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, crowns, piles, spot: () => spot, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, airborne: () => airborne, catches, buddies, ducks, outfits, runs, crowns, piles, spot: () => spot, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

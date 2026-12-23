@@ -5,6 +5,7 @@ const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
   rocket: 1.15, firework: 1.5, willow: 2.4, derby: 1.5, cup: 1.9,
   meow: .85, baa: .9, toot: .8, ribbit: .5, clatter: 1.3,
+  twister: 3.4, snatch: .26, moo: 1.3,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -156,6 +157,21 @@ export function makeHaulSound(sound: HaulSound) {
         mallet(.02 + .085 * i, hz / 4, .05, i % 2 ? .25 : -.25);
       });
       water(.5, .85);
+      break;
+    case 'twister':
+      // A roar that comes round and round.
+      for (let i = 0; i < 5; i++) rush(i * .56, 1.1, i % 2 ? .05 : .11, i % 2 ? .13 : .04, .6, .45, i % 2 ? .45 : -.45);
+      ring(0, 290, 3.3, .022, .3, 620);
+      ring(.4, 410, 2.8, .014, -.3, 330);
+      break;
+    case 'snatch':
+      // Something wet, caught.
+      drop(0, 340, .2, 0);
+      rush(0, .09, .7, .3, .24, .1);
+      ring(.03, 880, .16, .07, 0, 1180);
+      break;
+    case 'moo':
+      call(0, 1.25, .085, f => 132 + 44 * Math.sin(Math.PI * Math.min(1, f * 1.3)) - 26 * f, f => 330 + 420 * Math.sin(Math.PI * Math.min(1, f * 1.5)));
       break;
     case 'jackpot':
       // Ratchet up through the count, then resolve into a low impact and a wide bell chord.

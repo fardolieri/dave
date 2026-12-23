@@ -8,6 +8,7 @@ import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKE
 import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry } from '../core/haulderby';
 import { DRIFTERS, drifterAt, FALL, FLIGHT, FULL, pilewatch, toppled, toss, type Pile } from '../core/hauldrift';
 import { climb } from '../core/haulfeel';
+import { COW, flyers, GOLD, loot, type Flyer } from '../core/haulnado';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
@@ -50,6 +51,9 @@ function markedButton(mark: 'yard' | 'book', name: string, press: () => void) {
 }
 
 type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart' | 'Voyage';
+// What I have grabbed out of the latest fishnado. Whoever leaves the game and comes back does not find it all up there again.
+const plunder = { storm: '', got: new Set<number>() };
+
 export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandle; faceOf: (key: string) => Face }) {
   const { me, links } = game;
   // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
@@ -256,7 +260,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const result = el('div', 'haul-finish');
   reef.append(ascent, score, prompt, turn, result, upcoming);
   reef.hidden = true;
-  root.append(canvas, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
+  // What the fishnado has brought so far, big enough to be seen past the fish.
+  const spoils = el('strong', 'haul-spoils');
+  spoils.hidden = true;
+  root.append(canvas, spoils, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -342,7 +349,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   // Mine. A salute for a boat is not worth another while one of mine is still on.
   // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it.
-  const spellbound = (key: string, now: number) => shows.length > 0 && pauses.cocoa(key, now) < 0;
+  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null) && pauses.cocoa(key, now) < 0;
   function fireworks(of: number, wait: number) {
     if (of === BOAT && shows.some(show => show.key === me)) return;
     celebrate(me, { at: Math.round(age() + wait), of });
@@ -441,6 +448,63 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const x = spot ? spot.x : (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y = spot ? spot.y : .55 * canvas.clientHeight;
     poke.style.width = poke.style.height = `${size}px`;
     poke.style.translate = `${step(x - size / 2)}px ${step(y - size / 2)}px`;
+  }
+  // The fishnado (core/haulnado.ts): how long it has blown, which one of them it is, what I have grabbed out of it and
+  // what that was worth.
+  let gale: number | null = null, roared = 0, grabs = 0, earned = 0, unsaved = false, blewAt = 0;
+  const { got } = plunder;
+  const fighting = () => towing || !!cast && performance.now() >= cast.bite;
+  function storm() {
+    const { tide: n, nado } = tide(), now = performance.now(), here = !run && !page;
+    if (nado !== null && nado > -2 && here && now >= roared) { roared = now + 2700; play('twister', 1, nado < 0 ? .4 : .8); }
+    // Whoever is still pressing away as it goes shall not cast a line by it.
+    if (gale !== null && nado === null && !cast && !towing) again = Math.max(again, now + 900);
+    gale = nado !== null && nado >= 0 ? nado : null;
+    if (gale !== null) {
+      blewAt = now;
+      if (plunder.storm !== `${id} ${n}`) { plunder.storm = `${id} ${n}`; got.clear(); grabs = earned = 0; }
+    }
+    // What it brought stands there for a moment after it has gone.
+    const shown = here && grabs > 0 && now < blewAt + 1800;
+    if (spoils.hidden === shown) spoils.hidden = !shown;
+  }
+  function snatch({ key, kind }: Pick<Flyer, 'key' | 'kind'>, x: number, y: number) {
+    const pay = loot(kind, atlas.sea ? 6 + atlas.sea : depth);
+    got.add(key);
+    s.coins += pay;
+    earned += pay;
+    grabs++;
+    unsaved = true;
+    label(spoils, `+${coin(earned)}`);
+    play(kind === COW ? 'moo' : 'snatch', kind === COW ? 1 : (kind === GOLD ? 1.5 : 1) * (.9 + .02 * Math.min(25, grabs)));
+    buzz(kind === COW ? [30, 40, 90] : kind === GOLD ? 25 : 10);
+    const pop = el('b', `haul-snatch${kind === COW ? ' cow' : kind === GOLD ? ' gold' : ''}`, `+${coin(pay)}`);
+    pop.setAttribute('aria-hidden', 'true');
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
+    root.append(pop);
+    pop.animate(still ? [{ opacity: 1 }, { opacity: 1, offset: .7 }, { opacity: 0 }]
+      : [{ scale: .3, translate: '-50% -50%' }, { scale: 1.25, translate: '-50% -90%', offset: .25 }, { scale: 1, translate: '-50% -160%', opacity: 1, offset: .65 }, { translate: '-50% -230%', opacity: 0 }],
+    { duration: kind === COW ? 1300 : 750, easing: 'ease-out' }).finished.then(() => pop.remove(), () => pop.remove());
+    if (!still) spoils.animate([{ scale: kind === COW ? 1.7 : 1.2 }, { scale: 1 }], { duration: 200, easing: 'ease-out' });
+  }
+  // The next one in reach of the button or the space bar, wherever the scene has it.
+  function grab() {
+    const next = gale === null ? undefined : view ? view.airborne().find(({ key }) => !got.has(key)) : flyers(gale).find(({ key }) => !got.has(key));
+    if (!next) return;
+    const { x, y } = 'x' in next ? next : { x: (.2 + .6 * Math.random()) * canvas.clientWidth, y: .4 * canvas.clientHeight };
+    snatch(next, x, y);
+    hud();
+  }
+  // Whatever a finger goes over, from where it was to where it is. Answers whether that was anything.
+  function sweepUp(from: { x: number; y: number }, x: number, y: number) {
+    const before = grabs;
+    const dx = x - from.x, dy = y - from.y, long = dx * dx + dy * dy;
+    for (const spot of view?.airborne() ?? []) {
+      const f = long ? Math.max(0, Math.min(1, ((spot.x - from.x) * dx + (spot.y - from.y) * dy) / long)) : 0;
+      if (!got.has(spot.key) && Math.hypot(from.x + f * dx - spot.x, from.y + f * dy - spot.y) < spot.r) snatch(spot, spot.x, spot.y);
+    }
+    return grabs > before;
   }
   function honk() {
     const now = Math.floor(age());
@@ -846,6 +910,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const now = performance.now();
     const wasTowing = towing;
     const t = settle();
+    if (gale !== null && !cast && !towing && !run && !page) { grab(); return; }
     if (run || page || now < again || (wasTowing && !towing) || (towing && mine() >= LIMIT)) return;
     host.focus({ preventScroll: true });
     if (cast && now < cast.bite) return;
@@ -1441,7 +1506,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (beacon.getAttribute('aria-label') !== name) beacon.setAttribute('aria-label', name);
     }
     action.disabled = waiting || maxed;
-    label(verb, waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : guardian || titanReady() ? 'Challenge' : 'Cast');
+    label(verb, waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : gale !== null ? 'Grab!' : guardian || titanReady() ? 'Challenge' : 'Cast');
     action.classList.toggle('challenge', !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
     action.classList.toggle('reeling', !!cast || towing);
     if (boost.hidden === catches.boosted) {
@@ -1497,6 +1562,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       calls.push(flock.some(f => duckTime(ms, f, flock)?.together) ? 'Duck parade!' : 'Quack!');
     }
     // Who comes by, and who got what, for whoever hears the game or has no scene.
+    if (gale !== null && gale < 3) calls.push('Fishnado!');
     if (drifter && drifter.across < .15) calls.push(`${DRIFTERS[drifter.kind]!.name}!`);
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
@@ -1521,15 +1587,33 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   host.addEventListener('keydown', keydown);
   canvas.onclick = e => {
     if (run) steer(Math.min(2, Math.floor(3 * e.offsetX / canvas.clientWidth)) - 1);
-    else if (!page) act();
+    // A fish on the line has every tap, but a finger on its way through the fishnado is not one. Without one the
+    // finger has already done what it came for, or missed.
+    else if (!page && !swept && (gale === null || !view || fighting())) act();
   };
-  let drag = 0;
+  let drag = 0, swept = false;
+  const fingers = new Map<number, { x: number; y: number; far: number }>();
   canvas.onpointerdown = e => {
     if (tank >= 0 || fitting >= 0) { canvas.setPointerCapture(e.pointerId); drag = e.clientX; }
+    swept = false;
+    if (gale === null || run || page || e.button) return;
+    canvas.setPointerCapture(e.pointerId);
+    const at = { x: e.offsetX, y: e.offsetY, far: 0 };
+    fingers.set(e.pointerId, at);
+    // Meant for that fish, and not for the one that has only just bitten.
+    if (sweepUp(at, at.x, at.y) && cast && performance.now() < cast.bite + 350) swept = true;
   };
   canvas.onpointermove = e => {
     if ((tank >= 0 || fitting >= 0) && canvas.hasPointerCapture(e.pointerId)) { rotation += (e.clientX - drag) / 70; drag = e.clientX; }
+    const at = fingers.get(e.pointerId);
+    if (!at || !e.buttons || gale === null || run || page) return;
+    const { offsetX: x, offsetY: y } = e;
+    at.far += Math.hypot(x - at.x, y - at.y);
+    if (at.far > 14) swept = true;
+    sweepUp(at, x, y);
+    at.x = x; at.y = y;
   };
+  canvas.onpointerup = canvas.onpointercancel = e => { fingers.delete(e.pointerId); };
 
   // Thunder for every bolt in the room, quieter for a friend's. A frame heard twice or late brings no second one,
   // and whoever arrives between two bolts waits for the next.
@@ -1592,6 +1676,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     crackle(flying);
     giggles(age() / 1000);
     pass(age() / 1000);
+    storm();
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
@@ -1601,13 +1686,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1 },
+      nado: t.nado, got,
     }, now);
     raf = requestAnimationFrame(loop);
   }
   const timer = setInterval(() => {
     settle();
     judge();
-    if (collect(s, Date.now(), odds.nets)) save();
+    if (collect(s, Date.now(), odds.nets) || unsaved) { save(); unsaved = false; }
     send();
   }, 250);
   if (exposeHooks) Object.assign(window, {
@@ -1643,6 +1729,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulDucks: () => view?.ducks() ?? null,
     // What is on my head, and what the scene has on everybody's (null without one), mine first.
     __daveHaulPiles: () => ({ mine: pile?.on ?? [], seen: view?.piles() ?? null }),
+    // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
+    // grabbed out of it, what it was worth, and where on the canvas the rest is (null without a scene).
+    __daveHaulNado: (ms?: number) => {
+      if (ms !== undefined) testTide = ms;
+      return { at: tide().nado, grabs, earned, spots: view?.airborne().filter(({ key }) => !got.has(key)) ?? null };
+    },
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });
   // The first thing of a new day is what it brings. Whoever is new here goes fishing first.
@@ -1651,6 +1743,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   raf = requestAnimationFrame(loop);
   return () => {
     clearInterval(timer); cancelAnimationFrame(raf);
+    if (unsaved) save();
     unlisten(); unwatch();
     for (const source of playing) source.stop();
     host.removeEventListener('keydown', keydown);

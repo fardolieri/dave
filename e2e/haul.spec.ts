@@ -1484,6 +1484,82 @@ test('HAUL: every few minutes friends fish against each other for one: the point
   await expect(tile(b).locator('.haul-racer')).toHaveText([/0$/, /0$/]);
 });
 
+test('HAUL: a fishnado tears through the harbour on both screens, its fish are grabbed with the button or a finger, and a fish on the line keeps every tap', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  type Nado = { at: number | null; grabs: number; earned: number; spots: { key: number; x: number; y: number }[] | null };
+  const nado = (f: Friend, ms?: number) => f.page.evaluate(ms => (window as unknown as { __daveHaulNado: (ms?: number) => Nado }).__daveHaulNado(ms), ms);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // The middle of the first one there is, at the same time for both.
+  const [when, same] = await Promise.all([a, b].map(f => f.page.evaluate(() => {
+    const nado = (window as unknown as { __daveHaulNado: (ms: number) => Nado }).__daveHaulNado;
+    for (let ms = 0; ms < 10000000; ms += 1000) if (nado(ms).at === 9) return ms;
+    throw new Error('No fishnado');
+  })));
+  expect(when).toBe(same);
+  expect(when).toBeGreaterThan(200000);
+  for (const f of [a, b]) await expect(button(f, 'Grab!')).toBeVisible();
+  const webgl = (await nado(a)).spots !== null;
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await nado(f)).spots!.length, { timeout: 20000 }).toBeGreaterThan(10);
+  await Promise.all([shot(a, 'fishnado'), shot(b, 'fishnado-phone')]);
+  // One press of the button, one fish.
+  await button(a, 'Grab!').click();
+  await expect.poll(async () => (await nado(a)).grabs).toBe(1);
+  await button(a, 'Grab!').click();
+  await expect.poll(async () => (await nado(a)).grabs).toBe(2);
+  // A finger takes whatever it goes over, and casts no line.
+  const world = (await tile(a).locator('.haul-world').boundingBox())!;
+  const swipe = async () => {
+    const { spots, grabs } = await nado(a);
+    const aim = spots!.find(({ x, y }) => x > 40 && x < world.width - 40 && y > .3 * world.height && y < .65 * world.height)!;
+    await a.page.mouse.move(world.x + aim.x - 30, world.y + aim.y);
+    await a.page.mouse.down();
+    await a.page.mouse.move(world.x + aim.x + 30, world.y + aim.y, { steps: 4 });
+    await a.page.mouse.up();
+    expect((await nado(a)).grabs).toBeGreaterThan(grabs);
+  };
+  if (webgl) {
+    await swipe();
+    await expect(button(a, 'Grab!')).toBeVisible();
+  }
+  const { earned } = await nado(a);
+  await expect(tile(a).locator('.haul-spoils')).toHaveText(`+${earned}`);
+  await shot(a, 'fishnado-grabbed');
+  await expect.poll(async () => (await saved(a)).coins).toBe(earned);
+  expect((await nado(b)).grabs).toBe(0);
+  expect((await saved(b)).coins).toBe(0);
+  // It is gone, and the line goes out again. With a fish on it the twister comes back: now a tap is the reel's, though
+  // a finger still takes what it goes over.
+  await nado(a, when! + 12000);
+  // The game takes no cast for a moment after it, so press in the page until one is out.
+  await a.page.waitForFunction(() => {
+    const cast = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (cast.textContent === 'Cast') cast.click();
+    return !['Cast', 'Grab!'].includes(cast.textContent!);
+  });
+  await expect(button(a, 'Reel')).toBeVisible();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000));
+  await nado(a, when! + 2000);
+  const pulls = () => a.page.evaluate(() => (window as unknown as { __daveHaulTug: () => { n: number } }).__daveHaulTug().n);
+  if (webgl) {
+    await expect.poll(async () => (await nado(a)).spots!.length).toBeGreaterThan(5);
+    await swipe();
+    expect(await pulls()).toBe(0);
+    await shot(a, 'fishnado-reel');
+    await a.page.mouse.click(world.x + 12, world.y + .5 * world.height);
+    expect(await pulls()).toBe(1);
+  }
+  await expect(button(a, 'Reel')).toBeVisible();
+});
+
 test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts something on the poker’s head for both to see, until it all comes down', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);

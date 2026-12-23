@@ -158,3 +158,10 @@ clock, in the quiet water before a wreck and clear of the derby. A boat sends wh
 last of it was tossed, and every app draws the flight, the pile and its fall from those two. Nothing of it is saved: it is
 gone when the game is closed. The drifter can be poked through a button the page lays over it, so a key or a screen reader
 finds it too, and it is away while a fish is on the line, as a tap anywhere is the reel's then.
+
+**The fishnado (2026-12-23).** Now and then a twister full of fish crosses the harbour (`src/core/haulnado.ts`), at the same
+moment and with the same fish in the same places for everyone, by the Room's clock: nothing about it is sent. Everybody
+grabs their own fish out of it, so a friend's quick hands take nothing away, and what they bring are coins and nothing else.
+For its twenty seconds the big button grabs instead of casting, which a key and an app without the 3D view can do as well,
+and a finger takes whatever it goes over. A fish that was on the line already keeps every tap. All of it together is worth
+between one and three won derbies.

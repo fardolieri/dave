@@ -5,6 +5,7 @@ import { boat, rod } from '../src/client/haulboats';
 import { duckBoat, skywhale, specimen } from '../src/client/haulmodels';
 import { drifter, gift } from '../src/client/hauldrift';
 import { DRIFTERS } from '../src/core/hauldrift';
+import { cow } from '../src/client/haulnado';
 import { deckhand, penguin } from '../src/client/haulpenguin';
 
 // A model is code, and a slip in it shows as a black face, a corner gone missing or a fish the size of the harbour. No
@@ -72,6 +73,7 @@ it('everybody who drifts by can be drawn, and whatever they toss', () => {
     check(name, drifter(kind), 5000, 3.4);
     check(tossed, gift(kind), 1500, .8, .3);
   });
+  check('cow', cow(), 4000, 3);
 }, 60000);
 
 it('a catch that comes up again is not built again, and each has a body of its own to paint and bend', () => {

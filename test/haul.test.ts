@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { addPull, beyond, breaks, buy, chart, CHEER_MS, chest, claim, closeCall, COCOA_MS, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, GULP, gulping, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, swallower, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
+import { addPull, beyond, BLOWS, breaks, buy, chart, CHEER_MS, chest, claim, closeCall, COCOA_MS, collect, companion, crewCatches, dread, duckTime, effort, FIGHT, GEAR, gilds, GULP, gulping, heat, hook, income, jackpot, land, lanternTime, LANTERNS, LIMIT, needle, OMEN, OUTFITS, PASSAGE, outfitOf, packBoat, parseBoat, rankName, RANKS, showdown, SHOW_MS, skylight, SPECIES, standing, STAR, swallower, sweep, TARGET, tideAt, total, VENTURE_PAY, wardrobe, zoneWidth, type BoatFrame, type Gear } from '../src/core/haul';
 import { parseBuddy, parseOutfit, parseRun, parseSkipper, parseVoyage, voyage } from '../src/core/haulsave';
+import { derbyAt } from '../src/core/haulderby';
+import { drifterAt } from '../src/core/hauldrift';
 
 describe('HAUL', () => {
   it('a reply extends the first horn, but repeated frames from the same boat cannot start a parade', () => {
@@ -114,6 +116,27 @@ describe('HAUL', () => {
     expect(tideAt(first * 1000 + 500, 174).below).toBe(.5);
     expect(tideAt(first * 1000 - 1, 174).below).toBeNull();
     expect(tideAt((first + PASSAGE) * 1000, 174).below).toBeNull();
+  });
+
+  it('sends a fishnado through the quiet water after a wreck now and then, never in the first minutes, a derby or a shower', () => {
+    let blew = 0;
+    const tides = 600;
+    for (const start of [174, 1765000000000]) for (let tide = 0; tide < tides; tide++) {
+      const at = (second: number) => tideAt((tide * 100 + second) * 1000, start);
+      const seconds = [...Array(100).keys()].filter(second => (at(second).nado ?? -1) >= 0);
+      if (!seconds.length) { expect(at(0).nado).toBeNull(); continue; }
+      blew++;
+      expect(tide).toBeGreaterThan(1);
+      expect(seconds).toEqual([...Array(BLOWS).keys()].map(i => 78 + i));
+      // It is known ahead, for whoever has to get ready for it, and gone when it is over.
+      expect([at(70).nado, at(78).nado, at(97).nado, at(98).nado]).toEqual([-8, 0, 19, null]);
+      for (const second of seconds) {
+        const t = at(second), age = tide * 100 + second, derby = derbyAt(age);
+        expect([t.starfall, t.below, t.active, t.storm, derby.left, derby.call, drifterAt(age)]).toEqual([null, null, false, false, null, null, null]);
+      }
+    }
+    expect(blew / (2 * tides)).toBeGreaterThan(.18);
+    expect(blew / (2 * tides)).toBeLessThan(.32);
   });
 
   it('lets a boat venture one water beyond its own, for half of what the fish pay there', () => {

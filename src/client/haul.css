@@ -20,6 +20,14 @@
 /* Whoever drifts by is in the scene. This is only where to poke them. */
 .haul .haul-poke { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 34px; }
 .haul-poke.unknown::after { content: ''; position: absolute; inset: 0; border: 3px solid #fffc; border-radius: 50%; opacity: .55; }
+/* The fishnado: what each one grabbed is worth, where it was, and all of it together. */
+.haul-snatch, .haul-spoils { position: absolute; pointer-events: none; font: 950 21px/1 system-ui; color: #fff; text-shadow: 0 2px 0 #0b3a56, 0 0 8px #0b3a56; }
+.haul-snatch { translate: -50% -50%; }
+.haul-snatch.gold { font-size: 31px; }
+.haul-snatch.cow { font-size: 52px; color: #ff9fb5; }
+.haul-spoils { left: 50%; top: 21%; translate: -50% 0; font-size: clamp(28px, 10cqh, 58px); }
+.haul-snatch.gold, .haul-spoils { color: #ffe04a; text-shadow: 0 3px 0 #7a3200, 0 0 12px #ff8a1f; }
+.haul:has(.haul-news:not([hidden])) .haul-spoils { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) { .haul-poke.unknown::after { animation: haul-poke 1.6s ease-out infinite; } }
 @keyframes haul-poke { from { opacity: .9; scale: .72; } 75%, 100% { opacity: 0; scale: 1.12; } }
 .haul-top, .haul-controls, .haul-header { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
