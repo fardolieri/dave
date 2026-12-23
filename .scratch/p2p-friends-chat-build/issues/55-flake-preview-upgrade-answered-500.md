@@ -72,3 +72,14 @@ shards starting together at 20:22; #158's started at 20:34). Not the account's l
 requests in Durable Objects free tier." starts only at 20:44:21 (ticket 89), and no upgrade failed that way before it.
 So the same as 2026-10-18, more of it: one run's shards opening rooms at once, Cloudflare answering `overloaded`.
 The live site had its first ones the same day: four at 18:55 UTC, three `overloaded`, all attempt 1.
+
+## Seen 2026-12-23, a burst that also left upgrades hanging
+The gate of #294 (run 51340317069, first attempt, against `dave-pr-294`): nine tests failed once in 8 of its 16 shards,
+both engines, and passed on the retry. #294 changes when the app asks for attachments: nothing on the Worker or the Room.
+Seven waited for a friend to be connected and sat on "Connecting…", one missed one room of six, and one (`private.spec.ts`,
+"found in no other room") waited for a conversation whose two sockets were given up after 10 s, twice.
+The Worker's logs from 13:13:57 to 13:15:37 UTC, and none after:
+- 25 upgrades failed with "internal error; reference = …", all `overloaded`, so none asked again: a friend's 500 each.
+- 12 more ended as `canceled` after 10 to 12 s: the Room did not answer in that time, and the app gave them up.
+No other gate was running. The gates of #280 and #293 the same day, the same suite, had not one refused. The live site had
+one that day, at 12:34:43, `overloaded` too.
