@@ -1,7 +1,10 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
-import { boat, duckBoat, model, roofOf, specimen, updateBuddy, type Buddy } from './haulmodels';
-import { cocoa, deckhand, penguin, pose, type Penguin } from './haulpenguin';
+import { model } from './haulkit';
+import { boat, bowOf, roofOf } from './haulboats';
+import { duckBoat, specimen, updateBuddy, type Buddy } from './haulmodels';
+import { cocoa } from './haulcocoa';
+import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
 import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
@@ -168,7 +171,7 @@ function launch(v: Vessel, mine: boolean) {
   // The crew ride on the hull and turn, roll and hide with it.
   const skipper = penguin(outfitOf(v.key, v.look), color);
   hull.add(skipper.group);
-  const hands = [v.net > 0 && [0xed493b, -.65, roofOf(v.hull), .25, .62] as const, v.net > 2 && [color, 1.13, .52, -.19, .56] as const]
+  const hands = [v.net > 0 && [0xed493b, -.65, roofOf(v.hull), .25, .62] as const, v.net > 2 && [color, 1.48, bowOf(v.hull), -.02, .5] as const]
     .flatMap(spot => {
       if (!spot) return [];
       const [cap, x, y, z, size] = spot;

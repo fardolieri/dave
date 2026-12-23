@@ -1,135 +1,197 @@
 // The crew are penguins. Each is drawn from its feet up, looking along +x, so a boat can turn it to the camera.
 // The skipper's flippers are meshes of their own and can wave. A deckhand is a single draw.
 import * as T from 'three';
-import { model } from './haulmodels';
+import { glide, model, put, type Brush, type Point } from './haulkit';
 
-const ink = 0x14283d, cream = 0xfff1ca, orange = 0xff8a1f, brass = 0xffb42e, gem = 0x57e6ff, ruby = 0xff3b4e;
-const gold = 0xffbe24;
-type Brush = ReturnType<typeof model>;
+const ink = 0x0e1a2c, white = 0xfffaf0, orange = 0xff9422, brass = 0xffb42e, gem = 0x57e6ff, ruby = 0xff3b4e;
+// The coat everyone wears, and the legend's.
+const navy = 0x1f3556, gold = 0xffbe24;
 
-function figure({ ball, cone }: Brush, coat: number) {
-  ball(coat, 0, .5, 0, .32, .47, .3);
-  ball(cream, .1, .44, 0, .25, .35, .24);
-  cone(coat, -.3, .2, 0, .09, .22, .12, 1.9);
+// One soft shape from the seat to the top of a big round head, a little narrower at the neck.
+const BASE = .03, TOP = 1.03;
+const girth = glide([.03, .2], [.08, .272], [.16, .325], [.27, .345], [.4, .318], [.52, .285], [.62, .296], [.74, .318], [.85, .294], [.93, .23], [.99, .13], [1.03, .06]);
+function shape(y: number, angle: number, lift = 0): Point {
+  const shut = Math.sqrt(Math.max(0, Math.min(1, (y - BASE) / .05, (TOP - y) / .05)));
+  const r = girth(y) * shut + lift;
+  return [r * Math.cos(angle) + .03 * Math.exp(-(((y - .25) / .16) ** 2)), y, r * Math.sin(angle)];
+}
+// Straight out of the body at that spot, for whatever is stuck on it.
+function outward(y: number, angle: number): Point {
+  const e = .01, slope = (girth(y + e) - girth(y - e)) / (2 * e), k = Math.hypot(1, slope);
+  return [Math.cos(angle) / k, -slope / k, Math.sin(angle) / k];
+}
+// The white runs from the belly up into a face like a heart: `brow` is where the coat comes down between the eyes.
+const front = glide([.03, 0], [.1, .62], [.26, .92], [.42, .8], [.54, .68], [.64, .84], [.76, 1.02], [.86, .95], [.94, .56]);
+const brow = glide([.84, 0], [.88, .16], [.94, .56]);
+
+// `fine` is how closely the skin is cut: a deckhand is small and there are many.
+function figure({ ball, body, dome, eye }: Brush, coat: number, fine = 3) {
+  // More rings where it closes, and one right where the heart's two tops are.
+  const height = glide([0, .03], [.08, .06], [.7, .82], [.86, .94], [1, TOP]);
+  body((u, angle) => shape(height(u), angle), 10 * fine - 2, [
+    { paint: coat, cols: fine - 1, until: u => brow(height(u)) },
+    { paint: white, cols: fine + 2, until: u => front(height(u)) },
+    { paint: coat, cols: 2 * fine },
+  ]);
+  ball(coat, -.33, .13, 0, .11, .05, .09, -.35);
   for (const side of [-1, 1]) {
-    ball(cream, .19, .73, side * .12, .13, .12, .11);
-    ball(0xffffff, .27, .77, side * .115, .07, .08, .07);
-    ball(ink, .32, .775, side * .12, .036, .046, .04);
-    ball(0xffffff, .348, .795, side * .105, .014, .016, .014);
-    ball(0xff8fa8, .29, .66, side * .2, .045, .03, .045);
-    ball(orange, .13, .035, side * .15, .18, .045, .1);
+    const look = .43 * side, cheek = .74 * side;
+    eye(shape(.772, look, -.004), outward(.772, look), .054, false);
+    dome(0xffa3b1, shape(.685, cheek, -.004), outward(.7, cheek), .05, .032, .012);
+    ball(orange, .16, .034, side * .135, .15, .034, .085, 0, -side * .22);
+    for (let i = -1; i <= 1; i++) ball(orange, .285, .034, side * .163 + i * .05, .045, .03, .032);
   }
-  cone(orange, .37, .68, 0, .085, .2, .095, -Math.PI / 2);
+  // A short broad beak, a shade darker below.
+  ball(0xe9730f, .335, .674, 0, .07, .026, .06);
+  ball(orange, .35, .695, 0, .092, .034, .078, -.12);
 }
 
-// Beads around the neck, where the body is 0.31 wide and 0.29 deep.
-function collar({ ball }: Brush, n: number, size: number, paint: (i: number) => number, y = .62) {
+// Beads around the neck.
+function collar({ ball }: Brush, n: number, size: number, paint: (i: number) => number, y = .57) {
   for (let i = 0; i < n; i++) {
-    const a = i * 2 * Math.PI / n;
-    ball(paint(i), .33 * Math.cos(a), y + .012 * Math.sin(i * 5), .31 * Math.sin(a), size, size, size);
+    const [px, py, pz] = shape(y + .012 * Math.sin(i * 5), i * 2 * Math.PI / n, .02);
+    ball(paint(i), px, py, pz, size, size, size);
   }
 }
-function shades({ box }: Brush, frame: number, lens: number) {
+// A band of cloth around the body from `low` to `high`, bulging a little.
+function wrap({ skin }: Brush, paint: number, low: number, high: number, thick: number, rows = 5) {
+  skin((u, v) => shape(low + (high - low) * u, 2 * Math.PI * v, -.01 + thick * Math.sqrt(Math.sin(Math.PI * u))), paint, rows, 24);
+}
+function shades({ box, limb, dome }: Brush, frame: number, lens: number) {
   for (const side of [-1, 1]) {
-    box(frame, .335, .775, side * .115, .03, .11, .17);
-    box(lens, .352, .775, side * .115, .012, .075, .13);
+    const a = .42 * side;
+    dome(frame, shape(.775, a, .02), outward(.775, a), .098, .078, .02);
+    dome(lens, shape(.775, a, .03), outward(.775, a), .078, .06, .018);
+    dome(0xffffff, shape(.803, a - .07, .046), outward(.775, a), .022, .01, .004, .6);
+    limb(frame, [shape(.785, side * .7, .012), shape(.785, side * 1.1, .012), shape(.775, side * 1.6, .01)], [.012], { cols: 5 });
   }
-  box(frame, .34, .79, 0, .025, .03, .08);
+  box(frame, .345, .79, 0, .02, .022, .07);
 }
-function crown({ ball, cone, tube }: Brush) {
-  tube(brass, 0, .915, 0, .2, .08, .19);
-  ball(0xc2183a, 0, .97, 0, .17, .1, .16);
+function crown({ ball, cone, tube, skin }: Brush) {
+  const at = (h: number, a: number, r: number): Point => [r * Math.cos(a), h, r * Math.sin(a)];
+  skin((u, v) => at(.935 + .1 * u, 2 * Math.PI * v, .195 + .02 * u + .012 * Math.sin(Math.PI * u)), brass, 3, 24);
+  tube(0xffd36b, 0, .94, 0, .212, .022, .212);
+  ball(0xd2203f, 0, 1.03, 0, .185, .09, .185);
   for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    cone(brass, .17 * Math.cos(a), 1.01, .16 * Math.sin(a), .04, .13, .04);
-    ball(i % 2 ? ruby : gem, .17 * Math.cos(a), 1.08, .16 * Math.sin(a), .024, .024, .024);
+    const a = i * Math.PI / 3, [x, , z] = at(0, a, .2);
+    cone(brass, x, 1.075, z, .055, .13, .055);
+    ball(i % 2 ? ruby : gem, x * 1.02, 1.15, z * 1.02, .03, .03, .03);
+    ball(i % 2 ? gem : ruby, x * 1.07, .985, z * 1.07, .02, .026, .02);
   }
-  ball(gem, .2, .915, 0, .02, .035, .035);
+}
+// A heart lying on the belly or anywhere else on the body.
+function heart({ plate }: Brush, paint: number, y: number, size: number) {
+  const [x, , z] = shape(y, 0, .004), [, tilt] = outward(y, 0);
+  plate(paint, [[0, -1], [.62, -.38], [.95, .25], [.72, .78], [.3, .8], [0, .48], [-.3, .8], [-.72, .78], [-.95, .25], [-.62, -.38]].map(([a, b]) => [a! * size, b! * size]),
+    size * .32, put(x, y, z, 0, Math.PI / 2, 0).multiply(new T.Matrix4().makeRotationX(-Math.asin(tilt))));
 }
 
 // One name per look, in the order a skipper earns them (core/haul.ts, OUTFITS).
 function dress(m: Brush, look: number, tint: number) {
-  const { ball, box, cone, tube } = m;
+  const { ball, box, cone, tube, limb, skin, dome } = m;
   if (look === 1) {
-    // A party hat that will not sit straight, and a bow tie.
-    cone(0xff3d9a, .03, 1.12, 0, .17, .42, .17, -.18);
-    tube(0xfff26b, 0, .915, 0, .19, .035, .19);
-    ball(0xfff26b, .07, 1.34, 0, .06, .06, .06);
-    for (const side of [-1, 1]) cone(ruby, .35, .585, side * .085, .06, .15, .07, 0, 0, -side * Math.PI / 2);
-    ball(0xc81e3a, .365, .585, 0, .035, .04, .035);
+    // A striped party hat that will not sit straight, and a bow tie.
+    skin((u, v) => {
+      const r = .175 * (1 - u), a = 2 * Math.PI * v;
+      return [.02 + .075 * u + r * Math.cos(a), .955 + .4 * u - .05 * r * Math.cos(a) / .175, r * Math.sin(a)];
+    }, (u, v) => (u * 3.2 + v) % 1 < .42 ? 0xfff26b : 0xff3d9a, 16, 24);
+    limb(0x59e0ff, Array.from({ length: 13 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return [.02 + .176 * Math.cos(a), .972 - .05 * Math.cos(a), .176 * Math.sin(a)] as const;
+    }), [.024], { rows: 24, cols: 6 });
+    ball(0xfff26b, .1, 1.37, 0, .06, .06, .06);
+    for (const side of [-1, 1]) ball(ruby, .312, .575, side * .075, .035, .052, .07, 0, 0, side * .25);
+    ball(0xc81e3a, .33, .575, 0, .034, .034, .03);
   } else if (look === 2) {
-    tube(0xffffff, 0, .955, 0, .3, .09, .29);
-    tube(0x1d3557, 0, .89, 0, .25, .06, .24);
-    ball(ink, .2, .865, 0, .17, .025, .2, -.2);
-    ball(brass, .245, .9, 0, .03, .045, .045);
-    tube(0x1d3557, 0, .6, 0, .325, .06, .305);
+    // A captain's cap with a badge, a moustache, gold on the shoulders and buttons down the front.
+    skin((u, v) => {
+      const r = glide([0, .245], [.35, .3], [.75, .31], [1, 0])(u), a = 2 * Math.PI * v;
+      return [-.01 + r * Math.cos(a), .985 + .1 * Math.sin(u * 1.6) + .06 * r * Math.cos(a) / .3, r * Math.sin(a)];
+    }, 0xffffff, 8, 26);
+    skin((u, v) => { const a = 2 * Math.PI * v; return [.25 * Math.cos(a), .915 + .085 * u + .02 * Math.cos(a), .25 * Math.sin(a)]; }, 0x16315a, 2, 26);
+    ball(ink, .235, .915, 0, .12, .02, .17, -.28);
+    dome(brass, [.262, .985, 0], [1, .2, 0], .045, .045, .02);
+    wrap(m, 0x16315a, .53, .59, .03);
     for (const side of [-1, 1]) {
-      ball(0x7a4526, .36, .612, side * .07, .045, .032, .08);
-      ball(0x7a4526, .34, .632, side * .15, .03, .03, .03);
-      ball(brass, 0, .7, side * .27, .09, .03, .07);
+      limb(0x8a5230, [[.355, .655, side * .01], [.36, .635, side * .06], [.335, .632, side * .115], [.3, .665, side * .155]], [.03, .032, .018, .006], { cols: 7 });
+      ball(brass, 0, .575, side * .28, .1, .03, .07, 0, 0, side * .45);
+      for (let i = -1; i <= 1; i++) ball(0xffd36b, i * .055, .55, side * .345, .022, .035, .022);
     }
-    for (const y of [.5, .4]) ball(brass, .35, y, 0, .02, .025, .025);
+    for (const y of [.46, .36, .26]) dome(brass, shape(y, 0), outward(y, 0), .024, .024, .014);
   } else if (look === 3) {
     // A mohawk in every colour, shades and a medallion.
     const rainbow = [ruby, 0xff9a1f, 0xffe14a, 0x3ddc84, 0x35b8ff, 0xb46bff];
     rainbow.forEach((paint, i) => {
-      const x = .17 - i * .075;
-      cone(paint, x, .59 + .47 * Math.sqrt(1 - x * x / .1024), 0, .05, .24, .045, .15 - i * .12);
+      const a = -.62 + i * .36, x = .2 * Math.cos(a + Math.PI / 2) * -1, y = .83 + .2 * Math.sin(a + Math.PI / 2);
+      const [dx, dy] = [-Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)];
+      limb(paint, [[-x * 1, y, 0], [-(x + dx * .13), y + dy * .13, 0], [-(x + dx * .2) - .05, y + dy * .24, 0]], [.075, .06, .012], { cols: 8, flat: .55 });
     });
     shades(m, 0xff2fa0, 0x1a1030);
-    for (let i = -3; i <= 3; i++) {
-      const a = i / 3;
-      ball(brass, .3 + .055 * (1 - a * a), .6 - .13 * (1 - a * a), .2 * a, .028, .028, .028);
-    }
-    ball(brass, .37, .43, 0, .03, .07, .07);
-    ball(gem, .395, .43, 0, .015, .03, .03);
+    limb(brass, [-2.6, -1.5, -.9, -.4, 0, .4, .9, 1.5, 2.6].map(a => shape(a * a > 2.25 ? .57 : .57 - .15 * Math.cos(a) ** 2, a, .012)), [.014], { cols: 5, rows: 24 });
+    dome(brass, shape(.4, 0, .012), outward(.4, 0), .072, .072, .022);
+    dome(gem, shape(.4, 0, .03), outward(.4, 0), .034, .034, .014);
   } else if (look === 4) {
-    // A feather boa, a tiara and a heart worn on the belly.
-    collar(m, 12, .085, i => i % 2 ? 0xffa3d7 : 0xff5fb2);
-    for (const [x, y] of [[.25, .5], [.27, .4], [.24, .31]] as const) ball(0xff5fb2, x, y, .2, .07, .07, .07);
+    // A feather boa, a tiara, heart-shaped glasses and long lashes.
+    collar(m, 15, .078, i => i % 2 ? 0xffa3d7 : 0xff5fb2);
+    for (const [y, a] of [[.5, .55], [.41, .6], [.32, .56], [.24, .62]] as const) { const [x, , z] = shape(y, a, .02); ball(y % .18 < .09 ? 0xff5fb2 : 0xffa3d7, x, y, z, .066, .066, .066); }
+    limb(brass, Array.from({ length: 7 }, (_, i) => shape(.945 - .012 * Math.abs(i - 3), (i - 3) * .42, .012)), [.016], { cols: 6, rows: 18 });
     for (let i = -2; i <= 2; i++) {
-      const a = i * .44;
-      cone(brass, .17 * Math.cos(a), .95 + .03 * (2 - Math.abs(i)), .16 * Math.sin(a), .03, .08 + .045 * (2 - Math.abs(i)), .03);
+      const [x, y, z] = shape(.96, i * .4, 0), tall = .13 - .03 * Math.abs(i);
+      cone(brass, x, y + tall / 2, z, .03, tall, .03);
+      ball(i % 2 ? 0xff5fb2 : gem, x, y + tall, z, .024, .024, .024);
     }
-    ball(gem, .17, 1.06, 0, .026, .026, .026);
     for (const side of [-1, 1]) {
-      ball(0x2b1b3d, .34, .775, side * .115, .025, .1, .1);
-      ball(0xffffff, .362, .81, side * .14, .008, .02, .02);
-      ball(0xff3d7f, .352, .455, side * .037, .02, .045, .045);
+      const a = .42 * side, [x, , z] = shape(.775, a, .026);
+      m.plate(0xff3d7f, [[0, -1], [.62, -.38], [.95, .25], [.72, .78], [.3, .8], [0, .48], [-.3, .8], [-.72, .78], [-.95, .25], [-.62, -.38]].map(([p, q]) => [p! * .098, q! * .092]),
+        .022, put(x, .775, z, 0, Math.PI / 2 - a, 0));
+      dome(0xffffff, shape(.81, a - .1, .05), outward(.775, a), .018, .012, .005, .5);
+      limb(0xff3d7f, [shape(.785, side * .7, .012), shape(.785, side * 1.1, .012), shape(.775, side * 1.6, .01)], [.011], { cols: 5 });
     }
-    box(0x2b1b3d, .345, .79, 0, .02, .02, .06);
-    cone(0xff3d7f, .352, .4, 0, .02, .09, .078, 0, 0, Math.PI);
+    box(0xff3d7f, .35, .785, 0, .02, .02, .06);
+    heart(m, 0xff3d7f, .34, .075);
   } else if (look === 5 || look === 6) {
     // An ermine collar, white with black tips, and a crown. The legend needs no cape: the coat is gold.
-    if (look === 5) ball(0x6b2fb3, -.1, .43, 0, .3, .44, .37);
-    else shades(m, ink, 0x23395d);
-    tube(0xffffff, 0, .59, 0, .345, .11, .325);
-    for (let i = 0; i < 8; i++) {
-      const a = (i + .5) * Math.PI / 4;
-      ball(ink, .35 * Math.cos(a), .59 + .02 * (i % 2 ? 1 : -1), .33 * Math.sin(a), .02, .032, .02);
+    if (look === 5) skin((u, v) => {
+      // It hangs from the collar, spread behind and to the sides, in folds.
+      const a = Math.PI + (v - .5) * (3.1 + .5 * u), r = .3 + .2 * u + .018 * u * Math.sin(v * 34);
+      return [r * Math.cos(a), .56 - .5 * u, r * 1.12 * Math.sin(a)];
+    }, (u, v) => u > .88 || v < .06 || v > .94 ? 0xffd36b : 0x7a35c9, 8, 30, undefined, undefined, true);
+    else shades(m, ink, 0x2b4468);
+    wrap(m, 0xffffff, .505, .605, .055, 6);
+    for (let i = 0; i < 9; i++) {
+      const a = (i + .5) * 2 * Math.PI / 9, y = .555 + .018 * (i % 2 ? 1 : -1);
+      dome(ink, shape(y, a, .038), outward(y, a), .014, .024, .01);
     }
     crown(m);
   } else {
     // The sou'wester everyone starts in, and a scarf in the boat's colour.
-    tube(brass, -.02, .87, 0, .37, .05, .35);
-    ball(brass, 0, .93, 0, .26, .17, .25);
-    ball(brass, -.24, .82, 0, .2, .05, .26, -.35);
-    tube(tint, 0, .615, 0, .325, .075, .305);
-    box(tint, -.08, .47, .29, .1, .24, .05, .15);
+    skin((u, v) => {
+      const a = 2 * Math.PI * v, back = .5 - .5 * Math.cos(a);
+      const r = glide([0, .285], [.55, .33], [1, .375])(u) + .1 * u * back;
+      return [r * Math.cos(a), .925 - .012 * u - .075 * u * back + .035 * u * u * (1 - back), r * Math.sin(a) * .98];
+    }, 0xf5a81c, 4, 26, undefined, undefined, true);
+    skin((u, v) => {
+      const a = 2 * Math.PI * v, r = .292 * Math.cos(u * Math.PI / 2) ** .8;
+      return [r * Math.cos(a) - .005, .92 + .215 * Math.sin(u * Math.PI / 2), r * Math.sin(a)];
+    }, 0xffc53a, 7, 24);
+    ball(0xf5a81c, -.005, 1.14, 0, .035, .022, .035);
+    wrap(m, tint, .52, .605, .05, 6);
+    limb(tint, [shape(.55, 1.05, .035), shape(.46, 1.1, .055), shape(.35, 1.02, .045)], [.055, .06, .062], { cols: 8, flat: .45 });
   }
 }
 
+const wing = [[0, .05], [.085, 0], [.105, -.14], [.085, -.29], [.03, -.42], [-.035, -.4], [-.08, -.27], [-.095, -.12], [-.075, 0]] as const;
+
 export function penguin(look: number, tint: number) {
-  const coat = look === 6 ? gold : ink;
-  const body = model();
+  const coat = look === 6 ? gold : navy;
+  const body = model(1, true);
   figure(body, coat);
   dress(body, look, tint);
   const group = new T.Group();
-  const flippers = [-1, 1].map(side => {
-    const wing = model();
-    wing.ball(coat, 0, -.2, 0, .13, .25, .05);
-    const mesh = wing.finish();
-    mesh.position.set(0, .67, side * .3);
+  const flippers = [-1, 1].map(() => {
+    const flipper = model(1, true);
+    flipper.plate(coat, [...wing], .042);
+    const mesh = flipper.finish();
     return mesh;
   });
   group.add(body.finish(), ...flippers);
@@ -139,12 +201,18 @@ export type Penguin = ReturnType<typeof penguin>;
 
 // A deckhand in a bobble hat.
 export function deckhand(cap: number) {
-  const m = model();
-  figure(m, ink);
-  m.ball(cap, 0, .9, 0, .25, .17, .24);
-  m.tube(cap, 0, .86, 0, .3, .06, .28);
-  m.ball(cream, 0, 1.08, 0, .07, .07, .07);
-  for (const side of [-1, 1]) m.ball(ink, 0, .47, side * .31, .13, .25, .05, 0, 0, -side * .25);
+  const m = model(1, true);
+  figure(m, navy, 2);
+  m.skin((u, v) => {
+    const a = 2 * Math.PI * v, r = .305 * Math.cos(u * Math.PI / 2) ** .75;
+    return [r * Math.cos(a), .9 + .22 * Math.sin(u * Math.PI / 2), r * Math.sin(a)];
+  }, cap, 7, 26);
+  m.skin((u, v) => {
+    const a = 2 * Math.PI * v, r = .295 + .035 * Math.sin(Math.PI * u);
+    return [r * Math.cos(a), .87 + .085 * u, r * Math.sin(a)];
+  }, white, 5, 24);
+  m.ball(white, 0, 1.15, 0, .085, .085, .085);
+  for (const side of [-1, 1]) m.plate(navy, [...wing], .042, put(0, .53, side * .275, -side * .28));
   return m.finish();
 }
 
@@ -167,60 +235,12 @@ export function pose(p: Penguin, at: Stage, t: number, reel: number, cheer: numb
     const up = leap < 1 ? 2.3 * air : dance * (1.5 + .8 * Math.sin(t * 9 + i * Math.PI));
     // Now and then a quick shake of both flippers, for no reason at all.
     const idle = still ? 0 : .1 * Math.sin(t * 2.3 + i) + (t % 7 < .7 ? .5 * Math.abs(Math.sin(t * 14)) : 0);
-    // Both of them around the mug on a break.
-    flipper.rotation.set(-side * (.28 + up + idle * (1 - reel)) * (1 - rest), side * .55 * rest,
-      reel * (.9 + (i ? .35 * Math.sin(t * 11) : 0)) + rest * (1.2 + .3 * sip(t, still)));
+    // Both of them around the belly to the mug on a break.
+    flipper.position.set(.09 * rest, .53, side * (.275 + .045 * rest));
+    flipper.rotation.set(-side * (.28 + up + idle * (1 - reel)) * (1 - rest), side * .42 * rest,
+      reel * (.9 + (i ? .35 * Math.sin(t * 11) : 0)) + rest * (1.4 + .3 * sip(t, still)));
   });
 }
 
 // A sip every few seconds, from 0 to 1 and back.
-const sip = (t: number, still: boolean) => still ? 0 : Math.sin(Math.PI * Math.min(1, t % 6.5 / 1.6));
-
-// A mug of cocoa with marshmallows, the steam off it and the warm light around whoever holds it.
-export function cocoa() {
-  const cup = model();
-  cup.tube(ruby, 0, 0, 0, .115, .22, .115);
-  cup.tube(0xffffff, 0, .03, 0, .118, .05, .118);
-  cup.tube(0x5a2d16, 0, .111, 0, .095, .01, .095);
-  for (const [x, z] of [[.03, .035], [-.03, -.03]] as const) cup.box(cream, x, .125, z, .055, .05, .055, 0, x * 20);
-  const mug = cup.finish();
-  const steam = [0, 1].map(() => {
-    const puff = model();
-    for (let i = 0; i < 3; i++) puff.ball(0xffffff, .035 * Math.sin(i * 2.6), .085 * i, .03 * Math.cos(i * 2.6), .05 - .008 * i, .06, .05 - .008 * i);
-    const mesh = puff.finish();
-    mesh.material.transparent = true;
-    mesh.material.depthWrite = false;
-    return mesh;
-  });
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const g = canvas.getContext('2d')!, warm = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  warm.addColorStop(0, '#ffa23cff');
-  warm.addColorStop(.45, '#ff7a1c78');
-  warm.addColorStop(1, '#ff6a1000');
-  g.fillStyle = warm;
-  g.fillRect(0, 0, 64, 64);
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  const glow = new T.Sprite(new T.SpriteMaterial({ map, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
-  const group = new T.Group();
-  group.add(mug, ...steam, glow);
-  // `night`, from 0 to 1: the light is there by day too, and carries further in the dark.
-  function show(t: number, rest: number, night: number, still: boolean) {
-    const up = sip(t, still);
-    group.visible = rest > 0;
-    mug.position.set(.46 - .03 * up, .5 + .13 * up, 0);
-    mug.rotation.z = .55 * up;
-    mug.scale.setScalar(rest);
-    steam.forEach((puff, i) => {
-      const f = still ? .35 + .3 * i : (t * .42 + i / 2) % 1;
-      puff.position.set(.47 + (still ? 0 : .03 * Math.sin(t * 1.7 + i * 3) * f), .66 + .42 * f, 0);
-      puff.scale.setScalar(rest * (.6 + .9 * f));
-      puff.material.opacity = .55 * rest * (1 - up) * Math.sin(Math.PI * f);
-    });
-    glow.position.set(.2, .55, 0);
-    glow.scale.setScalar(2.2 + .7 * night);
-    glow.material.opacity = rest * (.45 + .4 * night) * (still ? 1 : 1 + .07 * Math.sin(t * 5.3) * Math.sin(t * 2.1));
-  }
-  return { group, show };
-}
+export const sip = (t: number, still: boolean) => still ? 0 : Math.sin(Math.PI * Math.min(1, t % 6.5 / 1.6));

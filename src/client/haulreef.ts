@@ -1,47 +1,114 @@
 import * as T from 'three';
-import { model, skywhale, updateBuddy, type Buddy } from './haulmodels';
+import { glide, hoop, model, pole, put, stack, type Point } from './haulkit';
+import { skywhale, updateBuddy, type Buddy } from './haulmodels';
 import { nameTag, threeColourOf } from './gamekit';
 import type { Picture } from './haulview';
 import { SEAS } from '../core/haulatlas';
 import { marked, region, RESCUE, type Dive } from '../core/hauldive';
 
-const aqua = 0x52fff1, honey = 0xffce52, violet = 0xb783ff, navy = 0x142453;
+const aqua = 0x52fff1, honey = 0xffce52, violet = 0xb783ff;
 
-// Sweep the wings back toward their tips. The travelling wave lags further behind at each tip.
+// The skipper in diving gear, looking along +x like the rest of the crew: a round brass helmet with the face at its
+// window, and two tanks on the back, which is the side the chase camera sees.
+function diver(tint: number) {
+  const m = model(1, true), coat = 0x1f3556, ink = 0x0e1a2c, white = 0xfffaf0, orange = 0xff9422;
+  const brass = 0xffc64a, dark = 0xd98a1c;
+  const girth = glide([0, .2], [.08, .32], [.22, .385], [.4, .35], [.6, .24]);
+  m.body((u, angle) => [girth(.6 * u) * Math.cos(angle), .6 * u, girth(.6 * u) * Math.sin(angle)], 9, [
+    { paint: white, cols: 3, until: u => .95 - .3 * u }, { paint: coat, cols: 6 },
+  ]);
+  m.ball(coat, -.42, .07, 0, .15, .05, .11, -.3);
+  // The helmet is a ball with a round window cut out of its front.
+  const size = .37, open = .86, y = .84;
+  m.skin((u, v) => {
+    const a = open + (Math.PI - open) * u, r = size * Math.sin(a), b = 2 * Math.PI * v;
+    return [size * Math.cos(a), y + r * Math.cos(b), r * Math.sin(b)];
+  }, brass, 9, 18);
+  const front = put(size * Math.cos(open), y, 0, 0, Math.PI / 2);
+  hoop(m, dark, front, size * Math.sin(open), .036, 18, 5);
+  stack(m, put(size * Math.cos(open) - .01, y, 0, 0, 0, -Math.PI / 2),
+    [[.29, 0, coat], [.24, .03, white], [.15, .08, white], [0, .105]], undefined, 18);
+  m.dome(coat, [.285, y + .19, 0], [1, .75, 0], .1, .1, .03);
+  m.ball(orange, .345, y - .08, 0, .07, .032, .064);
+  // Collar and its bolts, the valve on top and a small window in either side.
+  stack(m, put(0, .5, 0), [[.24, 0, dark], [.33, .02, dark], [.33, .07, dark], [.25, .1]]);
+  stack(m, put(0, y + size - .02, 0), [[.09, 0, dark], [.07, .05, dark], [.1, .06, dark], [.1, .09, dark], [0, .1]], undefined, 10);
+  for (let i = 0; i < 8; i++) {
+    const a = (i + .5) * Math.PI / 4;
+    m.ball(brass, .3 * Math.cos(a), .59, .3 * Math.sin(a), .03, .03, .03);
+  }
+  for (const z of [-1, 1]) {
+    m.eye([.312, y + .025, z * .108], [1, .1, z * .35], .056, false);
+    m.dome(0xffa3b1, [.292, y - .07, z * .17], [1, -.2, z * .5], .036, .024, .012);
+    stack(m, put(-.03, y + .03, z * (size - .025), z * Math.PI / 2),
+      [[.13, 0, dark], [.12, .035, dark], [.08, .04, 0x7fe9f2], [0, .045]], undefined, 12);
+    // The tanks, with a band in the skipper's colour, and a hose from each.
+    stack(m, put(-.42, .13, z * .108, 0, 0, -.08), [[0, 0, ink], [.095, .01, ink], [.1, .06, white], [.1, .16, tint], [.1, .28, white],
+      [.095, .36, white], [.04, .42, dark], [.04, .49, dark], [0, .5]], undefined, 11);
+    m.limb(ink, [[-.38, .59, z * .11], [-.46, .66, z * .2], [-.41, .77, z * .31], [-.2, .81, z * .29]], [.026],
+      { cols: 6, rows: 9 });
+    // Flippers held out to the reins, and swim fins trailing on either side.
+    m.limb(coat, [[0, .47, z * .27], [.1, .36, z * .48], [.3, .33, z * .52], [.46, .36, z * .4]], [.09, .115, .1, .045],
+      { cols: 7, rows: 9, flat: .6 });
+    m.limb(coat, [[.02, .1, z * .26], [.1, .05, z * .44], [0, -.03, z * .5]], [.12, .11, .08], { cols: 7, rows: 6 });
+    m.plate(orange, [[.06, -.06], [.06, .06], [-.12, .12], [-.44, .19], [-.52, 0], [-.44, -.19], [-.12, -.12]], .05,
+      put(0, -.03, z * .51, Math.PI / 2, 0, z * .35), [-.1, 0], 2);
+  }
+  // One strap around both tanks.
+  m.limb(ink, [[-.2, .36, .31], [-.36, .36, .23], [-.5, .36, .12], [-.49, .36, 0], [-.5, .36, -.12], [-.36, .36, -.23], [-.2, .36, -.31]],
+    [.022], { cols: 4, rows: 14 });
+  return m.finish();
+}
+
+// A manta with the skipper on its back. It swims towards -z, and its wings are a mesh of their own.
 function manta(tint: number) {
   const group = new T.Group();
-  const body = model();
-  body.ball(navy, 0, 0, 0, .49, .24, .81);
-  body.ball(tint, 0, .1, -.18, .42, .19, .62);
+  const shade = (f: number, to = 0x142453) => new T.Color(tint).lerp(new T.Color(to), f).getHex();
+  const seat = put(0, .18, .12, 0, Math.PI / 2, -.16, .76);
+  const deep = shade(.55), pale = shade(.6, 0xffffff);
+  const m = model(1, true);
+  const wide = glide([0, .2], [.08, .33], [.35, .47], [.7, .28], [.9, .1], [1, .05]);
+  const tall = glide([0, .05], [.1, .13], [.4, .22], [.75, .12], [1, .045]);
+  m.body((u, angle) => {
+    const up = Math.cos(angle);
+    return [wide(u) * Math.sin(angle), .02 + tall(u) * up * (up < 0 ? .7 : 1), 1.75 * u - .8];
+  }, 14, [{ paint: tint, cols: 4, until: () => 1.2 }, { paint: deep, cols: 1, until: () => 1.75 }, { paint: 0xf2fbff, cols: 3 }]);
+  m.limb(deep, [[0, .02, .85], [0, .03, 1.3], [0, .1, 1.75], [0, .06, 2.2]], [.055, .04, .025, .01], { cols: 6, rows: 10 });
   for (const s of [-1, 1]) {
-    body.ball(0xebffff, s * .29, .08, -.71, .105, .093, .36, 0, -.38 * s);
-    for (let i = 0; i < 5; i++) body.ball(aqua, s * (.35 - .04 * i), .18, .29 + .09 * i, .038, .034, .043);
+    // The two paddles it steers its food in with, and an eye beside each.
+    m.limb(deep, [[s * .22, .02, -.6], [s * .3, .03, -.84], [s * .29, .04, -1.04], [s * .22, .05, -1.16]], [.1, .1, .085, .05], { rows: 9 });
+    m.ball(tint, s * .35, .1, -.56, .11, .1, .13);
+    m.eye([s * .415, .12, -.645], [s * .8, .25, -.7], .062);
+    const hand = new T.Vector3(.45, .36, s * .41).applyMatrix4(seat);
+    pole(m, 0xff4d5e, [hand.x, hand.y, hand.z], [s * .3, .08, -.84], .013, .013, 5);
   }
-  body.cone(aqua, 0, -.05, 1.18, .069, 1.38, .069, 0, 0, Math.PI / 2);
-  // A little brass diving helmet and twin air tanks.
-  body.ball(0xe06830, 0, .36, -.04, .23, .25, .22);
-  body.ball(honey, 0, .68, -.14, .29, .28, .29);
-  body.ball(navy, 0, .7, .07, .19, .16, .08);
-  body.ball(aqua, 0, .71, .11, .147, .11, .06);
-  for (const s of [-1, 1]) body.tube(0xffefb5, s * .116, .42, .181, .075, .29, .075);
-  group.add(body.finish());
-  const wing = new T.PlaneGeometry(2, 1, 36, 7);
+  m.limb(0x1b2a4a, [[-.15, -.03, -.77], [0, -.055, -.82], [.15, -.03, -.77]], [.014], { cols: 5, rows: 8 });
+  group.add(m.finish());
+  const rider = diver(tint);
+  rider.applyMatrix4(seat);
+  group.add(rider);
+  // The wings sweep back towards their tips. The travelling wave lags further behind at each tip.
+  const wing = new T.PlaneGeometry(2, 1, 40, 8);
   const pos = wing.getAttribute('position');
   const colors: number[] = [];
+  const lead = glide([0, -.66], [.25, -.6], [.6, -.16], [.85, .3], [1, .86]);
+  const trail = glide([0, .62], [.3, .46], [.6, .44], [.85, .66], [1, .9]);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), r = Math.abs(x), z = pos.getY(i);
-    const c = new T.Color(z < -.4 || r > .95 ? aqua : z > .29 ? violet : z > .1 ? 0x4543b9 : tint);
+    const x = pos.getX(i), r = Math.abs(x), v = .5 - pos.getY(i);
+    const patch = Math.max(0, 1 - Math.hypot((r - .42) / .2, (v - .35) / .3));
+    const c = new T.Color(v < .1 || r > .93 ? pale : v > .85 ? deep : tint).lerp(new T.Color(pale), Math.min(1, 1.6 * patch));
     colors.push(c.r, c.g, c.b);
-    pos.setXYZ(i, x * 1.63, 0, z * (1 - r * r) * 1.4 + r * r * .78);
+    pos.setXYZ(i, x * 1.72, 0, lead(r) + (trail(r) - lead(r)) * v);
   }
   wing.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  group.add(new T.Mesh(wing, new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true })));
+  group.add(new T.Mesh(wing, new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true })));
   function flap(t: number) {
     for (let i = 0; i < pos.count; i++) {
       const x = Math.abs(pos.getX(i));
       pos.setY(i, x * x * .26 * Math.sin(t * 4.8 - x * 1.2 - pos.getZ(i) * .44));
     }
     pos.needsUpdate = true;
+    wing.computeVertexNormals();
   }
   return { group, flap };
 }

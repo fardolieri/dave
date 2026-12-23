@@ -1,6 +1,7 @@
 // The sky and the waves share a sun. Work in display colours here, as on a painted backdrop.
 import * as T from 'three';
-import { model, skywhale } from './haulmodels';
+import { model } from './haulkit';
+import { skywhale } from './haulmodels';
 import { SEAS } from '../core/haulatlas';
 import { STARFALL, sunAt } from '../core/haul';
 import { lanterns } from './haullanterns';
