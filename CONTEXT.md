@@ -154,6 +154,10 @@ Fireworks over the harbour on every friend's screen, the same at the same time, 
 Just under a minute in every five in which friends fish against each other. A catch brings points for how rare it is, whatever water it is from. The crown hangs over whoever leads, and over the winner until the next one. The winner keeps a **cup**.
 _Avoid_: Tournament, race
 
+**Drifter** (in HAUL):
+Somebody silly who floats through everyone's harbour twice in five minutes: a cat in a bathtub, a sheep on balloons, a snail with a teapot, a frog in a paper boat. Poked, they toss a **gift** onto the poker's penguin, which everyone sees. Gifts pile up until one too many brings the **pile** down. It is only for fun: nothing is won or kept.
+_Avoid_: Visitor, NPC, hat (that is part of an outfit)
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

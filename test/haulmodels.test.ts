@@ -3,11 +3,13 @@ import * as T from 'three';
 import { SPECIES } from '../src/core/haul';
 import { boat } from '../src/client/haulboats';
 import { duckBoat, skywhale, specimen } from '../src/client/haulmodels';
+import { drifter, gift } from '../src/client/hauldrift';
+import { DRIFTERS } from '../src/core/hauldrift';
 import { deckhand, penguin } from '../src/client/haulpenguin';
 
 // A model is code, and a slip in it shows as a black face, a corner gone missing or a fish the size of the harbour. No
 // picture is drawn here: this catches those, and a model too heavy for a phone.
-function check(name: string, model: T.Object3D, most: number, reach: number) {
+function check(name: string, model: T.Object3D, most: number, reach: number, least = .9) {
   let count = 0, dark = 0;
   model.updateMatrixWorld(true);
   model.traverse(o => {
@@ -29,7 +31,7 @@ function check(name: string, model: T.Object3D, most: number, reach: number) {
   expect(count, `${name}: vertices`).toBeLessThanOrEqual(most);
   const size = new T.Box3().setFromObject(model).getSize(new T.Vector3());
   expect(Math.max(size.x, size.y, size.z), `${name}: size`).toBeLessThan(reach);
-  expect(Math.max(size.x, size.y, size.z), `${name}: size`).toBeGreaterThan(.9);
+  expect(Math.max(size.x, size.y, size.z), `${name}: size`).toBeGreaterThan(least);
 }
 
 it('every catch in HAUL can be drawn, golden or not: lit all over, light enough for a phone and as big as the rest', () => {
@@ -42,6 +44,13 @@ it('every boat, skipper and deckhand can be drawn, and so can the duck and the s
   check('deckhand', deckhand(0xed493b), 2500, 1.4);
   check('duck', duckBoat(0x35b8ff).group, 4500, 4);
   check('sky whale', skywhale().mesh, 5000, 12);
+}, 60000);
+
+it('everybody who drifts by can be drawn, and whatever they toss', () => {
+  DRIFTERS.forEach(({ name, gift: tossed }, kind) => {
+    check(name, drifter(kind), 5000, 3.4);
+    check(tossed, gift(kind), 1500, .8, .3);
+  });
 }, 60000);
 
 it('a catch that comes up again is not built again, and each has a body of its own to paint and bend', () => {

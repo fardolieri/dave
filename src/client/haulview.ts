@@ -10,11 +10,14 @@ import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
 import { seascape } from './haulsea';
 import { fireworks, type Aloft } from './haulfireworks';
+import { drifter, gift, prepare, prepared, TALL } from './hauldrift';
 import { bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
+import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
-type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean };
+// `tossed`: how many seconds ago the last of what is on their head was thrown (core/hauldrift.ts).
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean; tossed: number };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; standings: boolean; raised: number; tank: boolean; rotation: number;
@@ -24,6 +27,8 @@ export type Picture = {
   hue: readonly [number, number, number];
   // The fireworks in the air (core/haulshow.ts), and how dark it is for them.
   show: { flying: Aloft; dark: number };
+  // Who is floating through (core/hauldrift.ts).
+  drifter: ReturnType<typeof drifterAt>;
 };
 
 function dispose(root: T.Object3D) {
@@ -198,6 +203,8 @@ function launch(v: Vessel, mine: boolean) {
   group.add(hull, tag, bobber, line);
   return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
     crown: undefined as { mesh: T.Mesh; since: number } | undefined,
+    // What is piled up over the hat, from the bottom, and how high it reaches.
+    pile: [] as { kind: number; mesh: T.Mesh }[], high: 0,
     cocoa: undefined as ReturnType<typeof cocoa> | undefined, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
@@ -285,7 +292,85 @@ export function harbour(canvas: HTMLCanvasElement) {
   let trophy: T.Object3D | undefined, shown = -1, gilded = false;
   let fitted: Penguin | undefined;
   let underwater: ReturnType<typeof reef> | undefined;
+  let guest: { n: number; group: T.Group; body: T.Mesh; foam?: T.Mesh } | undefined;
+  // Where on the canvas whoever drifts by is, in its CSS pixels, for a finger to find.
+  let spot: { x: number; y: number; r: number } | null = null;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
+  // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
+  function drift(view: Picture, w: number, h: number, scale: number) {
+    const d = view.drifter, t = view.age;
+    if (guest && guest.n !== d?.n) { dispose(guest.group); guest = undefined; }
+    spot = null;
+    // Built ahead, but never with a line in the water nor while a catch is shown. Whoever is not ready yet waits for that.
+    const { cast, pulling } = view.boats[0]!, next = d?.kind ?? comingUp(t);
+    if (!prepared(next) && !cast && !pulling && view.prize < 0) prepare(next);
+    if (!d || !prepared(d.kind)) return;
+    if (!guest) {
+      guest = { n: d.n, group: new T.Group(), body: drifter(d.kind) };
+      guest.group.add(guest.body);
+      // The sheep comes by air.
+      if (d.kind !== 1) guest.group.add((guest.foam = buddyWake()));
+      scene.add(guest.group);
+    }
+    const { group, body, foam } = guest, dir = d.n % 2 ? 1 : -1, size = scale * 1.15, z = -2.7;
+    const slope = Math.tan(camera.fov * Math.PI / 360), far = 14, edge = slope * far * w / h + 1.3 * size;
+    group.visible = !view.tank;
+    group.position.set(reduced ? 0 : dir * (2 * d.across - 1) * edge, 0, z);
+    group.scale.set(dir * size, size, size);
+    const poked = reduced ? 1 : Math.min(1, ...view.boats.map(v => v.tossed / .75));
+    const leap = 4 * poked * (1 - poked), squash = .13 * Math.sin(poked * Math.PI * 3) * (1 - poked), sway = reduced ? 0 : 1;
+    body.position.y = (foam ? -.05 : .42) + sway * (foam ? .05 : .13) * Math.sin(t * (foam ? 2.3 : 1.4)) + .75 * leap;
+    body.rotation.set(sway * .05 * Math.sin(t * 1.7), -.5 + sway * .1 * Math.sin(t * .8) + 2 * Math.PI * poked * poked * (3 - 2 * poked), sway * .06 * Math.sin(t * 2.1));
+    body.scale.set(1 + squash, 1 - squash, 1 + squash);
+    if (foam) { foam.position.set(-.85, .06, .1); foam.scale.setScalar(1.5 * (1 - leap)); }
+    if (!group.visible) return;
+    const at = new T.Vector3(group.position.x, size * (foam ? .85 : 1.25), z).project(camera);
+    spot = { x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: size * 1.12 * h / (2 * slope * far) };
+  }
+  // What a skipper has been given stands on their hat, swaying the more the higher it is. The latest is still in the air
+  // for a moment, and one too many brings the lot down.
+  function heap(obj: ReturnType<typeof launch>, v: Vessel, t: number, dt: number) {
+    const since = v.tossed, on = v.pile && !toppled(v.pile.on, since) ? v.pile.on : [];
+    let same = 0;
+    while (same < on.length && obj.pile[same]?.kind === on[same]) same++;
+    for (const { mesh } of obj.pile.splice(same)) { mesh.removeFromParent(); dispose(mesh); }
+    for (const kind of on.slice(same)) {
+      const mesh = gift(kind);
+      obj.skipper.group.add(mesh);
+      obj.pile.push({ kind, mesh });
+    }
+    const fall = on.length > FULL ? since - FLIGHT : -1;
+    let y = obj.skipper.top - .03;
+    const from = guest && since < FLIGHT ? obj.skipper.group.worldToLocal(guest.group.localToWorld(new T.Vector3(0, 1, 0))) : null;
+    obj.pile.forEach(({ kind, mesh }, j) => {
+      const lean = reduced ? 0 : .012 * (j + 1) ** 1.6 * Math.sin(t * 2.6 - j * .5);
+      mesh.visible = true;
+      mesh.scale.setScalar(1);
+      mesh.position.set(lean, y, .6 * lean);
+      mesh.rotation.set(0, j * 1.9, -1.5 * lean);
+      if (fall >= 0) {
+        // Each its own way, turning over, into the sea.
+        const a = j * 2.4 + 1;
+        mesh.visible = !reduced && mesh.position.y > -1;
+        mesh.position.add(new T.Vector3(Math.cos(a) * 1.5 * fall, 1.5 * fall - 4.6 * fall * fall, Math.sin(a) * 1.5 * fall));
+        mesh.rotation.x += 7 * fall;
+        mesh.rotation.z += 5 * fall * (j % 2 ? 1 : -1);
+        mesh.scale.setScalar(Math.max(.01, Math.min(1, (FALL - fall) * 4)));
+        return;
+      }
+      if (j === on.length - 1 && since < FLIGHT && !reduced) {
+        const f = since / FLIGHT;
+        if (from) mesh.position.lerpVectors(from, mesh.position.clone(), f);
+        mesh.position.y += (from ? 5.4 : 3) * f * (1 - f) + (from ? 0 : 2 * (1 - f));
+        mesh.rotation.y += 11 * (1 - f);
+        mesh.rotation.z += 6.28 * (1 - f);
+        mesh.scale.setScalar(.4 + .6 * f);
+      }
+      y += TALL[kind]!;
+    });
+    const high = fall >= 0 ? 0 : y - obj.skipper.top + .03;
+    obj.high = reduced ? high : obj.high + (high - obj.high) * Math.min(1, dt / 160);
+  }
   function draw(view: Picture, now: number) {
     const dt = now - last;
     // With no GPU the readback alone can stall input on both players' screens. Keep the meter in the DOM,
@@ -355,6 +440,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       dispose(obj.group); fleet.delete(key);
     }
     for (const wake of sea.wakes) wake.z = 0;
+    drift(view, w, h, scale);
     view.boats.forEach((v, i) => {
       const mine = i === 0;
       let obj = fleet.get(v.key);
@@ -440,11 +526,11 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       if (obj.crown) {
         const f = reduced ? 1 : Math.min(1, (now - obj.crown.since) / 620), fall = (1 - f) ** 2;
-        obj.crown.mesh.position.y = obj.skipper.top + .17 + 2.6 * fall + (reduced ? 0 : .035 * Math.sin(t * 2.2));
+        obj.crown.mesh.position.y = obj.skipper.top + obj.high + .17 + 2.6 * fall + (reduced ? 0 : .035 * Math.sin(t * 2.2));
         obj.crown.mesh.rotation.y = reduced ? .4 : t * .9 + 9 * fall;
         obj.crown.mesh.scale.setScalar(1.35);
       }
-      const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (obj.crown ? size * .5 : 0);
+      const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (call ? 0 : size * ((obj.crown ? .5 : 0) + obj.high));
       tag.visible = !mine && (view.prize < 0 || !!lift);
       // A run is worth showing off from its third catch.
       const run = !mine && (v.run ?? 0) >= 3 ? v.run! : 0;
@@ -522,6 +608,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       const turn = x > 0 ? .76 : -.76;
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
         party || (mine ? view.jackpot : !!lift && jackpot(lift)), reduced, obj.rest);
+      heap(obj, v, t, dt);
       if (obj.rest && !obj.cocoa) obj.skipper.group.add((obj.cocoa = cocoa()).group);
       obj.cocoa?.show(t + i, obj.rest, Math.max(0, -sunAt(t)), reduced);
       obj.hands.forEach(({ mesh, y, size }, j) => {
@@ -654,6 +741,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   function crowns() {
     return [...fleet].flatMap(([key, o]) => o.group.visible && o.hull.visible && o.crown ? [key] : []);
   }
+  // What everybody has on their heads, mine first.
+  function piles() {
+    return [...fleet.values()].flatMap(o => o.group.visible && o.hull.visible ? [o.pile.map(({ kind }) => kind)] : []);
+  }
   // How big the shadow of what passes below is in the water right now: 0 with none.
   function shadow() {
     return lurking;
@@ -672,5 +763,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, crowns, storm, shadow, mugs, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, crowns, piles, spot: () => spot, storm, shadow, mugs, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

@@ -4,6 +4,7 @@ export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
   rocket: 1.15, firework: 1.5, willow: 2.4, derby: 1.5, cup: 1.9,
+  meow: .85, baa: .9, toot: .8, ribbit: .5, clatter: 1.3,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -109,7 +110,53 @@ export function makeHaulSound(sound: HaulSound) {
       right[j]! += v * (1 + pan);
     }
   }
+  // An animal's voice: a buzz of overtones through a mouth that opens and shuts. `hz` and `mouth` say how high it is and
+  // where the mouth rings, by how far into the call it is (0 to 1), and `beat` shakes it so many times a second.
+  function call(at: number, seconds: number, gain: number, hz: (f: number) => number, mouth: (f: number) => number, beat = 0) {
+    let phase = 0, pitch = 0, tones: number[] = [];
+    for (let i = 0; i < seconds * SAMPLE_RATE; i++) {
+      const f = i / (seconds * SAMPLE_RATE), j = Math.round(at * SAMPLE_RATE) + i;
+      // The mouth moves slowly next to the voice.
+      if (i % 48 === 0) {
+        pitch = hz(f);
+        tones = Array.from({ length: Math.min(13, Math.floor(6000 / pitch)) }, (_, k) => Math.exp(-((((k + 1) * pitch - mouth(f)) / 420) ** 2)) + .28 / (k + 1));
+      }
+      phase += turn * pitch;
+      let v = 0;
+      for (let k = 0; k < tones.length; k++) v += Math.sin((k + 1) * phase) * tones[k]!;
+      v *= gain * Math.min(1, f * 12, (1 - f) * 4) * (beat ? .62 + .38 * Math.sin(turn * beat * i) : 1);
+      left[j]! += v;
+      right[j]! += v;
+    }
+  }
   switch (sound) {
+    case 'meow':
+      call(0, .62, .085, f => 520 + 330 * Math.sin(Math.PI * Math.min(1, f * 1.25)) - 90 * f, f => 700 + 1300 * Math.sin(Math.PI * f) ** 1.5);
+      break;
+    case 'baa':
+      call(0, .7, .1, f => 345 - 45 * f + 14 * Math.sin(f * 40), f => 620 + 520 * Math.min(1, f * 7) - 180 * f, 8.5);
+      break;
+    case 'toot':
+      // The kettle's on: a whistle that finds its note, and the lid.
+      ring(0, 1180, .16, .05, 0, 1560);
+      ring(.12, 1560, .5, .085, 0, 1590);
+      ring(.12, 1571, .5, .06, .2, 1604);
+      rush(.02, .5, .9, .7, .1, .3);
+      mallet(.5, 1319, .05, .2);
+      mallet(.58, 1480, .035, -.2);
+      break;
+    case 'ribbit':
+      call(0, .13, .13, f => 270 + 120 * f, () => 900, 42);
+      call(.17, .2, .15, f => 330 + 190 * f, f => 1000 + 500 * f, 42);
+      break;
+    case 'clatter':
+      // Crockery, coming down one by one, and into the sea with it.
+      [1760, 1319, 1568, 1109, 1397].forEach((hz, i) => {
+        bell(.02 + .085 * i + .02 * Math.sin(i * 7), hz, .07);
+        mallet(.02 + .085 * i, hz / 4, .05, i % 2 ? .25 : -.25);
+      });
+      water(.5, .85);
+      break;
     case 'jackpot':
       // Ratchet up through the count, then resolve into a low impact and a wide bell chord.
       water(0, .74);

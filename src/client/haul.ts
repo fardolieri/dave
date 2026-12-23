@@ -6,6 +6,7 @@ import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
 import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, worth, type Deed } from '../core/haulday';
 import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry } from '../core/haulderby';
+import { DRIFTERS, drifterAt, FALL, FLIGHT, FULL, pilewatch, toppled, toss, type Pile } from '../core/hauldrift';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
@@ -173,6 +174,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   derbyClock.setAttribute('aria-label', 'Seconds left');
   derbyBar.append(derbyClock, derbyList);
   derbyBar.hidden = true;
+  // Whoever is drifting by, for a finger or a key to poke. The scene shows them; without one they are an icon here.
+  const poke = button('haul-poke', '', () => {});
+  poke.hidden = true;
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
   const omen = el('div', 'haul-omen');
@@ -249,7 +253,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const result = el('div', 'haul-finish');
   reef.append(ascent, score, prompt, turn, result, upcoming);
   reef.hidden = true;
-  root.append(canvas, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -351,7 +355,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       rank: standing(s.landed).rank || undefined,
       gulped: cast?.gulped,
       show: shows.filter(show => show.key === me).map(({ at, of }) => ({ at, of })).at(-1),
-      derby: race ?? undefined, cups,
+      derby: race ?? undefined, cups, pile: pile ?? undefined,
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
@@ -379,6 +383,59 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     host.focus({ preventScroll: true });
     send();
     hud();
+  }
+  // What is on my head, whose toss I heard last, and who is passing.
+  let pile: Pile | null = null, drifter = drifterAt(age() / 1000), greeted = 0;
+  const ago = pilewatch(), tossed = new Map<string, number>();
+  const VOICES = ['meow', 'baa', 'toot', 'ribbit'] as const;
+  function prod() {
+    const now = age() / 1000, next = drifter && toss(pile, ago(me, pile, now), drifter.kind, now);
+    if (!next) return;
+    pile = next;
+    buzz(15);
+    send();
+    hud();
+  }
+  // After a tap or a click the keys are the reel's again. Whoever came to it by key keeps it.
+  poke.onclick = e => {
+    prod();
+    if (e.detail) host.focus({ preventScroll: true });
+  };
+  // Everybody hears who was poked, and a pile that comes down: mine loud, a friend's softer. Whoever comes by says so.
+  function giggles(second: number) {
+    if (drifter && drifter.n !== greeted && drifter.across > .08) {
+      greeted = drifter.n;
+      if (!run && !page && drifter.across < .2) play(VOICES[drifter.kind]!, 1, .35);
+    }
+    for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
+      if (!p) continue;
+      const since = ago(key, p, second), down = p.on.length > FULL && since >= FLIGHT, heard = 2 * p.at + Number(down);
+      if (tossed.get(key) === heard || since > FLIGHT + FALL) continue;
+      tossed.set(key, heard);
+      if (run || page || !down && since > .5) continue;
+      play(down ? 'clatter' : VOICES[p.on.at(-1)!]!, down ? 1 : .94 + .12 * Math.random(), key === me ? 1 : .5);
+    }
+    if (pile && toppled(pile.on, ago(me, pile, second))) pile = null;
+  }
+  // Over whoever it is, wherever the scene has them. Not while a fish is on the line or friends are hauling: then every
+  // tap is the reel's.
+  function pass(second: number) {
+    drifter = drifterAt(second);
+    const spot = view?.spot() ?? null;
+    const shown = !!drifter && !run && !page && !towing && !(cast && performance.now() >= cast.bite) && (!view || !!spot);
+    if (!shown && document.activeElement === poke) host.focus({ preventScroll: true });
+    if (poke.hidden === shown) poke.hidden = !shown;
+    if (!shown) return;
+    // Until I have poked one, a ring says that this can be done.
+    poke.classList.toggle('unknown', !pile);
+    const { kind, across, n } = drifter!, { name, icon } = DRIFTERS[kind]!;
+    if (poke.getAttribute('aria-label') !== name) { poke.setAttribute('aria-label', name); label(poke, view ? '' : icon); }
+    // In steps, so that it is laid out a few times a second and not in every picture.
+    const step = (px: number) => 4 * Math.round(px / 4);
+    const size = spot ? step(Math.max(56, 2 * spot.r)) : 56;
+    const x = spot ? spot.x : (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y = spot ? spot.y : .55 * canvas.clientHeight;
+    poke.style.width = poke.style.height = `${size}px`;
+    poke.style.translate = `${step(x - size / 2)}px ${step(y - size / 2)}px`;
   }
   function honk() {
     const now = Math.floor(age());
@@ -1407,6 +1464,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const flock = [mine, ...others.values()];
       calls.push(flock.some(f => duckTime(ms, f, flock)?.together) ? 'Duck parade!' : 'Quack!');
     }
+    // Who comes by, and who got what, for whoever hears the game or has no scene.
+    if (drifter && drifter.across < .15) calls.push(`${DRIFTERS[drifter.kind]!.name}!`);
+    for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
+      if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
+    }
     label(friend, calls.join(' / '));
   }
 
@@ -1496,14 +1558,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!run) thunder();
     const flying = sky(shows, age() / 1000, testAge === undefined ? performance.now() / 1000 : undefined);
     crackle(flying);
+    giggles(age() / 1000);
+    pass(age() / 1000);
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
-      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned })),
+      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned, tossed: ago(key, f.pile, age() / 1000) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
-      fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden,
+      fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -1542,6 +1606,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // The shows I know of, how many bursts the scene has open (null without one) and how many bangs were heard here.
     __daveHaulShow: () => ({ shows: shows.map(({ name, at, of }) => ({ name, at, of })), open: view?.show() ?? null, booms }),
     __daveHaulDucks: () => view?.ducks() ?? null,
+    // What is on my head, and what the scene has on everybody's (null without one), mine first.
+    __daveHaulPiles: () => ({ mine: pile?.on ?? [], seen: view?.piles() ?? null }),
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });
   // The first thing of a new day is what it brings. Whoever is new here goes fishing first.

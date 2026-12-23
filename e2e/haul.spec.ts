@@ -4,6 +4,7 @@ import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/ha
 import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
 import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
+import { FALL, FLIGHT, FULL } from '../src/core/hauldrift';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -1433,4 +1434,67 @@ test('HAUL: every few minutes friends fish against each other for one: the point
   await age(OPENS + EVERY + 1);
   if (webgl) for (const f of [a, b]) await expect.poll(async () => (await derby(f)).crowns).toEqual([]);
   await expect(tile(b).locator('.haul-racer')).toHaveText([/0$/, /0$/]);
+});
+
+test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts something on the poker’s head for both to see, until it all comes down', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  const age = (seconds: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), Math.round(seconds * 1000))));
+  type Piles = { mine: number[]; seen: number[][] | null };
+  const piles = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulPiles: () => Piles }).__daveHaulPiles());
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // Nobody comes by as the game opens.
+  await age(10);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-poke')).toBeHidden();
+  let now = 114;
+  await age(now);
+  for (const f of [a, b]) await expect(button(f, 'Cat in a bathtub')).toBeVisible();
+  await Promise.all([shot(a, 'drifter'), shot(b, 'drifter-phone')]);
+  const webgl = (await piles(b)).seen !== null;
+  if (webgl) expect((await piles(b)).seen).toEqual([[], []]);
+  // Alice pokes it until her head is full.
+  for (let n = 1; n <= FULL; n++) {
+    await button(a, 'Cat in a bathtub').click();
+    expect((await piles(a)).mine).toHaveLength(n);
+    await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Foam' })).toHaveCount(1);
+    if (n === 1) {
+      await age(now + FLIGHT / 2);
+      await Promise.all([shot(a, 'tossed'), shot(b, 'tossed-phone')]);
+    }
+    await age(now += FLIGHT + .1);
+    if (webgl) for (const [f, i] of [[a, 0], [b, 1]] as const) await expect.poll(async () => (await piles(f)).seen![i]).toEqual(Array(n).fill(0));
+  }
+  await Promise.all([shot(a, 'pile'), shot(b, 'pile-phone')]);
+  // She has not cast a line by poking, and with a fish on it every tap is the reel's.
+  await expect(button(a, 'Cast')).toBeVisible();
+  // One too many.
+  await button(a, 'Cat in a bathtub').click();
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Splash!' })).toHaveCount(1);
+  await age(now + FLIGHT + .4);
+  await Promise.all([shot(a, 'toppling'), shot(b, 'toppling-phone')]);
+  await age(now += FLIGHT + FALL + .1);
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await piles(f)).seen).toEqual([[], []]);
+  // After a click the space bar is the reel's again.
+  await a.page.keyboard.press('Space');
+  await expect(button(a, 'Reel')).toBeVisible();
+  await expect(button(a, 'Cat in a bathtub')).toBeHidden();
+  // The next one is somebody else, and Bob keeps what he was given once it is gone.
+  await age(315);
+  await expect(button(b, 'Sheep on balloons')).toHaveClass(/unknown/);
+  await button(b, 'Sheep on balloons').tap();
+  await expect(button(b, 'Sheep on balloons')).not.toHaveClass(/unknown/);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Balloon dog' })).toHaveCount(1);
+  await age(345);
+  await expect(tile(b).locator('.haul-poke')).toBeHidden();
+  if (webgl) await expect.poll(async () => (await piles(a)).seen![1]).toEqual([1]);
+  await Promise.all([shot(a, 'kept'), shot(b, 'kept-phone')]);
 });

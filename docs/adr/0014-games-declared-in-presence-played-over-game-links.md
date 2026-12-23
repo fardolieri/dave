@@ -151,3 +151,10 @@ win. Points go by how rare a catch is and not by its water, or whoever had the b
 settled two seconds after the end, when the last catches have reached everyone, and stays it until the next derby: whoever
 leaves before the end is out, whoever leaves after it is not, though the cup needs them to stay those two seconds. Each
 browser counts its own cups under a key of its own, `haulCups`, so a rollback leaves them alone.
+
+**Drifters (2026-12-23).** Everything in the harbour had a use. Drifters have none: somebody silly floats by, and whoever
+pokes them gets something daft on their penguin's head (`src/core/hauldrift.ts`). Who comes when follows from the Room's
+clock, in the quiet water before a wreck and clear of the derby. A boat sends what its skipper has on their head and when the
+last of it was tossed, and every app draws the flight, the pile and its fall from those two. Nothing of it is saved: it is
+gone when the game is closed. The drifter can be poked through a button the page lays over it, so a key or a screen reader
+finds it too, and it is away while a fish is on the line, as a tap anywhere is the reel's then.
