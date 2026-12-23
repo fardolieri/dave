@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-23T17:49 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-23T17:56 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 120, branch 112.
+Runs recorded: preview 120, branch 113.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -19,7 +19,7 @@ Runs recorded: preview 120, branch 112.
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 2 | text.spec.ts › regression: a live text before the first sync is answered does not move where the next sync asks from | asked again from where the first asked, not from the live text | [11-27](https://github.com/fardolieri/dave/actions/runs/45960255147/attempts/1) | [11-27](https://github.com/fardolieri/dave/actions/runs/45960255147/attempts/2) | 77 |
-| 1 | 1 | branch 1 | party.spec.ts › a watch party's queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now | expect(received).toBe(expected) // Object.is equality | [12-23](https://github.com/fardolieri/dave/actions/runs/51397658225/attempts/1) | [12-23](https://github.com/fardolieri/dave/actions/runs/51397658225/attempts/1) |  |
+| 1 | 1 | branch 1 | party.spec.ts › a watch party's queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now | expect(received).toBe(expected) // Object.is equality | [12-23](https://github.com/fardolieri/dave/actions/runs/51397658225/attempts/1) | [12-23](https://github.com/fardolieri/dave/actions/runs/51397658225/attempts/1) | 119 |
 | 1 | 1 | preview 1 | resilience.spec.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking | expect(locator).toHaveCount(expected) failed | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | 55 |
 | 1 | 1 | preview 1 | resilience.spec.ts › sockets that wait their turn to open behind the page's others are not given up, and every room connects | every room let in | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | 55 |
 | 1 | 1 | preview 1 | text.spec.ts › ADR 0009: an answer from the server that stops short is asked on from where it stopped, with nothing lost between | expect(locator).toHaveCount(expected) failed | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | 55 |
