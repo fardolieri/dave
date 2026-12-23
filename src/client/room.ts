@@ -495,6 +495,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   /** The socket the server has let in (its welcome came), and how many sockets it has let in so far. */
   let welcomed: WebSocket | null = null;
   let welcomes = 0;
+  /** The socket the Room last said on who is here (`presence`), which comes just after its welcome. */
+  let toldWho: WebSocket | null = null;
   let attempt = 0;
   let downSince: number | null = null;
   let everConnected = false;
@@ -893,7 +895,26 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
 
   /** Tries again so far, and the timer of the next, per file. */
   const retries = new Map<string, { tries: number; timer?: ReturnType<typeof setTimeout> }>();
-  const stopRetry = (hash: string): void => { clearTimeout(retries.get(hash)?.timer); retries.delete(hash); };
+  /**
+   * Whether anyone can be asked for a file: on a socket still open, once the Room said on it who is here. Without one no
+   * ask goes out; on the welcome alone, a page just opened knows of no friend, and would ask the server for what they
+   * have (ADR 0009).
+   */
+  const canAsk = (): boolean => welcomed !== null && toldWho === welcomed && welcomed.readyState === WebSocket.OPEN;
+  /**
+   * Files wanted while nobody can be asked, which says nothing of who has them: not failed, nor waiting for a friend.
+   * Shown as under way, and asked for as soon as the Room has said who is here.
+   */
+  const parked = new Set<string>();
+  const park = (hash: string, received = 0): void => { parked.add(hash); setAttachment(hash, { status: 'pulling', received }); };
+  function askParked(): void {
+    for (const hash of [...parked]) {
+      parked.delete(hash);
+      setAttachment(hash, { status: 'idle' });
+      want(hash);
+    }
+  }
+  const stopRetry = (hash: string): void => { clearTimeout(retries.get(hash)?.timer); retries.delete(hash); parked.delete(hash); };
   /** A pull failed while a friend who has it is online: tried again later, by itself, if the schedule has a try left. */
   function failed(hash: string, reason: PullError): void {
     const was = retries.get(hash) ?? { tries: 0 };
@@ -962,6 +983,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const holder = holders.get(hash);
     const now = attachmentNow.get(hash);
     if (!holder || now?.status === 'ready' || now?.status === 'pulling' || queue.includes(hash)) return;
+    if (!canAsk()) { park(hash); return; }
     // Nobody left to ask in a round that was cut short (a cancel, a lost socket): a new one.
     if (!candidates(hash).length && asked.has(hash)) newRound(hash);
     if (!candidates(hash).length) {
@@ -1117,6 +1139,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   function nextPull(): void {
     while (pulling < PULLS_AT_ONCE && queue.length && !stopped) {
       const hash = queue.shift()!;
+      // The queue behind a dropped socket ended as "waiting for Alice to come online", the server having it all along.
+      if (!canAsk()) { park(hash); continue; }
       const { file } = holders.get(hash)!;
       let from = candidates(hash)[0];
       // Its turn came with nobody left in its round (a friend left while it was queued): a new round, or it settles.
@@ -1191,9 +1215,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           posthog.capture('file_pull_failed', { reason, bytes: file.size, source: from === SERVER ? 'server' : 'friend' });
           if (!(e instanceof PullFailed)) console.error('pulling a file failed', e);
           if (disposed || !current()) return;
-          // No socket let in: its ask could not go out, which says nothing of the friend. Not a try: it is due again as
-          // soon as the Room lets this tab back in (review of PR #70).
-          if (welcomed === null) { setAttachment(hash, { status: 'failed', reason, retryAt: Date.now() }); return; }
+          // Its ask could not go out, which says nothing of the friend. Not a try: it is asked for again as soon as the Room
+          // lets this tab back in and says who is here (review of PR #70).
+          if (!canAsk()) { park(hash, got); return; }
           // Someone else may have it: asked at once, not counted as a try. When nobody is left, the round ends.
           (asked.get(hash) ?? asked.set(hash, new Set()).get(hash)!).add(from);
           if (from !== SERVER && reason === 'unreachable') unreached.set(from, Date.now());
@@ -1220,11 +1244,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   }
 
   // What the chat shows of each attachment against what the pulls have (attachments ticket 04, core/invariants.ts).
-  // A tab another took the room from is not in charge of it, and one without a socket can ask nobody: their view is not
-  // judged until the Room lets them in again.
+  // A tab another took the room from is not in charge of it, and one the Room has not let in, or not told who is here, can
+  // ask nobody: their view is not judged until then.
   const watchdog = createFileWatchdog(() => ({
     at: Date.now(),
-    files: stopped || welcomed === null ? [] : [...attachmentNow].map(([hash, a], i) => ({
+    files: stopped || !canAsk() ? [] : [...attachmentNow].map(([hash, a], i) => ({
       key: String(i), status: a.status, running: aborts.has(hash) || queue.includes(hash), active: aborts.has(hash) && !saving.has(hash),
       movedAt: movedAt.get(hash) ?? null, holderOnline: reachable(hash).some((k) => !saidNotThere(hash, k)), retryAt: a.status === 'failed' ? (a.retryAt ?? null) : null,
     })),
@@ -1257,6 +1281,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if ((a.status === 'waiting' && newcomer) || (a.status === 'failed' && (a.reason === 'unreachable' || a.reason === 'lost') && back(hash))) untrack(() => want(hash));
     }
     wasOnline = now;
+    if (canAsk()) untrack(askParked);
   });
 
   function open() {
@@ -1404,6 +1429,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           // A friend gone from it keeps their file links: a link does not need the socket, which a phone changing
           // networks drops for a moment. A link to one who is gone for good fails or stalls by itself (client/links.ts).
           forgetEnded(latest, m.people);
+          toldWho = socket;
           setPeople(m.people);
           return;
         case 'sealed':
