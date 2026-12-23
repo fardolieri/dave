@@ -25,7 +25,7 @@
 .haul-wallet { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 6px; padding: 5px 12px; color: var(--gold); }
 .haul-wallet b { font-size: 16px; }
 .haul-wallet small { grid-column: span 2; text-align: center; }
-.haul-wallet small:empty, .haul-hint:empty, .haul-friend:empty, .haul-beacon span:empty:not(.haul-pips) { display: none; }
+.haul-wallet small:empty, .haul-hint:empty, .haul-friend:empty, .haul-beacon span:empty:not(.haul-pips), .haul-news > span:empty, .haul-row small:empty, .haul-specimen small:empty { display: none; }
 .haul .haul-top button, .haul .haul-controls button, .haul .haul-beacon { display: flex; justify-content: center; align-items: center; gap: 7px; }
 .haul .haul-chart { border-radius: 24px; }
 .haul .haul-crew { font-size: 16px; }
@@ -106,15 +106,16 @@
 .haul-row small { margin-top: 4px; }
 /* The page of the day: its weather, the charms to choose from, and lines that only tell. */
 .haul-body .haul-weather { color: #fff6db; font-size: 15px; margin-top: 0; }
-.haul .haul-row.haul-card { border-color: #d9a4ff; background: linear-gradient(120deg,#46306f,#1d3d63); }
+.haul-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 7px; }
+.haul .haul-row.haul-card { flex-direction: column; justify-content: center; gap: 5px; padding: 12px 6px; text-align: center; border-color: #d9a4ff; background: linear-gradient(160deg,#5a3a8c,#1d3d63); }
+.haul-card .haul-icon { width: 30px; height: 30px; }
+.haul-card small { margin: 0; }
 .haul-line { display: flex; align-items: center; gap: 9px; padding: 6px 4px; border-bottom: 1px solid #ffffff14; font-weight: 750; }
 .haul-line > span { flex: 1; min-width: 0; }
-.haul-line b { font-weight: 750; }
 .haul-line .haul-icon { width: 20px; height: 20px; }
 .haul-line strong { color: var(--gold); white-space: nowrap; }
-.haul-line:not(.done) > .haul-icon:has(+ span + strong:not(:empty)) { opacity: .55; }
-.haul-line.done b { color: var(--foam); }
-.haul-line small:empty { display: none; }
+.haul-line.todo > .haul-icon { opacity: .55; }
+.haul-line.done span { color: var(--foam); }
 .haul .haul-row:disabled { opacity: 1; background: #0e3245; box-shadow: none; border-color: transparent; }
 .haul .haul-row:disabled strong { color: #b4c7cf; }
 .haul-unknown { text-align: center; color: #87c2c9; background: #ffffff0a; border-radius: 8px; margin: 4px 0; padding: 4px; }
@@ -222,7 +223,6 @@
 .haul-boost { position: absolute; top: -5px; right: -4px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
   border: 2px solid #fff4ad; background: linear-gradient(#12be9c,#006669); box-shadow: 0 2px 0 #064d52, 0 0 12px #61ffcf; }
 .haul-boost .haul-icon { width: 18px; height: 18px; }
-.haul-boost-tip { display: flex; align-items: center; gap: 7px; }
 .haul-zone.boosted { border-color: #fff3ad; box-shadow: 0 0 9px #67ffbd, inset 0 0 5px #fff3ad; }
 @media (prefers-reduced-motion: no-preference) {
   .haul-boost:not([hidden]) { animation: haul-boost 460ms ease-out; }
@@ -328,7 +328,6 @@
 .haul-route:empty { display: none; }
 .haul-contract { display: grid; gap: 5px; margin-block: 6px; padding: 14px; border-radius: 15px;
   background: linear-gradient(120deg,#0d6678,#192454); border: 1px solid #6afff4; color: #ffe193; }
-.haul-contract span { color: white; font-size: 12px; }
 .haul-score .danger { color: #ff9284; }
 .haul .haul-lane.stop { color: #ff948e; background: #651733; border-color: #ff4058; }
 .haul .haul-lane.go { color: #003724; background: #63ff95; border-color: white; }
@@ -388,11 +387,10 @@
 /* The fish is nearly away: the last seconds of a fight, or a line that has strained once, close in red from the edges. */
 .haul-dread { position: absolute; inset: 0; pointer-events: none; opacity: calc(.85 * var(--dread, 0)); transition: opacity .35s;
   background: radial-gradient(ellipse closest-side,transparent 55%,#ff2222cc 110%); }
-/* What passes below is named by nobody: a line over the water that comes and goes with it, and gives way to a catch. */
-.haul-omen { position: absolute; left: 50%; top: 30%; translate: -50% 0; width: max-content; max-width: 92%; pointer-events: none; opacity: 0; transition: opacity 1.6s;
-  font: italic 600 clamp(13px, 3.4cqh, 17px)/1.3 Georgia, serif; letter-spacing: .06em; color: #d9f4ff; text-align: center; text-shadow: 0 1px 2px #021624, 0 0 14px #021624; }
+/* Whose fireworks these are. Gives way to a catch. */
+.haul-omen { position: absolute; left: 50%; top: 30%; translate: -50% 0; width: max-content; max-width: 92%; pointer-events: none; opacity: 0; transition: opacity .5s;
+  font: 850 clamp(15px, 3.8cqh, 20px)/1.3 system-ui, sans-serif; color: #ffe08a; text-align: center; text-shadow: 0 1px 2px #021624, 0 0 14px #021624; }
 .haul-omen.shown { opacity: .92; }
-.haul-omen.feast { color: #ffe08a; font-style: normal; font-weight: 800; transition-duration: .5s; }
 .haul-news em.haul-close { background: linear-gradient(#ffb09a,#ff5a3d); color: #3d0a08; }
 .haul-news em + em { margin-top: 0; width: fit-content; }
 .haul .haul-boss { display: grid; justify-items: center; gap: 1px; min-width: min(250px, 70%); padding: 5px 14px 7px; border-radius: 16px; white-space: nowrap;

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buy, fight, GEAR, hook, land, packBoat, parseBoat, price, SPECIES, VENTURE_PAY, type BoatFrame } from '../src/core/haul';
-import { CHARMS, dayOf, dealAgain, due, hear, hearts, HOME, KEEPSAKES, keeps, notices, offer, powers, PURSE, setOut, shellsToday, take, tally, weatherOf, WEATHERS, weekday, worth } from '../src/core/haulday';
+import { CHARMS, dayOf, dealAgain, due, hear, hearts, HOME, KEEPSAKES, keeps, notices, offer, powers, PURSE, setOut, shellsToday, take, tally, weatherOf, WEATHERS, worth } from '../src/core/haulday';
 import { parseSailor, parseVoyage, sailor } from '../src/core/haulsave';
 
 const DAY = 20810;
@@ -10,7 +10,6 @@ const wake = (day = DAY) => { const s = sailor(null); setOut(s, day); return s; 
 it('the day turns at four in the morning, and every weather comes once in fourteen days and never twice running', () => {
   expect(dayOf(Date.parse('2026-12-23T03:59:59Z'))).toBe(DAY - 1);
   expect(dayOf(Date.parse('2026-12-23T04:00:00Z'))).toBe(DAY);
-  expect(weekday(DAY)).toBe('Wednesday');
   for (let day = DAY - 700; day < DAY + 7000; day++) expect(weatherOf(day)).not.toBe(weatherOf(day - 1));
   const round = Math.floor(DAY / 14) * 14;
   expect(new Set(Array.from({ length: 14 }, (_, i) => weatherOf(round + i).name)).size).toBe(WEATHERS.length);

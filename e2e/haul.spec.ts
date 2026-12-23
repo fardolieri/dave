@@ -114,11 +114,11 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
       expect(await lanterns(a)).toBeNull();
       await expect(button(b, /Let go · 6\/10/)).toBeVisible();
       await button(a, 'Logbook').click();
-      await expect(tile(a).locator('.haul-body')).toContainText('0 landed');
+      await expect(tile(a).locator('.haul-body')).toContainText('0/10');
     }
   }
   for (const f of [a, b]) await expect.poll(async () => (await saved(f)).landed).toBe(1);
-  await expect(tile(a).locator('.haul-body')).toContainText('1 landed');
+  await expect(tile(a).locator('.haul-body')).toContainText('1/10');
   await button(a, 'Back').click();
   expect((await saved(a)).best).toEqual((await saved(b)).best);
   await shot(b, 'salvage');
@@ -140,7 +140,7 @@ test('HAUL: a phone and a desktop reel together, keep the same discovery and can
   await tide(b, 51000);
   expect(await lanterns(b)).toBeNull();
   await button(b, 'Logbook').tap();
-  await expect(tile(b).locator('.haul-body')).toContainText('1 landed');
+  await expect(tile(b).locator('.haul-body')).toContainText('1/10');
   await tile(b).locator('.haul-row').first().tap();
   await expect(tile(b).locator('.haul-specimen')).toBeVisible();
   await shot(b, 'tank');
@@ -192,7 +192,7 @@ test('HAUL: cast under shooting stars and reel with Space, a friend can collect 
       await shot(b, 'friend-catch');
       return handle.jsonValue();
     }),
-    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(() => shot(a, 'catch')),
+    expect(tile(a).locator('.haul-news')).toContainText('New!').then(() => shot(a, 'catch')),
     aim(a, 'Reel', '.haul-gauge.on-star'),
   ]);
   const id = (await saved(a)).best.findIndex(n => !!n);
@@ -238,7 +238,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await shot(a, 'return');
   // A record from a newer app stays on disk but cannot be displayed by this one.
   await button(a, 'Crew 1').click();
-  await expect(tile(a).locator('.haul-body')).toContainText('No catch yet');
+  await expect(button(a, /^You · /).locator('small').first()).toHaveText('');
   await button(a, 'Back').click();
   await button(a, 'Shipyard').click();
   await shot(a, 'yard');
@@ -257,7 +257,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await button(a, 'Shipyard').click();
   await button(a, /Boat · 3/).click();
   // A charm for the morning and one for each boat are waiting. The first card is taken, and the next are on the table.
-  await expect(tile(a).locator('.haul-body')).toContainText('Choose a charm for today');
+  await expect(tile(a).locator('.haul-body')).toContainText('Pick one');
   const card = tile(a).locator('.haul-card').first();
   const charm = await card.locator('b').textContent();
   await card.click();
@@ -293,7 +293,7 @@ test('HAUL: a returning skipper spends the nets’ earnings, sails and keeps the
   await button(a, 'Leave game').click();
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await button(a, 'Logbook').click();
-  await expect(tile(a).locator('.haul-body')).not.toContainText('♥ Buddy');
+  await expect(tile(a).locator('.haul-body')).not.toContainText('♥');
 });
 
 test('regression: HAUL keeps its button lettering and corners in every room theme', async ({ crowd }) => {
@@ -351,7 +351,7 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
   await expect(button(b, 'Crew 2')).toBeVisible();
   await expect(tile(b).locator('.haul-wallet .haul-beta')).toHaveCount(0);
   await button(b, 'Crew 2').tap();
-  await expect(tile(b).locator('.haul-row .haul-beta')).toHaveText('★ Beta tester');
+  await expect(tile(b).locator('.haul-row .haul-beta')).toHaveText('★ Beta');
   await button(b, 'Back').tap();
   // Hold the room clock while both browsers steer. The round otherwise ends during a software readback.
   await needHooks(a);
@@ -374,13 +374,13 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
     (window as unknown as { __daveHaulOutfits: () => number[] | null }).__daveHaulOutfits());
   if (webgl) await expect.poll(async () => (await outfits(a))?.[1]).toBe(1);
   await button(b, 'Shipyard').tap();
-  await expect(button(b, /Outfit · Party hat/)).toContainText('2 of 7');
+  await expect(button(b, /Outfit · Party hat/)).toContainText('2/7');
   await button(b, /Outfit · Party hat/).tap();
   await expect(button(b, 'Wearing')).toBeDisabled();
   await shot(b, 'wardrobe');
   await button(b, '›').tap();
   await expect(tile(b).locator('.haul-specimen')).toContainText('Captain');
-  await expect(tile(b).locator('.haul-specimen')).toContainText('Comes with the Cutter');
+  await expect(tile(b).locator('.haul-specimen')).toContainText('With the Cutter');
   await expect(button(b, 'Wear')).toBeDisabled();
   await shot(b, 'wardrobe-locked');
   await button(b, '‹').tap();
@@ -413,7 +413,7 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
   await tile(b).locator('.haul-lane.target').tap();
   for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.target')).toHaveClass(/here/);
   await age(1000 + gateAt(0));
-  for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('1 synced');
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-score')).toContainText('+1');
   for (const [i, fork] of [3, 7, 11].entries()) {
     await age(1000 + gateAt(fork - 1));
     for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toBeVisible();
@@ -423,7 +423,7 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
     ]);
     await age(1000 + gateAt(fork));
     for (const f of [a, b]) {
-      await expect(tile(f).locator('.haul-score')).toContainText(`${i + 1} split`);
+      await expect(tile(f).locator('.haul-score')).toContainText(`✦ ${i + 1}`);
       await expect(tile(f).locator('.haul-rescue .lit')).toHaveCount(i + 1);
     }
   }
@@ -444,7 +444,7 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
     a.page.waitForFunction(() => document.querySelector('.haul-news:not([hidden]) .haul-shell')?.textContent).then(handle => handle.jsonValue()),
     age(1000 + FINISH),
   ]);
-  expect(told).toBe('Shell · Raise a wreck or dive with a friend');
+  expect(told).toBe('Shell · Team up');
   await expect(button(a, 'Cast')).toBeVisible();
   await expect(button(b, 'Cast')).toBeVisible();
   // Two synced singles, three splits and the rescue. No guardian for only five pearls.
@@ -470,11 +470,9 @@ test('HAUL: every day is a voyage of its own: boat, gear and coins start over, t
   await turn(a, FAIR);
   await sail(b);
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
-  // The page of the day opens by itself and says what became of her boat.
+  // The page of the day opens by itself.
   const body = tile(a).locator('.haul-body'), weather = tile(a).locator('.haul-weather');
-  await expect(weather).toHaveText('Boats and gear cost a third less.');
-  await expect(body).toContainText('Every day is a new voyage now');
-  await expect(body).toContainText('Your Leviathan brought you 4 shells.');
+  await expect(weather).toHaveText('Boats and gear −33%');
   expect(await saved(a)).toMatchObject({ day: FAIR, hull: 0, coins: 0, net: 0, reel: 0, luck: 0, landed: 900, shells: 4, top: 4, best: Array(35).fill(40) });
   // Nothing writes to the old save any more, so a rollback finds the old boat.
   expect(await a.page.evaluate(() => localStorage.getItem('dave.haulExpedition'))).toBe(old);
@@ -483,20 +481,20 @@ test('HAUL: every day is a voyage of its own: boat, gear and coins start over, t
   await expect(cards).toHaveCount(3);
   await cards.last().click();
   await expect(cards).toHaveCount(0);
-  await expect(body).toContainText('On board');
   const charms = (await saved(a)).charms;
   expect(charms).toHaveLength(1);
+  await expect(tile(a).locator('.haul-line').first()).toContainText(CHARMS[charms[0]!]!.name);
   await button(a, 'Back').click();
   await expect(button(a, 'Today’s voyage')).toBeVisible();
   await expect(tile(a).locator('.haul-wallet .haul-beta')).toBeVisible();
   // Every boat she ever sailed has left her its outfit.
   await button(a, 'Shipyard').click();
-  await expect(button(a, /Outfit/)).toContainText('6 of 7');
-  await expect(button(a, /Boat · 0/)).toContainText('0/2 species in Sunlit Shoals today');
+  await expect(button(a, /Outfit/)).toContainText('6/7');
+  await expect(button(a, /Boat · 0/)).toContainText('0/2 species');
   await button(a, 'Back').click();
   // Her crossings are waiting for the boat they need.
   await button(a, /Sunlit Shoals/).click();
-  await expect(body).toContainText('Sail the Leviathan again to go on');
+  await expect(body).toContainText('Needs the Leviathan');
   await button(a, 'Back').click();
   // Bob sails the same day. What Alice lands is on his board, and stays there when she has left.
   await tile(b).tap();
@@ -510,19 +508,19 @@ test('HAUL: every day is a voyage of its own: boat, gear and coins start over, t
   expect(haul).toBeGreaterThan(0);
   expect(coins).toBe(haul);
   await button(b, /^Today’s voyage/).tap();
-  const board = tile(b).locator('.haul-line').filter({ hasText: 'Dinghy' });
+  const board = tile(b).locator('.haul-line').filter({ hasText: '◉' });
   await expect(board.first()).toContainText('Alice');
   await expect(board.last()).toContainText('You');
   await button(b, 'Back').tap();
   await button(b, 'Crew 2').tap();
-  await expect(button(b, /Alice · Dinghy/)).toContainText(`today · ${CHARMS[charms[0]!]!.name}`);
+  await expect(button(b, /Alice · Dinghy/)).toContainText(/◉ \d/);
   // The day turns while she plays. It waits until she sets out.
   await turn(a, FAIR + 1);
   await button(a, 'A new day has begun').click();
-  await expect(weather).toHaveText('Boats and gear cost a third less.');
-  await button(a, /A new day has begun.*Set sail/).click();
+  await expect(weather).toHaveText('Boats and gear −33%');
+  await button(a, /New day.*Set sail/).click();
   await expect(weather).toHaveText(weatherOf(FAIR + 1).about);
-  await expect(body).toContainText(`Last voyage: ${haul.toLocaleString('en-US')} coins with the Dinghy, 0 shells.`);
+  await expect(body).toContainText('Your best');
   await expect(cards).toHaveCount(3);
   expect(await saved(a)).toMatchObject({ day: FAIR + 1, coins: 0, haul: 0, charms: [], today: [], landed: 901, shells: 4,
     log: [{ day: FAIR, haul, hull: 0, shells: 0 }] });
@@ -570,7 +568,7 @@ test('HAUL: Atlas voyages keep a checkpoint after a failed deep dive and across 
   await button(a, 'Leave game').tap();
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
   await button(a, /Eventide/).tap();
-  await expect(tile(a).locator('.haul-contract')).toContainText('2/3 dives');
+  await expect(tile(a).locator('.haul-contract')).toContainText('Dive 2/3');
   expect(await a.page.evaluate(() => JSON.parse(localStorage.getItem('dave.haulAtlas')!))).toMatchObject({ route: 99, leg: 2, forge: 1 });
   expect((await saved(a)).coins).toBe(940000);
 });
@@ -623,7 +621,7 @@ test('HAUL: friends in different waters join each other’s dives, and an easier
     }
   }, course(1000, 0));
   await age(1000 + FINISH);
-  await expect(tile(a).locator('.haul-news')).toContainText('18/18 pearls');
+  await expect(tile(a).locator('.haul-news')).toContainText('18/18');
   for (const f of [a, b]) await expect(button(f, 'Cast')).toBeVisible();
   // A pearl each at the reef's rate, and still two of three legs on her own crossing.
   expect((await saved(a)).coins).toBe(18);
@@ -672,14 +670,12 @@ test('HAUL: a run of catches pays more, its fifth cast is golden and makes a ran
   if (browserName === 'chromium' || await cues()) await expect.poll(heard, { timeout: 20000 }).not.toEqual([]);
   expect((await heard()).filter(sound => !['wash', 'gull', 'bell', 'gust'].includes(sound))).toEqual([]);
   expect(await felt()).toEqual([]);
-  // Nine fish landed so far: the next one makes her an Angler, and the hint between casts says so.
+  // Nine fish landed so far: the next one makes her an Angler.
   await a.page.evaluate(() => (window as unknown as { __daveHaulLanded: (n: number) => void }).__daveHaulLanded(9));
-  await expect(tile(a).locator('.haul-hint')).toHaveText('1 catch to Angler');
   // Alice has landed four in a row: the wallet says so, and her fifth cast is golden.
   await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
   await expect(run).toHaveText('4+20%');
   await expect(action).toHaveClass(/gilded/);
-  await expect(tile(a).locator('.haul-hint')).toHaveText('Next cast is golden');
   await shot(a, 'run');
   await button(a, 'Cast').click();
   await expect(action).not.toHaveClass(/gilded/);
@@ -730,7 +726,7 @@ test('HAUL: a run of catches pays more, its fifth cast is golden and makes a ran
     if (reel.textContent === 'Reel' && !document.querySelector('.haul-gauge.in-zone')) reel.click();
     return false;
   }, undefined, { timeout: 40000 });
-  await expect(tile(a).locator('.haul-news')).toContainText('Run of 5 ended');
+  await expect(tile(a).locator('.haul-news')).toContainText('Run 5');
   // A lost fish is the longest shake of all, after the strain of the pull that missed.
   const lost = (await felt()).slice(landed.length);
   expect(lost.at(-1)).toEqual([110, 50, 110]);
@@ -786,7 +782,7 @@ test('HAUL: a Titan on the line is named over the fight and is a storm on a frie
     };
     look();
   })))) as [Seen, Seen];
-  expect(mine.bar).toContain('Titan · ');
+  expect(mine.bar).toMatch(/^Titan/);
   expect(mine.bar).toContain(titan);
   expect(mine.life).toBe('100%');
   expect(mine.status).toBe('');
@@ -919,11 +915,11 @@ if (process.env['HAUL_PLAYTEST']) test('HAUL playtest: dive, challenge, land', a
         path: `${shots}/surge${i ? '-phone' : ''}.png`, clip: views[i]!,
       })));
     }),
-    expect(tile(a).locator('.haul-news')).toContainText('New discovery').then(async () => {
+    expect(tile(a).locator('.haul-news')).toContainText('New!').then(async () => {
       if (shots) await a.page.screenshot({ path: `${shots}/guardian.png`, clip: views[0]! });
     }),
   ]);
-  expect(counter).toBe('Counter! +3');
+  expect(counter).toBe('Counter +3');
   expect((await saved(a)).best[30]).toBeGreaterThan(0);
   await button(a, 'Crew 2').click();
   await expect(tile(a).locator('.haul-row').first()).toContainText(SPECIES[30]![0]);
@@ -966,7 +962,7 @@ test('HAUL: a fight’s last seconds beat in the ear and the hand and close in r
   await shot(a, 'dread');
   // Landed with so little left: a close call, on a ribbon under her first discovery's.
   await Promise.all([
-    expect(tile(a).locator('.haul-news em')).toHaveText([/New discovery/, 'Close call']).then(() => shot(a, 'close-call')),
+    expect(tile(a).locator('.haul-news em')).toHaveText([/New!/, 'Close call']).then(() => shot(a, 'close-call')),
     aim(a, 'Reel'),
   ]);
   await expect.poll(dread).toEqual({ level: 0, beats: 0 });
@@ -1000,7 +996,7 @@ test('HAUL: a fight’s last seconds beat in the ear and the hand and close in r
   await expect.poll(edge).toBe(0);
 });
 
-test('HAUL: now and then something vast passes beneath the boats, with a call from the deep and a line that explains nothing', async ({ crowd, browserName }) => {
+test('HAUL: now and then something vast passes beneath the boats, with a call from the deep', async ({ crowd, browserName }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);
   warnings(a);
@@ -1008,15 +1004,13 @@ test('HAUL: now and then something vast passes beneath the boats, with a call fr
   await sail(a);
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
-  type Below = { at: number | null; calls: number; shown: boolean; shadow: number | null };
-  // The room's clock, held: what passes below, the line on the screen and the shadow in the water at that moment.
+  type Below = { at: number | null; noticed: boolean; calls: number; shadow: number | null };
+  // The room's clock, held: what passes below and the shadow in the water at that moment.
   const below = (ms?: number) => a.page.evaluate(ms => (window as unknown as { __daveHaulBelow: (ms?: number) => Below }).__daveHaulBelow(ms), ms);
-  const omen = tile(a).locator('.haul-omen');
   // A room's first seconds are quiet.
   const { calls, shadow } = await below(0);
   const webgl = shadow !== null;
-  await expect.poll(below).toMatchObject({ at: null, shown: false });
-  await expect(omen).toHaveCSS('opacity', '0');
+  await expect.poll(below).toMatchObject({ at: null });
   if (browserName === 'chromium') await expect.poll(async () => (await a.hook<{ cues: string | null }>('playback')).cues, { message: 'the cues can sound' }).toMatch(/^(running|asleep)$/);
   // The middle of the first passage after this room's first tide, which the page may have seen a part of by its
   // own clock: about one tide in four has one.
@@ -1025,20 +1019,17 @@ test('HAUL: now and then something vast passes beneath the boats, with a call fr
     for (let ms = 100000; ms < 20000000; ms += 1000) if (at(ms).at === 7) return ms;
     throw new Error('Nothing passes');
   });
-  await expect.poll(below).toMatchObject({ at: 7, shown: true });
-  await expect(omen).toHaveText(/^(Something passes below…|Something vast moves under the boats…|The sea holds its breath…)$/);
-  await expect.poll(() => omen.evaluate(node => Number(getComputedStyle(node).opacity))).toBeGreaterThan(.9);
+  await expect.poll(below).toMatchObject({ at: 7, noticed: true });
   // Its shadow is in the water, far bigger than a boss's, and its call was heard once (in Chromium, where the cues can sound).
   if (webgl) await expect.poll(async () => (await below()).shadow).toBeGreaterThan(2.9);
   if (browserName === 'chromium') expect((await below()).calls).toBe(calls + 1);
   await shot(a, 'below');
-  // The line goes before the shadow does, and then the sea is as it was. It called once, not once a frame.
+  // Then the sea is as it was. It called once, not once a frame.
   await below(middle + 5000);
-  await expect.poll(below).toMatchObject({ at: 12, shown: false });
+  await expect.poll(below).toMatchObject({ at: 12 });
   if (webgl) expect((await below()).shadow).toBeGreaterThan(2.9);
   await below(middle + 8000);
-  await expect.poll(below).toMatchObject({ at: null, shown: false, ...webgl ? { shadow: 0 } : {} });
-  await expect.poll(() => omen.evaluate(node => Number(getComputedStyle(node).opacity))).toBe(0);
+  await expect.poll(below).toMatchObject({ at: null, ...webgl ? { shadow: 0 } : {} });
   const heard = (await below()).calls - calls;
   expect(browserName === 'chromium' ? [1] : [0, 1]).toContain(heard);
 });
@@ -1051,24 +1042,23 @@ test('HAUL: a skipper ventures into the water beyond the boat, where one slip lo
   await sail(a);
   await a.page.getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
-  // No shower takes the hint's place, and no cast is starlit.
+  // No cast is starlit.
   await tide(a);
-  const chart = tile(a).locator('.haul-chart'), hint = tile(a).locator('.haul-hint');
+  const chart = tile(a).locator('.haul-chart');
   await expect(chart).toHaveText(/Sunlit Shoals/);
   await expect(chart).not.toHaveClass(/far/);
   await expect(button(a, 'Dive')).toBeVisible();
   // The chart offers the Kelp Forest, which her dinghy is not built for. What lies beyond that stays locked.
   await chart.click();
-  await expect(button(a, /Kelp Forest.*Uncharted · one heart · 0\/5 landed.*Venture/)).toBeEnabled();
+  await expect(button(a, /Kelp Forest.*♥ · 0\/5.*Venture/)).toBeEnabled();
   await expect(button(a, /Glacier Bay.*Locked/)).toBeDisabled();
   await shot(a, 'venture-chart');
   await button(a, /Kelp Forest.*Venture/).click();
-  await expect(tile(a).locator('.haul-news')).toContainText('Uncharted waters');
+  await expect(tile(a).locator('.haul-news')).toContainText('Far waters');
   await expect(chart).toHaveText(/Kelp Forest/);
   await expect(chart).toHaveClass(/far/);
   // Nobody has charted a dive out there.
   await expect(button(a, 'Dive')).toBeHidden();
-  await expect(hint).toHaveText('Uncharted waters · one slip loses the fish', { timeout: 15000 });
   // The line has one heart from the bite on, and the danger's red with it.
   const fight = (ms: number) => a.page.evaluate(ms => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(ms), ms);
   const dread = () => a.page.evaluate(() => (window as unknown as { __daveHaulDread: () => { level: number; beats: number } }).__daveHaulDread());
@@ -1114,7 +1104,7 @@ test('HAUL: a skipper ventures into the water beyond the boat, where one slip lo
   expect((await saved(a)).landed).toBe(1);
   // Home again: the Shoals, two hearts' worth of line and the dive.
   await chart.click();
-  await expect(button(a, /Kelp Forest.*1\/5 landed.*Here/)).toBeVisible();
+  await expect(button(a, /Kelp Forest.*1\/5.*Here/)).toBeVisible();
   await button(a, /Sunlit Shoals.*Sail/).click();
   await expect(chart).toHaveText(/Sunlit Shoals/);
   await expect(chart).not.toHaveClass(/far/);
@@ -1213,15 +1203,14 @@ test('HAUL: a skipper with nothing to do for twenty seconds settles down with a 
   await expect(button(a, 'Cast')).toBeVisible();
   await tile(b).tap();
   for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
-  // A stretch of the tide with nothing in it, held, so the line above the button has nothing else to say.
+  // A stretch of the tide with nothing in it, held.
   await tide(a, 5000);
-  type Cocoa = { mugs: number | null; kettles: number };
+  type Cocoa = { settled: boolean; mugs: number | null; kettles: number };
   const cocoa = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulCocoa: () => Cocoa }).__daveHaulCocoa());
-  const hint = tile(a).locator('.haul-hint');
   // Null in a browser that has no scene to draw them in.
   const { mugs } = await cocoa(a);
   // The twenty seconds are real ones here.
-  await expect(hint).toHaveText('Cocoa break with Bob', { timeout: 60000 });
+  await expect.poll(async () => (await cocoa(a)).settled, { timeout: 60000 }).toBe(true);
   // Firefox has no audio device to start a sound on where these run.
   const heard = browserName === 'chromium';
   if (heard) await expect.poll(async () => (await cocoa(a)).kettles).toBe(1);
@@ -1230,11 +1219,9 @@ test('HAUL: a skipper with nothing to do for twenty seconds settles down with a 
   await shot(b, 'cocoa-phone');
   // Bob casts: his mug is gone on her screen, and she has hers to herself.
   await button(b, 'Cast').tap();
-  await expect(hint).toHaveText('Cocoa break');
   if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(1);
   // So is hers with her own next cast. The kettle went on once for the whole break.
   await button(a, 'Cast').click();
-  await expect(hint).not.toHaveText(/Cocoa/);
   if (mugs !== null) await expect.poll(async () => (await cocoa(a)).mugs).toBe(0);
   if (heard) expect((await cocoa(a)).kettles).toBe(1);
 });
@@ -1266,24 +1253,27 @@ test('HAUL: now and then something bigger swallows the fish at the line: a new f
     if (!news) return false;
     w.__daveHaulGulp = 1;
     w.__daveHaulFight(2000);
-    return { news: news.textContent!, action: action.textContent as string, before: localStorage.getItem('dave.haulSkipper')! };
+    return { news: news.textContent!, button: action.textContent as string, before: localStorage.getItem('dave.haulSkipper')! };
   }, undefined, { timeout: 60000 }).then(handle => handle.jsonValue());
   const told = b.page.waitForFunction(() => [...document.querySelectorAll('.shares [data-game="haul"] [role="status"]')]
     .some(status => status.textContent!.includes('Alice · something bigger swallowed the catch')), undefined, { timeout: 60000 });
-  const { news, action, before: raw } = await swallowed() as { news: string; action: string; before: string };
+  const { before: raw, ...said } = await swallowed() as { news: string; button: string; before: string };
   await told;
   const before = parseSailor(raw)!;
-  const small = SPECIES.findIndex(([name]) => news === `${name} swallowed!`);
-  expect(small).toBeGreaterThanOrEqual(0);
-  expect(action).toBe('Swallowed!');
+  expect(said).toEqual({ news: 'Swallowed!', button: '…' });
   await shot(a, 'swallowed');
   await shot(b, 'swallowed-friend');
   // The bigger one is on the line, and has a whole fight in it.
   await expect(button(a, 'Reel')).toBeVisible();
-  await Promise.all([
-    expect(tile(a).locator('.haul-news .haul-inside')).toHaveText(`${SPECIES[small]![0]} inside`).then(() => shot(a, 'inside')),
+  const [inside] = await Promise.all([
+    tile(a).locator('.haul-news .haul-inside').textContent().then(async text => {
+      await shot(a, 'inside');
+      return text;
+    }),
     aim(a, 'Reel'),
   ]);
+  const small = SPECIES.findIndex(([name]) => inside === `+ ${name}`);
+  expect(small).toBeGreaterThanOrEqual(0);
   const after = await saved(a);
   expect(after.landed).toBe(before.landed + 2);
   expect(after.best[small]).toBeGreaterThan(0);
@@ -1304,7 +1294,7 @@ test('HAUL: now and then something bigger swallows the fish at the line: a new f
     if (!document.querySelector('.haul-gauge.in-zone')) reel.click();
     return reel.textContent !== 'Reel';
   }, undefined, { timeout: 20000 });
-  await expect(tile(a).locator('.haul-news')).toContainText(/Line snapped.*With both fish · your run of 3 keeps/);
+  await expect(tile(a).locator('.haul-news')).toContainText('Line snapped');
   await expect(tile(a).locator('.haul-run')).toBeVisible();
 });
 
@@ -1348,9 +1338,9 @@ test('HAUL: a cleared crossing is fireworks on every screen, the same ones at th
   for (const f of [a, b]) await expect.poll(async () => (await show(f)).shows).toEqual([crossing]);
   const omen = (f: Friend) => tile(f).locator('.haul-omen');
   await age(at + 2500);
-  await expect(omen(b)).toHaveText('Alice cleared a crossing!');
+  await expect(omen(b)).toHaveText('★ Alice ★');
   await expect(omen(b)).toHaveClass(/shown/);
-  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice cleared a crossing!' })).toHaveCount(1);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Fireworks!' })).toHaveCount(1);
   // Alice has her banner, and needs nobody to tell her.
   await expect(omen(a)).not.toHaveClass(/shown/);
   // The finale: as many in the sky on both screens as the show says, and heard on both.
@@ -1369,13 +1359,13 @@ test('HAUL: a cleared crossing is fireworks on every screen, the same ones at th
   // Bob buys the Cutter. His salute waits until he is back on deck.
   await button(b, 'Shipyard').tap();
   await button(b, /Boat · 0/).tap();
-  await expect(tile(b).locator('.haul-body')).toContainText('Choose a charm for today');
+  await expect(tile(b).locator('.haul-body')).toContainText('Pick one');
   expect((await show(b)).shows).toEqual([]);
   await button(b, 'Back').tap();
   const salute = { name: 'Bob', at: end + 300, of: BOAT };
   for (const f of [a, b]) await expect.poll(async () => (await show(f)).shows).toEqual([salute]);
   await age(salute.at + 3000);
-  await expect(omen(a)).toHaveText('Bob has a new boat!');
+  await expect(omen(a)).toHaveText('★ Bob ★');
   await expect(omen(a)).toHaveClass(/shown/);
   if (webgl) for (const f of [a, b]) await expect.poll(async () => (await show(f)).open).toBeGreaterThan(1);
   await shot(a, 'salute');

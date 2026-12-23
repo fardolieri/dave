@@ -49,8 +49,7 @@ export const forgeCost = (a: Atlas) => Math.round(60000 * 1.8 ** a.forge);
 export const bounty = (a: Atlas) => 1 + .25 * a.forge;
 
 const sites = ['Landfall', 'The Narrows', 'Lighthouse', 'Needle Point', 'The Crown', 'Sundial', 'Shipwreck', 'The Drop', 'Flash Flood', 'Citadel'];
-const tasks = ['Land fish', 'Clean lines', 'Different species', 'Perfect finishes', 'Rare or better',
-  'Heavy fish', 'Perfect pulls', 'Golden fish', 'Clean lines', 'Perfect finishes'];
+const tasks = ['Fish', 'Clean', 'Species', 'Perfect', 'Rare', 'Heavy', 'Perfect pulls', 'Golden', 'Clean', 'Perfect'];
 const quotas = [8, 6, 4, 5, 4, 4, 30, 1, 7, 7];
 export function contract(a: Atlas) {
   const site = a.route % 10, goal = quotas[site]!;

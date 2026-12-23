@@ -92,6 +92,22 @@ export function aloft(shows: readonly (Show & { from?: number })[], now: number)
   return [...beats.values()].sort((a, b) => a.beat - b.beat);
 }
 
+// What a screen draws of it, frame by frame. The room's clock may jump, as when a connection comes back, and a page may
+// draw nothing for a while, as in a hidden tab. All that belongs in the gap would open at once: more flashes than is
+// safe. So the sky starts over, as for a friend who has only just come: what was in the air is let go, and only what
+// goes up from then on is seen. `real`: this screen's own clock, in seconds. Without one no gap is looked for.
+export function skywatch() {
+  let last: { now: number; real: number } | null = null;
+  return (shows: (Show & { from: number })[], now: number, real?: number) => {
+    // Drawing by software can take most of a second for a frame, and is not a gap.
+    if (last && real !== undefined && (real - last.real > 1 || Math.abs(now - last.now - (real - last.real)) > .05)) {
+      for (const show of shows) show.from = now;
+    }
+    last = real === undefined ? null : { now, real };
+    return aloft(shows, now);
+  };
+}
+
 // How far the evening has come down over the harbour for a show, from 0 to 1: fireworks need a dark sky.
 export function nightfall(shows: readonly Show[], now: number) {
   let dark = 0;

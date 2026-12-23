@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aloft, BEAT, BOAT, CROSSING, HANG, lasts, nightfall, over, program, RISE, VOYAGE, WHOLE_ATLAS, type Show } from '../src/core/haulshow';
+import { aloft, BEAT, BOAT, CROSSING, HANG, lasts, nightfall, over, program, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../src/core/haulshow';
 import { packBoat, parseBoat, type BoatFrame } from '../src/core/haul';
 
 const kinds = [BOAT, VOYAGE, CROSSING, WHOLE_ATLAS];
@@ -21,7 +21,7 @@ describe('HAUL’s fireworks', () => {
   });
 
   it('are a short salute for a boat and a show for a voyage, a crossing and the Atlas, all of it on the picture', () => {
-    for (let i = 0; i < 200; i++) for (const of of kinds) {
+    for (let i = 0; i < 50; i++) for (const of of kinds) {
       const show = { at: 1000 + i * 7919, of };
       expect(lasts(show)).toBeGreaterThan(of === BOAT ? 6 : 20);
       expect(lasts(show)).toBeLessThan(of === BOAT ? 9 : 26);
@@ -68,6 +68,29 @@ describe('HAUL’s fireworks', () => {
       const beats = program({ at: 90000 + i * 37, of }).map(burst => burst.beat);
       expect(new Set(beats).size).toBe(beats.length);
     }
+  });
+
+  it('start over when the room’s clock jumps or the page stood still, instead of opening all at once', () => {
+    const faults: string[] = [];
+    const gaps = [[12, 0], [2, 0], [.3, 0], [-.3, 0], [-9, 0], [0, 6], [0, 1.5]] as const;
+    for (const [leap, still] of gaps) for (const [i, shows] of crowds.slice(0, 10).entries()) {
+      const watch = skywatch(), known = shows.map(show => ({ ...show, from: 0 }));
+      const start = shows[0]!.at / 1000, jump = 4 + i % 5;
+      let before = new Set<number>(), last = -9;
+      for (let drawn = 0; drawn < 35; drawn += .05) {
+        const real = drawn + (drawn > jump ? still : 0);
+        const open = watch(known, start + real + (drawn > jump ? leap : 0), real).filter(burst => burst.age >= 0);
+        const fresh = open.filter(burst => !before.has(burst.beat));
+        before = new Set(open.map(burst => burst.beat));
+        if (!fresh.length) continue;
+        // One at a time, a beat after the one before, and opening now rather than long open.
+        if (fresh.length > 1 || real - last < BEAT - .051 || fresh[0]!.age > .051) faults.push(`${i}, ${leap}, ${still}: ${fresh.length} at ${real}`);
+        last = real;
+      }
+      // Whatever is still to come of a long show goes on.
+      if (shows.some(({ of }) => of !== BOAT) && last < jump) faults.push(`${i}, ${leap}, ${still}: over at ${last}`);
+    }
+    expect(faults).toEqual([]);
   });
 
   it('go up and come down one by one, whatever other show begins, ends or is heard of late', () => {

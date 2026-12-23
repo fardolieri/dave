@@ -4,9 +4,9 @@ import {
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
-import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, weekday, worth, type Deed } from '../core/haulday';
+import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, worth, type Deed } from '../core/haulday';
 import { sailor } from '../core/haulsave';
-import { aloft, BOAT, CROSSING, nightfall, over, RISE, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
+import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
@@ -35,10 +35,6 @@ const compact = (n: number) => short.format(n);
 const coin = (n: number) => n.toLocaleString('en-US');
 const rarity = (id: number) => bossFish(id) ? id >= TITANS ? 'Titan' : 'Guardian' : depthOf(id) === 5 ? 'Crew salvage' : RARITY[id % 5]!;
 const nameOf = (id: number) => SPECIES[id]![0];
-// What the screen says while something passes below. None of them says what.
-const WHISPERS = ['Something passes below…', 'Something vast moves under the boats…', 'The sea holds its breath…'];
-// And what a friend has done, under their fireworks, by what those are for (core/haulshow.ts).
-const FEATS = ['has a new boat!', 'completed the voyage!', 'cleared a crossing!', 'completed the Atlas!'];
 function label(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -94,16 +90,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const today = () => exposeHooks && (window as { __daveHaulDay?: number }).__daveHaulDay || dayOf(game.roomNow() ?? Date.now());
   const stored = local.read('haulSkipper'), expedition = stored ? null : local.read('haulExpedition');
   const s = stored ?? sailor(expedition, local.has('haul'));
-  // What the page of the day tells of the last one.
-  let morning = '';
+  // Whoever has sailed before is shown what the new day brings.
+  let morning = false;
   function newDay() {
-    const { day, haul, hull } = s, shells = day && shellsToday(s);
+    morning = !!s.day || !!expedition || local.has('haulVoyage') || local.has('haul');
     setOut(s, today());
-    if (day) morning = `Last voyage: ${coin(haul)} coins with the ${BOATS[hull]}, ${shells === 1 ? '1 shell' : `${shells} shells`}.`;
-    else if (expedition) morning = `Every day is a new voyage now: boat, gear and coins start over each morning.${
-      s.shells ? ` Your ${BOATS[s.top]} brought you ${s.shells === 1 ? '1 shell' : `${s.shells} shells`}.` : ''}`;
-    else if (local.has('haulVoyage') || local.has('haul')) morning = 'Everyone has started over since you were here, and every day is a new voyage now: boat, gear and coins start over each morning.';
-    if (day || expedition) morning += ' The logbook, rank, outfits and the Atlas stay.';
   }
   if (s.day < today()) newDay();
   let odds = powers(s.day, s.charms);
@@ -287,8 +278,6 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // One heart: the glass rig's bargain, and a line out of its depth (not a boss's or the crew's salvage out there).
   const brittle = () => !!glass() || (far && !!cast && cast.prize.id < 25);
   const lives = () => heartsOf(odds, brittle()) - line.misses;
-  // What a line out of its depth takes: a spare heart is worth one slip out there as well.
-  const slip = () => heartsOf(odds, true) > 1 ? 'two slips lose the fish' : 'one slip loses the fish';
   const rigNames = ['Balanced', 'Prism', 'Glass cannon'];
   let heardShower = -1, passed = -1, groans = 0;
   let paintedAt = -Infinity;
@@ -320,6 +309,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let shows: (Show & { key: string; name: string; from: number })[] = [];
   let fired = -Infinity, opened = -Infinity;
   let booms = 0;
+  const sky = skywatch();
   function celebrate(key: string, { at, of }: Show) {
     const now = age() / 1000;
     // Not one that is long over or far off, by a clock that is not the room's.
@@ -432,15 +422,24 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let payout: { node: HTMLElement; pay: number } | null = null;
-  function announce(line: string, detail: string, duration = SHOW_MS) {
+  // Whoever listens hears the word for a sign.
+  function tell(tag: 'strong' | 'span', text: string) {
+    const node = el(tag, ''), words = text.replace(/♥+/g, all => `Hearts ${all.length}`).replace(/◆/g, 'Pearls').replace(/◉/g, 'Coins');
+    if (words === text) { node.textContent = text; return node; }
+    const signs = el('span', '', text);
+    signs.setAttribute('aria-hidden', 'true');
+    node.append(signs, el('span', 'haul-sr', words));
+    return node;
+  }
+  function announce(line: string, detail = '', duration = SHOW_MS) {
     payout = null;
     message.classList.remove('discovery', 'jackpot', 'mythic', 'gulped');
     message.classList.toggle('with-crew', !!others.size);
-    message.replaceChildren(el('strong', '', line), el('span', '', detail));
+    message.replaceChildren(tell('strong', line), tell('span', detail));
     newsUntil = performance.now() + duration;
     message.hidden = false;
   }
-  if (away) announce('Nets', `+${coin(away)} coins`, 5000);
+  if (away) announce('Nets', `◉ +${coin(away)}`, 5000);
   // Something the notices of the day may ask for. Those it finishes are told together: on the banner of the landing or
   // the dive that did it, or for a few seconds on the page that is open.
   let done: string[] = [];
@@ -449,7 +448,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!done.length) return;
     const notes = done.map(text => {
       const note = el('div', 'haul-shell');
-      note.append(icon('shell'), `Shell · ${text}`);
+      note.append(icon('shell'), el('span', 'haul-sr', 'Shell · '), text);
       return note;
     });
     done = [];
@@ -521,13 +520,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (fresh) {
       message.classList.add('discovery');
       const badge = el('em', '');
-      badge.append(icon('star'), 'New discovery', icon('star'));
+      badge.append(icon('star'), 'New!', icon('star'));
       message.prepend(badge);
     } else if (record) details.prepend(el('b', '', 'Record'));
     // Landed with the fish all but away: a ribbon in the red of the fight's last seconds, under a discovery's.
     if (close) details.previousElementSibling!.before(el('em', 'haul-close', 'Close call'));
     if (perfect) details.append(icon('star'), el('span', 'haul-sr', 'Perfect'));
-    if (inside.length) message.append(el('small', 'haul-inside', `${inside.map(fish => nameOf(fish.id)).join(' and ')} inside`));
+    if (inside.length) message.append(el('small', 'haul-inside', `+ ${inside.map(fish => nameOf(fish.id)).join(' + ')}`));
     if (jackpot(prize) || promoted) {
       message.classList.add('jackpot');
       message.classList.toggle('mythic', promoted || bossFish(prize.id) || prize.id % 5 === 4 || prize.gold);
@@ -549,9 +548,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     buzz(promoted ? [35, 40, 35, 40, 35, 40, 160] : jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
     if (!wreck && streak >= 2) {
-      // A jackpot's line is full already: the count alone, as in the wallet.
-      if (jackpot(prize)) details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
-      else details.append(icon('flame'), `${streak} in a row`);
+      details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
       if (!still) ran.animate([{ scale: 1.45 }, { scale: 1 }], { duration: 420, easing: 'ease-out' });
     }
     tellShells();
@@ -586,7 +583,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     } else if (towing && !t.active) {
       letGo();
       play('lost');
-      announce('Lost at sea', 'Next tide soon');
+      announce('Lost at sea');
     }
     return t;
   }
@@ -649,7 +646,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           guardian = { id, weight: Math.round(SPECIES[id]![3] * (1 + points / gates.length)), gold: count === gates.length };
         }
         save();
-        announce(guardian || titanReady() ? 'Titan awakened!' : `Leg ${atlas.leg}/${LEGS} complete`, `${count}/${gates.length} pearls · +${coin(pay)} coins`);
+        announce(guardian || titanReady() ? 'Titan!' : `Dive ${atlas.leg}/${LEGS}`, `◆ ${count}/${gates.length} · ◉ +${coin(pay)}`);
         play('treasure');
       } else if (count >= target && own) {
         const id = 30 + depth;
@@ -657,16 +654,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         stake += points;
         gilded ||= count === gates.length;
         guardian = { id, weight: Math.round(SPECIES[id]![3] * (0.6 + stake / 24)), gold: gilded };
-        announce(nameOf(id), `${kg(guardian.weight)} · Land it or risk another dive`, 5500);
+        announce(nameOf(id), kg(guardian.weight), 5500);
         play('treasure');
       } else {
-        announce(`${count}/${gates.length} pearls`, `+${coin(pay)} coins` + (count < target ? ` · Needed ${target}` : ''));
+        announce(`◆ ${count}/${count < target ? target : gates.length}`, `◉ +${coin(pay)}`);
         play('gift');
       }
       tellShells();
     }
     if (!finished && automatic) {
-      announce('Dive lost', `${count}/${target} pearls · Try again`);
+      announce('Dive lost', `◆ ${count}/${target}`);
       play('lost');
     }
     if (!guardian) { rounds = stake = 0; gilded = false; }
@@ -696,9 +693,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     const { target, gates } = run;
     label(pearls, `${count}/${gates.length}`);
-    label(sync, split ? `✦ ${split} split` : together ? `+ ${together} synced` : '');
+    label(sync, split ? `✦ ${split}` : together ? `+${together}` : '');
     const left = gates.length - target - run.next + count;
-    label(goal, left < 0 ? 'Lost' : count >= target ? '✓' : `${left} misses left`);
+    // As on a line, the last heart is the last chance.
+    label(goal, left < 0 ? 'Lost' : count >= target ? '✓' : `♥ ${left + 1}`);
     goal.classList.toggle('danger', left <= 1);
     const next = run.gates[run.next];
     ascent.hidden = !next;
@@ -717,21 +715,20 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const tandem = [...others.values()].some(f => f.dive?.start === run!.me.start && (f.dive.track ?? 0) === run!.track);
     const twin = next && next.fork !== null;
     let hint = '';
-    if (elapsed < 4000) hint = run.track ? '✕ Drift  ·  ◷ Wait for green' : 'One tap per ring';
-    else if (next?.rule === 'drift') hint = '✕  Drift · don’t tap';
-    else if (next?.rule === 'pulse') hint = next.at - elapsed > next.window ? 'Wait for green' : 'Go!';
-    else if (next?.rule === 'switch') hint = `Double · ${['←','↑','→'][next.first + 1]} then ${['←','↑','→'][next.lane + 1]}`;
-    else if (twin && tandem) hint = beacons === RESCUE ? 'Split up · +3' : 'Split to rescue';
+    if (elapsed < 4000) hint = run.track ? '✕ Don’t  ·  ◷ Wait' : 'One tap per ring';
+    else if (next?.rule === 'drift') hint = '✕';
+    else if (next?.rule === 'pulse') hint = next.at - elapsed > next.window ? '◷' : 'Go!';
+    else if (next?.rule === 'switch') hint = `${['←','↑','→'][next.first + 1]} ${['←','↑','→'][next.lane + 1]}`;
+    else if (twin && tandem) hint = beacons === RESCUE ? 'Split +3' : 'Split!';
     else if (beacons === RESCUE) hint = bonus ? `Calf saved! +${bonus}` : 'Calf saved!';
-    else if (twin) hint = run.chain >= 3 ? 'Blue to rescue' : 'Either ring';
-    else if (next && run.next >= 4 && run.chain > 1) hint = `×${run.chain}`;
-    else if (run.next < 16) hint = tandem ? 'Split to rescue' : '3 in a row → blue';
+    else if (twin && run.chain >= 3) hint = 'Blue!';
+    else if (next && run.chain > 1) hint = `×${run.chain}`;
     rescue.hidden = elapsed < 4000;
     prompt.hidden = !hint;
     label(instruction, hint);
     if (!next) {
-      const won = !counts(run.track) ? 'Dive complete!' : !atlas.sea ? 'Guardian awakened!' : onRoute(atlas) ? 'Leg complete!' : 'Titan awakened!';
-      label(result, count === gates.length ? 'Perfect dive!' : count >= target ? won : `${count} pearls`);
+      const won = !counts(run.track) || onRoute(atlas) ? 'Done!' : atlas.sea ? 'Titan!' : 'Guardian!';
+      label(result, count === gates.length ? 'Perfect!' : count >= target ? won : `◆ ${count}/${target}`);
       return;
     }
     const gap = next.at - (run.gates[run.next - 1]?.at ?? 0);
@@ -797,7 +794,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const n = line.strike(now - paintedAt < 100 ? painted : aim(now));
       catches.pull();
       if (!n) {
-        stroke = 'Line strained!';
+        stroke = 'Strained!';
         if (lives() <= 0) {
           if (towing) { towing = false; mend = now + 6000; }
           escaped(true);
@@ -811,7 +808,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       buzz(n >= 2 ? 22 : 12);
       const perfect = n >= 2;
       if (perfect) perfectPulls++;
-      stroke = n === 3 ? 'Counter! +3' : perfect ? 'Perfect!' : 'Nice!';
+      stroke = n === 3 ? 'Counter +3' : perfect ? 'Perfect!' : 'Nice!';
       // Climb the same scale as the landing tune as the line comes in.
       const pulled = cast ? line.max - cast.left : mine();
       const semitones = [0, 2, 4, 7, 9][Math.min(4, pulled)]!;
@@ -850,8 +847,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     heldFight = undefined;
     cast = { prize, inside: [...cast!.inside, { ...gone, gold: false }], bite: now + 1100, left: line.max, sounded: false, beats: 0, gulped: Math.round(age() + 1100) };
     stroke = '';
-    const n = cast.inside.length + 1;
-    announce(`${nameOf(gone.id)} swallowed!`, `Something bigger is on your line. Land ${n > 2 ? `all ${n}` : 'both'}!`, 2600);
+    announce('Swallowed!', '', 2600);
     message.classList.add('gulped');
     play('gulp');
     buzz([90, 40, 140]);
@@ -860,7 +856,6 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function escaped(snapped = false) {
     // A salvage line that snaps loses no fish, and a run does not end with a fish that was as good as aboard.
     const spared = cast?.inside.length ?? 0;
-    const all = spared > 1 ? `all ${spared + 1} fish` : 'both fish';
     const lost = cast && !spared ? streak : 0;
     if (cast && !spared) streak = owed = 0;
     cast = null;
@@ -868,9 +863,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (page === 'Chart' || page === 'Voyage') open(page);
     play('lost');
     buzz([110, 50, 110]);
-    announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run of ${lost} ended${bestRun > lost ? ` · best ${bestRun}` : ''}`
-      : spared ? streak >= 2 ? `With ${all} · your run of ${streak} keeps` : `With ${all}`
-      : snapped ? 'Once per sweep · aim for green' : 'Reel within 15s');
+    announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run ${lost}${bestRun > lost ? ` · best ${bestRun}` : ''}` : '');
     send();
   }
 
@@ -911,7 +904,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     info.append(el('strong', '', `${s.gold.includes(i) ? 'Golden ' : ''}${nameOf(i)}`),
       el('small', '', `${rarity(i)} · ${s.best[i] ? kg(s.best[i]!) : 'From a friend'}`));
     const actions = el('div', 'haul-keepsakes');
-    if (s.best[i]) actions.append(button('', pin === i ? 'On display' : 'Show to crew', () => { pin = i; send(); aquarium(i); }));
+    if (s.best[i]) actions.append(button('', pin === i ? 'Shown' : 'Show', () => { pin = i; send(); aquarium(i); }));
     if (creature(i)) {
       const take = button('haul-buddy', 'Buddy', () => {
         choose(buddy === i ? -1 : i);
@@ -936,8 +929,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     label(title, 'Wardrobe');
     const mine = i < outfits(), worn = i === look();
     const info = el('div', 'haul-specimen');
-    info.append(el('strong', '', OUTFITS[i]), el('small', '', worn ? 'Wearing' : mine ? 'Yours'
-      : i < 6 ? `Comes with the ${BOATS[i - 1]}` : 'For completing the Atlas'));
+    info.append(el('strong', '', OUTFITS[i]), el('small', '', mine ? '' : i < 6 ? `With the ${BOATS[i - 1]}` : 'With the whole Atlas'));
     const wear = button('', worn ? 'Wearing' : 'Wear', () => {
       outfit = i;
       local.set('haulOutfit', String(i));
@@ -952,8 +944,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   function objective() {
     const c = contract(atlas);
-    if (!c.ready) return c.progress < c.goal ? `${c.task} · ${c.progress}/${c.goal}` : `Land fish · ${atlas.fish}/${c.fish}`;
-    return c.boss ? nameOf(c.id) : `Dive · Leg ${atlas.leg + 1}/3 · ${needed(track())} pearls`;
+    if (!c.ready) return c.progress < c.goal ? `${c.task} ${c.progress}/${c.goal}` : `Fish ${atlas.fish}/${c.fish}`;
+    return c.boss ? '' : `Dive ${atlas.leg}/${LEGS}`;
   }
   function open(p: Panel) {
     const scroll = p === page ? body.scrollTop : 0;
@@ -967,12 +959,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (p === 'Shipyard') {
       const next = BOATS[s.hull + 1];
       const { found, need, guardian: won } = progressOf(s);
-      const route = found < need ? `${found}/${need} species in ${WATERS[s.hull]} today`
-        : won ? `opens ${WATERS[s.hull + 1]}` : `Dive in ${WATERS[s.hull]} · land the guardian`;
+      // Only the water the boat is made for counts.
+      const where = !atlas.sea && fished() === s.hull ? '' : ` · ${WATERS[s.hull]}`;
       const details = {
-        hull: next ? `${next} · ${route}` : BOATS[s.hull]!,
-        net: `${coin(income(s) * odds.nets)} coins/min · up to 2 hours away`,
-        reel: 'Wider perfect zone', luck: 'More rare and golden finds',
+        hull: !next ? BOATS[s.hull]! : next + (found < need ? ` · ${found}/${need} species${where}` : won ? '' : ` · Dive first${where}`),
+        net: `◉ ${coin(income(s) * odds.nets)}/min`, reel: 'Wider gold zone', luck: 'Rarer fish',
       };
       for (const part of Object.keys(GEAR) as Gear[]) {
         const g = GEAR[part];
@@ -993,37 +984,34 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         }));
       }
       prices();
-      row(`Outfit · ${OUTFITS[look()]}`, `${outfits()} of ${OUTFITS.length} · ${s.top < 4 ? 'A new one with every new boat' : 'The last one is for the whole Atlas'}`,
-        'Wardrobe', () => fit(look()));
+      row(`Outfit · ${OUTFITS[look()]}`, `${outfits()}/${OUTFITS.length}`, 'Change', () => fit(look()));
       if (unlocked()) {
         const cost = forgeCost(atlas);
-        row(`Forge · ${atlas.forge}/20`, `×${bounty(atlas)} Atlas payouts · +25% per level, for good`, atlas.forge === 20 ? 'Max' : '◉ ' + compact(cost), () => {
+        row(`Forge · ${atlas.forge}/20`, `Atlas pays ×${bounty(atlas)}`, atlas.forge === 20 ? 'Max' : '◉ ' + compact(cost), () => {
           if (atlas.forge < 20 && s.coins >= cost) {
             s.coins -= cost; atlas.forge++; save(); play('upgrade'); open(p);
           }
         }).disabled = atlas.forge === 20 || s.coins < cost;
-        body.append(el('h3', '', 'Atlas tackle · This trip'));
+        body.append(el('h3', '', 'Atlas tackle'));
         rigNames.forEach((name, i) => {
-          row(name, ['Standard line', '+6 lure levels · Half pay', '×5 pay · One heart less'][i]!,
+          row(name, ['', 'Rarer fish, pay ×½', 'Pay ×5, −1 ♥'][i]!,
             rig === i ? 'Equipped' : 'Equip', () => { rig = i; play('upgrade'); open(p); }).disabled = rig === i || !!cast;
         });
       }
-      body.append(el('p', '', 'Boats and gear last for the day. Land local species and dive for each guardian to sail on.'));
     } else if (p === 'Chart') {
-      body.append(el('h3', '', `Atlas · ${atlas.route}/${ROUTES} crossings`));
-      if (!unlocked()) body.append(el('p', '', s.best[HOME] ? 'Your crossings are kept. Sail the Leviathan again to go on.' : 'Land the Midnight Trench guardian to open 10 more seas.'));
+      body.append(el('h3', '', `Atlas · ${atlas.route}/${ROUTES}`));
+      if (!unlocked()) body.append(el('p', '', s.best[HOME] ? `Needs the ${BOATS[4]}` : `Needs the ${nameOf(HOME)}`));
       else {
         const c = contract(atlas);
         if (atlas.route < ROUTES) {
           const card = el('div', 'haul-contract');
-          card.append(el('strong', '', `#${atlas.route + 1} · ${c.name} · ${SEAS[frontier(atlas)]![0]}`),
-            el('small', '', `◆ ${atlas.leg}/3 dives · ${Math.min(atlas.fish, c.fish)}/${c.fish} fish · ${c.task} ${c.progress}/${c.goal}`),
-            el('span', '', c.boss ? `Challenge ${nameOf(c.id)}` : 'Complete all three to face the Titan'));
+          card.append(el('strong', '', `#${atlas.route + 1} · ${c.name}`), el('small', '', c.boss ? nameOf(c.id)
+            : [`Dive ${atlas.leg}/${LEGS}`, ...c.task === 'Fish' ? [] : [`Fish ${Math.min(atlas.fish, c.fish)}/${c.fish}`], `${c.task} ${c.progress}/${c.goal}`].join(' · ')));
           body.append(card);
-        } else body.append(el('p', '', '★ Atlas complete · Master of the ten seas'));
+        } else body.append(el('p', '', '★ Atlas complete'));
         for (let i = frontier(atlas); i >= 0; i--) {
           const here = atlas.sea === i + 1;
-          row(SEAS[i]![0], `${Math.min(10, atlas.route - i * 10)}/10 crossings`, here ? 'Here' : 'Sail', () => {
+          row(SEAS[i]![0], `${Math.min(10, atlas.route - i * 10)}/10`, here ? 'Here' : 'Sail', () => {
             atlas.sea = i + 1; far = false; save(); close();
           }).disabled = here || !!cast || !!guardian;
         }
@@ -1033,91 +1021,77 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         const found = s.best.slice(5 * i, 5 * i + 5).filter(Boolean).length;
         // The first water the boat is not built for can be ventured into: its fish, on a line with a heart less.
         const out = i === beyond(s.hull);
-        row(water, out ? `Uncharted · ${heartsOf(odds, true) > 1 ? 'two hearts' : 'one heart'} · ${found}/5 landed` : `${BOATS[i]} · ${found}/5 landed · ${s.best[i + 30] ? '★' : '☆'}`,
+        row(water, out ? `${'♥'.repeat(heartsOf(odds, true))} · ${found}/5` : `${found}/5 ${s.best[i + 30] ? '★' : '☆'}`,
           !atlas.sea && i === fished() ? 'Here' : out ? 'Venture' : i > s.hull ? 'Locked' : 'Sail', () => {
             const set = out && !far;
             far = out; atlas.sea = 0;
             if (!out) depth = i;
             save(); close();
             if (set) {
-              announce('Uncharted waters', `Your ${BOATS[s.hull]} is out of its depth · ${slip()}`, 5000);
+              announce('Far waters', '♥'.repeat(heartsOf(odds, true)));
               play('warhorn');
             }
           }).disabled = (i > s.hull && !out) || !!cast || !!guardian;
       });
-      if (guardian) body.prepend(el('p', '', 'Finish the challenge before sailing.'));
-      if (cast) body.prepend(el('p', '', 'Finish your cast to sail.'));
+      if (guardian || cast) body.prepend(el('p', '', cast ? 'Reel in first' : 'Challenge first'));
     } else if (p === 'Voyage') {
       const weather = weatherOf(s.day);
-      label(title, `${weekday(s.day)} · ${weather.name}`);
+      label(title, weather.name);
       body.append(el('p', 'haul-weather', weather.about));
       // The line that is out was made for the charms on board, and it belongs to this day.
-      const tied = cast ? 'Finish your cast' : towing ? 'Let go of the salvage' : '';
-      if (today() > s.day) row('A new day has begun', 'Another weather, a new dinghy, new notices', 'Set sail', () => {
+      const tied = cast ? 'Reel in first' : towing ? 'Let go first' : '';
+      if (today() > s.day) row('New day', '', tied || (guardian ? 'Challenge first' : 'Set sail'), () => {
         newDay();
         odds = powers(s.day, s.charms);
         far = false; depth = atlas.sea = rig = streak = owed = 0;
         save(); play('dive'); send(); open(p);
       }).disabled = !!tied || !!guardian;
-      if (today() > s.day && (tied || guardian)) body.append(el('p', '', `${tied || 'Finish the challenge'} before setting sail.`));
-      if (morning) body.append(el('p', '', morning));
       const lay = String(s.cards), cards = offer(s);
       if (cards.length) {
         if (String(cards) !== lay) save();
-        body.append(el('h3', '', 'Choose a charm for today'));
+        const table = el('div', 'haul-cards');
         for (const i of cards) {
-          const card = row(CHARMS[i]!.name, CHARMS[i]!.about, 'Take', () => {
+          const card = button('haul-row haul-card', '', () => {
             if (!take(s, i)) return;
             odds = powers(s.day, s.charms);
             save(); play('upgrade'); send(); open(p);
           });
-          card.classList.add('haul-card');
+          card.append(icon('charm'), el('b', '', CHARMS[i]!.name), el('small', '', CHARMS[i]!.about));
           card.disabled = !!tied;
+          table.append(card);
         }
-        if (tied) body.append(el('p', '', `${tied} before taking one.`));
-        if (keeps(s.shells, 'again') && !s.dealt) row('Second look', 'Other charms, once for each pick', 'Deal again', () => {
+        body.append(el('h3', '', tied || 'Pick one'), table);
+        if (keeps(s.shells, 'again') && !s.dealt) row('Deal again', '', '↻', () => {
           dealAgain(s); save(); play('cast'); open(p);
         });
       }
-      const line = (mark: Node | string, name: string, about: string, end = '') => {
-        const item = el('div', 'haul-line'), text = el('span', '');
-        text.append(el('b', '', name), el('small', '', about));
-        item.append(mark, text, el('strong', '', end));
+      const line = (mark: Node | string, name: string, end = '') => {
+        const item = el('div', 'haul-line');
+        item.append(mark, el('span', '', name), el('strong', '', end));
         body.append(item);
         return item;
       };
-      if (s.charms.length) {
-        body.append(el('h3', '', 'On board'));
-        for (const i of s.charms) line(icon('charm'), CHARMS[i]?.name ?? '?', CHARMS[i]?.about ?? '');
-      }
-      body.append(el('h3', '', `Notices of the day · ${shellsToday(s)}/5`));
+      for (const i of s.charms) line(icon('charm'), CHARMS[i]?.name ?? '?', CHARMS[i]?.about);
+      body.append(el('h3', '', `Today · ${shellsToday(s)}/5`));
       notices(s.day).forEach(({ goal, text }, i) => {
         const n = s.done[i] ?? 0, done = n >= goal;
-        line(icon('shell'), text, '', done ? '✓' : `${compact(n)}/${compact(goal)}`).classList.toggle('done', done);
+        line(icon('shell'), text, done ? '✓' : `${compact(n)}/${compact(goal)}`).classList.add(done ? 'done' : 'todo');
       });
-      body.append(el('h3', '', 'Today’s haul'));
-      [{ name: 'You', haul: s.haul, hull: s.hull }, ...s.heard].sort((a, b) => b.haul - a.haul)
-        .forEach((h, i) => line(`${i + 1}`, h.name, BOATS[h.hull]!, `◉ ${compact(h.haul)}`));
       const next = KEEPSAKES.find(k => k.at > s.shells);
-      body.append(el('h3', '', `Shells · ${s.shells}`),
-        el('p', '', next ? `They stay, and bring something for good. ${next.at - s.shells} more: ${next.name}.` : 'They stay. You have found everything they bring.'));
-      for (const k of KEEPSAKES) line(icon('shell'), k.name, k.charm === undefined ? k.about : `New charm · ${CHARMS[k.charm]!.about}`,
-        s.shells >= k.at ? '✓' : String(k.at)).classList.toggle('done', s.shells >= k.at);
-      if (s.log.length) {
-        const best = Math.max(...s.log.map(l => l.haul));
-        body.append(el('h3', '', `Past voyages · best ◉ ${compact(best)}`));
-        for (const l of s.log.slice(-7).reverse()) line(icon('sun'), `${weekday(l.day)} · ${weatherOf(l.day).name}`,
-          `${BOATS[l.hull]} · ${l.shells}/5 shells`, `◉ ${compact(l.haul)}`);
-      }
+      if (next) line(icon(next.charm === undefined ? 'star' : 'charm'), next.name, `${s.shells}/${next.at}`).classList.add('todo');
+      body.append(el('h3', '', 'Haul'));
+      [{ name: 'You', haul: s.haul }, ...s.heard].sort((a, b) => b.haul - a.haul)
+        .forEach((h, i) => line(`${i + 1}`, h.name, `◉ ${compact(h.haul)}`));
+      const best = Math.max(0, ...s.log.map(l => l.haul));
+      if (best) line('★', 'Your best', `◉ ${compact(best)}`);
     } else if (p === 'Logbook') {
       label(title, `Logbook · ${SPECIES.filter((_, i) => known(i)).length}/${SPECIES.length}`);
-      const { rank, name, next } = standing(s.landed);
-      body.append(el('p', '', `${name} · ${s.landed} landed · ${next - s.landed} to ${rankName(rank + 1)}`));
+      const { name, next } = standing(s.landed);
+      body.append(el('p', '', `${name} · ${s.landed}/${next}`));
       SPECIES.forEach((_, i) => {
         if (i % 5 === 0 && i <= TITANS) body.append(el('h3', '', WATERS[depthOf(i)]));
-        if (i === 30) body.append(el('p', '', 'Dive in each sea. A perfect run draws out gold.'));
         if (!known(i)) { body.append(el('div', 'haul-unknown', '· · ·')); return; }
-        const entry = row(`${s.gold.includes(i) ? '★ ' : ''}${nameOf(i)}`, buddy === i ? `♥ Buddy · ${rarity(i)}` : rarity(i),
+        const entry = row(`${s.gold.includes(i) ? '★ ' : ''}${nameOf(i)}`, (buddy === i ? '♥ ' : '') + rarity(i),
           s.best[i] ? kg(s.best[i]!) : 'Gift', () => aquarium(i));
         if (discoveries.has(i)) {
           entry.classList.add('unseen');
@@ -1125,13 +1099,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         }
       });
     } else {
-      body.append(el('p', '', 'Collect a copy for your logbook. Gifts don’t count for records.'));
-      const tip = el('p', 'haul-boost-tip', 'A friend’s catch widens the green zone for your next pull.');
-      tip.prepend(icon('boost'));
-      body.append(tip);
       for (const [key, f] of [[me, frame()] as const, ...others]) {
         const own = key === me, found = f.pin >= 0;
-        const member = row(`${own ? 'You' : faceOf(key).name} · ${BOATS[f.hull]}`, found ? `${nameOf(f.pin)} · ${kg(f.best)}` : 'No catch yet',
+        const member = row(`${own ? 'You' : faceOf(key).name} · ${BOATS[f.hull]}`, found ? `${nameOf(f.pin)} · ${kg(f.best)}` : '',
           own ? 'Logbook' : found && !known(f.pin) ? 'Collect' : '—', () => {
             if (own) { open('Logbook'); return; }
             if (!known(f.pin)) {
@@ -1142,13 +1112,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
             aquarium(f.pin);
           });
         member.disabled = !own && (!found || known(f.pin));
-        if (f.buddy !== undefined) member.firstElementChild!.append(el('small', 'haul-companion', `♥ ${nameOf(f.buddy)}`));
-        if (f.sail?.day === s.day) member.firstElementChild!.append(el('small', 'haul-build',
-          [`◉ ${compact(f.sail.haul)} today`, ...f.sail.charms.flatMap(i => CHARMS[i]?.name ?? [])].join(' · ')));
-        const badge = [f.beta && '★ Beta tester', f.rank && rankName(f.rank)].filter(Boolean).join(' · ');
+        if (f.buddy !== undefined && f.buddy !== f.pin) member.firstElementChild!.append(el('small', 'haul-companion', `♥ ${nameOf(f.buddy)}`));
+        if (f.sail?.day === s.day) member.firstElementChild!.append(el('small', 'haul-build', `◉ ${compact(f.sail.haul)}`));
+        const badge = [f.beta && '★ Beta', f.rank && rankName(f.rank)].filter(Boolean).join(' · ');
         if (badge) member.firstElementChild!.prepend(el('span', 'haul-beta', badge));
       }
-      if (!others.size) body.append(el('p', '', 'Invite a friend to salvage together.'));
     }
     body.scrollTop = scroll;
   }
@@ -1171,23 +1139,20 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   function hud() {
     const now = performance.now();
     const t = settle();
-    // Something vast passes below (`tideAt`): a call from the deep, and a line that explains nothing. Not for a
-    // diver, who has a sea of their own, not over a page, and not while a boss has the water (as in the scene). Whoever
-    // comes to it in its last seconds gets the line without the call, which would outlast the shadow.
+    // Something vast passes below (`tideAt`), and calls. Not for a diver, who has a sea of their own, not over a page,
+    // and not while a boss has the water (as in the scene). Whoever comes to it in its last seconds hears nothing, as
+    // the call would outlast the shadow.
     const passing = !run && !page && t.below !== null && !cast?.challenge && ![...others.values()].some(f => f.challenge);
-    // What the fireworks are for, under a friend's: they cannot see that friend's banner.
-    const sky = age() / 1000;
-    shows = shows.filter(show => !over(show, sky));
-    const news = !run && !page ? shows.find(({ key, at }) => key !== me && sky >= at / 1000 + 1 && sky < at / 1000 + 7) : undefined;
-    if (news || passing) {
-      label(omen, news ? `${news.name} ${FEATS[news.of]}` : WHISPERS[t.tide % WHISPERS.length]!);
-      omen.classList.toggle('feast', !!news);
-    }
+    // Whose fireworks these are, under a friend's: they cannot see that friend's banner.
+    const second = age() / 1000;
+    shows = shows.filter(show => !over(show, second));
+    const news = !run && !page ? shows.find(({ key, at }) => key !== me && second >= at / 1000 + 1 && second < at / 1000 + 7) : undefined;
+    if (news) label(omen, `★ ${news.name} ★`);
     if (passing && passed !== t.tide && t.below! < PASSAGE - 4) {
       passed = t.tide;
       if (play('deep', 1, .85)) groans++;
     }
-    omen.classList.toggle('shown', message.hidden === true && (!!news || passing && t.below! < PASSAGE - 3));
+    omen.classList.toggle('shown', message.hidden === true && !!news);
     // Nothing to do for a while, so the kettle goes on. It is heard as I settle down, and not over a page.
     pauses.note(me, { cast: !!cast || spellbound(me, now), pulling: towing, dive: run }, now);
     const resting = pauses.cocoa(me, now) >= 0;
@@ -1282,7 +1247,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     foe.hidden = boss < 0;
     root.classList.toggle('showdown', boss >= 0);
     if (boss >= 0) {
-      label(foeTier, `${rarity(boss)} · ${place.textContent}`);
+      label(foeTier, rarity(boss));
       label(foeName, nameOf(boss));
       foeLife.style.width = `${100 * Math.max(0, cast!.left) / line.max}%`;
     }
@@ -1296,7 +1261,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (beacon.getAttribute('aria-label') !== name) beacon.setAttribute('aria-label', name);
     }
     action.disabled = waiting || maxed;
-    label(verb, waiting ? cast!.inside.length ? 'Swallowed!' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : guardian || titanReady() ? 'Challenge' : 'Cast');
+    label(verb, waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : guardian || titanReady() ? 'Challenge' : 'Cast');
     action.classList.toggle('challenge', !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
     action.classList.toggle('reeling', !!cast || towing);
     if (boost.hidden === catches.boosted) {
@@ -1331,21 +1296,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       countdown.hidden = !cast;
       if (cast) timerRing(countdown, FIGHT - fought(now) / 1000, FIGHT);
     }
-    const starHint = !cast ? (message.hidden ? 'Starfall · Cast now' : '') :
-      line.stars === 2 ? 'Golden! Reel it in' : 'Gold · 2 perfect pulls in a row';
-    const target = painted.surge ? 'Wait or hit gold · +3' : 'Tap on green';
+    action.classList.toggle('gilded', golden());
+    // The next step of a crossing between casts, and what a pull did. Only a newcomer is told where to tap.
     const mission = onRoute(atlas) && !cast && !towing && message.hidden ? objective() : '';
-    const lucky = golden();
-    action.classList.toggle('gilded', lucky);
-    // With nothing else to say between casts, the next rank when it is three fish away or nearer.
-    const { rank, next } = standing(s.landed);
-    const climb = next - s.landed <= 3 && message.hidden ? `${next - s.landed === 1 ? '1 catch' : `${next - s.landed} catches`} to ${rankName(rank + 1)}` : '';
-    // On a break, who else is on theirs, and that a run waits for its skipper.
-    const company = [...others.keys()].filter(key => pauses.cocoa(key, now) >= 0);
-    const cocoa = resting && message.hidden ? `Cocoa break${!company.length ? '' : ` with ${company.length > 1 ? `${company.length} friends` : faceOf(company[0]!).name}`}${
-      streak >= 2 ? ` · your run of ${streak} keeps` : ''}` : '';
-    label(hint, (lucky && message.hidden ? 'Next cast is golden' : '') || mission || (maxed ? 'Waiting for crew' : starlit && (effortBar.hidden || painted.ready) ? starHint :
-      effortBar.hidden ? climb || (far && message.hidden ? `Uncharted waters · ${slip()}` : cocoa || (message.hidden ? dawn ? 'A new day has begun' : picking ? 'A charm is waiting for you' : '' : '')) : painted.ready ? target : stroke));
+    label(hint, mission || (effortBar.hidden ? '' : !painted.ready ? stroke : painted.surge ? 'Gold +3' : s.landed < 3 ? 'Tap on green' : ''));
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) => {
       const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
@@ -1355,7 +1309,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       calls.push(`${faceOf(key).name} · challenges ${nameOf(f.challenge.id)}`);
     }
     for (const [key, f] of others) if (gulping(f, age() / 1000)) calls.push(`${faceOf(key).name} · something bigger swallowed the catch`);
-    if (news) calls.push(omen.textContent!);
+    if (news) calls.push(`${news.name} · Fireworks!`);
     if (!busy && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];
@@ -1410,6 +1364,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // stays unheard.
   function crackle(flying: ReturnType<typeof aloft>) {
     const loud = shows.some(show => show.key === me) ? 1 : .6;
+    // A clock that jumped back has those rockets ahead of it again.
+    const now = age() / 1000;
+    fired = Math.min(fired, now + RISE);
+    opened = Math.min(opened, now);
     for (const { opens, age, x, size, shape } of flying) {
       if (age < 0 && opens > fired) {
         fired = opens;
@@ -1444,7 +1402,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       play('lanterns');
     }
     if (!run) thunder();
-    const flying = shows.length ? aloft(shows, age() / 1000) : [];
+    const flying = sky(shows, age() / 1000, testAge === undefined ? performance.now() / 1000 : undefined);
     crackle(flying);
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
@@ -1478,13 +1436,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // Who has cheered my latest landing, and whose catch I could cheer now.
     __daveHaulCheers: () => ({ fans: [...fans].map(key => faceOf(key).name), can: catches.cheerable(performance.now())?.key ?? null }),
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for what passes below: how far in it is, how often
-    // its call started here, the line on the screen and the shadow's size in the water (null without a scene).
+    // its call started here and the shadow's size in the water (null without a scene).
     __daveHaulBelow: (ms?: number) => {
       if (ms !== undefined) testTide = ms;
-      return { at: tide().below, calls: groans, shown: omen.classList.contains('shown'), shadow: view?.shadow() ?? null };
+      return { at: tide().below, noticed: passed === tide().tide, calls: groans, shadow: view?.shadow() ?? null };
     },
-    // The mugs in the scene (null without one), and how often the kettle was started here.
-    __daveHaulCocoa: () => ({ mugs: view?.mugs() ?? null, kettles }),
+    // Whether I have a mug, the mugs in the scene (null without one), and how often the kettle was started here.
+    __daveHaulCocoa: () => ({ settled, mugs: view?.mugs() ?? null, kettles }),
     __daveHaulAmbience: () => ambience,
     // The shows I know of, how many bursts the scene has open (null without one) and how many bangs were heard here.
     __daveHaulShow: () => ({ shows: shows.map(({ name, at, of }) => ({ name, at, of })), open: view?.show() ?? null, booms }),

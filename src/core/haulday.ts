@@ -6,7 +6,6 @@ import type { Sailor } from './haulsave';
 
 // The day turns at four in the morning UTC, when the harbour sleeps.
 export const dayOf = (ms: number) => Math.floor((ms - 4 * 3600000) / 86400000);
-export const weekday = (day: number) => new Date(day * 86400000).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
 
 // What a weather or a charm changes. The first line is added up, everything else multiplied.
 const ADDED = { hearts: 0, luck: 0, gold: 0, heat: 0 };
@@ -23,44 +22,44 @@ const TIMES = {
 export type Powers = typeof ADDED & typeof TIMES;
 type Effect = Partial<Powers>;
 
-// `hue`: the colour it lays over the day's sky and sea.
+// `about` is all the game says of it, so no more than a few words. `hue`: the colour it lays over the day's sky and sea.
 export const WEATHERS: { name: string; about: string; effect: Effect; hue: readonly [number, number, number] }[] = [
-  { name: 'Fair winds', about: 'Boats and gear cost a third less.', effect: { cost: .67 }, hue: [.98, 1.03, 1] },
-  { name: 'Gold rush', about: 'Golden fish bite four times as often.', effect: { gold: .08 }, hue: [1.14, 1.02, .76] },
-  { name: 'Choppy sea', about: 'The needle runs faster. Every catch pays 60% more.', effect: { pace: 1.22, pay: 1.6 }, hue: [.84, .93, .97] },
-  { name: 'Glass sea', about: 'One heart less on every line. Every catch pays double.', effect: { hearts: -1, pay: 2 }, hue: [.92, 1.07, 1.12] },
-  { name: 'Feeding frenzy', about: 'Fish bite in half the time.', effect: { wait: .5 }, hue: [1.12, .9, .86] },
-  { name: 'Small fry', about: 'Common and unusual fish pay five times as much.', effect: { small: 5 }, hue: [.9, 1.1, .88] },
-  { name: 'Pearl tide', about: 'Dives pay five times as much.', effect: { dive: 5 }, hue: [1.05, .95, 1.1] },
-  { name: 'Day of giants', about: 'Guardians pay four times as much.', effect: { boss: 4 }, hue: [.95, .84, 1.05] },
-  { name: 'Treasure tide', about: 'Chests, bottles and wrecks pay five times as much.', effect: { treasure: 5 }, hue: [1.1, .98, .84] },
-  { name: 'Far horizon', about: 'Uncharted waters pay four times as much.', effect: { far: 4 }, hue: [1.08, .92, .98] },
-  { name: 'Hot streak', about: 'Each catch in a run adds 10%, not 5%.', effect: { heat: .05 }, hue: [1.16, .94, .8] },
-  { name: 'Lucky moon', about: 'Rare fish bite far more often.', effect: { luck: 5 }, hue: [.88, .92, 1.14] },
-  { name: 'Shark day', about: 'Sharks and rays pay four times as much.', effect: { fins: 4 }, hue: [.86, .98, 1.06] },
-  { name: 'Ink night', about: 'Squids and puffers pay four times as much.', effect: { ink: 4 }, hue: [1, .84, 1.08] },
+  { name: 'Fair winds', about: 'Boats and gear −33%', effect: { cost: .67 }, hue: [.98, 1.03, 1] },
+  { name: 'Gold rush', about: 'Golden fish ×4', effect: { gold: .08 }, hue: [1.14, 1.02, .76] },
+  { name: 'Choppy sea', about: 'Fast needle, pay ×1.6', effect: { pace: 1.22, pay: 1.6 }, hue: [.84, .93, .97] },
+  { name: 'Glass sea', about: '−1 ♥, pay ×2', effect: { hearts: -1, pay: 2 }, hue: [.92, 1.07, 1.12] },
+  { name: 'Feeding frenzy', about: 'Fast bites', effect: { wait: .5 }, hue: [1.12, .9, .86] },
+  { name: 'Small fry', about: 'Small fish pay ×5', effect: { small: 5 }, hue: [.9, 1.1, .88] },
+  { name: 'Pearl tide', about: 'Dives pay ×5', effect: { dive: 5 }, hue: [1.05, .95, 1.1] },
+  { name: 'Day of giants', about: 'Guardians pay ×4', effect: { boss: 4 }, hue: [.95, .84, 1.05] },
+  { name: 'Treasure tide', about: 'Treasure pays ×5', effect: { treasure: 5 }, hue: [1.1, .98, .84] },
+  { name: 'Far horizon', about: 'Far waters pay ×4', effect: { far: 4 }, hue: [1.08, .92, .98] },
+  { name: 'Hot streak', about: 'Run bonus ×2', effect: { heat: .05 }, hue: [1.16, .94, .8] },
+  { name: 'Lucky moon', about: 'Rarer fish', effect: { luck: 5 }, hue: [.88, .92, 1.14] },
+  { name: 'Shark day', about: 'Sharks and rays pay ×4', effect: { fins: 4 }, hue: [.86, .98, 1.06] },
+  { name: 'Ink night', about: 'Squids and puffers pay ×4', effect: { ink: 4 }, hue: [1, .84, 1.08] },
 ];
 
 // The first twelve are there from the start, the others come with shells. Their places are permanent.
 export const CHARMS: { name: string; about: string; effect: Effect }[] = [
-  { name: 'Steady hand', about: 'The bright middle of the zone is almost twice as wide', effect: { sweet: 1.8 } },
-  { name: 'Spare heart', about: 'One more heart on every line', effect: { hearts: 1 } },
-  { name: 'Snowball', about: 'Each catch in a run adds 5% more', effect: { heat: .05 } },
-  { name: 'Midas hook', about: 'Golden fish bite three times as often', effect: { gold: .055 } },
-  { name: 'Breadcrumbs', about: 'Common and unusual fish pay four times as much', effect: { small: 4 } },
-  { name: 'Daredevil', about: 'A fish landed in the last 3 seconds pays triple', effect: { close: 3 } },
-  { name: 'Show-off', about: 'A perfect last pull pays double', effect: { finish: 2 } },
-  { name: 'Pearl diver', about: 'Dives pay four times as much', effect: { dive: 4 } },
-  { name: 'Big game', about: 'Guardians pay three times as much', effect: { boss: 3 } },
-  { name: 'Chum', about: 'Fish bite almost twice as fast', effect: { wait: .6 } },
-  { name: 'Haggler', about: 'Boats and gear cost a third less', effect: { cost: .67 } },
-  { name: 'Wide nets', about: 'Nets earn five times as much', effect: { nets: 5 } },
-  { name: 'Goldsmith', about: 'Golden fish pay three times as much', effect: { gilt: 3 } },
-  { name: 'Compass', about: 'Uncharted waters pay four times as much', effect: { far: 4 } },
-  { name: 'Magpie', about: 'Chests, bottles and wrecks pay six times as much', effect: { treasure: 6 } },
-  { name: 'Loaded dice', about: 'Every catch pays double, on one heart less', effect: { hearts: -1, pay: 2 } },
-  { name: 'Slow water', about: 'The needle runs a fifth slower', effect: { pace: .8 } },
-  { name: 'Lucky feather', about: 'Rare fish bite far more often', effect: { luck: 5 } },
+  { name: 'Steady hand', about: 'Wider gold zone', effect: { sweet: 1.8 } },
+  { name: 'Spare heart', about: '+1 ♥', effect: { hearts: 1 } },
+  { name: 'Snowball', about: 'Run bonus ×2', effect: { heat: .05 } },
+  { name: 'Midas hook', about: 'Golden fish ×3', effect: { gold: .055 } },
+  { name: 'Breadcrumbs', about: 'Small fish pay ×4', effect: { small: 4 } },
+  { name: 'Daredevil', about: 'Last 3 s pay ×3', effect: { close: 3 } },
+  { name: 'Show-off', about: 'Perfect finish ×2', effect: { finish: 2 } },
+  { name: 'Pearl diver', about: 'Dives pay ×4', effect: { dive: 4 } },
+  { name: 'Big game', about: 'Guardians pay ×3', effect: { boss: 3 } },
+  { name: 'Chum', about: 'Fast bites', effect: { wait: .6 } },
+  { name: 'Haggler', about: 'Boats and gear −33%', effect: { cost: .67 } },
+  { name: 'Wide nets', about: 'Nets ×5', effect: { nets: 5 } },
+  { name: 'Goldsmith', about: 'Golden fish pay ×3', effect: { gilt: 3 } },
+  { name: 'Compass', about: 'Far waters pay ×4', effect: { far: 4 } },
+  { name: 'Magpie', about: 'Treasure pays ×6', effect: { treasure: 6 } },
+  { name: 'Loaded dice', about: 'Pay ×2, −1 ♥', effect: { hearts: -1, pay: 2 } },
+  { name: 'Slow water', about: 'Slow needle', effect: { pace: .8 } },
+  { name: 'Lucky feather', about: 'Rarer fish', effect: { luck: 5 } },
 ];
 const OPEN = 12;
 
@@ -104,13 +103,13 @@ export function weatherOf(day: number) {
 // deepest home water is the end of a voyage.
 export const HOME = 34;
 const NOTICES = [
-  ['land', 80, 'Land 80 fish'], ['gold', 8, 'Land 8 golden fish'], ['perfect', 40, 'Finish 40 lines with a perfect pull'],
-  ['run', 20, 'Land 20 fish in a row'], ['dive', 7, 'Finish 7 dives'], ['boss', 5, 'Land 5 guardians'],
-  ['far', 8, 'Land 8 fish in uncharted waters or the Atlas'], ['close', 3, 'Land 3 fish in the last 3 seconds'],
-  ['rare', 35, 'Land 35 rare fish or better'], ['epic', 12, 'Land 12 epic fish or better'],
-  ['haul', 2000000, 'Haul 2,000,000 coins'], ['gear', 18, 'Buy 18 upgrades'],
+  ['land', 80, '80 fish'], ['gold', 8, '8 golden fish'], ['perfect', 40, '40 perfect finishes'],
+  ['run', 20, '20 in a row'], ['dive', 7, '7 dives'], ['boss', 5, '5 guardians'],
+  ['far', 8, 'Far waters or Atlas'], ['close', 3, '3 close calls'],
+  ['rare', 35, '35 rare fish'], ['epic', 12, '12 epic fish'],
+  ['haul', 2000000, '2M coins'], ['gear', 18, '18 upgrades'],
 ] as const;
-const ALWAYS = [['home', 1, `Land the ${SPECIES[HOME][0]}`], ['crew', 1, 'Raise a wreck or dive with a friend']] as const;
+const ALWAYS = [['home', 1, SPECIES[HOME][0]], ['crew', 1, 'Team up']] as const;
 export type Deed = (typeof NOTICES)[number][0] | (typeof ALWAYS)[number][0];
 export const notices = (day: number) => [...shuffled(NOTICES, day * 104729 + 5).slice(0, 3), ...ALWAYS]
   .map(([deed, goal, text]) => ({ deed: deed as Deed, goal: goal as number, text: text as string }));
@@ -129,17 +128,17 @@ export function tally(s: Sailor, deed: Deed, n = 1): string[] {
 export const shellsToday = (s: Sailor) => notices(s.day).filter((n, i) => (s.done[i] ?? 0) >= n.goal).length;
 
 // What shells bring for good, by how many the skipper has. They are never spent.
-export const KEEPSAKES: { at: number; name: string; about: string; charm?: number; perk?: 'again' | 'purse' | 'fourth' | 'second' }[] = [
-  { at: 2, name: CHARMS[12]!.name, about: 'A new charm', charm: 12 },
-  { at: 5, name: 'Second look', about: 'Deal new charms once for each pick', perk: 'again' },
-  { at: 9, name: CHARMS[13]!.name, about: 'A new charm', charm: 13 },
-  { at: 14, name: 'Morning purse', about: `Every voyage starts with 250 coins`, perk: 'purse' },
-  { at: 20, name: CHARMS[14]!.name, about: 'A new charm', charm: 14 },
-  { at: 27, name: CHARMS[15]!.name, about: 'A new charm', charm: 15 },
-  { at: 35, name: 'Fourth card', about: 'Choose from four charms', perk: 'fourth' },
-  { at: 44, name: CHARMS[16]!.name, about: 'A new charm', charm: 16 },
-  { at: 54, name: 'Early bird', about: 'One more charm every morning', perk: 'second' },
-  { at: 65, name: CHARMS[17]!.name, about: 'A new charm', charm: 17 },
+export const KEEPSAKES: { at: number; name: string; charm?: number; perk?: 'again' | 'purse' | 'fourth' | 'second' }[] = [
+  { at: 2, name: CHARMS[12]!.name, charm: 12 },
+  { at: 5, name: 'Deal again', perk: 'again' },
+  { at: 9, name: CHARMS[13]!.name, charm: 13 },
+  { at: 14, name: '250 coins a day', perk: 'purse' },
+  { at: 20, name: CHARMS[14]!.name, charm: 14 },
+  { at: 27, name: CHARMS[15]!.name, charm: 15 },
+  { at: 35, name: 'Fourth card', perk: 'fourth' },
+  { at: 44, name: CHARMS[16]!.name, charm: 16 },
+  { at: 54, name: 'Second charm', perk: 'second' },
+  { at: 65, name: CHARMS[17]!.name, charm: 17 },
 ];
 export const PURSE = 250;
 export const keeps = (shells: number, perk: NonNullable<(typeof KEEPSAKES)[number]['perk']>) =>
