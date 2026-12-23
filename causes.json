@@ -422,5 +422,41 @@
  {
   "match": "^haul\\.spec\\.ts › HAUL: everyone starts over once with the Atlas, a beta skipper keeps the star and friends dive together \\| expect\\(locator\\)\\.toContainText\\(expected\\)",
   "ticket": "118"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › sockets that wait their turn to open behind the page's others are not given up, and every room connects \\| every room let in",
+  "ticket": "55"
+ },
+ {
+  "match": "^text\\.spec\\.ts › ADR 0009: an answer from the server that stops short is asked on from where it stopped, with nothing lost between \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^themes\\.spec\\.ts › Pixel grove gathers fireflies at a lantern and the third tap summons the stag for the call \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^text\\.spec\\.ts › texts in a row from one writer go under one name \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^private\\.spec\\.ts › the room on screen folds from its box and opens again, and a private conversation on screen folds it too \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › a frame on its way to the server as it goes away is lost with the socket, and nothing is written to it closing \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
+ },
+ {
+  "match": "^private\\.spec\\.ts › ADR 0011: the server sees a room of two keys found in no other room, not who is in it \\| expect\\(received\\)\\.toEqual\\(expected\\) // deep equality",
+  "ticket": "55"
+ },
+ {
+  "match": "^resilience\\.spec\\.ts › a join asked again after a reconnect and left unanswered is not asked once more for the next join \\| expect\\(locator\\)\\.toHaveCount\\(expected\\) failed",
+  "ticket": "55"
  }
 ]
