@@ -235,6 +235,40 @@ test('a friend\'s row opens their card beside the sidebar, the next row another 
   await expect(alice.page.locator('.private-head')).toContainText('Carol');
 });
 
+test('unread senders open in one click from the chat, on a phone and a wide screen', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  const carol = await crowd.open('Carol');
+  const { page } = bob;
+  await bob.composer.fill('room draft');
+  await openFromOnline(alice, 'Bob');
+  for (const text of ['one', 'two']) {
+    await alice.composer.fill(text);
+    await alice.composer.press('Enter');
+  }
+  await expect.poll(() => threads(bob)).toEqual(['Alice (2)']);
+  const aliceButton = page.getByRole('button', { name: '2 private messages from Alice', exact: true });
+  await expect(aliceButton).toBeInViewport();
+  await expect(page.locator('aside.side')).toBeHidden();
+  await expect(page.locator('.unread-direct')).not.toContainText('two');
+  await openFromOnline(carol, 'Bob');
+  await carol.composer.fill('three');
+  await carol.composer.press('Enter');
+  const carolButton = page.getByRole('button', { name: '1 private message from Carol', exact: true });
+  await expect(carolButton).toBeInViewport();
+  await aliceButton.tap();
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
+  await expect(aliceButton).toHaveCount(0);
+  await expect(carolButton).toBeInViewport();
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await expect(page.locator('aside.side')).toBeVisible();
+  await carolButton.click();
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Carol', text: 'three' }]);
+  await expect(page.locator('.unread-direct button')).toHaveCount(0);
+  await page.locator('.private-back').click();
+  await expect(bob.composer).toHaveValue('room draft');
+});
+
 test('a friend\'s count of unread private texts opens our conversation, not their card, in the room\'s list and in its call', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
