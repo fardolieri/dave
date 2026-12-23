@@ -14,16 +14,19 @@ import { drifter, gift, prepare, prepared, TALL } from './hauldrift';
 import { splash } from './haultug';
 import { fishnado, type Spot } from './haulnado';
 import { chick } from './haulchick';
+import { arch, blob, coat, place } from './haulpaint';
 import { portraits } from './haulportrait';
 import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
 import { eye } from '../core/haulnado';
+import { FLIGHT as TOSS, lacks, rainbow } from '../core/haulpaint';
 import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
 // `tossed`: how many seconds ago the last of what is on their head was thrown (core/hauldrift.ts).
-type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean; tossed: number };
+// `aim`: the key of the boat its last paint was flung at.
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean; tossed: number; aim?: string };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; standings: boolean; raised: number; tank: boolean; rotation: number;
@@ -40,6 +43,8 @@ export type Picture = {
   tug: { n: number; since: number; power: number; on: boolean; done: number };
   // How long the fishnado has blown, or by how much it is still to come, and what of it I have grabbed.
   nado: number | null; got: ReadonlySet<number>;
+  // The colour I can fling right now (core/haulpaint.ts).
+  pot: number | null;
 };
 
 function dispose(root: T.Object3D) {
@@ -220,6 +225,8 @@ function launch(v: Vessel, mine: boolean) {
     // How far the fishnado has turned it round.
     spin: 0,
     crown: undefined as { mesh: T.Mesh; since: number } | undefined,
+    // The paint on its hull, and what its skipper has in the air (haulpaint.ts).
+    paint: coat(hull), blob: undefined as ReturnType<typeof blob> & { hue: number } | undefined,
     // What is piled up over the hat, from the bottom, and how high it reaches.
     pile: [] as { kind: number; mesh: T.Mesh }[], high: 0,
     cocoa: undefined as ReturnType<typeof cocoa> | undefined, buddy: undefined as Buddy | undefined,
@@ -243,6 +250,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 160);
   const sea = seascape(scene, software);
   const rockets = fireworks(scene, software);
+  const bow = arch(scene);
   const fleet = new Map<string, ReturnType<typeof launch>>();
   const { ball, finish } = model();
   for (let i = 0; i < 13; i++) {
@@ -322,6 +330,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let spot: { x: number; y: number; r: number } | null = null;
   // And where my chick is.
   let nest = null as { x: number; y: number; r: number } | null;
+  // Where on the canvas the paint I have could go, and on whose boat.
+  let docks: { key: string; x: number; y: number }[] = [];
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
   // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
   function drift(view: Picture, w: number, h: number, scale: number) {
@@ -429,6 +439,44 @@ export function harbour(canvas: HTMLCanvasElement) {
       line.setXYZ(i, from.x + (to.x - from.x) * f, from.y + (to.y + .12 * size - from.y) * f - .3 * size * f * (1 - f), from.z + (to.z - .3 * size - from.z) * f);
     }
     line.needsUpdate = true;
+  }
+  // The place for a colour on whichever side of a boat can be seen.
+  function patch(obj: ReturnType<typeof launch>, hue: number) {
+    const [a, b] = [1, -1].map(side => obj.hull.localToWorld(place(hue, side)));
+    return a!.z > b!.z ? a! : b!;
+  }
+  // Once every boat is in its place: what is on them, what is in the air, where mine could go, and the rainbows.
+  function paint(view: Picture, t: number, w: number, h: number) {
+    docks = [];
+    const bows: number[] = [];
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, since = rainbow(v.coat, t * 1000), f = v.fling ? (t - v.fling.at / 1000) / TOSS : -1;
+      if (since !== null) bows.push(since);
+      obj.paint(v.coat ?? [], since, t, reduced);
+      const target = v.aim === undefined || view.tank || reduced || f < 0 || f >= 1.7 ? undefined : fleet.get(v.aim);
+      if (obj.blob && (!target || obj.blob.hue !== v.fling!.hue)) { dispose(obj.blob.group); obj.blob = undefined; }
+      if (target) {
+        const { hue } = v.fling!;
+        if (!obj.blob) obj.group.add((obj.blob = { hue, ...blob(hue) }).group);
+        const { group, drop, spray } = obj.blob, from = obj.hull.localToWorld(new T.Vector3(.54, 1.3, 0)), to = patch(target, hue);
+        const size = obj.hull.scale.x, high = size * (target === obj ? 2 : 1.4), on = Math.min(1, f), off = Math.max(0, f - 1) / .7;
+        drop.visible = f < 1;
+        spray.visible = f >= 1;
+        group.position.lerpVectors(from, to, on);
+        group.position.y += 4 * high * on * (1 - on) - 1.7 * size * off * off;
+        group.scale.setScalar(size * (f < 1 ? 1 : .45 + .8 * off));
+        group.rotation.z = f < 1 ? Math.atan2(to.y - from.y + 4 * high * (1 - 2 * on), to.x - from.x) : 0;
+      }
+      if (view.pot === null || view.tank || !obj.hull.visible || !lacks(v.coat, view.pot)) continue;
+      // Over the stern, clear of the skipper, the chick and the crate. Mine hangs lower, below that of the boat behind it.
+      const at = obj.hull.localToWorld(v === view.boats[0] ? new T.Vector3(-.4, 1.2, 0) : new T.Vector3(-1, 1.62, 0)).project(camera);
+      if (Math.abs(at.x) >= 1 || Math.abs(at.y) >= 1) continue;
+      const dock = { key: v.key, x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2 };
+      // One that is in the way of a nearer boat's goes over it.
+      for (const { x, y } of docks) if (Math.hypot(dock.x - x, dock.y - y) < 46) dock.y = y - Math.sqrt(46 ** 2 - (dock.x - x) ** 2);
+      docks.push(dock);
+    }
+    bow(view.tank || !bows.length ? null : Math.max(...bows), Math.min(...bows), w / h, reduced);
   }
   function draw(view: Picture, now: number) {
     const dt = now - last;
@@ -767,6 +815,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     // other, weaving a little. With reduced motion it is simply there, under the boats, and then it is not. A boss
     // has the water to itself: its own shadow goes with every leap, and this one must not take its place then.
     lurking = 0;
+    paint(view, t, w, h);
     if (view.below !== null && !fights.some(Boolean)) {
       const f = view.below / PASSAGE, size = 4.2 * Math.max(.7, narrow);
       if (reduced) sea.beast.set(0, 1.2, size * Math.sin(Math.PI * f), 0);
@@ -871,5 +920,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

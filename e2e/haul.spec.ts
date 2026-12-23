@@ -1799,3 +1799,98 @@ test('HAUL: a catch goes into the crate, fish alike are worth more sold together
   await button(a, 'Leave game').click();
   await expect.poll(coins).toBe(before + 1290);
 });
+
+type Paint = { pot: number | null; on: number[]; arched: boolean };
+const paint = (f: Friend, pot?: number | null, on?: number[]) => f.page.evaluate(([pot, on]) =>
+  (window as unknown as { __daveHaulPaint: (pot?: number | null, on?: number[]) => Paint }).__daveHaulPaint(pot, on), [pot, on] as const);
+const clock = (f: Friend, seconds: number) => f.page.evaluate(ms => (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), Math.round(seconds * 1000));
+
+test('HAUL: a catch leaves paint for my boat, all six colours are a rainbow, and the sea washes it off', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1000);
+  expect(await paint(a)).toEqual({ pot: null, on: [], arched: false });
+  const drop = tile(a).getByRole('button', { name: /^Throw \w+ paint at my boat$/ });
+  // The last colour is replaced by that of the next catch. With a fish on the line there is no drop to hit by mistake.
+  await paint(a, 3);
+  await expect(drop).toBeVisible();
+  const covered = await a.page.evaluate(() => new Promise<number>(resolve => {
+    const aboard = () => (window as unknown as { __daveHaulCrate: () => { crate: unknown[] } }).__daveHaulCrate().crate.length;
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    let covered = 0;
+    (function turn() {
+      if (aboard()) { resolve(covered); return; }
+      if (action.textContent === 'Cast') action.click();
+      if (action.textContent === 'Reel' && document.querySelector('.haul-gauge.in-zone')) {
+        covered += document.querySelectorAll('.haul-drop').length;
+        action.click();
+      }
+      requestAnimationFrame(turn);
+    })();
+  }));
+  expect(covered).toBe(0);
+  const { pot } = await paint(a);
+  await expect(drop).toBeVisible();
+  await shot(a, 'paint-drop');
+  await drop.tap();
+  await expect(drop).toHaveCount(0);
+  expect(await paint(a)).toEqual({ pot: null, on: [pot], arched: false });
+  // A colour that is on the boat already is no use to it.
+  await paint(a, pot);
+  await clock(a, 1002);
+  await expect(drop).toHaveCount(0);
+  await paint(a, 5, [0, 1, 2, 3, 4]);
+  await clock(a, 1004);
+  await shot(a, 'paint-five');
+  await tile(a).getByRole('button', { name: 'Throw violet paint at my boat' }).tap();
+  await expect.poll(async () => (await paint(a)).on).toHaveLength(6);
+  await clock(a, 1005.5);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'You · Rainbow!' })).toHaveCount(1);
+  expect((await paint(a)).arched).toBe(true);
+  await paint(a, 1);
+  await shot(a, 'paint-rainbow');
+  await clock(a, 1066);
+  await expect.poll(() => paint(a)).toEqual({ pot: 1, on: [], arched: false });
+  await expect(tile(a).getByRole('button', { name: 'Throw orange paint at my boat' })).toBeVisible();
+});
+
+test('HAUL: paint thrown at a friend sticks to their boat on both screens, and their rainbow is everyone’s', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); }
+  await paint(b, null, [1, 2, 3, 4, 5]);
+  await expect.poll(() => tile(a).getByRole('button', { name: /paint/ }).count()).toBe(0);
+  // Bob has every colour but red, and Alice none.
+  await paint(a, 2);
+  await expect(button(a, 'Throw yellow paint at my boat')).toBeVisible();
+  await expect(button(a, 'Throw yellow paint at Bob')).toHaveCount(0);
+  await paint(a, 0);
+  await expect(button(a, 'Throw red paint at my boat')).toBeVisible();
+  await button(a, 'Throw red paint at Bob').click();
+  await expect.poll(async () => (await paint(b)).on).toEqual([1, 2, 3, 4, 5, 0]);
+  expect((await paint(a)).on).toEqual([]);
+  // The red is still in the air. Once it has landed there is no more to throw as long as the rainbow stands.
+  await paint(a, 2);
+  await expect(button(a, 'Throw yellow paint at my boat')).toBeVisible();
+  for (const f of [a, b]) await clock(f, 1001.5);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Rainbow!' })).toHaveCount(1);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'You · Rainbow!' })).toHaveCount(1);
+  for (const f of [a, b]) expect((await paint(f)).arched).toBe(true);
+  await expect(button(a, 'Throw yellow paint at my boat')).toHaveCount(0);
+  await Promise.all([shot(a, 'paint-friend'), shot(b, 'paint-friend-phone')]);
+});

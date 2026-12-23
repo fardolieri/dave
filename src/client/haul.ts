@@ -13,6 +13,7 @@ import { fits, FULL as CRATE, matches, price as worthOf, type Crated } from '../
 import { COW, flyers, GOLD, loot, type Flyer } from '../core/haulnado';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
+import { FLIGHT as TOSS, HUES, lacks, rainbow, splat, washed, type Coat, type Fling } from '../core/haulpaint';
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
@@ -239,6 +240,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   crateBox.addEventListener('click', e => { if (e.detail) host.focus({ preventScroll: true }); });
   const sold = el('strong', 'haul-sold');
   sold.setAttribute('role', 'status');
+  // The paint I have (core/haulpaint.ts): a drop of it over every boat it could go on.
+  const drops = el('div', 'haul-drops');
   const bottom = el('div', 'haul-bottom');
   bottom.append(hint, effortBar, crateBox, controls);
   const panel = el('div', 'haul-panel');
@@ -286,7 +289,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // What the fishnado has brought so far, big enough to be seen past the fish.
   const spoils = el('strong', 'haul-spoils');
   spoils.hidden = true;
-  root.append(canvas, spoils, pet, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, pet, drops, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -393,6 +396,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       derby: race ?? undefined, cups, pile: pile ?? undefined, chick: { fed, pet: stroked },
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
+      coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -505,6 +509,60 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pet.classList.toggle('unknown', fed === HATCH && stroked === undefined);
     lay(pet, spot);
   }
+  // Paint (core/haulpaint.ts): the colour the last catch left me, what is on my boat, what I flung last, whose splat I
+  // heard last, and since when whose rainbow stands.
+  let pot: number | null = null, coat: Coat = [], fling: Fling | undefined;
+  const splats = new Map<string, number>(), bows = new Map<string, number>();
+  const stain = (hue: number, at: number) => { coat = splat(coat, hue, Math.round(at + TOSS * 1000)); };
+  const arched = () => [coat, ...[...others.values()].map(f => f.coat)].some(c => rainbow(c, age()) !== null);
+  // Not while a rainbow stands, so that it stays something special, nor while a tap is meant for something else.
+  const flingable = () => run || page || gale !== null || fighting() || arched() ? null : pot;
+  function daub(key: string) {
+    if (pot === null) return;
+    fling = { to: whoOf(key), hue: pot, at: Math.round(age()) };
+    if (key === me) stain(pot, fling.at);
+    pot = null;
+    play('snatch', .7);
+    buzz(12);
+    send();
+  }
+  function dabble(ms: number) {
+    for (const [key, c = []] of [[me, coat] as const, ...[...others].map(([key, f]) => [key, f.coat] as const)]) {
+      const last = Math.max(0, ...c.map(([, at]) => at).filter(at => at <= ms));
+      if (!last || splats.get(key) === last) continue;
+      splats.set(key, last);
+      // Whoever comes later finds it there.
+      if (ms - last > 1500) continue;
+      const whole = rainbow(c, ms) !== null;
+      if (whole) bows.set(key, performance.now());
+      if (key === me) buzz(whole ? [30, 40, 30, 40, 30, 40, 120] : 25);
+      if (run || page) continue;
+      play('splat', .9 + .2 * Math.random(), key === me ? .9 : .5);
+      if (whole) play('rainbow', 1, key === me ? 1 : .7);
+    }
+    const { clientWidth: w, clientHeight: h } = canvas, all = [me, ...others.keys()], hue = flingable();
+    const spots = hue === null ? [] : view ? view.docks()
+      : all.filter(key => lacks(key === me ? coat : others.get(key)!.coat, hue)).map((key, i, { length }) => ({ key, x: w * (i + 1) / (length + 1), y: .5 * h }));
+    for (const node of [...drops.children] as HTMLElement[]) if (!spots.some(({ key }) => key === node.dataset.key)) {
+      if (node === document.activeElement) host.focus({ preventScroll: true });
+      node.remove();
+    }
+    for (const { key, x, y } of spots) {
+      let node = [...drops.children].find(node => (node as HTMLElement).dataset.key === key) as HTMLElement | undefined;
+      const [name, hex] = HUES[hue!]!, title = `Throw ${name} paint at ${key === me ? 'my boat' : faceOf(key).name}`;
+      if (!node) {
+        node = button('haul-drop', '', () => {});
+        node.dataset.key = key;
+        node.onclick = e => { daub(key); if (e.detail) host.focus({ preventScroll: true }); };
+        drops.append(node);
+      }
+      if (node.getAttribute('aria-label') !== title) {
+        node.setAttribute('aria-label', title);
+        node.style.setProperty('--pot', `#${hex.toString(16).padStart(6, '0')}`);
+      }
+      lay(node, { x, y, r: 0 });
+    }
+  }
   // The fishnado (core/haulnado.ts): how long it has blown, which one of them it is, what I have grabbed out of it and
   // what that was worth.
   let gale: number | null = null, roared = 0, grabs = 0, earned = 0, unsaved = false, blewAt = 0;
@@ -599,6 +657,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (before?.chick && isEgg(before.chick.fed) && f.chick && !isEgg(f.chick.fed)) hatched.set(key, performance.now());
     catches.report(key, f, performance.now());
     if (f.show) celebrate(key, f.show);
+    // Somebody has painted me.
+    if (f.fling && f.fling.to === who && f.fling.at !== before?.fling?.at && Math.abs(age() - f.fling.at) < 3000) { stain(f.fling.hue, f.fling.at); send(); }
     // A friend cheers the fish I just landed: once each, however often the link repeats it.
     if (f.cheer && f.cheer.to === who && f.cheer.landing === landing && !fans.has(key)) {
       fans.add(key);
@@ -817,6 +877,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     landing++;
     fans.clear();
     feed();
+    pot = Math.floor(Math.random() * HUES.length);
     freshCatch = fresh;
     if (fresh) {
       discoveries.add(prize.id);
@@ -1744,6 +1805,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
     }
     for (const key of [me, ...others.keys()]) if (now - (hatched.get(key) ?? -Infinity) < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Hatched!`);
+    for (const [key, at] of bows) if (now - at < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Rainbow!`);
     label(friend, calls.join(' / '));
   }
 
@@ -1855,22 +1917,24 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pass(age() / 1000);
     storm();
     nestle();
+    dabble(age());
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
-      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned, tossed: ago(key, f.pile, age() / 1000) })),
+      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned, tossed: ago(key, f.pile, age() / 1000), aim: f.fling && [me, ...others.keys()].find(k => whoOf(k) === f.fling!.to) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1 },
-      nado: t.nado, got,
+      nado: t.nado, got, pot: flingable(),
     }, now);
     raf = requestAnimationFrame(loop);
   }
   const timer = setInterval(() => {
     settle();
     judge();
+    if (washed(coat, age())) coat = [];
     if (collect(s, Date.now(), odds.nets) || unsaved) { save(); unsaved = false; }
     send();
   }, 250);
@@ -1917,6 +1981,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulChick: (n?: number) => {
       if (n !== undefined) fed = n;
       return { fed, stroked, seen: view?.chicks() ?? null };
+    },
+    // The paint I have and what is on my boat, set or told, and whether there is a rainbow.
+    __daveHaulPaint: (hue?: number | null, on?: number[]) => {
+      if (hue !== undefined) pot = hue;
+      if (on) coat = on.map(hue => [hue, Math.round(age())]);
+      return { pot, on: coat.map(([hue]) => hue), arched: arched() };
     },
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
     // grabbed out of it, what it was worth, and where on the canvas the rest is (null without a scene).

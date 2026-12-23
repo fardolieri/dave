@@ -7,6 +7,7 @@ const lengths = {
   meow: .85, baa: .9, toot: .8, ribbit: .5, clatter: 1.3,
   twister: 3.4, snatch: .26, moo: 1.3,
   peep: .42, hatch: 2,
+  splat: .5, rainbow: 2.6,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -173,6 +174,20 @@ export function makeHaulSound(sound: HaulSound) {
       break;
     case 'moo':
       call(0, 1.25, .085, f => 132 + 44 * Math.sin(Math.PI * Math.min(1, f * 1.3)) - 26 * f, f => 330 + 420 * Math.sin(Math.PI * Math.min(1, f * 1.5)));
+      break;
+    case 'splat':
+      // A wet slap, and what runs off it.
+      rush(0, .13, .6, .12, .9, .04);
+      ring(0, 210, .12, .3, 0, 90);
+      drop(.09, 420, .09, -.2);
+      drop(.17, 610, .06, .25);
+      drop(.28, 880, .04, -.1);
+      break;
+    case 'rainbow':
+      // A harp up through six strings, one for every colour, and the chord of them.
+      [523.25, 587.33, 659.25, 783.99, 880, 1046.5].forEach((hz, i) => { mallet(.1 * i, hz, .15, -.5 + .2 * i); bell(.1 * i, hz * 2, .025); });
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((hz, i) => ring(.68 + .02 * i, hz, 1.8, .075, -.4 + .2 * i));
+      for (let i = 0; i < 12; i++) ring(.7 + .1 * i, 2093 * 2 ** ((i * 7 % 12) / 12), .3, .016, Math.sin(i * 2.4) * .6);
       break;
     case 'peep':
       ring(0, 2150, .11, .15, -.1, 3300);

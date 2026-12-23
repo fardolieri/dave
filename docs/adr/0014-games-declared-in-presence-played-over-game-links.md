@@ -180,3 +180,13 @@ sold, and a fish that is lost takes the crate with it, wherever it ends a run. B
 more, and whoever fishes for matches up to three quarters more, or much less than that with a line that often snaps. It is
 the skipper's own affair, so nothing of it is sent, and it lasts as long as the game is open: leaving sells it. The slots show
 the scene's own models, drawn once each by its renderer.
+
+**The paint (2026-12-23).** Every catch leaves a blob of paint, one of six colours at random, and only the latest is kept. A
+drop of it floats over every boat that has not got the colour (`src/core/haulpaint.ts`); tapped, it flies there. Each colour
+has its own place on a hull, so a gap shows what is missing. The thrower sends at whom, which colour and when. The boat that
+was hit adds it to its own coat and sends that, so there is one truth about each boat, whoever joins later sees it too, and
+two friends throwing the same colour do no harm. A rainbow follows from the coat and the Room's clock alone: forty seconds
+from the sixth colour on, in which no paint can be thrown, then its owner's boat starts clean. It earns nothing: an earlier
+draft had golden fish bite more often under it, which nobody would have noticed and four friends could have kept up for good.
+A boat of an older app sends no coat, so nothing can be thrown at it. Nothing is kept: paint lasts as long as the game is
+open.
