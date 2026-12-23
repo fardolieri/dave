@@ -171,3 +171,12 @@ for it, and it can be petted (`src/core/haulchick.ts`). It earns nothing. A boat
 there for and when it was last petted by the Room's clock, and every app draws its age, its hops, its hearts and its nap at
 night from those. The first is kept under a key of its own, `haulChick`, and outlives the day, so it is there again tomorrow.
 Everybody starts with an egg, whatever they have caught before. Petting is a button laid over it, as for the drifters.
+
+**The crate (2026-12-23).** Between two casts there was nothing to decide. Now every fish landed also goes into a crate of
+five (`src/core/haulcrate.ts`), and sold together, fish of a kind pay again: a tenth of what they were worth for a pair, two
+fifths for three, all of it for four and two and a half times for five. A golden fish matches anything, at its plain price.
+Before the next cast its skipper can throw some back, sell at once, or let it ride: a crate still full as the line goes out is
+sold, and a fish that is lost takes the crate with it, wherever it ends a run. By simulation, whoever ignores it earns a fifth
+more, and whoever fishes for matches up to three quarters more, or much less than that with a line that often snaps. It is
+the skipper's own affair, so nothing of it is sent, and it lasts as long as the game is open: leaving sells it. The slots show
+the scene's own models, drawn once each by its renderer.

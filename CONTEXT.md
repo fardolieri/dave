@@ -166,6 +166,10 @@ _Avoid_: Storm (that is the weather of a wreck or a boss), tornado
 The baby penguin every boat tows along in a swim ring. It is an egg until the third catch, grows with every catch after that and stays from day to day. It can be petted. It is only for fun: it earns nothing.
 _Avoid_: Companion (that is the sea creature swimming along), pet (as a noun), buddy
 
+**Crate** (in HAUL):
+Where every fish a skipper lands also goes, five at most. Sold, fish of a kind in it pay again, the more alike the more, and golden ones match anything. Between casts some can be thrown back. A lost fish tips it over.
+_Avoid_: Hold, inventory, hand
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

@@ -6,6 +6,7 @@ import { parseSailor, sailor, voyage } from '../src/core/haulsave';
 import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
 import { FALL, FLIGHT, FULL } from '../src/core/hauldrift';
 import { HATCH, LOVE } from '../src/core/haulchick';
+import type { Crated } from '../src/core/haulcrate';
 import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
@@ -1702,4 +1703,99 @@ test('HAUL: the egg every boat has in tow hatches on the third catch on both scr
   await a.page.getByRole('button', { name: 'Play HAUL' }).or(tile(a)).first().click();
   await expect(button(a, 'Cast')).toBeVisible();
   expect((await chicks(a)).fed).toBe(HATCH);
+});
+
+test('HAUL: a catch goes into the crate, fish alike are worth more sold together, some can go back for a better match, and a line that snaps tips it over', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  type Crate = { crate: Crated[]; back: number; price: number };
+  const crate = (fish?: Crated[]) => a.page.evaluate(fish => (window as unknown as { __daveHaulCrate: (fish?: Crated[]) => Crate }).__daveHaulCrate(fish), fish);
+  const box = tile(a).getByRole('group', { name: 'Crate' }), coins = async () => (await saved(a)).coins;
+  const f = (id: number, gold = false): Crated => ({ id, gold, plain: 100 });
+  // Presses until the line is out: the game takes no cast for a moment after a catch, a loss or a sale.
+  const cast = () => a.page.waitForFunction(() => {
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (action.textContent === 'Cast') action.click();
+    return action.textContent !== 'Cast';
+  });
+  // What is on the line comes aboard with pulls on green, and is lost with pulls beside it.
+  const reel = (target: string) => a.page.waitForFunction(target => {
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    if (action.textContent === 'Reel' && document.querySelector(target)) action.click();
+    return action.textContent === 'Cast';
+  }, target, { timeout: 30000 });
+  await expect(box).toBeHidden();
+  // The first one that comes aboard is in it, and the banner that tells of it is not under it.
+  const clear = a.page.waitForFunction(() => {
+    const [news, crate] = ['.haul-news', '.haul-crate'].map(name => document.querySelector(name)!.getBoundingClientRect());
+    return news!.height > 0 && crate!.height > 0 && news!.bottom <= crate!.top;
+  }, null, { timeout: 90000 });
+  await expect.poll(async () => {
+    await cast();
+    await reel('.haul-gauge.in-zone');
+    return (await crate()).crate.length;
+  }, { timeout: 60000 }).toBe(1);
+  await clear;
+  const [first] = (await crate()).crate;
+  await expect(box.getByRole('button', { name: `Throw back ${first!.gold ? 'golden ' : ''}${SPECIES[first!.id]![0]}` })).toBeEnabled();
+  await expect(box.getByRole('button', { name: 'Empty' })).toHaveCount(4);
+  expect((await box.getByRole('button').first().boundingBox())!.width).toBeGreaterThan(25);
+  // Where there is a scene the fish has its picture.
+  if (await a.page.evaluate(() => (window as unknown as { __daveHaulCatches: () => unknown }).__daveHaulCatches()) !== null) await expect(box.locator('.drawn')).toHaveCount(1);
+  await shot(a, 'crate-first');
+  // Two alike and a golden one, which goes with them, are three of a kind. The puffer is alone.
+  await crate([f(0), f(2), f(0), f(0, true)]);
+  await expect(box.locator('.alike')).toHaveCount(3);
+  await expect(box.getByRole('button', { name: 'Sell for 120 coins' })).toHaveText('+120');
+  await shot(a, 'crate-match');
+  // It can go back, and stay after all, until the next cast.
+  const puffer = box.getByRole('button', { name: `Throw back ${SPECIES[2][0]}` });
+  await puffer.click();
+  await expect(puffer).toHaveAttribute('aria-pressed', 'true');
+  await puffer.click();
+  await expect(puffer).toHaveAttribute('aria-pressed', 'false');
+  await puffer.click();
+  await shot(a, 'crate-marked');
+  await cast();
+  await expect(puffer).toHaveCount(0);
+  expect((await crate()).crate.map(({ id }) => id)).toEqual([0, 0, 0]);
+  // With a fish on the line it is out of the way, and a line that snaps tips it over.
+  await expect(button(a, 'Reel')).toBeVisible();
+  await expect(box).toBeHidden();
+  // What tells of it stays where it came up, though the crate goes from under it.
+  const heights = a.page.evaluate(() => new Promise<number[]>(done => {
+    const news = document.querySelector<HTMLElement>('.haul-news')!, seen = new Set<number>(), until = performance.now() + 90000;
+    let since = 0;
+    requestAnimationFrame(function look(now) {
+      if (/^(Line snapped|Got away)/.test(news.textContent!) && !news.hidden) { since ||= now; seen.add(Math.round(news.getBoundingClientRect().bottom)); }
+      if (now > until || since && now - since > 1200) done([...seen]); else requestAnimationFrame(look);
+    });
+  }));
+  await reel('.haul-gauge:not(.in-zone)');
+  expect((await crate()).crate).toEqual([]);
+  expect(await heights).toHaveLength(1);
+  await expect(box).toBeHidden();
+  // Sold by hand.
+  const before = await coins();
+  await crate([f(1), f(1), f(1, true), f(1), f(1)]);
+  await box.getByRole('button', { name: 'Sell for 1,250 coins' }).click();
+  await expect(tile(a).locator('.haul-sold')).toContainText('+1,250');
+  await shot(a, 'crate-sold');
+  await expect.poll(coins).toBe(before + 1250);
+  await expect(box).toBeHidden();
+  // One that is still full as the line goes out is sold with it.
+  await crate([f(0), f(0), f(1), f(2), f(3)]);
+  await cast();
+  await expect.poll(coins).toBe(before + 1270);
+  expect((await crate()).crate).toEqual([]);
+  // And whoever leaves gets what it would bring.
+  await crate([f(4), f(4)]);
+  await button(a, 'Leave game').click();
+  await expect.poll(coins).toBe(before + 1290);
 });

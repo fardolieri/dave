@@ -92,6 +92,28 @@
 .haul-action.reeling > .haul-icon:first-child, .haul-action:not(.reeling) > .haul-icon:nth-child(2) { display: none; }
 .haul .unseen::after { content: ''; position: absolute; top: -4px; right: -3px; width: 13px; height: 13px; border-radius: 50%; background: #ff5947; border: 2px solid #fff3ab; box-shadow: 0 2px 3px #50271170; }
 .haul-effort { display: flex; align-items: center; gap: 9px; padding: 4px 7px 4px 10px; background: var(--glass); border-radius: 22px; }
+/* The crate: a slot a fish. Like and like have the same rim, and whatever is to go back is on its way out. */
+.haul-crate { display: flex; justify-content: center; gap: 4px; width: fit-content; max-width: 100%; margin: auto; padding: 4px; border-radius: 13px;
+  background: linear-gradient(#b87a3b, #8a5122); border: 2px solid #5f3413; box-shadow: 0 3px 0 #0318288c, inset 0 1px #ffd9a05c; }
+.haul .haul-slot { position: relative; width: 38px; min-width: 0; min-height: 0; height: 38px; padding: 0; border: 0; border-radius: 8px; background: #3f2310b0; box-shadow: inset 0 2px 4px #2009009c; }
+.haul-slot > * { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.haul-slot .haul-icon { inset: 15%; width: 70%; height: 70%; }
+.haul-slot:is(.drawn, :disabled) .haul-icon, .haul-slot:not(.drawn) canvas { visibility: hidden; }
+.haul .haul-slot.alike { background: #7a5210; box-shadow: inset 0 0 0 2px #ffd84f, 0 0 7px #ffcf4694; }
+.haul .haul-slot.alike-too { background: #14594f; box-shadow: inset 0 0 0 2px #7af0d2; }
+.haul-slot[aria-pressed="true"] > * { translate: 0 28%; rotate: 32deg; scale: .72; opacity: .55; }
+.haul .haul-sell { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 62px; min-height: 0; padding: 0 8px; border: 0; border-radius: 8px; font-size: 14px;
+  color: #2c1b06; background: linear-gradient(#8df0a4, #38c06b); box-shadow: 0 2px 0 #1a6b3a; }
+.haul .haul-sell:disabled { min-width: 34px; background: #3f231080; box-shadow: none; }
+.haul-sell:disabled .haul-icon { opacity: .4; }
+.haul-sell .haul-icon { width: 18px; height: 18px; }
+.haul-sold { position: absolute; left: 50%; bottom: 144px; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; width: max-content; max-width: 96%; pointer-events: none;
+  font: 950 clamp(26px, 9cqh, 46px)/1 system-ui; color: #ffe04a; text-shadow: 0 3px 0 #7a3200, 0 0 12px #ff8a1f; }
+.haul-sold .haul-icon { width: .9em; height: .9em; }
+.haul-sold .haul-shell { font-size: 16px; text-shadow: none; }
+/* What is told near the lower edge is told above the crate. */
+.haul-news { --crate: 0px; }
+.haul-news.lifted { --crate: 54px; }
 .haul-pips { display: flex; gap: 2px; }
 .haul-pips i { width: 5px; height: 13px; border-radius: 3px; background: #ffffff47; }
 .haul-pips .filled { background: var(--gold); box-shadow: 0 0 5px #ffbd2988; }
@@ -172,6 +194,9 @@
   .haul-bottom { bottom: 8px; gap: 5px; }
   .haul .haul-action { min-height: 43px; font-size: 18px; }
   .haul-hint { padding-block: 2px; }
+  .haul .haul-slot { width: 32px; height: 32px; }
+  .haul-sold { bottom: 108px; }
+  .haul-news.lifted { --crate: 42px; }
   .haul-panel { padding: 4px; }
   .haul-header { padding-block: 5px; }
   .haul-specimen button { padding: 4px 8px; min-height: 32px; }
@@ -188,6 +213,9 @@
   .haul-news .haul-shell { display: none; }
   .haul .haul-controls button { min-height: 35px; padding: 4px 2px; }
   .haul-gauge { height: 13px; }
+  .haul-crate { padding: 2px; }
+  .haul .haul-slot { width: 27px; height: 27px; }
+  .haul-sold { bottom: 86px; }
   .haul .haul-news { top: 49px; padding: 2px 6px; }
   .haul .haul-tool { width: 38px; height: 36px; border-radius: 12px; }
   .haul-effort { padding-block: 0; }
@@ -216,7 +244,7 @@
 
 /* Keep the middle of the sky free for another boat's fish. On a tall screen use the open water instead. */
 @container (min-height: 405px) {
-  .haul-news.with-crew { top: auto; bottom: max(80px, 17%); }
+  .haul-news.with-crew { top: auto; bottom: max(80px + var(--crate), 17%); }
   /* Joining salvage during a reveal brings the meter up under the catch. */
   .haul:has(.haul-action.reeling) .haul-news.with-crew { bottom: max(122px, 17%); }
   .haul:has(.haul-action.reeling):has(.haul-hint:not(:empty)) .haul-news.with-crew { bottom: max(155px, 17%); }
@@ -337,10 +365,10 @@
 }
 @container (height > 235px) and (width < 560px) {
   .haul:has(.haul-beacon:not([hidden])) .haul-plunge { top: 108px; }
-  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { top: auto; bottom: 82px; }
+  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { top: auto; bottom: calc(82px + var(--crate)); }
 }
 @container (235px < height < 325px) and (width < 560px) {
-  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { left: 6px; translate: 0; max-width: calc(100% - 122px); bottom: 63px; }
+  .haul .haul-news:has(~ .haul-plunge:not([hidden])) { left: 6px; translate: 0; max-width: calc(100% - 122px); bottom: calc(63px + var(--crate)); }
 }
 
 .haul .haul-chart:has(.haul-route:not(:empty)) { display: grid; grid-template-columns: auto auto; gap: 1px 5px; padding-block: 4px; }
@@ -373,6 +401,30 @@
   .haul .haul-news.jackpot { top: 32%; bottom: auto; left: 10px; translate: 0; padding: 5px 9px; }
   .haul .haul-news.jackpot strong { font-size: 15px; }
   .haul .haul-news.jackpot .haul-total strong { font-size: 22px; }
+}
+@container (235px < height <= 400px) {
+  .haul .haul-news.jackpot.lifted { top: auto; bottom: 105px; }
+}
+@container (235px < height < 290px) {
+  .haul .haul-news.jackpot.lifted > span { display: none; }
+}
+/* A low tile has no room above its buttons. The crate goes beside them, or waits until the catch was told. */
+@container (height <= 290px) and (width >= 830px) {
+  .haul-crate { position: absolute; left: calc(100% + 5px); bottom: 0; max-width: none; }
+  .haul-news.lifted { --crate: 0px; }
+}
+@container (height <= 290px) and (830px <= width < 940px) {
+  .haul-crate { gap: 3px; }
+  .haul .haul-slot { width: 25px; height: 25px; }
+  .haul .haul-sell { min-width: 56px; padding: 0 5px; font-size: 13px; }
+}
+@container (height <= 165px) and (width < 830px) {
+  .haul:has(.haul-news:not([hidden])) .haul-crate { display: none; }
+}
+/* With a derby or salvage on top the banner is lower than usual. */
+@container (235px < height < 275px) and (width < 830px) {
+  .haul:has(.haul-news.with-crew:not([hidden])):has(:is(.haul-derby, .haul-beacon):not([hidden])) .haul-crate { display: none; }
+  .haul:has(:is(.haul-derby, .haul-beacon):not([hidden])) .haul-news.with-crew.lifted { --crate: 0px; }
 }
 @container (height <= 235px) {
   .haul .haul-news.jackpot { top: 44px; left: 50%; translate: -50% 0; padding: 2px 6px; }

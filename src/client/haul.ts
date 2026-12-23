@@ -9,6 +9,7 @@ import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry }
 import { DRIFTERS, drifterAt, FALL, FLIGHT, FULL, pilewatch, toppled, toss, type Pile } from '../core/hauldrift';
 import { climb } from '../core/haulfeel';
 import { HATCH, isEgg } from '../core/haulchick';
+import { fits, FULL as CRATE, matches, price as worthOf, type Crated } from '../core/haulcrate';
 import { COW, flyers, GOLD, loot, type Flyer } from '../core/haulnado';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
@@ -220,8 +221,26 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const yard = markedButton('yard', 'Shipyard', () => open('Shipyard'));
   const log = markedButton('book', 'Logbook', () => open('Logbook'));
   controls.append(yard, action, log);
+  // The crate has the gauge's place while there is no fight: five slots, and what it would bring.
+  const crateBox = el('div', 'haul-crate');
+  crateBox.setAttribute('role', 'group');
+  crateBox.setAttribute('aria-label', 'Crate');
+  const slots = Array.from({ length: CRATE }, (_, i) => {
+    const node = button('haul-slot', '', () => mark(i)), picture = document.createElement('canvas');
+    picture.width = picture.height = 96;
+    node.append(picture, icon('fish'));
+    return { node, picture, fish: null as Crated | undefined | null };
+  });
+  const deal = button('haul-sell', '', () => sell()), dealt = el('b', '');
+  deal.append(icon('coin'), dealt);
+  crateBox.append(...slots.map(slot => slot.node), deal);
+  crateBox.hidden = true;
+  // After a tap or a click the keys are the reel's again.
+  crateBox.addEventListener('click', e => { if (e.detail) host.focus({ preventScroll: true }); });
+  const sold = el('strong', 'haul-sold');
+  sold.setAttribute('role', 'status');
   const bottom = el('div', 'haul-bottom');
-  bottom.append(hint, effortBar, controls);
+  bottom.append(hint, effortBar, crateBox, controls);
   const panel = el('div', 'haul-panel');
   const title = el('strong', '');
   const header = el('div', 'haul-header');
@@ -267,7 +286,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // What the fishnado has brought so far, big enough to be seen past the fish.
   const spoils = el('strong', 'haul-spoils');
   spoils.hidden = true;
-  root.append(canvas, spoils, pet, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, spoils, pet, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -624,7 +643,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // the dive that did it, or for a few seconds on the page that is open.
   let done: string[] = [];
   function deed(name: Deed, n?: number) { done.push(...tally(s, name, n)); }
-  function tellShells() {
+  function tellShells(where: HTMLElement = message) {
     if (!done.length) return;
     const notes = done.map(text => {
       const note = el('div', 'haul-shell');
@@ -633,9 +652,114 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     });
     done = [];
     play('gift');
-    if (!page) { message.append(...notes); return; }
+    if (!page) { where.append(...notes); return; }
     shellNote.replaceChildren(...notes);
     shellUntil = performance.now() + 5000;
+  }
+  // The crate (core/haulcrate.ts): what is in it, and what goes back into the sea with the next cast. `stale`: the screen
+  // has not caught up with it. `until`: when it has finished showing how it was emptied.
+  let crate: Crated[] = [], stale = false, until = 0;
+  const back = new Set<Crated>();
+  function mark(i: number) {
+    const fish = crate[i];
+    if (!fish) return;
+    if (!back.delete(fish)) back.add(fish);
+    play('reel', back.has(fish) ? .7 : 1.2, .6);
+    stale = true;
+    hud();
+  }
+  // Paid like any catch, and what home fish bring is part of the day's haul.
+  function bank() {
+    const found = matches(crate), pay = found.reduce((sum, m) => sum + m.pay, 0);
+    s.coins += pay;
+    s.haul += found.reduce((sum, m) => sum + m.home, 0);
+    deed('haul', s.haul);
+    empty();
+    save();
+    return { pay, most: Math.max(0, ...found.map(m => m.at.length)), rare: found.some(m => m.at.length >= CRATE && m.id % 5 >= 2) };
+  }
+  function empty() {
+    crate = [];
+    back.clear();
+    stale = true;
+  }
+  function sell() {
+    // A second tap finds it gone.
+    if (!crate.length) return;
+    const { pay, most, rare } = bank();
+    leave(pay ? 'sold' : 'tipped');
+    if (pay) {
+      newsUntil = 0;
+      sold.replaceChildren(icon('coin'), '+' + coin(pay), el('span', 'haul-sr', 'coins for the crate'));
+      soldUntil = performance.now() + (done.length ? 4000 : 1700);
+      tellShells(sold);
+      if (!still) sold.animate([{ scale: .4, translate: '-50% 30px' }, { scale: 1.12, translate: '-50% 0', offset: .5 }, { scale: 1, translate: '-50% 0' }], { duration: 160 + 90 * most, easing: 'ease-out' });
+      play(most >= CRATE ? 'jackpot' : most > 3 ? 'treasure' : 'gift');
+      buzz(most >= CRATE ? [35, 40, 35, 40, 35, 40, 160] : [20, 30, 40]);
+      // Five of a kind is worth a salute, if they are not everyday fish: it darkens every friend's sky.
+      if (rare) fireworks(BOAT, 300);
+    }
+    hud();
+  }
+  let soldUntil = 0;
+  // As the line goes out: what was marked is thrown back, and a crate that is full all the same is sold.
+  function ship() {
+    if (back.size) {
+      crate = crate.filter(fish => !back.has(fish));
+      back.clear();
+      stale = true;
+      play('snatch', .75, .8);
+    }
+    if (crate.length >= CRATE) sell();
+  }
+  // It is seen going: up in coins, or over the side.
+  function leave(how: 'sold' | 'tipped') {
+    if (still) return;
+    until = performance.now() + 560;
+    crateBox.animate(how === 'sold' ? [{ scale: 1 }, { scale: 1.08, offset: .3 }, { scale: .3, opacity: 0, translate: '0 -40px' }]
+      : [{ rotate: '0deg' }, { rotate: '-9deg', offset: .35 }, { rotate: '34deg', translate: '30px 90px', opacity: 0 }], { duration: 560, easing: 'ease-in' });
+  }
+  function showCrate(now: number) {
+    const shown = now < until || (crate.length > 0 && effortBar.hidden);
+    if (!shown && crateBox.contains(document.activeElement)) host.focus({ preventScroll: true });
+    if (crateBox.hidden === shown) crateBox.hidden = !shown;
+    if (sold.hidden !== (now >= soldUntil)) sold.hidden = now >= soldUntil;
+    // A banner told over it stays up there when it goes.
+    if (message.hidden || shown) message.classList.toggle('lifted', !!shown);
+    if (!stale || now < until) return;
+    stale = false;
+    const found = matches(crate), pay = found.reduce((sum, m) => sum + m.pay, 0), text = pay ? `+${pay >= 100000 ? compact(pay) : coin(pay)}` : '';
+    slots.forEach((slot, i) => {
+      const fish = crate[i], { node } = slot;
+      node.disabled = !fish;
+      node.setAttribute('aria-pressed', String(!!fish && back.has(fish)));
+      // Like and like have the same rim.
+      const group = found.findIndex(m => m.at.includes(i));
+      node.classList.toggle('alike', group === 0);
+      node.classList.toggle('alike-too', group > 0);
+      if (fish === slot.fish) return;
+      const landed = !!fish && fish === crate.at(-1) && !slots.some(other => other.fish === fish);
+      slot.fish = fish;
+      node.classList.remove('drawn');
+      const name = fish ? `Throw back ${fish.gold ? 'golden ' : ''}${nameOf(fish.id)}` : 'Empty';
+      node.title = name;
+      node.setAttribute('aria-label', name);
+      node.style.color = fish ? fish.gold ? '#ffce58' : `#${SPECIES[fish.id]![2].toString(16).padStart(6, '0')}` : '';
+      if (!fish) return;
+      void view?.portrait(fish.id, fish.gold).then(picture => {
+        if (!picture || slot.fish !== fish) return;
+        slot.picture.getContext('2d')!.putImageData(picture, 0, 0);
+        node.classList.add('drawn');
+      });
+      if (landed && !still) node.animate([{ scale: 2.2, translate: '0 -70px', opacity: 0 }, { scale: 1, translate: '0 0', opacity: 1, offset: .7 }, { scale: '1.15 .85' }, { scale: 1 }], { duration: 480, easing: 'ease-in' });
+    });
+    deal.disabled = !pay;
+    deal.title = pay ? `Sell for ${coin(pay)} coins` : 'Nothing alike yet';
+    deal.setAttribute('aria-label', deal.title);
+    if (dealt.textContent !== text) {
+      dealt.textContent = text;
+      if (pay && !still) dealt.animate([{ scale: 1.7 }, { scale: 1 }], { duration: 380, delay: 300, easing: 'cubic-bezier(.3,1.7,.5,1)' });
+    }
   }
   function reward(prize: Prize, perfect: boolean, close = false, inside: Prize[] = []) {
     const fresh = !s.best[prize.id];
@@ -645,6 +769,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const out = far && prize.id < 25, home = prize.id === HOME && !s.today.includes(HOME);
     const times = (prize.id >= FIRST ? bounty(atlas) * (glass() ? 5 : rig === 1 ? .5 : 1) : 1) * (wreck ? 1 : heat(streak, .05 + odds.heat));
     let pay = land(s, prize, perfect, times * worth(odds, prize, { perfect, close, far: out }));
+    if (fits(prize.id)) {
+      crate.push({ id: prize.id, gold: prize.gold, plain: pay / (prize.gold ? 4 * odds.gilt : 1) });
+      stale = true;
+    }
     // What it had swallowed comes aboard with it.
     for (const fish of inside) {
       if (!s.best[fish.id]) { discoveries.add(fish.id); log.classList.add('unseen'); }
@@ -957,6 +1085,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (cast && fought(now) >= FIGHT * 1000) { escaped(); return; }
     again = now + 190;
     if (!cast && !towing) {
+      ship();
       const titan = contract(atlas).id;
       const lucky = golden();
       const prize = guardian ?? (titanReady() ? { id: titan, weight: Math.round(SPECIES[titan]![3] * (1 + atlas.route % 10 / 6)), gold: atlas.route % 10 === 9 }
@@ -1070,7 +1199,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const lost = cast && !spared ? streak : 0;
     chain = 0;
     label(chained, '');
-    if (cast && !spared) streak = owed = 0;
+    if (cast && !spared) {
+      streak = owed = 0;
+      if (crate.length) { empty(); leave('tipped'); }
+    }
     cast = null;
     again = performance.now() + 900;
     if (page === 'Chart' || page === 'Voyage') open(page);
@@ -1078,6 +1210,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     buzz([110, 50, 110]);
     announce(snapped ? 'Line snapped' : 'Got away', lost >= 2 ? `Run ${lost}${bestRun > lost ? ` · best ${bestRun}` : ''}` : '');
     send();
+    // The banner goes to its place before anyone sees it.
+    hud();
   }
 
   const upgrades = new Map<Gear, HTMLButtonElement>();
@@ -1257,6 +1391,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         newDay();
         odds = powers(s.day, s.charms);
         far = false; depth = atlas.sea = rig = streak = owed = 0;
+        empty();
         save(); play('dive'); send(); open(p);
       }).disabled = !!tied || !!guardian;
       const lay = String(s.cards), cards = offer(s);
@@ -1585,6 +1720,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // The next step of a crossing between casts, and what a pull did. Only a newcomer is told where to tap.
     const mission = onRoute(atlas) && !cast && !towing && message.hidden ? objective() : '';
     label(hint, mission || (effortBar.hidden ? '' : !painted.ready ? stroke : painted.surge ? 'Gold +3' : s.landed < 3 ? 'Tap on green' : ''));
+    showCrate(now);
     catches.expire(now);
     const calls = [...catches.active].map(([key, lift]) => {
       const run = depthOf(lift.id) === 5 ? 0 : others.get(key)?.run ?? 0;
@@ -1771,6 +1907,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulDucks: () => view?.ducks() ?? null,
     // What is on my head, and what the scene has on everybody's (null without one), mine first.
     __daveHaulPiles: () => ({ mine: pile?.on ?? [], seen: view?.piles() ?? null }),
+    // What is in the crate (or shall be), and what it would bring.
+    __daveHaulCrate: (fish?: Crated[]) => {
+      if (fish) { empty(); crate = fish; }
+      return { crate, back: crate.filter(f => back.has(f)).length, price: worthOf(crate) };
+    },
     // How much my chick was fed (or shall have been), when it was last stroked, and what the scene has in tow behind each
     // boat (null without one), mine first.
     __daveHaulChick: (n?: number) => {
@@ -1791,7 +1932,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   raf = requestAnimationFrame(loop);
   return () => {
     clearInterval(timer); cancelAnimationFrame(raf);
-    if (unsaved) save();
+    // Whoever leaves has the crate sold for them.
+    if (unsaved || crate.length) { bank(); send(); }
     unlisten(); unwatch();
     for (const source of playing) source.stop();
     host.removeEventListener('keydown', keydown);
