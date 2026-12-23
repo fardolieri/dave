@@ -3,6 +3,7 @@ import { course, FINISH, gateAt } from '../src/core/hauldive';
 import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
 import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
+import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -1369,4 +1370,67 @@ test('HAUL: a cleared crossing is fireworks on every screen, the same ones at th
   await expect(omen(a)).toHaveClass(/shown/);
   if (webgl) for (const f of [a, b]) await expect.poll(async () => (await show(f)).open).toBeGreaterThan(1);
   await shot(a, 'salute');
+});
+
+test('HAUL: every few minutes friends fish against each other for one: the points are on both screens, the crown hangs over whoever leads, and the winner keeps a cup', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  const age = (seconds: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), seconds * 1000)));
+  type Derby = { list: [string, number][]; crowns: string[] | null; cups: number };
+  const derby = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulDerby: () => Derby }).__daveHaulDerby());
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  // Nobody races alone.
+  await a.page.evaluate(ms => (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), (OPENS + 1) * 1000);
+  await expect(tile(a).locator('.haul-derby')).toBeHidden();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  await age(OPENS - 2);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Derby!' })).toHaveCount(1);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-derby .haul-clock')).toHaveText('2');
+  await age(OPENS + 5);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-racer')).toHaveText([/^You0$/, /0$/]);
+  const webgl = (await derby(b)).crowns !== null;
+  if (webgl) expect((await derby(b)).crowns).toEqual([]);
+  // Alice lands one.
+  await button(a, 'Cast').click();
+  await expect(button(a, 'Reel')).toBeVisible();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000));
+  await aim(a, 'Reel');
+  await expect.poll(async () => (await saved(a)).landed).toBe(1);
+  const [[name, points]] = (await derby(a)).list as [[string, number]];
+  expect(name).toBe('Alice');
+  expect(points).toBeGreaterThan(0);
+  await expect(tile(a).locator('.haul-racer')).toHaveText([`You${points}`, 'Bob0']);
+  await expect(tile(b).locator('.haul-racer')).toHaveText([`Alice${points}`, 'You0']);
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await derby(f)).crowns).toEqual(['Alice']);
+  await Promise.all([shot(a, 'derby'), shot(b, 'derby-phone')]);
+  const { coins } = await saved(a);
+  // Three, two, one again.
+  await age(OPENS + LASTS - 1);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-derby .haul-clock')).toHaveText('1');
+  await age(OPENS + LASTS + GRACE);
+  await expect(tile(a).locator('.haul-news')).toContainText('You win!');
+  await expect(tile(b).locator('.haul-news')).toContainText('Alice wins!');
+  await Promise.all([shot(a, 'derby-won'), shot(b, 'derby-won-phone')]);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-derby')).toBeHidden();
+  expect((await saved(a)).coins).toBe(coins + chest(1, 0));
+  expect([(await derby(a)).cups, (await derby(b)).cups]).toEqual([1, 0]);
+  expect(await a.page.evaluate(() => localStorage.getItem('dave.haulCups'))).toBe('1');
+  expect(await b.page.evaluate(() => localStorage.getItem('dave.haulCups'))).toBeNull();
+  // She wears the crown until the next one begins, and Bob sees her cup with the crew.
+  await age(OPENS + EVERY - 20);
+  if (webgl) await expect.poll(async () => (await derby(b)).crowns).toEqual(['Alice']);
+  await button(b, 'Crew 2').tap();
+  await expect(button(b, /Alice · Dinghy/).locator('.haul-cups')).toContainText('1');
+  await button(b, 'Back').tap();
+  await age(OPENS + EVERY + 1);
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await derby(f)).crowns).toEqual([]);
+  await expect(tile(b).locator('.haul-racer')).toHaveText([/0$/, /0$/]);
 });

@@ -399,6 +399,33 @@
 .haul-boss strong { color: #fff0c2; font-size: clamp(15px, 3.4cqh, 21px); font-weight: 950; line-height: 1.1; text-shadow: 0 0 9px #ff7b3b; }
 .haul-life { width: 100%; height: 8px; margin-top: 3px; border-radius: 5px; background: #000000a8; border: 1px solid #ffd9a070; overflow: hidden; }
 .haul-life i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#ff3b3b,#ffb02e); transition: width .25s ease-out; }
+/* The derby: the seconds left of it, and a pill for each of the first three and me. */
+.haul .haul-derby { gap: 6px; padding: 4px 8px 4px 5px; background: #0b2c4ee8; border: 1.5px solid #ffcf46; pointer-events: none; max-width: 96%; }
+.haul-racers { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.haul-racer { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 8px; border-radius: 14px; background: #ffffff1c; font-size: 13px; }
+.haul-racer.me { background: #ffcf46; color: #3b2300; }
+.haul-racer i { overflow: hidden; text-overflow: ellipsis; max-width: 62px; font-style: normal; font-weight: 700; }
+.haul-racer b { font-size: 15px; font-weight: 950; font-variant-numeric: tabular-nums; }
+.haul-derby .haul-icon { width: 17px; height: 17px; }
+.haul-news em.haul-crowned { background: linear-gradient(#8d55ff,#4c22b8); }
+.haul-news em.haul-crowned .haul-icon { width: 24px; height: 24px; }
+.haul-cups { display: flex; align-items: center; gap: 4px; }
+.haul-cups .haul-icon { width: 14px; height: 14px; }
+/* Wider than the beacon with four in it, so the buttons under it move down on more tiles, and a low one has two. */
+@container (height > 235px) and (width < 700px) {
+  .haul:has(.haul-derby:not([hidden])) .haul-horn { top: 104px; }
+  .haul:has(.haul-derby:not([hidden])) .haul-plunge { top: 108px; }
+}
+@container (236px <= height < 405px) and (width < 830px) {
+  .haul:has(.haul-derby:not([hidden])) .haul-news.with-crew { top: 114px; }
+}
+@container (max-height: 235px) {
+  .haul-racer:not(.me, :first-child) { display: none; }
+}
+@container (max-width: 420px) {
+  .haul-racer { padding-inline: 6px; font-size: 12px; }
+  .haul-racer i { max-width: 42px; }
+}
 /* A low tile gets the name and the bar alone: a catch a friend lands has to fit below it (haulview.ts). */
 @container (max-height: 290px) {
   .haul .haul-boss { padding: 2px 10px 4px; min-width: 150px; }

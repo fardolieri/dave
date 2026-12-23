@@ -142,3 +142,12 @@ sees none of it. Rockets open on a beat of the Room's clock, about three to a se
 many shows are on at once; the lightning of a boss stays out of the sky meanwhile: more than three flashes in a second are a
 danger to some who watch. Whether a rocket flies hangs on its own beat alone. An earlier version left out whatever opened
 too soon after the rocket before, and with three shows at once the end of one could change every rocket after it.
+
+**The derby (2026-12-23).** Friends had a board of the day's hauls to compare, but nothing to win from each other there and
+then. For just under a minute in every five they now fish for points. When it is follows from the Room's clock, and each
+boat sends its own points and when the last came aboard, so every app sorts the same standings and works out the same winner
+while the links hold, with nobody running it (`src/core/haulderby.ts`). Two who lose each other in the last seconds can each
+win. Points go by how rare a catch is and not by its water, or whoever had the biggest boat would always win. The winner is
+settled two seconds after the end, when the last catches have reached everyone, and stays it until the next derby: whoever
+leaves before the end is out, whoever leaves after it is not, though the cup needs them to stay those two seconds. Each
+browser counts its own cups under a key of its own, `haulCups`, so a rollback leaves them alone.

@@ -21,6 +21,11 @@ export function parseRun(raw: string | null) {
   return raw !== null && /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
 }
 
+// The derbies won so far (core/haulderby.ts).
+export function parseCups(raw: string | null) {
+  return raw !== null && /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
+}
+
 const count = (n: unknown, max = Number.MAX_SAFE_INTEGER) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
 const list = (v: unknown) => Array.isArray(v) ? Array.from(v.slice(0, 256), n => count(n)) : [];

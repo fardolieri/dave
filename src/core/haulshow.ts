@@ -1,4 +1,4 @@
-// Fireworks over the harbour, for the few things in HAUL that deserve them: a new boat gets a short salute, and the end
+// Fireworks over the harbour, for the few things in HAUL that deserve them: a new boat or a won derby gets a short salute, and the end
 // of a voyage, a cleared crossing and the whole Atlas a show. A show is no more than when it starts on the room's clock
 // and what it is for. The rest follows from the two, so everyone at the harbour sees the same rockets at the same time,
 // and whoever comes in halfway sees the second half.

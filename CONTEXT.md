@@ -148,7 +148,11 @@ One of the day's five tasks, the same for everyone. Each brings a **shell**, whi
 _Avoid_: Quest, mission
 
 **Show** (in HAUL):
-Fireworks over the harbour on every friend's screen, the same at the same time, when a skipper ends a voyage, clears a crossing or completes the Atlas. A new boat gets a short one, a **salute**.
+Fireworks over the harbour on every friend's screen, the same at the same time, when a skipper ends a voyage, clears a crossing or completes the Atlas. A new boat and a won derby get a short one, a **salute**.
+
+**Derby** (in HAUL):
+Just under a minute in every five in which friends fish against each other. A catch brings points for how rare it is, whatever water it is from. The crown hangs over whoever leads, and over the winner until the next one. The winner keeps a **cup**.
+_Avoid_: Tournament, race
 
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.

@@ -4,7 +4,7 @@ import { model } from './haulkit';
 import { boat, bowOf, roofOf } from './haulboats';
 import { duckBoat, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { cocoa } from './haulcocoa';
-import { deckhand, penguin, pose, type Penguin } from './haulpenguin';
+import { deckhand, penguin, pose, prizeCrown, type Penguin } from './haulpenguin';
 import { FLAME } from './haulicons';
 import { reef } from './haulreef';
 import type { Dive } from '../core/hauldive';
@@ -14,10 +14,10 @@ import { bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW
 import { TITANS } from '../core/haulatlas';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
-type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number };
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
-  prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; raised: number; tank: boolean; rotation: number;
+  prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; standings: boolean; raised: number; tank: boolean; rotation: number;
   // The outfit being tried on in the wardrobe, which borrows the aquarium's tank.
   fitting: number | null;
   // The colour of the day's weather (core/haulday.ts).
@@ -197,6 +197,7 @@ function launch(v: Vessel, mine: boolean) {
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
   return { group, hull, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
+    crown: undefined as { mesh: T.Mesh; since: number } | undefined,
     cocoa: undefined as ReturnType<typeof cocoa> | undefined, buddy: undefined as Buddy | undefined,
     duck: undefined as ReturnType<typeof duckBoat> | undefined,
     breach: undefined as ReturnType<typeof breaching> | undefined,
@@ -432,7 +433,18 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.pillar.material.uniforms.t!.value = reduced ? 0 : t;
         obj.pillar.material.uniforms.fade!.value = glory;
       }
-      const tagY = call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55));
+      // It drops out of the sky onto whoever takes the lead, and hangs over their hat.
+      if (v.crowned !== !!obj.crown) {
+        if (obj.crown) { obj.crown.mesh.removeFromParent(); dispose(obj.crown.mesh); obj.crown = undefined; }
+        else obj.skipper.group.add((obj.crown = { mesh: prizeCrown(), since: now }).mesh);
+      }
+      if (obj.crown) {
+        const f = reduced ? 1 : Math.min(1, (now - obj.crown.since) / 620), fall = (1 - f) ** 2;
+        obj.crown.mesh.position.y = obj.skipper.top + .17 + 2.6 * fall + (reduced ? 0 : .035 * Math.sin(t * 2.2));
+        obj.crown.mesh.rotation.y = reduced ? .4 : t * .9 + 9 * fall;
+        obj.crown.mesh.scale.setScalar(1.35);
+      }
+      const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (obj.crown ? size * .5 : 0);
       tag.visible = !mine && (view.prize < 0 || !!lift);
       // A run is worth showing off from its third catch.
       const run = !mine && (v.run ?? 0) >= 3 ? v.run! : 0;
@@ -455,7 +467,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const spot = fish.position.set(x + side * 0.39 * space, high, z + 0.48).project(camera);
         // My own boss is named in a taller bar where the salvage control would be, on all but the low tiles (haul.css).
         const top = h <= 235 ? 41 : view.boats[0]!.challenge ? h <= 290 ? 94 : h <= 400 ? 114 : 134
-          : view.salvage ? h <= 400 ? 94 : 114 : h <= 400 ? 50 : 59;
+          : view.salvage || view.standings ? h <= 400 ? 94 : 114 : h <= 400 ? 50 : 59;
         if (Math.abs(spot.x) * w / 2 < 105 + h * 0.11) {
           spot.y = Math.min(spot.y, 1 - 2 * Math.min(0.43, top / h + 0.09));
         }
@@ -638,6 +650,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   function runs() {
     return [...fleet.values()].map(o => o.run);
   }
+  // Whose heads have the derby's crown over them.
+  function crowns() {
+    return [...fleet].flatMap(([key, o]) => o.group.visible && o.hull.visible && o.crown ? [key] : []);
+  }
   // How big the shadow of what passes below is in the water right now: 0 with none.
   function shadow() {
     return lurking;
@@ -656,5 +672,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, catches, buddies, ducks, outfits, runs, storm, shadow, mugs, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, catches, buddies, ducks, outfits, runs, crowns, storm, shadow, mugs, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

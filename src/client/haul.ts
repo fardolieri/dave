@@ -5,6 +5,7 @@ import {
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
 import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKES, keeps, notices, offer, powers, setOut, shellsToday, take, tally, weatherOf, worth, type Deed } from '../core/haulday';
+import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry } from '../core/haulderby';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
 import { whoOf } from '../core/rounds';
@@ -163,6 +164,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   foe.append(foeTier, foeName, life);
   foe.setAttribute('role', 'status');
   foe.hidden = true;
+  // The derby's standings go there too: what is left of its minute, and who has how many points.
+  const derbyBar = el('div', 'haul-beacon haul-derby');
+  const derbyClock = el('span', 'haul-clock'), derbyList = el('span', 'haul-racers');
+  derbyBar.setAttribute('role', 'group');
+  derbyBar.setAttribute('aria-label', 'Derby');
+  derbyClock.setAttribute('role', 'timer');
+  derbyClock.setAttribute('aria-label', 'Seconds left');
+  derbyBar.append(derbyClock, derbyList);
+  derbyBar.hidden = true;
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
   const omen = el('div', 'haul-omen');
@@ -239,7 +249,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const result = el('div', 'haul-finish');
   reef.append(ascent, score, prompt, turn, result, upcoming);
   reef.hidden = true;
-  root.append(canvas, shade, edge, omen, top, beacon, foe, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -270,6 +280,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let towing = false, stroke = '', towStart = 0, mend = 0;
   let line = fight(0, 0), painted = line.meter(0, s, false);
   let perfectPulls = 0;
+  // My entry in the derby that is on or was the last one, the standings as this screen knows them, a result still to be
+  // told, who was ahead a moment ago and whose head the crown is over.
+  let race: Entry | null = null, cups = local.read('haulCups'), second = 0, ahead: string | undefined, crowned: string | undefined;
+  let verdict: { n: number; place: number; winner: string; pay: number } | null = null, aheadIn = 0;
+  const board = scoreboard(), names = new Map<string, string>();
   // The run lasts as long as the game stays open. Only its record is kept. The golden casts it has earned are owed
   // until casts that can take them: a guardian or a Titan in such a place is what it is.
   let streak = 0, owed = 0, bestRun = local.read('haulRun');
@@ -336,6 +351,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       rank: standing(s.landed).rank || undefined,
       gulped: cast?.gulped,
       show: shows.filter(show => show.key === me).map(({ at, of }) => ({ at, of })).at(-1),
+      derby: race ?? undefined, cups,
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
@@ -411,7 +427,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       for (const [k, n] of f.pulls) addPull(pulls, k, n);
       if (f.raised !== undefined && total(pulls) >= TARGET) wreckAt = Math.min(wreckAt ?? Infinity, f.raised);
     }
-    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy || f.rank !== before.rank)) open(page);
+    if (page === 'Crew' && tank < 0 && (!before || f.pin !== before.pin || f.hull !== before.hull || f.best !== before.best || f.buddy !== before.buddy || f.rank !== before.rank || f.cups !== before.cups)) open(page);
   });
   const unwatch = links.onChange(() => {
     const keys = links.connected();
@@ -498,6 +514,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (home) deed('home');
     }
     deed('haul', s.haul);
+    const { n, left } = derbyAt(age() / 1000);
+    const got = points(prize, perfect) + inside.reduce((sum, fish) => sum + points(fish), 0);
+    if (left !== null && racers().size > 1 && got) race = scored(race, n, got, Math.round(age()));
     if (!wreck && streak > bestRun) local.set('haulRun', String(bestRun = Math.min(9999, streak)));
     for (const fish of inside) logCatch(atlas, fish.id, fish.weight >= SPECIES[fish.id]![3], false, false, false, 0);
     const cleared = logCatch(atlas, prize.id, prize.weight >= SPECIES[prize.id]![3], prize.gold, !line.misses, perfect, perfectPulls);
@@ -1113,6 +1132,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           });
         member.disabled = !own && (!found || known(f.pin));
         if (f.buddy !== undefined && f.buddy !== f.pin) member.firstElementChild!.append(el('small', 'haul-companion', `♥ ${nameOf(f.buddy)}`));
+        if (f.cups) {
+          const won = el('small', 'haul-cups');
+          won.append(icon('crown'), String(f.cups), el('span', 'haul-sr', 'derbies won'));
+          member.firstElementChild!.append(won);
+        }
         if (f.sail?.day === s.day) member.firstElementChild!.append(el('small', 'haul-build', `◉ ${compact(f.sail.haul)}`));
         const badge = [f.beta && '★ Beta', f.rank && rankName(f.rank)].filter(Boolean).join(' · ');
         if (badge) member.firstElementChild!.prepend(el('span', 'haul-beta', badge));
@@ -1130,6 +1154,72 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     } else if (node.getAttribute('aria-valuenow') === String(n)) return;
     node.setAttribute('aria-valuenow', String(n));
     for (let i = 0; i < max; i++) node.children[i]!.classList.toggle('filled', i < n);
+  }
+  // Asked from the timer too, which a hidden tab still has: the cup is won all the same.
+  const racers = () => new Map([[me, race ?? undefined] as const, ...[...others].flatMap(([key, f]) => f.cups === undefined ? [] : [[key, f.derby] as const])]);
+  function judge() {
+    const derby = board(age() / 1000, racers());
+    for (const { key } of derby.list) if (key === me || others.has(key)) names.set(key, faceOf(key).name);
+    if (derby.result) {
+      verdict = { n: derby.n, place: derby.result.findIndex(({ key }) => key === me) + 1, winner: names.get(derby.first!)!, pay: chest(1, depth) };
+      if (verdict.place === 1) {
+        local.set('haulCups', String(cups = Math.min(9999, cups + 1)));
+        s.coins += verdict.pay;
+        save();
+        fireworks(BOAT, 300);
+      }
+    }
+    return derby;
+  }
+  // The seconds before it begins and before it ends, its bugle, the standings, and who has won.
+  function derby() {
+    const { n, left, call, list, first } = judge();
+    const rivals = racers().size > 1, open = !run && !page;
+    if (left === null || n !== aheadIn) ahead = undefined;
+    aheadIn = n;
+    if (left !== null && first !== ahead) {
+      if (open && first === me) play('perfect', 1.25);
+      else if (open && ahead === me) play('quack', 1.1, .5);
+      ahead = first;
+    }
+    // Told on deck, after a dive or a page and what the last catch brought, unless the next one has begun by then.
+    if (verdict && verdict.n !== n) verdict = null;
+    if (verdict && open && performance.now() >= newsUntil) {
+      const { place, winner, pay } = verdict, won = place === 1;
+      verdict = null;
+      announce(won ? 'You win!' : `${winner} wins!`, won ? `◉ +${coin(pay)}` : place ? `#${place}` : '', 4500);
+      message.classList.add('discovery');
+      const badge = el('em', 'haul-crowned');
+      badge.append(icon('crown'));
+      message.prepend(badge);
+      play('cup', 1, won ? 1 : .6);
+      buzz(won ? [35, 40, 35, 40, 35, 40, 160] : 30);
+    }
+    derbyBar.hidden = !rivals || !!run || !foe.hidden || left === null && call === null;
+    // Three, two, one, at both ends.
+    const tick = rivals ? Math.ceil(call ?? (left !== null && left <= 5 ? left : 0)) : 0;
+    if (tick !== second) {
+      if (tick && open) play('drum', tick === 1 ? 1.5 : 1.2, .7);
+      else if (second === 1 && left !== null && open) play('derby');
+      second = tick;
+    }
+    if (derbyBar.hidden) return first;
+    timerRing(derbyClock, left ?? call!, left === null ? CALL : LASTS);
+    // The first three and me, those without a catch at nought.
+    const all = [...list, ...[...racers().keys()].filter(key => !list.some(e => e.key === key)).map(key => ({ key, points: 0 }))];
+    const shown = all.slice(0, 4);
+    if (!shown.some(({ key }) => key === me)) shown[3] = all.find(({ key }) => key === me)!;
+    const text = left === null ? '' : shown.map(({ key, points }) => `${key} ${points} ${faceOf(key).name}`).join('/');
+    if (derbyList.dataset.shown !== text) {
+      derbyList.dataset.shown = text;
+      derbyList.replaceChildren(...(left === null ? [icon('crown')] : shown.map(({ key, points }) => {
+        const racer = el('span', key === me ? 'haul-racer me' : 'haul-racer');
+        if (key === first) racer.append(icon('crown'));
+        racer.append(el('i', '', key === me ? 'You' : faceOf(key).name), el('b', '', String(points)));
+        return racer;
+      })));
+    }
+    return first;
   }
   function timerRing(node: HTMLElement, left: number, max: number) {
     label(node, String(Math.ceil(left)));
@@ -1171,6 +1261,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const clapping = fans.size > 0 && now - fansAt < 4000;
     if (clapping) label(cheers, `♥ ${[...fans].map(key => faceOf(key).name).join(', ')} ${fans.size > 1 ? 'cheer' : 'cheers'}!`);
     if (cheers.hidden === clapping) cheers.hidden = !clapping;
+    crowned = derby();
     if (run) { swim(age()); return; }
     const busy = !!cast || towing || !!guardian && !!atlas.sea;
     horn.hidden = busy || !!fuss;
@@ -1310,6 +1401,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     for (const [key, f] of others) if (gulping(f, age() / 1000)) calls.push(`${faceOf(key).name} · something bigger swallowed the catch`);
     if (news) calls.push(`${news.name} · Fireworks!`);
+    if (!derbyBar.hidden && !derbyList.firstElementChild?.matches('.haul-racer')) calls.push('Derby!');
     if (!busy && (answering || remaining > HORN_MS / 2)) {
       const mine = { honk: honked };
       const flock = [mine, ...others.values()];
@@ -1408,15 +1500,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
-      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now) })),
+      boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
-      fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET,
+      fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden,
     }, now);
     raf = requestAnimationFrame(loop);
   }
   const timer = setInterval(() => {
     settle();
+    judge();
     if (collect(s, Date.now(), odds.nets)) save();
     send();
   }, 250);
@@ -1444,6 +1537,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // Whether I have a mug, the mugs in the scene (null without one), and how often the kettle was started here.
     __daveHaulCocoa: () => ({ settled, mugs: view?.mugs() ?? null, kettles }),
     __daveHaulAmbience: () => ambience,
+    // The standings of the derby, whose heads the scene has the crown over (null without one) and my cups.
+    __daveHaulDerby: () => ({ list: judge().list.map(({ key, points }) => [names.get(key), points]), crowns: view?.crowns().map(key => faceOf(key).name) ?? null, cups }),
     // The shows I know of, how many bursts the scene has open (null without one) and how many bangs were heard here.
     __daveHaulShow: () => ({ shows: shows.map(({ name, at, of }) => ({ name, at, of })), open: view?.show() ?? null, booms }),
     __daveHaulDucks: () => view?.ducks() ?? null,

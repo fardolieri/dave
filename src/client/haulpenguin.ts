@@ -194,10 +194,23 @@ export function penguin(look: number, tint: number) {
     const mesh = flipper.finish();
     return mesh;
   });
-  group.add(body.finish(), ...flippers);
-  return { group, flippers, look };
+  const figureMesh = body.finish();
+  group.add(figureMesh, ...flippers);
+  figureMesh.geometry.computeBoundingBox();
+  // `top`: how high the hat reaches.
+  return { group, flippers, look, top: figureMesh.geometry.boundingBox!.max.y };
 }
 export type Penguin = ReturnType<typeof penguin>;
+
+// The crown that hangs over whoever leads the derby or won the last one, whatever is on their head already.
+export function prizeCrown() {
+  const m = model(1, true);
+  crown(m);
+  const mesh = m.finish();
+  // Built where a crowned head wears it. Here it turns about itself.
+  mesh.geometry.translate(0, -1.03, 0);
+  return mesh;
+}
 
 // A deckhand in a bobble hat.
 export function deckhand(cap: number) {

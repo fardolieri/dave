@@ -3,7 +3,7 @@
 export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
-  rocket: 1.15, firework: 1.5, willow: 2.4,
+  rocket: 1.15, firework: 1.5, willow: 2.4, derby: 1.5, cup: 1.9,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -85,6 +85,10 @@ export function makeHaulSound(sound: HaulSound) {
     ring(at, hz * 2.003, 0.24, gain * 0.36, pan);
     ring(at, hz * 4.12, 0.084, gain * 0.22, -pan);
     ring(at + 0.009, hz * 0.998, 0.43, gain * 0.27, -pan);
+  }
+  // A small bugle: its overtones die away before the note does.
+  function bugle(at: number, hz: number, seconds: number, gain: number, pan = 0) {
+    [1, .8, .62, .4, .22].forEach((part, i) => ring(at, hz * (i + 1), seconds * (1.7 - .22 * i), gain * part, pan * (i % 2 ? -1 : 1)));
   }
   function bell(at: number, hz: number, gain: number) {
     ring(at, hz, 0.75, gain, -0.13);
@@ -171,6 +175,18 @@ export function makeHaulSound(sound: HaulSound) {
       }
       break;
     // The harbour between casts. Each is played far quieter than a cue (haul.ts).
+    case 'derby':
+      // To your rods.
+      ([[0, 392], [.12, 523], [.24, 659], [.36, 784], [.62, 659], [.74, 784]] as const).forEach(([at, hz], i) =>
+        bugle(at, hz, i === 5 ? .44 : i === 3 ? .16 : .08, .062, i % 2 ? .2 : -.2));
+      break;
+    case 'cup':
+      ([[0, 523], [.14, 523], [.28, 523], [.42, 698], [.7, 523], [.84, 698]] as const).forEach(([at, hz], i) =>
+        bugle(at, hz, i === 5 ? .62 : .1, .058, i % 2 ? .2 : -.2));
+      bugle(.84, 880, .6, .035, .25);
+      bell(.86, 1397, .07);
+      bell(1.02, 2093, .045);
+      break;
     case 'wash':
       // A swell lifts the hull, breaks along it and runs out as foam.
       rush(0, 2.7, .03, .16, 2.2, .45, -.15);
