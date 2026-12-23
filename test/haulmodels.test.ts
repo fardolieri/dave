@@ -6,6 +6,7 @@ import { duckBoat, skywhale, specimen } from '../src/client/haulmodels';
 import { drifter, gift } from '../src/client/hauldrift';
 import { DRIFTERS } from '../src/core/hauldrift';
 import { cow } from '../src/client/haulnado';
+import { chick } from '../src/client/haulchick';
 import { deckhand, penguin } from '../src/client/haulpenguin';
 
 // A model is code, and a slip in it shows as a black face, a corner gone missing or a fish the size of the harbour. No
@@ -75,6 +76,29 @@ it('everybody who drifts by can be drawn, and whatever they toss', () => {
   });
   check('cow', cow(), 4000, 3);
 }, 60000);
+
+it('the chick can be drawn at every age: an egg with a crack for each catch, then a bird with half of it on its head, then without', () => {
+  const { group, show } = chick(0x35b8ff), calm = { ate: Infinity, sun: 1, still: false, turn: 0 };
+  const draws = () => { let n = 0; group.traverseVisible(o => { n += Number(o instanceof T.Mesh); }); return n; };
+  const seen = [0, 1, 2, 3, 24, 25, 9999].map(fed => {
+    show({ fed }, 5, calm);
+    check(`fed ${fed}`, group, 6500, 4);
+    // Whatever it wore before is gone, and what is not to be seen is not drawn.
+    expect(draws(), `fed ${fed}: draws`).toBeLessThanOrEqual(5);
+    return draws();
+  });
+  expect(seen).toEqual([2, 2, 2, 5, 5, 4, 4]);
+});
+
+it('an egg that has just been fed for the third time shakes for a moment before the chick is out, and with reduced motion it is out at once', () => {
+  const egg = (ate: number, still = false) => {
+    const c = chick(0x35b8ff);
+    c.show({ fed: 3 }, 5, { ate, sun: 1, still, turn: 0 });
+    return c.egg;
+  };
+  expect([.2, 1, 1.2, 3, Infinity].map(ate => egg(ate))).toEqual([true, true, false, false, false]);
+  expect(egg(.2, true)).toBe(false);
+});
 
 it('a catch that comes up again is not built again, and each has a body of its own to paint and bend', () => {
   const first = specimen(1), again = specimen(1);

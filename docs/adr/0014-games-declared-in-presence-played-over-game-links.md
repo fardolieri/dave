@@ -165,3 +165,9 @@ grabs their own fish out of it, so a friend's quick hands take nothing away, and
 For its twenty seconds the big button grabs instead of casting, which a key and an app without the 3D view can do as well,
 and a finger takes whatever it goes over. A fish that was on the line already keeps every tap. All of it together is worth
 between one and three won derbies.
+
+**The chick (2026-12-23).** Every boat tows an egg in a swim ring. The third catch hatches it, every one after that is a bite
+for it, and it can be petted (`src/core/haulchick.ts`). It earns nothing. A boat sends two numbers, how many catches it was
+there for and when it was last petted by the Room's clock, and every app draws its age, its hops, its hearts and its nap at
+night from those. The first is kept under a key of its own, `haulChick`, and outlives the day, so it is there again tomorrow.
+Everybody starts with an egg, whatever they have caught before. Petting is a button laid over it, as for the drifters.

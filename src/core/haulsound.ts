@@ -6,6 +6,7 @@ const lengths = {
   rocket: 1.15, firework: 1.5, willow: 2.4, derby: 1.5, cup: 1.9,
   meow: .85, baa: .9, toot: .8, ribbit: .5, clatter: 1.3,
   twister: 3.4, snatch: .26, moo: 1.3,
+  peep: .42, hatch: 2,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -172,6 +173,21 @@ export function makeHaulSound(sound: HaulSound) {
       break;
     case 'moo':
       call(0, 1.25, .085, f => 132 + 44 * Math.sin(Math.PI * Math.min(1, f * 1.3)) - 26 * f, f => 330 + 420 * Math.sin(Math.PI * Math.min(1, f * 1.5)));
+      break;
+    case 'peep':
+      ring(0, 2150, .11, .15, -.1, 3300);
+      ring(0, 4300, .07, .03, -.1, 6600);
+      ring(.13, 3250, .22, .16, .1, 2250);
+      ring(.13, 6500, .1, .03, .1, 4500);
+      break;
+    case 'hatch':
+      // It taps from inside, cracks (core/haulchick.ts, `OUT`), and says hello.
+      [.12, .3, .62, .74, .94].forEach((at, i) => { mallet(at, 1050 + 130 * i, .05 + .012 * i, i % 2 ? .2 : -.2); rush(at, .03, .9, .5, .2, .1); });
+      rush(1.1, .16, .85, .3, .4, .05);
+      mallet(1.1, 720, .1);
+      ring(1.3, 2050, .12, .13, -.1, 3200);
+      ring(1.44, 3150, .2, .14, .1, 2300);
+      ring(1.7, 2300, .11, .1, .1, 3400);
       break;
     case 'jackpot':
       // Ratchet up through the count, then resolve into a low impact and a wide bell chord.

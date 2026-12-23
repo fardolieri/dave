@@ -4,6 +4,7 @@ import { atlasFish, FIRST, SEAS, TITANS } from './haulatlas';
 import { validDive, type Diver } from './hauldive';
 import type { Entry } from './haulderby';
 import { isPile, type Pile } from './hauldrift';
+import { isChick, type Chick } from './haulchick';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -375,6 +376,8 @@ export type BoatFrame = {
   derby?: Entry; cups?: number;
   // What its skipper has on their head, over the hat (core/hauldrift.ts).
   pile?: Pile;
+  // The chick it tows along (core/haulchick.ts).
+  chick?: Chick;
   // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
   sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
@@ -424,6 +427,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (f.derby !== undefined && !(f.derby && between(f.derby.n, 1, 999999) && between(f.derby.points, 1, 9999) && between(f.derby.at, 0, Number.MAX_SAFE_INTEGER))) delete f.derby;
   if (!between(f.cups, 0, 9999)) delete f.cups;
   if (!isPile(f.pile)) delete f.pile;
+  if (!isChick(f.chick)) delete f.chick;
   if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
     && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.

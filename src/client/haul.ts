@@ -8,6 +8,7 @@ import { CHARMS, dayOf, dealAgain, due, hear, hearts as heartsOf, HOME, KEEPSAKE
 import { CALL, derbyAt, LASTS, points, score as scored, scoreboard, type Entry } from '../core/haulderby';
 import { DRIFTERS, drifterAt, FALL, FLIGHT, FULL, pilewatch, toppled, toss, type Pile } from '../core/hauldrift';
 import { climb } from '../core/haulfeel';
+import { HATCH, isEgg } from '../core/haulchick';
 import { COW, flyers, GOLD, loot, type Flyer } from '../core/haulnado';
 import { sailor } from '../core/haulsave';
 import { aloft, BOAT, CROSSING, nightfall, over, RISE, skywatch, VOYAGE, WHOLE_ATLAS, type Show } from '../core/haulshow';
@@ -182,6 +183,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Whoever is drifting by, for a finger or a key to poke. The scene shows them; without one they are an icon here.
   const poke = button('haul-poke', '', () => {});
   poke.hidden = true;
+  // The same over my chick, to stroke it. It is there with a scene only.
+  const pet = button('haul-pet', '', () => {});
+  pet.hidden = true;
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
   const omen = el('div', 'haul-omen');
@@ -263,7 +267,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // What the fishnado has brought so far, big enough to be seen past the fish.
   const spoils = el('strong', 'haul-spoils');
   spoils.hidden = true;
-  root.append(canvas, spoils, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
+  root.append(canvas, spoils, pet, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -367,7 +371,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       rank: standing(s.landed).rank || undefined,
       gulped: cast?.gulped,
       show: shows.filter(show => show.key === me).map(({ at, of }) => ({ at, of })).at(-1),
-      derby: race ?? undefined, cups, pile: pile ?? undefined,
+      derby: race ?? undefined, cups, pile: pile ?? undefined, chick: { fed, pet: stroked },
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       caught,
@@ -442,12 +446,45 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     poke.classList.toggle('unknown', !pile);
     const { kind, across, n } = drifter!, { name, icon } = DRIFTERS[kind]!;
     if (poke.getAttribute('aria-label') !== name) { poke.setAttribute('aria-label', name); label(poke, view ? '' : icon); }
-    // In steps, so that it is laid out a few times a second and not in every picture.
-    const step = (px: number) => 4 * Math.round(px / 4);
-    const size = spot ? step(Math.max(56, 2 * spot.r)) : 56;
-    const x = spot ? spot.x : (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y = spot ? spot.y : .55 * canvas.clientHeight;
-    poke.style.width = poke.style.height = `${size}px`;
-    poke.style.translate = `${step(x - size / 2)}px ${step(y - size / 2)}px`;
+    lay(poke, spot ?? { x: (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y: .55 * canvas.clientHeight, r: 0 });
+  }
+  // In steps, so that it is laid out a few times a second and not in every picture.
+  function lay(node: HTMLElement, { x, y, r }: { x: number; y: number; r: number }) {
+    const step = (px: number) => 4 * Math.round(px / 4), size = step(Math.max(56, 2 * r));
+    node.style.width = node.style.height = `${size}px`;
+    node.style.translate = `${step(x - size / 2)}px ${step(y - size / 2)}px`;
+  }
+  // The chick in tow (core/haulchick.ts): the catches it was there for, when I last stroked it by the room's clock and by
+  // my own, and when whose egg hatched.
+  let fed = local.read('haulChick'), stroked: number | undefined, strokedAt = -Infinity;
+  const hatched = new Map<string, number>();
+  function feed() {
+    local.set('haulChick', String(fed = Math.min(9999, fed + 1)));
+    if (fed !== HATCH) return;
+    hatched.set(me, performance.now());
+    play('hatch');
+  }
+  pet.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    if (performance.now() - strokedAt < 450) return;
+    strokedAt = performance.now();
+    stroked = Math.round(age());
+    // One still in its egg answers from inside.
+    play('peep', isEgg(fed) ? .8 : .94 + .14 * Math.random(), isEgg(fed) ? .3 : .8);
+    buzz(12);
+    send();
+  };
+  // Not while a tap or a finger is meant for something else.
+  function nestle() {
+    const spot = view?.nest() ?? null, shown = !!spot && !run && !page && gale === null && !fighting();
+    if (!shown && document.activeElement === pet) host.focus({ preventScroll: true });
+    if (pet.hidden === shown) pet.hidden = !shown;
+    if (!shown) return;
+    const name = isEgg(fed) ? 'Pet the egg' : 'Pet the chick';
+    if (pet.getAttribute('aria-label') !== name) pet.setAttribute('aria-label', name);
+    // From when it hatches to its next bite a ring says that it can be stroked, until it was.
+    pet.classList.toggle('unknown', fed === HATCH && stroked === undefined);
+    lay(pet, spot);
   }
   // The fishnado (core/haulnado.ts): how long it has blown, which one of them it is, what I have grabbed out of it and
   // what that was worth.
@@ -540,6 +577,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       save();
       if (page === 'Voyage') open(page);
     }
+    if (before?.chick && isEgg(before.chick.fed) && f.chick && !isEgg(f.chick.fed)) hatched.set(key, performance.now());
     catches.report(key, f, performance.now());
     if (f.show) celebrate(key, f.show);
     // A friend cheers the fish I just landed: once each, however often the link repeats it.
@@ -650,6 +688,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pin = prize.id;
     landing++;
     fans.clear();
+    feed();
     freshCatch = fresh;
     if (fresh) {
       discoveries.add(prize.id);
@@ -691,7 +730,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       details.append(icon('coin'), '+' + coin(pay), el('span', 'haul-sr', 'coins'));
       play(depthOf(prize.id) === 5 ? 'crew' : fresh || record ? 'discovery' : 'catch');
     }
-    buzz(promoted ? [35, 40, 35, 40, 35, 40, 160] : jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
+    // The one that hatches the chick is felt as the taps from inside.
+    buzz(fed === HATCH ? [15, 180, 15, 320, 40] : promoted ? [35, 40, 35, 40, 35, 40, 160] : jackpot(prize) ? [35, 40, 35, 40, 120] : 30);
     if (!wreck && streak >= 2) {
       details.append(icon('flame'), String(streak), el('span', 'haul-sr', 'catches in a row'));
       if (!still) ran.animate([{ scale: 1.45 }, { scale: 1 }], { duration: 420, easing: 'ease-out' });
@@ -1567,6 +1607,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
     }
+    for (const key of [me, ...others.keys()]) if (now - (hatched.get(key) ?? -Infinity) < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Hatched!`);
     label(friend, calls.join(' / '));
   }
 
@@ -1677,6 +1718,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     giggles(age() / 1000);
     pass(age() / 1000);
     storm();
+    nestle();
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
@@ -1729,6 +1771,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulDucks: () => view?.ducks() ?? null,
     // What is on my head, and what the scene has on everybody's (null without one), mine first.
     __daveHaulPiles: () => ({ mine: pile?.on ?? [], seen: view?.piles() ?? null }),
+    // How much my chick was fed (or shall have been), when it was last stroked, and what the scene has in tow behind each
+    // boat (null without one), mine first.
+    __daveHaulChick: (n?: number) => {
+      if (n !== undefined) fed = n;
+      return { fed, stroked, seen: view?.chicks() ?? null };
+    },
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
     // grabbed out of it, what it was worth, and where on the canvas the rest is (null without a scene).
     __daveHaulNado: (ms?: number) => {

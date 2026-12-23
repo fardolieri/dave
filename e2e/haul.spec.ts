@@ -5,6 +5,7 @@ import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
 import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
 import { FALL, FLIGHT, FULL } from '../src/core/hauldrift';
+import { HATCH, LOVE } from '../src/core/haulchick';
 import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 
@@ -1621,4 +1622,84 @@ test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts s
   await expect(tile(b).locator('.haul-poke')).toBeHidden();
   if (webgl) await expect.poll(async () => (await piles(a)).seen![1]).toEqual([1]);
   await Promise.all([shot(a, 'kept'), shot(b, 'kept-phone')]);
+});
+
+test('HAUL: the egg every boat has in tow hatches on the third catch on both screens, can be petted, and is still there next time', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  const age = (seconds: number) => Promise.all([a, b].map(f => f.page.evaluate(ms =>
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), Math.round(seconds * 1000))));
+  type Chicks = { fed: number; stroked?: number; seen: { fed: number; egg: boolean; loved: boolean; napping: boolean }[] | null };
+  const chicks = (f: Friend, n?: number) => f.page.evaluate(n => (window as unknown as { __daveHaulChick: (n?: number) => Chicks }).__daveHaulChick(n), n);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const webgl = (await chicks(a)).seen !== null && (await chicks(b)).seen !== null;
+  // Nothing else comes up while she fishes.
+  for (const f of [a, b]) await tide(f, 10000);
+  expect((await chicks(a)).fed).toBe(0);
+  await chicks(a, HATCH - 1);
+  if (webgl) {
+    for (const [f, fed] of [[a, [2, 0]], [b, [0, 2]]] as const) {
+      await expect.poll(async () => (await chicks(f)).seen).toEqual(fed.map(fed => ({ fed, egg: true, loved: false, napping: false })));
+      await expect(button(f, 'Pet the egg')).toBeVisible();
+    }
+    await Promise.all([shot(a, 'egg'), shot(b, 'egg-phone')]);
+  }
+  // Alice fishes until she has one aboard. With a fish on the line every tap is the reel's.
+  const covered = await a.page.evaluate(() => new Promise<number>(resolve => {
+    const fed = () => (window as unknown as { __daveHaulChick: () => { fed: number } }).__daveHaulChick().fed;
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!, pet = document.querySelector<HTMLButtonElement>('.haul-pet')!;
+    let covered = 0;
+    function turn() {
+      if (fed() > 2) { resolve(covered); return; }
+      if (action.textContent === 'Cast') action.click();
+      if (action.textContent === 'Reel' && document.querySelector('.haul-gauge.in-zone')) {
+        covered += Number(!pet.hidden);
+        action.click();
+      }
+      requestAnimationFrame(turn);
+    }
+    turn();
+  }));
+  expect(covered).toBe(0);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Hatched!' })).toHaveCount(1);
+  expect(await a.page.evaluate(() => localStorage.getItem('dave.haulChick'))).toBe('3');
+  if (webgl) {
+    // By day, however long she took. The clock stands from here on, so the hearts are up for as long as anybody looks.
+    await age(20);
+    await expect.poll(async () => (await chicks(a)).seen).toEqual([{ fed: 3, egg: false, loved: false, napping: false }, { fed: 0, egg: true, loved: false, napping: false }]);
+    await expect.poll(async () => (await chicks(b)).seen).toEqual([{ fed: 0, egg: true, loved: false, napping: false }, { fed: 3, egg: false, loved: false, napping: false }]);
+    await expect(button(a, 'Pet the chick')).toHaveClass(/unknown/);
+    await button(a, 'Pet the chick').click();
+    await expect(button(a, 'Pet the chick')).not.toHaveClass(/unknown/);
+    expect((await chicks(a)).stroked).toBe(20000);
+    await age(20.8);
+    for (const [f, i] of [[a, 0], [b, 1]] as const) await expect.poll(async () => (await chicks(f)).seen!.map(c => c.loved)).toEqual([0, 1].map(n => n === i));
+    await Promise.all([shot(a, 'petted'), shot(b, 'petted-phone')]);
+    await age(20 + LOVE + 1);
+    for (const f of [a, b]) await expect.poll(async () => (await chicks(f)).seen!.some(c => c.loved)).toBe(false);
+    // Bob's is an egg still, and a finger does for it too.
+    await button(b, 'Pet the egg').tap();
+    await expect.poll(async () => (await chicks(a)).seen![1]!.loved).toBe(true);
+    // At night the one that is out of its egg naps.
+    await age(130);
+    for (const [f, i] of [[a, 0], [b, 1]] as const) await expect.poll(async () => (await chicks(f)).seen!.map(c => c.napping)).toEqual([0, 1].map(n => n === i));
+    await Promise.all([shot(a, 'nap'), shot(b, 'nap-phone')]);
+    // After a click the space bar is the reel's again. That was long after the catch, so the line may go out.
+    await button(a, 'Pet the chick').click();
+    await a.page.keyboard.press('Space');
+    await expect(button(a, 'Cast')).toBeHidden();
+  }
+  // It waits for whoever leaves.
+  await button(a, 'Leave game').click();
+  await a.page.getByRole('button', { name: 'Play HAUL' }).or(tile(a)).first().click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  expect((await chicks(a)).fed).toBe(HATCH);
 });

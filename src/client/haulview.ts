@@ -13,6 +13,7 @@ import { fireworks, type Aloft } from './haulfireworks';
 import { drifter, gift, prepare, prepared, TALL } from './hauldrift';
 import { splash } from './haultug';
 import { fishnado, type Spot } from './haulnado';
+import { chick } from './haulchick';
 import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
@@ -49,6 +50,7 @@ function dispose(root: T.Object3D) {
     } else if (o instanceof T.Line || o instanceof T.Mesh) {
       o.geometry.dispose();
       o.material.dispose();
+      if (o instanceof T.InstancedMesh) o.dispose();
     }
   });
 }
@@ -224,6 +226,8 @@ function launch(v: Vessel, mine: boolean) {
     breach: undefined as ReturnType<typeof breaching> | undefined,
     pillar: undefined as ReturnType<typeof pillar> | undefined,
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
+    // The chick in tow (haulchick.ts), what it had been fed when it was last drawn, and when that grew.
+    chick: undefined as { model: ReturnType<typeof chick>; rope: T.Line; fed: number; ate: number } | undefined,
     catch: undefined as ReturnType<typeof landing> | undefined };
 }
 
@@ -314,6 +318,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let guest: { n: number; group: T.Group; body: T.Mesh; foam?: T.Mesh } | undefined;
   // Where on the canvas whoever drifts by is, in its CSS pixels, for a finger to find.
   let spot: { x: number; y: number; r: number } | null = null;
+  // And where my chick is.
+  let nest = null as { x: number; y: number; r: number } | null;
   let width = 0, height = 0, last = 0, slow = 0, lite = software;
   // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
   function drift(view: Picture, w: number, h: number, scale: number) {
@@ -390,6 +396,38 @@ export function harbour(canvas: HTMLCanvasElement) {
     const high = fall >= 0 ? 0 : y - obj.skipper.top + .03;
     obj.high = reduced ? high : obj.high + (high - obj.high) * Math.min(1, dt / 160);
   }
+  // How far off something is, straight ahead.
+  const away = (at: T.Vector3) => -at.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  // The chick bobs along on a short rope, on the near side of its boat, where it can be seen on any screen.
+  function tow(obj: ReturnType<typeof launch>, v: Vessel, t: number, now: number, at: { x: number; z: number; size: number; dir: number; wide: number }) {
+    if (!v.chick) { if (obj.chick) { dispose(obj.chick.model.group); dispose(obj.chick.rope); obj.chick = undefined; } return; }
+    const { fed } = v.chick;
+    if (!obj.chick) {
+      const rope = new T.Line(new T.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => new T.Vector3())), new T.LineBasicMaterial({ color: 0xfff1d6 }));
+      rope.frustumCulled = false;
+      obj.chick = { model: chick(threeColourOf(v.key).getHex()), rope, fed, ate: -Infinity };
+      obj.group.add(obj.chick.model.group, rope);
+      // The hearts have a shader of their own, and the first of them may come with a fish on the line.
+      renderer.compile(obj.chick.model.group, camera, scene);
+    }
+    const c = obj.chick, { group } = c.model;
+    if (fed !== c.fed) { c.ate = fed > c.fed ? now : -Infinity; c.fed = fed; }
+    const { x, z, size, dir, wide } = at, sway = reduced ? 0 : 1;
+    group.position.set(x + dir * size * (-1.28 + sway * .09 * Math.sin(t * .8)), sway * .05 * Math.sin(t * 2.3 + 1), z + size * (1.42 + sway * .06 * Math.sin(t * 1.1)));
+    // A big boat on a narrow picture reaches past its edge. The chick stays in it, closer to the side of the hull.
+    const edge = Math.tan(camera.fov * Math.PI / 360) * wide * away(group.position) - .66 * size;
+    group.position.x = T.MathUtils.clamp(group.position.x, -edge, edge);
+    group.scale.setScalar(size);
+    group.rotation.set(sway * .05 * Math.sin(t * 1.9), 0, sway * .06 * Math.sin(t * 2.3));
+    // It faces whoever watches, with a glance at its boat.
+    c.model.show(v.chick, t, { ate: (now - c.ate) / 1000, sun: sunAt(t), still: reduced, turn: -Math.PI / 2 + dir * .3 + obj.spin });
+    const from = obj.hull.localToWorld(new T.Vector3(-1.15, .42, .1)), to = group.position, line = c.rope.geometry.getAttribute('position');
+    for (let i = 0; i < line.count; i++) {
+      const f = i / (line.count - 1);
+      line.setXYZ(i, from.x + (to.x - from.x) * f, from.y + (to.y + .12 * size - from.y) * f - .3 * size * f * (1 - f), from.z + (to.z - .3 * size - from.z) * f);
+    }
+    line.needsUpdate = true;
+  }
   function draw(view: Picture, now: number) {
     const dt = now - last;
     // With no GPU the readback alone can stall input on both players' screens. Keep the meter in the DOM,
@@ -462,6 +500,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       dispose(obj.group); fleet.delete(key);
     }
     for (const wake of sea.wakes) wake.z = 0;
+    nest = null;
     drift(view, w, h, scale);
     airborne = twister.draw(view.tank ? null : view.nado, { camera, w, h, size: scale, still: reduced, got: view.got,
       idle: !tug.on && !view.boats[0]!.pulling && view.prize < 0 });
@@ -537,6 +576,14 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.foam.position.set(mesh.position.x, .1, mesh.position.z);
         obj.foam.rotation.y = mesh.rotation.y;
         obj.foam.scale.setScalar(size * (1 - height) * (1 + .1 * Math.sin(phase * 6)));
+      }
+      tow(obj, v, t, now, { x, z, size, dir: right ? -1 : 1, wide: w / h });
+      if (mine && obj.chick && group.visible) {
+        const at = obj.chick.model.group.position.clone();
+        at.y += .5 * size;
+        const far = away(at);
+        at.project(camera);
+        nest = { x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: size * .7 * h / (2 * Math.tan(camera.fov * Math.PI / 360) * far) };
       }
       if (obj.catch?.lift !== lift) {
         if (obj.catch) dispose(obj.catch.group);
@@ -782,6 +829,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   function buddies() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.buddy ? [o.buddy.id] : []);
   }
+  // What each boat has in tow, mine first: how much it was fed, whether it is still an egg, has hearts, or naps.
+  function chicks() {
+    return [...fleet.values()].flatMap(o => o.group.visible && o.chick ? [{ fed: o.chick.fed, egg: o.chick.model.egg, loved: o.chick.model.loved, napping: o.chick.model.napping }] : []);
+  }
   function storm() {
     return weather;
   }
@@ -818,5 +869,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, airborne: () => airborne, catches, buddies, ducks, outfits, runs, crowns, piles, spot: () => spot, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

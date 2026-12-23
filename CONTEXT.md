@@ -162,6 +162,10 @@ _Avoid_: Visitor, NPC, hat (that is part of an outfit)
 A twister that now and then carries fish, some of them golden, and one cow through everyone's harbour for twenty seconds. Whoever grabs them gets coins. Boats without a line out are spun around.
 _Avoid_: Storm (that is the weather of a wreck or a boss), tornado
 
+**Chick** (in HAUL):
+The baby penguin every boat tows along in a swim ring. It is an egg until the third catch, grows with every catch after that and stays from day to day. It can be petted. It is only for fun: it earns nothing.
+_Avoid_: Companion (that is the sea creature swimming along), pet (as a noun), buddy
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level
