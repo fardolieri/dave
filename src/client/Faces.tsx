@@ -16,14 +16,14 @@ export function Face(props: {
   // can be under the pointer by then, and a card opened acknowledges a new key.
   let item: HTMLLIElement | undefined;
   const name = () => `${props.label.shown}${props.isMe ? ' (you)' : ''}`;
-  const title = () => (props.pending ? 'Connecting…' : [name(), ...props.state ?? [], ...(props.label.known || props.isMe || props.lost ? [] : ['a new key: opening their card acknowledges it']), ...(props.unread ? [`${props.unread} new private message${props.unread === 1 ? '' : 's'}: open the conversation`] : [])].join(', '));
+  const title = () => (props.pending ? 'Connecting…' : [name(), ...props.state ?? [], ...(props.label.known || props.isMe || props.lost ? [] : ['new key']), ...(props.unread ? [`${props.unread} new private message${props.unread === 1 ? '' : 's'}`] : [])].join(', '));
   return (
     <li ref={item} class={['face', { 'in-call': !!props.inCall, lost: !!props.lost, pending: !!props.pending, arrive: !!props.arrive }]} data-me={props.isMe ? '' : undefined} data-conn={props.conn}>
       <button class={['avatar', { pic: !!props.label.picture, speaking: !!props.speaking }]} aria-label={name()} title={title()}
         onClick={(e) => { if (e.detail > 1) return; if (props.unread) props.onUnread(); else if (!props.lost) props.onProfile(item!); }}>{props.label.picture ?? props.label.shown[0]}</button>
       <Show when={!props.label.known && !props.isMe}><b class="newdot" title="new" /></Show>
       {/* Beside the button, whose font is the emoji's with a picture; its label says all of it, and a key does the same */}
-      <Show when={props.unread}><b class="unread" aria-hidden="true" title="New private messages: open the conversation" onClick={(e) => { if (e.detail < 2) props.onUnread(); }}>{props.unread}</b></Show>
+      <Show when={props.unread}><b class="unread" aria-hidden="true" title="New private messages" onClick={(e) => { if (e.detail < 2) props.onUnread(); }}>{props.unread}</b></Show>
     </li>
   );
 }
@@ -80,7 +80,7 @@ export function FaceLine(props: { class: string; label: string; keys: string[]; 
       <ul class="roomfaces" ref={faces} aria-label={props.label}><For each={shown()}>{(key) => props.face(key)}</For></ul>
       <Show when={props.keys.length === 0}>{props.empty}</Show>
       <Show when={over() > 0}>
-        <button class="more" ref={(el) => { more = el; list.anchor(el); }} popovertarget={id} title={`${props.label}: everybody by name`} aria-label={`${over()} more, everybody by name`}>+{over()}</button>
+        <button class="more" ref={(el) => { more = el; list.anchor(el); }} popovertarget={id} title="Show all" aria-label={`${over()} more, show all`}>+{over()}</button>
         <div class="room-menu" id={id} popover="auto" ref={list.menu} onBeforeToggle={(e) => { list.beforeToggle(e); setListed((e as ToggleEvent).newState === 'open'); }} onToggle={list.toggle}>
           <Show when={listed()}>{props.rows(() => more!, list.close)}</Show>
         </div>

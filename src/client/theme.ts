@@ -23,8 +23,8 @@ export const THEME_GROUPS: readonly { label: string; themes: { name: string; lab
   }));
 
 // Each room has its own look, picked from the ⚙ menu (`dave.roomThemes`, by room id); the page wears the look of the room
-// of my call, else of the one on screen. The look picked before rooms had their own (`dave.theme`) becomes the pick of every room there is on the
-// update (adoptOldTheme), so nobody's look changes. A stored name whose file is gone reads as the default look.
+// of my call, else (and always on a phone) of the one on screen. The look picked before rooms had their own (`dave.theme`)
+// becomes the pick of every room there is on the update (adoptOldTheme), so nobody's look changes. A stored name whose file is gone reads as the default look.
 const known = (name: string): string => (name === '' || THEMES.includes(name) ? name : '');
 const stored = local.read('theme');
 let fallback = stored !== null ? known(stored) : '';
@@ -82,7 +82,7 @@ createRoot(() => createEffect(windowFocused, (focused) => { document.documentEle
 let pickedAt: number | null = null;
 let shownRoom: string | null = null;
 
-/** The room of my call, else the one on screen: the page wears its look. */
+/** The room of my call, else, and always on a phone, the one on screen (client/App.tsx): the page wears its look. */
 export function showPageTheme(roomId: string): void {
   shownRoom = roomId;
   const name = untrack(() => themeOf(roomId));

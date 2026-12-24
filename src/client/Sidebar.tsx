@@ -305,7 +305,7 @@ function Profile(props: { person: Identity; me: string; label: (id: Identity) =>
 export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void }) {
   return (
     <header class="private-head ph-no-capture">
-      <button type="button" class="link private-back" onClick={props.onBack} title={`Back to ${props.back}`}><Icon name="arrow-left" /> {props.back}</button>
+      <button type="button" class="chat-back" onClick={props.onBack} title={`Back to ${props.back}`} aria-label={`Back to ${props.back}`}><Icon name="arrow-left" /></button>
       <div class="private-who">
         {/* Keyed by the friend: another conversation starts out not editing, so a nickname typed for one is never saved on another */}
         <Show when={props.friend.publicKey} keyed>{(_key) => <Profile person={props.friend} me={props.me} label={props.label} onRenameSelf={() => {}} onPictureSelf={() => {}} />}</Show>
@@ -314,7 +314,7 @@ export function PrivateHead(props: { friend: Identity; me: string; label: (id: I
         <span class={['here', { on: props.where.length > 0 && !props.blocked }]}>
           {props.blocked ? `Can't write now: ${props.blocked}` : props.where.length ? `In ${props.where.join(', ')}` : 'Your rooms with them are reconnecting'}
         </span>
-        <button type="button" class="link" title="This browser's copy, and if you like, what you wrote from the server" onClick={() => props.onForget()}>Delete conversation</button>
+        <button type="button" class="link" onClick={() => props.onForget()}>Delete conversation</button>
       </p>
     </header>
   );

@@ -263,7 +263,10 @@ test('another room opens with a click, and joins with a second once I left the c
   await expect(box('Other').getByRole('button'), 'its name, and nothing to press by accident').toHaveCount(1);
   await expect(names, 'the call at the top').toHaveText([crowd.room.name, 'Other']);
   await alice.leave();
-  await expect(names, 'out of it, the room I read').toHaveText(['Other', crowd.room.name]);
+  await expect(names, 'out of it, back in the room I left').toHaveText([crowd.room.name, 'Other']);
+  await expect(alice.composer).toHaveAttribute('placeholder', `Message ${crowd.room.name}`);
+  await alice.selectRoom('Other');
+  await expect(names).toHaveText(['Other', crowd.room.name]);
   await expect(box(crowd.room.name).getByRole('button')).toHaveCount(1);
   await alice.join();
   await expect(box('Other')).toHaveClass(/selected/);
@@ -273,6 +276,65 @@ test('another room opens with a click, and joins with a second once I left the c
   const menu = alice.page.locator('#side-menu');
   await expect(menu.locator('.menu-head')).toHaveText('Other');
   await expect(menu.getByRole('button', { name: 'Forget Other' })).toBeVisible();
+});
+
+test('over another room\'s chat in a call there is a way back to the call\'s room, and no line of the chat goes under it', async ({ crowd }) => {
+  const other = { secret: newSecret(), name: 'Other' };
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
+  const { page } = alice;
+  const back = page.getByRole('button', { name: `Back to ${crowd.room.name}` });
+  await alice.selectRoom('Other');
+  await expect(back, 'in no call').toHaveCount(0);
+  await alice.selectRoom(crowd.room.name);
+  await alice.join();
+  await expect(back, 'at the call\'s room').toHaveCount(0);
+  await alice.selectRoom('Other');
+  await expect(back).toBeVisible();
+  const [button, log] = await Promise.all([back, page.locator('.chat .chat-log')].map(async (l) => (await l.boundingBox())!));
+  expect(log!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  // In a short window the lines go beside it: they need the height.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 900, height: 400 });
+  await expect.poll(async () => (await page.locator('.chat .chat-log').boundingBox())!.x).toBeGreaterThanOrEqual(button!.x + button!.width);
+  await page.setViewportSize(size);
+  await back.click();
+  await expect(page.getByPlaceholder(`Message ${crowd.room.name}`)).toBeVisible();
+  await expect(back).toHaveCount(0);
+  expect(await alice.inCall()).toEqual(['Alice']);
+  // By keyboard the focus goes on to the call's controls.
+  await alice.selectRoom('Other');
+  await back.press('Enter');
+  await expect(page.locator('aside.side section.room.top').getByRole('button', { name: 'Mute', exact: true })).toBeFocused();
+  // Out of the call there is nothing to go back to.
+  await alice.selectRoom('Other');
+  await alice.leave();
+  await expect(back).toHaveCount(0);
+});
+
+test('the room I read is no button in the sidebar: no box, no hand, no light under the pointer, no ring at the next key; another room, and my call\'s behind another chat, are', async ({ crowd }) => {
+  const other = { secret: newSecret(), name: 'Other' };
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
+  const { page } = alice;
+  const room = (name: string) => page.locator('aside.side section.room', { has: page.locator('.room-title', { hasText: name }) });
+  const name = (of: string) => room(of).locator('button.room-name');
+  const shade = (of: string) => room(of).evaluate((el) => getComputedStyle(el).backgroundImage);
+  await alice.selectRoom('Other');
+  await name('Other').click(); // the focus is on it, as after the click that opened it
+  await page.keyboard.press('Shift');
+  await expect(room('Other')).toHaveCSS('outline-style', 'none');
+  await expect(name('Other')).toHaveCSS('cursor', 'default');
+  expect(await shade('Other'), 'under the pointer').toBe('none');
+  await page.mouse.move(700, 300);
+  expect(await shade('Other'), 'with the pointer away').toBe('none');
+  const rest = await shade(crowd.room.name);
+  await name(crowd.room.name).hover();
+  await expect(name(crowd.room.name)).toHaveCSS('cursor', 'pointer');
+  await expect.poll(() => shade(crowd.room.name)).not.toBe(rest);
+  await alice.join();
+  await alice.selectRoom(crowd.room.name);
+  await expect(name('Other'), 'my call\'s room takes me back to its chat').toHaveCSS('cursor', 'pointer');
+  expect(await shade('Other')).not.toBe('none');
+  await expect(name(crowd.room.name)).toHaveCSS('cursor', 'default');
 });
 
 test('by keyboard: Join hands the focus to the call\'s controls and Leave back to Join; Themes opens on the look the room has', async ({ crowd }) => {

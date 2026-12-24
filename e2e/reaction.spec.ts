@@ -313,6 +313,6 @@ test('ADR 0011: a reaction in a private conversation shows by who put it there, 
   await expect.poll(() => chips(bob, 'just us')).toEqual(['😮 1 mine: You']);
   await react(alice, 'just us', '😮');
   await expect.poll(() => chips(bob, 'just us')).toEqual(['😮 2 mine: You, Alice']);
-  await alice.page.locator('.private-back').click();
+  await alice.page.locator('.private-head .chat-back').click();
   await expect(alice.page.locator('.chat:not(.private) .react-chip')).toHaveCount(0);
 });

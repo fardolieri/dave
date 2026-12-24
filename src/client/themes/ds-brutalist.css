@@ -111,7 +111,7 @@ body { font-size: 13px; }
 :scope:is([data-apart], .chat, .chat-input) { font-size: 13px; } /* the same type on a box or chat of this look inside another page */
 h1 { font-size: 22px; font-weight: 800; text-transform: uppercase; }
 h2, .room-title { font-weight: 800; letter-spacing: .04em; }
-.room:where(:scope).selected .room-head { border-left: 6px solid var(--fg); padding-left: 8px; }
+.room:where(:scope).selected:not(.top) .room-head { border-left: 6px solid var(--fg); padding-left: 8px; }
 /* every box shows its edge; nothing is rounded, not even a face */
 button { border: var(--border-width) solid var(--line); border-radius: 0; background: var(--panel2); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
 button:where(:hover:not(:disabled, .on, .join, .leave, .unblock, .link, .avatar, .room-name, .edit, .chat-older, .emoji-open, .recording)) { background: var(--fg); color: var(--bg); }
@@ -158,11 +158,11 @@ dialog.report, dialog.about { border: 3px solid var(--line); border-radius: 0; }
 /* the phone moves the sidebar's rule to its bottom edge, as the app's own layout does */
 /* the gear button is narrow; the theme's wider padding would push the cog off centre */
 .actions .gear { padding-inline: 0; }
-/* The sidebar's boxes are boxes too: a room square, its edge a rule; ⚙, the small Leave and the menus square as well.
-   A room's box is the root of its own look wherever it sits, so it is named as the root (`:where(:scope)`, no weight),
-   and what in it hangs from the sidebar names the sidebar outside the root (a `:scope` in the selector lets it). */
-:is(.room:where(:scope), .room:where(:scope) > .room-head, :is(.side-head, .side-top) .gear, button.room-leave, .who, .away li, .room-menu[popover], .side-foot[popover], .side-foot > button.link) { border-radius: 0; }
-.room:where(:scope) { box-shadow: inset 0 0 0 var(--border-width) var(--line); }
+/* The sidebar's boxes are boxes too: a room square, its edge a rule; ⚙, the phone's Leave and the menus square as well.
+   A room's box is the root of its own look wherever it sits, so it is named as the root (`:where(:scope)`, no weight). */
+:is(.room:where(:scope), :is(.side-head, .side-top) .gear, :is(.scroll, .private-head) > .chat-back, button.room-leave, .who, .away li, .room-menu[popover], .side-foot[popover], .side-foot > button.link) { border-radius: 0; }
+:is(.scroll, .private-head) > .chat-back { border: var(--border-width) solid var(--line); } /* on the chat's own white, a button by its frame */
+.room:where(:scope):not(.top:has(> .room-head > .here)) { box-shadow: inset 0 0 0 var(--border-width) var(--line); }
 :is(.room-menu, .side-foot)[popover] { border: 3px solid var(--line); box-shadow: var(--shadow-lg); }
 button.room-leave { border: var(--border-width) solid var(--line); background: var(--bad); color: var(--color-text-on-error); text-transform: uppercase; }
 .side-foot > button.link.danger { color: var(--bad); font-weight: 700; }

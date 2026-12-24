@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, newSecret, openRoomMenu, test, pickTheme, pickedTheme, themeNames } from './fixtures';
+import { expect, newSecret, openMenu, openRoomMenu, test, pickTheme, pickedTheme, themeNames } from './fixtures';
 
 // Every look of the theme picker (client/theme.ts), on one app in a lived-in state: a room with a friend in the call and
 // sharing a screen, a few chat lines, an unread count on another room. Each theme is picked the way a friend picks it and
@@ -239,7 +239,7 @@ test('every theme at phone width: the call\'s box and the menu from the top load
   }
 });
 
-test('each room wears its own look, and the page that of my call\'s room, else of the room on screen, kept over a reload', async ({ crowd }) => {
+test('each room wears its own look, and the page that of my call\'s room, else (and always on a phone) of the room on screen, kept over a reload', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   const page = alice.page;
@@ -261,7 +261,18 @@ test('each room wears its own look, and the page that of my call\'s room, else o
   await alice.selectRoom('Room');
   await expect(page.locator('.chat:not(.private)')).toHaveAttribute('data-theme', look!);
   await expect(html).toHaveAttribute('data-theme', next!);
+  expect(await page.locator('.chat-back').evaluate((el) => el.closest('[data-theme]') === document.documentElement), 'the way back to Other over Room\'s chat is the page\'s').toBe(true);
+  // On a phone Room's row and chat are what there is to see: ⚙ and the menu open in its look too.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect(html).toHaveAttribute('data-theme', look!);
+  await expect(page.locator('.topbar'), 'but for the call in the bar: it is Other\'s').toHaveAttribute('data-theme', next!);
+  await page.setViewportSize(wide);
+  await expect(html).toHaveAttribute('data-theme', next!);
   await alice.leave();
+  await expect(alice.composer, 'back in Other').toHaveAttribute('placeholder', 'Message Other');
+  await expect(html).toHaveAttribute('data-theme', next!);
+  await alice.selectRoom('Room');
   await expect(html).toHaveAttribute('data-theme', look!);
   await alice.selectRoom('Other');
   await expect(html).toHaveAttribute('data-theme', next!);
@@ -287,7 +298,7 @@ test('Pastel fog gives each room\'s name a colour of its own, which stays with i
   await expect(page.locator('.rooms.moved')).toHaveCount(0);
   expect(await colours(), 'under the pointer too').toEqual(before);
 });
-test('the ⚙ menu is of the room I read, in the page\'s look, and the cards opened from a room wear that room\'s', async ({ crowd }) => {
+test('the ⚙ menu is in the page\'s look and has the settings of the room I read, but none while my call is in another; a card opened from a room\'s call wears that room\'s look', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   const bob = await crowd.open('Bob', { rooms: [other] });
@@ -299,21 +310,21 @@ test('the ⚙ menu is of the room I read, in the page\'s look, and the cards ope
   await alice.join();
   await expect(page.locator('html')).toHaveAttribute('data-theme', look);
   await alice.selectRoom('Other');
-  await openRoomMenu(page);
+  // Reading Other from Room's call: only what is the app's, nothing of either room.
+  await openMenu(page);
   const menu = page.locator('#side-menu');
-  await expect(menu.locator('.menu-head')).toHaveText('Other');
   await expect(menu).not.toHaveCSS('background-color', defaultPanel);
+  await expect(menu.locator('button.link').first()).toHaveText('New room');
+  await expect(menu.locator('.menu-head, .menu-line')).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: /^(Invite|Overlay|Themes|Clear chat history|Forget .*)$/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Back at the call's room, they are Room's.
+  await page.locator('.chat-back').click();
+  await openRoomMenu(page);
+  await expect(menu.locator('.menu-head')).toHaveText(crowd.room.name);
   await expect(menu.locator('button.link').first()).toHaveText('Invite');
-  await expect(menu.locator('button.link').first()).toBeEnabled();
-  // Its themes card is for Other, and wears a look picked there at once, the page still the call's room's
   await menu.getByRole('button', { name: 'Themes', exact: true }).click();
-  const card = page.locator('.themes:popover-open');
-  await expect(card).toHaveCSS('background-color', defaultPanel);
-  await card.locator(`.theme-choice[data-theme-name="${look}"]`).click();
-  await expect(card).not.toHaveCSS('background-color', defaultPanel);
-  await card.locator('.theme-choice[data-theme-name=""]').click();
-  await expect(card).toHaveCSS('background-color', defaultPanel);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', look);
+  await expect(page.locator('.themes:popover-open')).not.toHaveCSS('background-color', defaultPanel);
   await page.keyboard.press('Escape');
   await expect(page.locator('.themes')).toBeHidden();
   // A profile card from a room's call wears that room's look, one from Online the page's.
@@ -758,6 +769,35 @@ test('the invite panel stands clear of the rows below it, in every theme', async
   }
   const tight = Object.entries(gaps).filter(([, px]) => px < 8);
   expect(tight, 'themes whose invite panel has less than 8px below it, more than a hovered row\'s 4px').toEqual([]);
+});
+
+test('in every look the room open at the top has a box only while another chat is on screen, nothing in it moves with the box, and no ring sticks out of a picture in its call', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, { secret: newSecret(), name: 'Other' }], viewport: DESKTOP });
+  const page = alice.page;
+  await alice.join();
+  await alice.desktopCall.getByRole('button', { name: 'Mute' }).click(); // no glow of who talks
+  const top = page.locator('aside.side section.room.top');
+  await expect(top.locator('li.prow .avatar.speaking')).toHaveCount(0);
+  const drawn = () => top.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el.querySelector('.room-title')!);
+    const at = (r: DOMRect) => [r.x, r.y].map(Math.round).join();
+    const s = getComputedStyle(el);
+    const ring = getComputedStyle(el.querySelector('li.prow .avatar')!).boxShadow;
+    return { ring: ring === 'none' || ring.includes('inset') ? 'inside' : ring, box: s.backgroundImage !== 'none' || s.boxShadow !== 'none', at: `name ${at(text.getBoundingClientRect())}, Leave ${at(el.querySelector('button.leave')!.getBoundingClientRect())}` };
+  });
+  for (const look of await themeNames(page)) {
+    await pickTheme(page, look);
+    const read = await drawn();
+    await alice.selectRoom('Other');
+    await expect(top.locator('button.room-name')).not.toHaveClass(/here/);
+    const behind = await drawn();
+    await top.locator('button.room-name').click();
+    await expect(top.locator('button.room-name')).toHaveClass(/here/);
+    expect.soft({ read: read.box, behind: behind.box }, look || 'default').toEqual({ read: false, behind: true });
+    expect.soft(behind.at, look || 'default').toBe(read.at);
+    expect.soft(read.ring, look || 'default').toBe('inside');
+  }
 });
 
 // Nov 2026, the owner in tf-campfire: a text of many lines turned the composer into an oval. The looks that make the

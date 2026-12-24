@@ -77,7 +77,7 @@ const NEXT_PX = 20;
 const MORE_PX = 28;
 
 /**
- * How many of a call's faces the phone's row shows, up to `most`, a +3 for the rest counted as one: a wide Unmute, a
+ * How many of a call's faces the phone's row, or its bar, shows, up to `most`, a +3 for the rest counted as one: a wide Unmute, a
  * narrow phone or a look with large letters takes from the faces, which the +3 stands in for, before it takes the room's name.
  */
 export function rowFaces(most: number) {
@@ -92,10 +92,11 @@ export function rowFaces(most: number) {
     if (!row.clientWidth) return;
     const css = getComputedStyle(row);
     const gap = parseFloat(css.columnGap) || 0;
-    const fold = row.querySelector<HTMLElement>('.strip-fold')?.getBoundingClientRect().width ?? 0;
-    // Between the row's own padding: the name, the arrow, and the faces with the 4px they keep on both sides
+    const arrow = row.querySelector<HTMLElement>('.strip-fold');
+    const fold = arrow ? arrow.getBoundingClientRect().width + gap : 0;
+    // Between the row's own padding: the name, the arrow if it has one, and the faces with the 4px they keep on both sides
     own = Math.min(NAME_PX, name.scrollWidth);
-    setRoom(row.clientWidth - parseFloat(css.paddingLeft) - own - fold - 2 * gap - 8);
+    setRoom(row.clientWidth - parseFloat(css.paddingLeft) - own - fold - gap - 8);
   };
   const fit = (px: number) => 1 + Math.floor((px - FIRST_PX) / NEXT_PX);
   return {

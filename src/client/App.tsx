@@ -284,10 +284,11 @@ function Workspace(props: WorkspaceProps) {
   // A profile card opened from a room's lists wears that room's look (`roomId`); from Online or a conversation, the page's.
   const [profile, setProfile] = createSignal<{ publicKey: string; anchor: HTMLElement; roomId?: string } | null>(null);
   // The page wears the look of the room of my call, whatever chat I read, else of the room on screen: the one open at the
-  // top of the desktop's sidebar. Every chat and room row keeps its own look.
+  // top of the desktop's sidebar. On a phone that is always the one on screen; the call in the bar wears its own room's.
+  // Every chat and room row keeps its own look.
   adoptOldTheme(untrack(() => links().map((l) => l.saved.id)));
   // That room's look on the page, again when its look changes in another tab
-  createEffect(() => { const id = stage()?.saved.id; return id ? `${id} ${themeOf(id)}` : ''; }, (key) => { if (key) showPageTheme(key.split(' ')[0]!); });
+  createEffect(() => { const id = (topMenu() ? current() : stage())?.saved.id; return id ? `${id} ${themeOf(id)}` : ''; }, (key) => { if (key) showPageTheme(key.split(' ')[0]!); });
   /** A room's look where it is not the page's, for what wears it apart from the page: its chat, a card opened from it. */
   const lookOf = (roomId: string | undefined) => (roomId !== undefined && lookApart(roomId) ? themeOf(roomId) || 'default' : undefined);
   const chatLook = () => lookOf(current()?.saved.id ?? '');
@@ -463,9 +464,11 @@ function Workspace(props: WorkspaceProps) {
   // Not over an open dialog or popover (Report a problem, a profile card) or a share in fullscreen: those sit above the
   // frame, so a file staged from there would be staged unseen, to go with the next Enter. The cursor says no instead.
   const onTop = (t: EventTarget | null) => t instanceof Element && !!(t.closest('dialog[open], :popover-open') || document.fullscreenElement?.contains(t));
+  /** The room whose call Leave ends, back behind the conversation on screen, if one is. */
+  let leftFor: Link | null = null;
   // Another room put on screen (a click, an invite link) ends the conversation on screen; the room behind it going away
-  // (left, forgotten) does not: another simply takes its place behind.
-  createEffect(() => current(), (now, prev) => { if (prev && now !== prev && untrack(links).includes(prev)) privates.close(); });
+  // (forgotten) does not, nor does Leave: another simply takes its place behind.
+  createEffect(() => current(), (now, prev) => { if (prev && now !== prev && now !== leftFor && untrack(links).includes(prev)) privates.close(); leftFor = null; });
   // Direct messages unfolds for the conversation on screen, online friend or not: its row there is the one highlighted.
   // Unfolded so, it folds again once the conversation closes; one I unfolded myself stays as I left it.
   let dms: HTMLDetailsElement | undefined;
@@ -621,6 +624,15 @@ function Workspace(props: WorkspaceProps) {
     props.onSelect(l.saved.secret);
     setMenuOpen(false);
   };
+  /**
+   * Leave in the desktop's sidebar: whatever room I read meanwhile, I am back in the one I leave, which stays open at the
+   * top. A private conversation stays on screen. On a phone, where the room on screen has its Join right there, Leave
+   * leaves me in it.
+   */
+  const leaveCall = (l: Link) => {
+    if (untrack(current) !== l) { leftFor = l; props.onSelect(l.saved.secret); }
+    l.call.leave();
+  };
   let app: HTMLDivElement | undefined;
   let side: HTMLElement | undefined;
   /** What scrolls in it: the rooms and Direct messages. Who is online and ⚙ stay over them. */
@@ -678,7 +690,7 @@ function Workspace(props: WorkspaceProps) {
   createEffect(() => active()?.game.playing() ?? null, (game) => { if (game && untrack(topMenu)) setStripOpen(false); });
   /** The menu counts rooms only. Private messages have their own buttons in view. */
   const menuUnread = createMemo(() => links().reduce((n, l) => n + l.room.unread(), 0));
-  /** The phone keeps Leave in the bar while I read a different chat. */
+  /** My call's room while another chat is on screen: the phone has the call in the bar then, a desktop a way back to it over that chat. */
   const callAway = () => { const a = active(); return a && (a !== current() || privates.openWith() !== null) ? a : null; };
   const [roomDraft, setRoomDraft] = createSignal('');
   const createRoomFromDraft = (e: Event) => {
@@ -732,7 +744,7 @@ function Workspace(props: WorkspaceProps) {
     const label = labelFor(p);
     return (
       <span class="face in-call" data-me={key === me ? '' : undefined} data-conn={l.call.inCall() ? viewOf(l, key)?.conn : undefined} style={{ '--vt': vt() }}>
-        <span class={['avatar', { pic: !!label().picture, speaking: speaking() }]} title={`${label().shown}${key === me ? ' (you)' : ''}, in the call${label().known || key === me ? '' : ', a new key'}`}>{label().picture ?? label().shown[0]}</span>
+        <span class={['avatar', { pic: !!label().picture, speaking: speaking() }]} title={`${label().shown}${key === me ? ' (you)' : ''}, in the call${label().known || key === me ? '' : ', new key'}`}>{label().picture ?? label().shown[0]}</span>
         <Show when={!label().known}><b class="newdot" title="new" /></Show>
       </span>
     );
@@ -819,22 +831,22 @@ function Workspace(props: WorkspaceProps) {
     <Show when={inviteFor() === l.saved.secret}><InvitePanel link={inviteLinkFor(l.saved)} name={l.saved.name} onClose={() => setInviteFor(null)} /></Show>
   );
   const controls = (l: Link, onRow: boolean) => (
-    <CallControls call={l.call} game={l.game} panel={panel()} onPanel={setPanel} canShare={canShare} onRow={onRow} />
+    <CallControls call={l.call} game={l.game} panel={panel()} onPanel={setPanel} canShare={canShare} onRow={onRow} onLeave={() => leaveCall(l)} />
   );
   /** Opens or closes each room's overlay, as its box in the sidebar knows how: that box is the look the overlay wears. */
   const overlays = new Map<Link, () => void>();
   /**
-   * What the ⚙ menu offers for the room on screen, before what is the app's.
+   * What the ⚙ menu offers for the room on screen, before what is the app's: in no call, or in that room's.
    */
   const roomItems = (l: Link) => (
     <>
-      <button class="link" title="The link that gets a friend into this room" onClick={() => { closeMenu(); toggleInvite(l); }}>{inviteFor() === l.saved.secret ? 'Hide invite link' : 'Invite'}</button>
+      <button class="link" onClick={() => { closeMenu(); toggleInvite(l); }}>{inviteFor() === l.saved.secret ? 'Hide invite link' : 'Invite'}</button>
       <Show when={overlaySupported}>
-        <button class="link" title="Who is here and who is in the call, in a small window over other apps"
+        <button class="link" title="A small window over other apps"
           onClick={() => { closeMenu(); overlays.get(l)?.(); }}>{overlayRoom() === l.saved.id ? 'Close overlay' : 'Overlay'}</button>
       </Show>
-      <Show when={THEMES.length > 0}><button class="link" title="This room's look, in this browser" onClick={() => { closeMenu(); if (gear) openThemes(gear, l.saved.id); }}>Themes</button></Show>
-      <button class="link" title="This browser's copy, and if you like, what you wrote from the server" onClick={() => {
+      <Show when={THEMES.length > 0}><button class="link" onClick={() => { closeMenu(); if (gear) openThemes(gear, l.saved.id); }}>Themes</button></Show>
+      <button class="link" onClick={() => {
         closeMenu();
         setClearAsk({
           title: `Clear chat history of ${l.saved.name}?`, action: 'Clear',
@@ -842,9 +854,37 @@ function Workspace(props: WorkspaceProps) {
           onConfirm: (mine) => { if (mine) l.room.forgetMine(); void l.room.clearHistory(); posthog.capture('history_cleared', { mine }); },
         });
       }}>Clear chat history</button>
-      <button class="link danger" title="The room and its chat history go from this browser" onClick={() => { closeMenu(); askForget(l); }}>Forget {l.saved.name}</button>
+      <button class="link danger" onClick={() => { closeMenu(); askForget(l); }}>Forget {l.saved.name}</button>
     </>
   );
+  /** Who is in a room's call as faces beside the room's name, as many as `row`, which holds both, has room for. `moves`: each has a name to move by (stripmove.ts). */
+  const facesBeside = (l: Link, call: CallOf, moves = false) => {
+    const inCall = call.people;
+    const faces = rowFaces(ROOM_FACES);
+    const shown = createMemo<string[]>(() => inCall().slice(0, faces.shown(inCall().length)).map((p) => p.publicKey), { equals: sameItems });
+    // A face on the row and its friend's row in the box, by one name: by its place on the row, the first one going first
+    const vt = (key: string) => { const i = moves ? shown().indexOf(key) : -1; return i < 0 ? undefined : `strip-face-${i}`; };
+    const names = () => inCall().map((p) => labelOf(p).shown).join(', ');
+    // The names are on the faces, out of PostHog's recordings and of what it reads from a tap (`ph-no-capture`), as the
+    // sidebar's are: the row around them names nobody.
+    const line = () => (
+      <span class="roomfaces ph-no-capture" role="img" aria-label={`In the call: ${names()}`} title={names()}>
+        <For each={shown()}>{(key) => roomFace(l, key, inCall, () => (key === me ? l.call.speakingSelf() : viewOf(l, key)?.speaking ?? false), () => vt(key))}</For>
+        <Show when={inCall().length > shown().length}><span class="more">{shown().length > 0 ? '+' : ''}{inCall().length - shown().length}</span></Show>
+      </span>
+    );
+    return { row: faces.row, inCall, vt, line };
+  };
+  /** The call I am in, in the phone's bar while another chat is on screen: its room's name and faces, and a tap goes back to it. */
+  const callBar = (l: Link) => {
+    const { row, line } = facesBeside(l, callOf(l));
+    return (
+      <button class="bar-call" ref={row} title={`Back to ${l.saved.name}`} onClick={() => showChat(l)}>
+        <span class="room-title">{l.saved.name}</span>
+        {line()}
+      </button>
+    );
+  };
   /**
    * The phone layout: the room on screen as one row under the bar: its name, who is in its call as
    * faces, brighter while they talk, and the one thing to do next: Join, or Mute and Leave, which stay on the row. A tap
@@ -856,42 +896,27 @@ function Workspace(props: WorkspaceProps) {
   const callStrip = (l: Link) => {
     const call = callOf(l);
     const inThis = () => l.call.inCall();
-    const inCall = createMemo(() => { const { self, others } = call.participants(); return self ? [self, ...others] : others; }, { equals: sameItems });
-    const faces = rowFaces(ROOM_FACES);
-    const shown = createMemo<string[]>(() => inCall().slice(0, faces.shown(inCall().length)).map((p) => p.publicKey), { equals: sameItems });
-    // A face on the row and its friend's row in the box, by one name: by its place on the row, the first one going first
-    const vt = (key: string) => { const i = shown().indexOf(key); return i < 0 ? undefined : `strip-face-${i}`; };
+    const { row, inCall, vt, line } = facesBeside(l, call, true);
     const fit = stripFit(() => app);
     const unfolded = createMemo(() => stripOpen() && !fit.makesWay());
     const toggle = () => { const open = !unfolded(); moveStrip(open, () => { if (open) fit.show(); setStripOpen(open); }); };
-    const elsewhere = () => { const a = active(); return !!a && a !== l; };
-    const names = () => inCall().map((p) => labelOf(p).shown).join(', ');
     return (
       <section class={['callstrip', { open: unfolded(), 'in-call': inThis(), frozen: !l.room.hasPresence() }]} aria-label={`The call in ${l.saved.name}`}>
         <div class="strip-row">
-          <button class="strip-who" ref={faces.row} aria-expanded={unfolded() ? 'true' : 'false'} title={`${unfolded() ? 'Hide' : 'Show'} who is in the call and its controls`} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
+          <button class="strip-who" ref={row} aria-expanded={unfolded() ? 'true' : 'false'} title={unfolded() ? 'Hide the call' : 'Show the call'} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
             <span class="room-title">{l.saved.name}</span>
             <Icon name="chevron-down" class="strip-fold" />
             {/* Open, they are in their rows in the box */}
-            <Show when={!unfolded() && inCall().length > 0}>
-              {/* The names are on the faces, out of PostHog's recordings and of what it reads from a tap (`ph-no-capture`), as the
-                  sidebar's are: the row around them names nobody. */}
-              <span class="roomfaces ph-no-capture" role="img" aria-label={`In the call: ${names()}`} title={names()}>
-                <For each={shown()}>{(key) => roomFace(l, key, inCall, () => (key === me ? l.call.speakingSelf() : viewOf(l, key)?.speaking ?? false), () => vt(key))}</For>
-                <Show when={inCall().length > shown().length}><span class="more">{shown().length > 0 ? '+' : ''}{inCall().length - shown().length}</span></Show>
-              </span>
-            </Show>
+            <Show when={!unfolded() && inCall().length > 0}>{line()}</Show>
           </button>
           <Show when={inThis()} fallback={
-            // In another room's call there is none: Leave, in the bar then, comes first
-            <Show when={!elsewhere()}>
-              <button class="join" disabled={l.room.status().kind !== 'connected'} title={holding() ? 'A new version of dave is loading' : undefined} onClick={once(() => joinCall(l))}>Join</button>
-            </Show>
+            // In another room's call it is there and off: Leave, in the bar then, comes first
+            <button class="join" disabled={!!callAway() || l.room.status().kind !== 'connected'} title={callAway() ? 'Leave your call first' : holding() ? 'A new version of dave is loading' : undefined} onClick={once(() => joinCall(l))}>Join</button>
           }>
-            <Show when={l.call.audioBlocked()}><button class="room-hear" title="The browser held back the call's sound until you click" onClick={() => l.call.unblockAudio()}>Hear</button></Show>
+            <Show when={l.call.audioBlocked()}><button class="room-hear" title="Your browser muted the call" onClick={() => l.call.unblockAudio()}>Hear</button></Show>
             {/* Pressed while I type, it leaves me in the message box, the keyboard out */}
             <button class={['strip-mute', { on: l.call.muted() }]} onMouseDown={(e) => e.preventDefault()} onClick={() => void l.call.setMuted(!l.call.muted())}>{l.call.muted() ? 'Unmute' : 'Mute'}</button>
-            <button class="room-leave" title={`Leave the call in ${l.saved.name}`} onClick={() => l.call.leave()}>Leave</button>
+            <button class="room-leave" onClick={() => l.call.leave()}>Leave</button>
           </Show>
         </div>
         {/* A join or a share that failed says why under the row, the box open or not */}
@@ -922,20 +947,20 @@ function Workspace(props: WorkspaceProps) {
            onDrop={(e) => { endDrag(); if (!hasFiles(e)) return; e.preventDefault(); if ((privateFriend() ? !privateFriend()!.blocked : writable()) && !onTop(e.target)) for (const f of e.dataTransfer?.files ?? []) stageFile(f); }}>
         {/* The phone layout (client/layout.ts): at the top left, the way to the menu, with what waits
             there on it; who is online between it and ⚙; under them the room on screen in one row, with its call. They wear
-            the room's look, as its chat does. */}
+            the page's look, which is that room's. While I am in another room's call, or read a private conversation in one, the
+            bar has that call instead, in its room's look: the only one Leave there can be about. */}
         <Show when={topMenu()}>
-          <header class="topbar side-top" data-theme={privateFriend() ? undefined : chatLook()}>
+          <header class={['topbar side-top', { 'in-call': !!callAway(), frozen: !!callAway() && !callAway()!.room.hasPresence() }]} data-theme={callAway() ? lookOf(callAway()!.saved.id) : undefined}>
             <button class="menu-button" ref={menuButton} aria-expanded={menuOpen() ? 'true' : 'false'} title="Rooms and direct messages"
-              aria-label={`Rooms and direct messages${menuUnread() > 0 ? `, ${menuUnread()} new messages` : ''}${callAway() ? `, in the call in ${callAway()!.saved.name}` : ''}`} onClick={() => setMenuOpen(true)}>
+              aria-label={`Rooms and direct messages${menuUnread() > 0 ? `, ${menuUnread()} new messages` : ''}`} onClick={() => setMenuOpen(true)}>
               <Icon name="menu" />
               <Show when={menuUnread() > 0}><b class="unread" title="New messages in another room">{menuUnread()}</b></Show>
-              <Show when={callAway()}>{(a) => <i class="in-call-dot" title={`You are in the call in ${a().saved.name}`} />}</Show>
             </button>
-            {onlineLine()}
+            <Show when={callAway()} keyed fallback={onlineLine()}>{(l) => callBar(l)}</Show>
             <Show when={callAway()}>{(a) => (
-              <button class="room-leave" title={`Leave the call in ${a().saved.name}`} onClick={() => a().call.leave()}>Leave</button>
+              <button class="room-leave" onClick={() => a().call.leave()}>Leave</button>
             )}</Show>
-            <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="This room's invite link, look and history, new room, join by link, report a problem, and more" aria-label="Settings and more"><Icon name="gear" /></button>
+            <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="Settings" aria-label="Settings and more"><Icon name="gear" /></button>
           </header>
           <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
         </Show>
@@ -962,10 +987,10 @@ function Workspace(props: WorkspaceProps) {
           {/* In the phone layout it is the menu: a popover, out of the page until it is opened (styles.css) */}
           <aside class="side" ref={side} popover={topMenu() ? 'manual' : undefined} tabindex={topMenu() ? -1 : undefined} aria-label={topMenu() ? 'Rooms and direct messages' : undefined} onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
             {/* The phone's menu is headed by the button that puts it away, where the one that brought it down is: its two
-                lines, crossed (styles.css), and the same faces beside it */}
+                lines, crossed (styles.css), and who is online beside it */}
             <Show when={topMenu()}>
               <div class="side-top">
-                <button class="menu-button menu-close" title="Put the menu away" aria-label="Close the menu" onClick={() => setMenuOpen(false)}><i /><i /></button>
+                <button class="menu-button menu-close" title="Close" aria-label="Close the menu" onClick={() => setMenuOpen(false)}><i /><i /></button>
                 {onlineLine()}
               </div>
             </Show>
@@ -973,7 +998,7 @@ function Workspace(props: WorkspaceProps) {
               {/* What is the app's is behind ⚙. The phone's is in the bar at the top. */}
               <div class="side-head">
                 <h2 class="side-heading">Online</h2>
-                <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="This room's invite link, look and history, new room, join by link, report a problem, and more" aria-label="Settings and more"><Icon name="gear" /></button>
+                <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="Settings" aria-label="Settings and more"><Icon name="gear" /></button>
               </div>
               {onlineLine()}
             </Show>
@@ -1019,7 +1044,8 @@ function Workspace(props: WorkspaceProps) {
                 return (
                   <section ref={box} aria-label={l.saved.name} data-theme={themeOf(l.saved.id) || 'default'} data-apart={lookApart(l.saved.id) ? '' : undefined} data-nth={links().indexOf(l) % 5} class={['room', { top: top(), selected: selected(), 'in-call': inThis(), behind: selected() && !!privates.openWith(), frozen: !l.room.hasPresence() }]}>
                     <div class="room-head">
-                      <button class="room-name" aria-current={reading() ? 'page' : undefined} title={l.saved.name} onClick={once(() => showChat(l))}>
+                      {/* `here`: a click would do nothing, so it is no button to look at, nor one Tab stops at. In the phone's menu it puts the menu away. */}
+                      <button class={['room-name', { here: !topMenu() && reading() }]} tabindex={!topMenu() && reading() ? -1 : undefined} aria-current={reading() ? 'page' : undefined} title={l.saved.name} onClick={once(() => showChat(l))}>
                         <span class="room-title">{l.saved.name}</span>
                         <Show when={l.room.unread() > 0}><b class="unread" title="new messages">{l.room.unread()}</b></Show>
                       </button>
@@ -1028,7 +1054,7 @@ function Workspace(props: WorkspaceProps) {
                         {/* The phone's menu: my call's room, which has no controls in sight there. No room has a Join on its line:
                             a click opens it, and its Join is then at the top, or on the phone's row */}
                         <Show when={inThis() && l.call.muted()}><button class="room-unmute" onClick={() => void l.call.setMuted(false)}>Unmute</button></Show>
-                        <Show when={inThis() && l.call.audioBlocked()}><button class="room-hear" title="The browser held back the call's sound until you click" onClick={() => l.call.unblockAudio()}>Hear</button></Show>
+                        <Show when={inThis() && l.call.audioBlocked()}><button class="room-hear" title="Your browser muted the call" onClick={() => l.call.unblockAudio()}>Hear</button></Show>
                       </Show>
                     </div>
                     <Show when={!topMenu() && reading()}>{invitePanel(l)}</Show>
@@ -1058,7 +1084,7 @@ function Workspace(props: WorkspaceProps) {
                       const label = labelFor(friend);
                       return (
                       <li class={{ offline: !present(key), on: privates.openWith() === key }} onClick={() => openPrivate(friend())}>
-                        <Avatar initial={label().shown[0]!} picture={label().picture} title={`Your private conversation with ${label().shown}`} onOpen={() => openPrivate(friend())} />
+                        <Avatar initial={label().shown[0]!} picture={label().picture} title={`Chat with ${label().shown}`} onOpen={() => openPrivate(friend())} />
                         <Show when={privates.unread(key) > 0}><b class="unread" title="New private messages">{privates.unread(key)}</b></Show>
                         <span class="pname" title={label().title}><span class="tname">{label().shown}</span>
                           <Show when={!label().known}><b class="new">new</b></Show>
@@ -1079,8 +1105,9 @@ function Workspace(props: WorkspaceProps) {
             // Put away, a half-filled form goes with it: opened again for something else, it would take the focus (and a phone's keyboard).
             if (!open) { setCreating(false); setJoining(false); }
           }}>
-            {/* What the room on screen offers comes first, under its name; a line, then what is the app's */}
-            <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => (
+            {/* What the room on screen offers comes first, under its name; a line, then what is the app's. Only the
+                app's while my call is in another room: which of the two it would set is a guess. */}
+            <Show when={privates.openWith() === null && !callAway() ? cur() : null} keyed>{(l) => (
               <>
                 <div class="menu-head">{l.saved.name}</div>
                 {roomItems(l)}
@@ -1094,7 +1121,7 @@ function Workspace(props: WorkspaceProps) {
                 <button type="button" onClick={() => setCreating(false)}>Cancel</button>
               </form>
             </Show>
-            <Show when={joining()} fallback={<button class="link" title="Enter a room from a pasted invite link" onClick={() => { setCreating(false); setJoining(true); }}>Join by link</button>}>
+            <Show when={joining()} fallback={<button class="link" onClick={() => { setCreating(false); setJoining(true); }}>Join by link</button>}>
               <JoinLinkForm autofocus onJoin={(link) => { setJoining(false); closeMenu(); props.onJoin(link); }} onCancel={() => setJoining(false)} />
             </Show>
             <button class={['link', { on: askingConsent() }]} title={telemetryOn() ? 'This browser sends usage events, errors and a masked screen recording to PostHog. Click to read what is sent, or to stop.' : 'Send usage events, errors and a masked screen recording to PostHog, so bugs can be found. Click to read what is sent.'} onClick={() => { setAskingConsent((a) => !a); closeMenu(); }}>{telemetryOn() ? 'Stop helping find bugs' : 'Help find bugs'}</button>
@@ -1140,6 +1167,12 @@ function Workspace(props: WorkspaceProps) {
                 )}
               </For>
             </section>
+          )}</Show>
+          {/* On a desktop, over another room's chat while I am in a call: back to the call's room. It is the page's, not that chat's, and
+              wears its look. A conversation has its own way back. */}
+          <Show when={!topMenu() && !privateFriend() && callAway()}>{(a) => (
+            <button class="chat-back" title={`Back to ${a().saved.name}`} aria-label={`Back to ${a().saved.name}`}
+              onClick={(e) => { showChat(a()); if (e.detail === 0) roomList?.querySelector<HTMLElement>('.room.top .actions button')?.focus(); }}><Icon name="arrow-left" /></button>
           )}</Show>
           {/* Kept while a conversation is on screen, hidden: back from it, the reader is where they were in the room */}
           <ChatLog me={me} now={roomNow} lines={cur().room.lines()} openedAt={openedAt()} readFrom={cur().room.readFrom()} jumpToken={jumpToken()} label={labelOf} hidden={!!privateFriend()} look={chatLook()}
@@ -1199,9 +1232,9 @@ function PersonRow(props: { isMe: boolean; label: Label; onProfile: () => void; 
   // the count, which goes straight to the conversation it counts. One handler for both, as in a call’s row (`ParticipantRow`).
   return (
     <li class="ph-no-autocapture">
-      <span class="who" onClick={(e) => ((e.target as Element).closest('.unread') ? props.onUnread() : props.onProfile())} title={props.label.known ? props.label.title : `${props.label.title}. A new key: opening their card acknowledges it.`}>
+      <span class="who" onClick={(e) => ((e.target as Element).closest('.unread') ? props.onUnread() : props.onProfile())} title={props.label.known ? props.label.title : `${props.label.title}, new key`}>
         <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} onOpen={() => props.onProfile()} />
-        <Show when={props.unread}><b class="unread" title="New private messages: open the conversation">{props.unread}</b></Show>
+        <Show when={props.unread}><b class="unread" title="New private messages">{props.unread}</b></Show>
         <span class="pname"><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>
         </span>

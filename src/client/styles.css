@@ -48,10 +48,11 @@ button:disabled { opacity: .5; cursor: default; }
    target: that is their button. */
 .icon { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.28em; pointer-events: none; }
 .icon-play { fill: currentColor; }
-/* A button that is nothing but its icon, on a disc: the phone's menu button, ⚙ beside it, ⚙ at the head of the sidebar.
+/* A button that is nothing but its icon, on a disc: the phone's menu button, ⚙ beside it, ⚙ at the head of the sidebar,
+   the way back over a chat.
    Lighter under a pointer; not after a finger's tap, which a phone would leave it at. */
-.app.topmenu .menu-button, :is(.side-head, .side-top) .gear { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
-@media (hover: hover) { .app.topmenu .menu-button:hover, :is(.side-head, .side-top) .gear:hover { background: color-mix(in srgb, var(--fg) 12%, var(--panel2)); } }
+.app.topmenu .menu-button, :is(.side-head, .side-top) .gear, :is(.scroll, .private-head) > .chat-back { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
+@media (hover: hover) { .app.topmenu .menu-button:hover, :is(.side-head, .side-top) .gear:hover, :is(.scroll, .private-head) > .chat-back:hover { background: color-mix(in srgb, var(--fg) 12%, var(--panel2)); } }
 :where(input:focus-visible, textarea:focus-visible) { outline: 2px solid color-mix(in srgb, var(--acc) 60%, transparent); outline-offset: 0; border-color: var(--acc); }
 /* The parts the browser draws, in the palette too: placeholders, selected text, scrollbars */
 :where(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
@@ -152,7 +153,8 @@ button.room-name { flex: 1; min-width: 0; display: flex; align-items: center; ga
 .room.selected .room-title, :where(.rooms:not(.moved)) .room-name:hover .room-title { color: var(--fg); } /* :where(): a look's own colour for the names wins */
 /* The ring goes around the room, which is what the key opens */
 button.room-name:focus-visible { outline: none; }
-.room:has(> .room-head > .room-name:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
+button.room-name.here { cursor: default; } /* on screen already: nothing to click */
+.room:has(> .room-head > .room-name:not(.here):focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
 .unread { flex: none; min-width: 1.6em; text-align: center; font-size: 10px; line-height: 16px; background: var(--acc); color: #fff; border-radius: 999px; padding: 0 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Who is online and in no call on one line, ⚙ over its end, then the rooms, each but the top one with its callers
    on its own line. */
@@ -160,14 +162,16 @@ button.room-name:focus-visible { outline: none; }
 .side-heading { margin: 0; }
 .side > .online { flex: none; min-height: 32px; margin-bottom: 18px; } /* clear of the rooms, which need no heading */
 /* Every room a box of its own, painted in two layers: a shade over the ground of its own theme (`--room-ground`), its
-   scenery if the theme has one. At rest 2.5%, hovered 5%; the chat on screen 7.5%, hovered 10%; pressed 12.5%. A private
-   conversation on screen makes the room behind it a room at rest again. All at zero weight, so a theme's own rooms win. */
+   scenery if the theme has one. At rest 2.5%, hovered 5%; pressed 12.5%; the chat on screen 7.5%. A private
+   conversation on screen makes the room behind it a room at rest again. All at zero weight, so a theme's own rooms win.
+   A box is something to click: the room open at the top has none while its chat is the one on screen (`here`). What is
+   in it stays where it was, so a look's mark for the room on screen, if it takes room, is for the others alone. */
 :where(.room) { border-radius: 12px; margin: 0 -8px 8px; padding: 0 8px; --room-shade: color-mix(in srgb, var(--fg) 2.5%, transparent);
   background: linear-gradient(var(--room-shade), var(--room-shade)), var(--room-ground, var(--panel)); }
 :where(.rooms:not(.moved) .room:has(> .room-head .room-name:hover)) { --room-shade: color-mix(in srgb, var(--fg) 5%, transparent); }
 :where(.room.selected:not(.behind)) { --room-shade: color-mix(in srgb, var(--fg) 7.5%, transparent); }
-:where(.room.selected:not(.behind):has(> .room-head .room-name:hover)) { --room-shade: color-mix(in srgb, var(--fg) 10%, transparent); }
-:where(.room:has(> .room-head .room-name:active)) { --room-shade: color-mix(in srgb, var(--fg) 12.5%, transparent); }
+:where(.room:has(> .room-head .room-name:not(.here):active)) { --room-shade: color-mix(in srgb, var(--fg) 12.5%, transparent); }
+:where(.room.top:has(> .room-head > .here)) { background: none; }
 :where(.room button.room-name:active) { translate: none; }
 .room > .room-head { margin: 0 -8px; padding: 3px 8px; gap: 6px; }
 .room-head button.room-name { min-height: 34px; padding: 4px 0; }
@@ -213,6 +217,15 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .banner-bad { background: #4a1a1a; color: var(--bad); }
 
 .chat { grid-column: 2; grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; padding: 12px 0 0 14px; }
+/* The way back, to my call's room over another's chat or to the room a private conversation is over, has the chat's
+   upper left corner for itself: no line goes under it. */
+:is(.scroll, .private-head) > .chat-back { width: 40px; height: 40px; }
+.scroll > .chat-back { grid-column: 2; grid-row: 3; align-self: start; justify-self: start; z-index: 1; margin: 12px 0 0 14px; }
+.private-head > .chat-back { position: absolute; top: 0; left: 0; } /* the same place: the head begins there */
+.chat-back .icon { width: 22px; height: 22px; }
+.chat-back ~ .chat { padding-top: 60px; }
+/* In a short window (a phone on its side, a share above the chat) they go beside it: a row of its own would push the newest under the composer. */
+@media (max-height: 560px) { .chat-back ~ .chat { padding: 12px 0 0 62px; } }
 /* Lines in reading order, oldest first, so a drag selects text the way it reads (a reversed column selected
    backwards, report of Sep 20). Few lines sit at the bottom through the first line's auto margin; staying at
    the newest line across new lines and size changes is the script's job in ChatLog, browser anchoring is off.
@@ -305,7 +318,6 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .chat-input.private { padding-inline: max(14px, calc((100% - 720px) / 2)); }
 /* It gives way to the log in a short row (a share on stage, a small window), scrolling itself, instead of spilling over the composer */
 .private-head { position: relative; flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--line); text-align: center; }
-.private-head .private-back { position: absolute; top: 0; left: max(0px, calc((100% - var(--col)) / 2)); padding: 4px 0; font-size: 12px; }
 .private-who { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .private-who > .profile-head { flex-direction: column; gap: 8px; }
 .private-who .avatar.big { width: 64px; height: 64px; font-size: 26px; }
@@ -317,6 +329,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .private-who .profile-facts dt::after { content: ':'; }
 .private-who .profile-facts dd { margin: 0 8px 0 0; color: var(--fg); }
 .private-who .profile-edit { width: min(360px, 100%); text-align: left; }
+@media (max-width: 800px) { .private-who .profile-edit { margin-top: 30px; } } /* its picture is at the left there: under the way back */
 .private-where { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; margin: 0; font-size: 12px; color: var(--dim); }
 .private-where .here::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--dim); vertical-align: 1px; }
 .private-where .here.on::before { background: var(--ok); }
@@ -337,7 +350,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .unread-direct button:not(:only-child) { gap: 6px; padding-inline: 8px; }
 .unread-direct button:not(:only-child) .icon { display: none; }
 .unread-direct .icon { rotate: 180deg; width: 18px; height: 18px; }
-/* The room on screen behind a private conversation: still the room the head's back link returns to, dimmed */
+/* The room on screen behind a private conversation: still the room the head's way back goes to, dimmed */
 .room.selected.behind .room-title { color: var(--dim); }
 /* The conversation on screen: its row under Direct messages, the one highlighted. The ground reaches 4px past the row by
    a shadow of its colour, so the face does not touch its edge and nothing moves. */
@@ -1041,13 +1054,13 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 /* At the top of what scrolls, under the call's row and its box as they are, and staying there as it scrolls: over them
    it would cover Mute and Leave. In the shares' row and the chat's, where it takes no room of its own. */
 .app.topmenu .banner { position: sticky; top: 0; left: auto; transform: none; grid-area: 1 / 1 / span 2; place-self: start center; }
-/* The bar: who is online, between two buttons of one size. The menu's button is the two lines of a drawer's, the second
-   shorter; on it, how much waits unread elsewhere, and a green dot while the call I am in is not the one on screen. */
+/* The bar: who is online, or the call I am in while it is not the one on screen, between two buttons of one size. The
+   menu's button is the two lines of a drawer's, the second shorter; on it, how much waits unread elsewhere. */
 .app.topmenu > .topbar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px; background: var(--panel); }
 .app.topmenu .menu-button { position: relative; width: 40px; height: 40px; }
 .app.topmenu .menu-button .icon { width: 24px; height: 24px; }
 .topbar .menu-button .unread { position: absolute; top: -4px; right: -6px; pointer-events: none; }
-.topbar .menu-button .in-call-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
+.app.topmenu > .topbar.in-call { border-bottom: 1px solid var(--line); } /* another room's than the one under it */
 /* ⚙ in the bar is the menu button's twin: its size, its disc, in every look (a look's own corners are for ⚙ in the sidebar) */
 .app.topmenu .topbar .gear { width: 40px; height: 40px; border-radius: 50%; color: var(--fg); }
 .topbar .gear .icon { width: 22px; height: 22px; }
@@ -1057,12 +1070,13 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
    of it but those buttons unfolds the box under it, and folds it. Short of room, the name gives way. */
 .callstrip { position: relative; z-index: 30; background: var(--panel); border-bottom: 1px solid var(--line); }
 .strip-row { --strip-h: 46px; display: flex; align-items: center; gap: 10px; height: var(--strip-h); padding: 0 10px 0 0; }
-.strip-who { flex: 1; min-width: 0; height: var(--strip-h); display: flex; align-items: center; gap: 10px; overflow: hidden; padding: 0 0 0 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--dim); text-align: left; }
+.strip-who, .app.topmenu > .topbar > .bar-call { flex: 1; min-width: 0; height: var(--strip-h, 100%); display: flex; align-items: center; gap: 10px; overflow: hidden; padding: 0 0 0 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--dim); text-align: left; }
+.app.topmenu > .topbar > .bar-call { padding-left: 2px; cursor: pointer; }
 :where(.strip-who:active) { translate: none; } /* pressed, it opens; it does not move */
-.strip-who .room-title { min-width: 0; color: var(--fg); }
+:is(.strip-who, .bar-call) .room-title { min-width: 0; color: var(--fg); }
 .strip-fold { flex: none; width: 14px; height: 14px; transition: rotate .2s ease-out; }
 .callstrip.open .strip-fold { rotate: 180deg; }
-.callstrip .roomfaces { padding: 0 4px; } /* by the room's name, clear of Mute */
+:is(.callstrip, .bar-call) .roomfaces { padding: 0 4px; } /* by the room's name, clear of Mute */
 /* As tall as the bar's buttons: a thumb after Mute must not end the call. Leave is the same button in the bar. */
 .strip-row > button:not(.strip-who), .app.topmenu > .topbar > button.room-leave { flex: none; width: auto; min-height: 40px; margin: 0; padding: 0 15px; font-size: 13px; font-weight: 600; line-height: 1; }
 button:where(.strip-row > :not(.strip-who), .topbar > .room-leave) { border-radius: 999px; } /* pills, unless a look's own buttons have another shape */
@@ -1082,8 +1096,8 @@ button:where(.strip-row > :not(.strip-who), .topbar > .room-leave) { border-radi
 @supports not (view-transition-name: none) { .strip-box { animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes strip-open { from { opacity: 0; translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .strip-box { animation: none; } .app.topmenu, .menu-scrim, .strip-fold { transition: none; } }
-/* Stale while the room's socket is down, as its box in the sidebar is */
-.callstrip.frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
+/* Stale while the room's socket is down, as its box in the sidebar is; the call in the bar too */
+:is(.callstrip, .topbar).frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
 /* The box opening and shutting as a view transition (client/stripmove.ts). Only what moves has a name, so only it is
    captured: the rest of the page, the row's buttons too, goes on live under it, and takes taps. Each face on the row
    has the name of the avatar in its friend's row (`--vt`). The box unfolds from under the row, and
@@ -1106,8 +1120,8 @@ html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubi
 /* The menu: the sidebar as a sheet from the top edge, as wide as the screen and as tall as what is in it, short of the
    screen's foot so the page behind stays in reach: a tap there puts it away. A popover, so it lies over everything and
    is out of the page while put away; the script slides it (App.tsx). At its head, where the button that brought it
-   down is, the one that puts it away: the same two lines, crossing as it arrives, and beside it who is online, where the
-   bar has them. No ⚙ there (the bar has it); then every room as a row, and Direct messages; a grip at its foot says it goes back up. */
+   down is, the one that puts it away: the same two lines, crossing as it arrives, and beside it who is online, as in the
+   bar. No ⚙ there (the bar has it); then every room as a row, and Direct messages; a grip at its foot says it goes back up. */
 .app.topmenu aside.side[popover] { position: fixed; inset: 0 0 auto; width: auto; height: auto; max-width: none; max-height: min(86dvh, 100dvh - 84px); margin: 0; --side-pad: 14px; padding: 0 var(--side-pad); overscroll-behavior: contain; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 0 22px 22px; color: inherit; outline: none; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
 .app.topmenu aside.side[popover]:not(:popover-open) { display: none; }
 .app.topmenu aside.side::after { content: ''; flex: none; align-self: center; width: 40px; height: 4px; margin: 12px 0 8px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
@@ -1134,7 +1148,6 @@ html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubi
 .side-foot .menu-line { flex: none; height: 1px; margin: 4px 10px; background: var(--line); }
 .side-foot > button.link.danger { color: var(--bad); }
 .app.topmenu .side-foot > button.link, .app.topmenu .side-foot .about-link button.link { padding: 11px 10px; } /* a finger's */
-.app.topmenu .private-head .private-back { padding: 11px 14px 11px 0; font-size: 13px; }
 
 /* "About": among the sidebar's rare actions and on the front page; its dialog shares the report dialog's frame. */
 .about-link { display: contents; }

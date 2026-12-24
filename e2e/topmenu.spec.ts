@@ -271,13 +271,31 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
 
-  // Another room on screen: the call I am in is a dot on the menu's button, and Leave is in the bar.
-  await expect(menuButton(page).locator('.in-call-dot')).toHaveCount(0);
+  // Another room on screen: the bar has the call I am in, with its faces and Leave, in place of who is online.
+  const callInBar = page.locator('.topbar .bar-call');
+  await expect(callInBar).toHaveCount(0);
+  await expect(page.locator('.topbar .online')).toBeVisible();
   await openMenu(page);
   await menu(page).locator('button.room-name', { hasText: 'Other' }).click();
   await expect(title(page)).toHaveText('Other');
-  await expect(menuButton(page).locator('.in-call-dot')).toBeVisible();
-  await expect(row.locator('button.join'), 'the call I am in is left first').toHaveCount(0);
+  await expect(callInBar.locator('.room-title')).toHaveText(crowd.room.name);
+  await expect(callInBar.locator('.face')).toHaveCount(2);
+  await expect(page.locator('.topbar .online')).toHaveCount(0);
+  // A tap on it goes back to the call's room.
+  await callInBar.click();
+  await expect(title(page)).toHaveText(crowd.room.name);
+  await expect(callInBar).toHaveCount(0);
+  await openMenu(page);
+  await menu(page).locator('button.room-name', { hasText: 'Other' }).click();
+  await expect(title(page)).toHaveText('Other');
+  await expect(row.locator('button.join'), 'the call I am in is left first').toBeDisabled();
+  await expect(row.locator('button.join')).toHaveAttribute('title', 'Leave your call first');
+  // ⚙ beside the call has no settings of the room under it then, nor of the call's.
+  await page.locator('.topbar button.gear').click();
+  await expect(gear.locator('button.link').first()).toHaveText('New room');
+  await expect(gear.locator('.menu-head')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(gear).toBeHidden();
   await openMenu(page);
   const rooms = menu(page).locator('section.room');
   await expect.poll(() => facesOn(rooms.nth(0).locator('.callers'))).toEqual(['Alice (you)', 'Bob']);
@@ -286,7 +304,9 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   await expect(menu(page)).toBeHidden();
   await page.locator('.topbar button.room-leave').click();
   await expect.poll(() => bob.inCall()).toEqual(['Bob']);
-  await expect(menuButton(page).locator('.in-call-dot')).toHaveCount(0);
+  await expect(callInBar).toHaveCount(0);
+  await expect(page.locator('.topbar .online')).toBeVisible();
+  await expect(row.locator('button.join')).toBeEnabled();
 
   // Joining keeps the room order and the controls open.
   await expect(title(page)).toHaveText('Other');

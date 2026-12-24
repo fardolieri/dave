@@ -809,7 +809,7 @@ const SOLID_ALLOWED: RegExp[] = [
   /^warning: \[UNSTABLE_MEMO_OUTPUT\] memo "createRoom\.people" /,
   // The page wears the look of my call's room, else of the one on screen (client/theme.ts): set on the document and told
   // to PostHog as it changes.
-  /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "(rooms|selected|createCall\.\w+)": .* by writing "theme"/,
+  /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "(rooms|selected|isSmall|createCall\.\w+)": .* by writing "theme"/,
   // A room is read as it comes on screen (client/App.tsx): the count is kept over a reload, and what was unread at that
   // moment holds the log open until the next time (`readFrom`), a snapshot of then, not something to compute from the
   // lines. What comes while it is on screen is read as it comes, in the same flush (client/room.ts, `shown`).
@@ -858,7 +858,8 @@ export async function openMenu(page: Page): Promise<void> {
 
 /**
  * Opens the ⚙ menu for what it offers of the room on screen (invite, overlay, themes, clear chat history, forget it), if it is
- * not open already. A private conversation on screen has none of it: back to the room first.
+ * not open already. A private conversation on screen has none of it: back to the room first. Nor has a room read while in
+ * another's call.
  */
 export async function openRoomMenu(page: Page): Promise<void> {
   const behind = page.locator('aside.side section.room.selected.behind button.room-name');

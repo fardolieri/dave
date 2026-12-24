@@ -79,8 +79,9 @@ test('a private text reaches only its friend, in a conversation of its own, and 
   await expect.poll(() => conversation(alice)).toEqual([{ from: 'Alice', text: 'just between us' }, { from: 'Bob', text: 'got it' }]);
 
   // Back to the room: a draft written privately goes with the conversation, so the next Enter cannot send it to the room.
+  await expect(alice.page.locator('.private-head').getByRole('button', { name: `Back to ${crowd.room.name}` })).toBeVisible();
   await alice.composer.fill('a draft for Bob only');
-  await alice.page.locator('.private-back').click();
+  await alice.page.locator('.private-head .chat-back').click();
   await expect(alice.page.locator('.private-head')).toHaveCount(0);
   await expect(alice.composer).toHaveValue('');
   await alice.say('hello everyone');
@@ -269,7 +270,7 @@ test('unread senders open in one click from the chat, on a phone and a wide scre
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Carol', text: 'three' }]);
   await expect(page.locator('.unread-direct button')).toHaveCount(0);
   await expect(page).toHaveTitle('dave');
-  await page.locator('.private-back').click();
+  await page.locator('.private-head .chat-back').click();
   await expect(bob.composer).toHaveValue('room draft');
 });
 
@@ -298,8 +299,8 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }]);
   await expect.poll(() => threads(bob)).toEqual([]);
   // Back in the room, Alice in its call: her row in the room carries the next count, and does the same.
-  await bob.page.locator('.private-back').click();
-  await alice.page.locator('.private-back').click();
+  await bob.page.locator('.private-head .chat-back').click();
+  await alice.page.locator('.private-head .chat-back').click();
   await alice.join();
   await openFromList(alice, 'Bob');
   await alice.composer.fill('two');
@@ -312,8 +313,8 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
 });
 
-test('room names always open chat and who is in the call stays visible through a private conversation', async ({ crowd }) => {
-  const alice = await crowd.open('Alice');
+test('room names always open chat and who is in the call stays visible through a private conversation, which stays on screen as I leave mine', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, { secret: newSecret(), name: 'Other' }] });
   const bob = await crowd.open('Bob');
   await bob.join();
   const room = alice.selectedRoom;
@@ -330,6 +331,15 @@ test('room names always open chat and who is in the call stays visible through a
   await name.click();
   await expect(alice.page.locator('.private-head')).toBeHidden();
   await expect(name).toHaveAttribute('aria-current', 'page');
+  // Another room read since: it is my call's room that stays open at the top, under the conversation.
+  await alice.join();
+  await alice.selectRoom('Other');
+  await openFromOnline(alice, 'Bob');
+  await alice.desktopCall.locator('button.leave').click();
+  const top = alice.page.locator('aside.side section.room.top');
+  await expect(top.locator('button.join')).toBeVisible();
+  await expect(top.locator('.room-title')).toHaveText(crowd.room.name);
+  await expect(alice.page.locator('.private-head')).toContainText('Bob');
 });
 
 test('a private text not read yet is still unread after a reload', async ({ crowd }) => {
@@ -359,7 +369,7 @@ test('ADR 0011: a private text to a friend online nowhere reaches them when they
   await alice.composer.press('Enter');
   await expect.poll(() => threads(bob)).toEqual(['Alice (1)']);
   await openFromList(bob, 'Alice');
-  await bob.page.locator('.private-back').click();
+  await bob.page.locator('.private-head .chat-back').click();
   // Bob is gone: online in none of Alice's rooms. She can still write to him.
   await bob.wire.cut();
   await expect.poll(() => alice.online()).not.toContain('Bob');

@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { expect, newSecret, openRoomMenu, test, type Friend } from './fixtures';
+import { expect, newSecret, openMenu, openRoomMenu, test, type Friend } from './fixtures';
 
 test('first visit through an invite link: pick a name, land in the room, the secret leaves the address bar', async ({ crowd }) => {
   const secret = newSecret();
@@ -244,7 +244,11 @@ test('another room opens at the top, and joined stays there while I read another
   await expect(top).toHaveClass(/in-call/);
   await expect(top.locator('li.prow[data-me]')).toHaveCount(1);
   await side.locator('button.leave').click();
-  await expect(names, 'out of the call, the room on screen is the one at the top').toHaveText(['Room', 'Other']);
+  await expect(top.locator('button.join')).toBeVisible();
+  await expect(names, 'out of the call, its room is on screen and stays at the top').toHaveText(['Other', 'Room']);
+  await expect(alice.selectedRoom.locator('.room-title')).toHaveText('Other');
+  await alice.selectRoom('Room');
+  await expect(names).toHaveText(['Room', 'Other']);
   // Picked far down a list that scrolls, a room opens in view.
   await alice.page.setViewportSize({ width: 950, height: 200 });
   await alice.selectRoom('Other');
@@ -256,7 +260,7 @@ test('another room opens at the top, and joined stays there while I read another
   await expect(alice.selectedRoom.locator('.room-title')).toHaveText('Other');
 });
 
-test('the second click of a double click on a room does not join its call, and another room\'s invite link opens in view under the call', async ({ crowd }) => {
+test('the second click of a double click on a room does not join its call, and the invite link of a room started during a call opens in view under it', async ({ crowd }) => {
   const others = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven'].map((name) => ({ secret: newSecret(), name }));
   const alice = await crowd.open('Alice', { rooms: [crowd.room, ...others] });
   const { page } = alice;
@@ -269,9 +273,11 @@ test('the second click of a double click on a room does not join its call, and a
   await page.waitForTimeout(500); // a join would be on its way by then
   await alice.join();
   expect(alice.wire.frames('up', 'join'), 'one join, by the single click').toHaveLength(1);
-  await alice.selectRoom('Seven');
-  await openRoomMenu(page);
-  await page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true }).click();
+  await openMenu(page);
+  await page.locator('#side-menu').getByRole('button', { name: 'New room', exact: true }).click();
+  await page.locator('#side-menu').getByLabel('Name of the new room').fill('Eight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.panel.invite input')).toHaveValue(/#.+\/Eight$/);
   await expect(page.locator('.panel.invite button').last()).toBeInViewport({ ratio: 1 });
 });
 
