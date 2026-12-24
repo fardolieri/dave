@@ -117,7 +117,7 @@ export function TelemetryNotice(props: { onAnswer: (c: Consent) => void }) {
           to PostHog, an analytics service with servers in the EU. Never your messages or names.
         </p>
         <p class="dim">
-          {telemetryOn() ? 'You are helping right now, thank you! Maybe later stops it.' : 'Nothing is sent unless you say yes.'} You can change your mind any time at the bottom of the sidebar.
+          {telemetryOn() ? 'You are helping right now, thank you! Maybe later stops it.' : 'Nothing is sent unless you say yes.'} You can change your mind any time behind the gear at the top.
         </p>
         <div class="row">
           {/* type=button: the notice sits inside the composer's form, and must not send the draft */}

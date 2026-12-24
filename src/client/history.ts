@@ -199,7 +199,7 @@ export function doneForgetting(roomId: string): void {
   else local.remove('historyForget');
 }
 
-/** Leaving a room: its history goes with it, as the leave dialog says. The link brings the room back, not the lines. */
+/** Forgetting a room: its history goes with it, as the question before it says. The link brings the room back, not the lines. */
 export function forgetHistory(roomId: string): Promise<void> {
   forgetUnsent(roomId);
   // Rejoined by its link, the room is new to this browser, and starts again from then (`startHistoryAtJoin`).

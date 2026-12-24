@@ -125,7 +125,7 @@ test('a join asked again after a reconnect and left unanswered is not asked once
   await alice.page.waitForTimeout(1000); // what the old declaration would send, it sends on the welcome
   expect(alice.wire.frames('up', 'join').length, 'no join before her microphone is open').toBe(atClick);
   await alice.page.evaluate(() => (window as unknown as { micGo: () => void }).micGo());
-  await expect(alice.selectedRoom.locator('button.leave')).toBeVisible();
+  await expect(alice.desktopCall.locator('button.leave')).toBeVisible();
   expect(alice.wire.frames('up', 'join').length, 'one join for one click').toBe(atClick + 1);
   await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
   await alice.connectedTo('Bob');
@@ -153,7 +153,7 @@ test('joining another room\'s call while a join waits for its answer leaves that
   held[0]!();
   await alice.page.waitForTimeout(3000); // what the late answer would start, it starts at once: the call, then an offer to Bob
   await expect(alice.page.locator('button.leave'), 'she is in one call').toHaveCount(1);
-  await expect(alice.selectedRoom.locator('button.leave')).toBeVisible();
+  await expect(alice.desktopCall.locator('button.leave')).toBeVisible();
   await expect.poll(() => bob.inCall(), { message: 'Room\'s server has her out of its call' }).toEqual(['Bob']);
   expect((await bob.peers()).map((p) => p.name), 'no connection to Bob, so no voice of hers in Room').toEqual([]);
   await bob.selectRoom('Other');
@@ -188,7 +188,7 @@ test('a late answer to a join declared again is not taken for the answer to the 
   await expect.poll(() => held.length, { message: 'the server answers her new join' }).toBe(2);
   alice.wire.down = null;
   for (const pass of held) pass(); // the old answer first, as a declaration's slow TURN mint would send them
-  await expect(alice.selectedRoom.locator('button.leave')).toBeVisible();
+  await expect(alice.desktopCall.locator('button.leave')).toBeVisible();
   type State = { myJoinSeq: number | null; participants: string[] };
   await expect.poll(async () => { const s = await alice.hook<State>('state'); return s.participants.includes(`Alice#${s.myJoinSeq}`); }, { message: 'her join sequence is the one the server lists' }).toBe(true);
   await alice.connectedTo('Bob');
@@ -219,7 +219,7 @@ test('Join in Room, then in Other, then in Room again while the microphone opens
   await alice.selectRoom('Room');
   await alice.selectedRoom.locator('button.join').click(); // Room after all
   await alice.page.evaluate(() => { for (const go of (window as unknown as { __mic: Array<() => void> }).__mic.splice(0)) go(); });
-  await expect(alice.selectedRoom.locator('button.leave'), 'her last click wins').toBeVisible();
+  await expect(alice.desktopCall.locator('button.leave'), 'her last click wins').toBeVisible();
   await expect(alice.page.locator('button.leave'), 'she is in one call').toHaveCount(1);
   await expect.poll(() => bob.inCall(), { message: 'Room\'s server has her in its call' }).toEqual(['Bob', 'Alice']);
   await bob.selectRoom('Other');
@@ -420,9 +420,9 @@ test('an offer lost with a dropped socket, on either side, is sent again once th
   const lostOffer = (frame: string) => (frame.includes('"t":"signal"') && frame.includes('"type":"offer"') ? (lost++, null) : frame);
   const lowVoice = async (on: boolean) => {
     const before = lost;
-    await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+    await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
     await alice.page.locator('.panel').getByLabel('Low bandwidth voice').setChecked(on);
-    await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+    await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
     await expect.poll(() => lost, { message: 'the offer is lost' }).toBe(before + 1);
     expect((await peer(alice))?.pc.signaling, 'Alice waits for an answer').toBe('have-local-offer');
   };
@@ -457,9 +457,9 @@ const peerOf = async (f: Friend) => (await f.hook<PeerHook[]>('peers'))[0];
 const isSignal = (type: 'offer' | 'answer') => (frame: string) => frame.includes('"t":"signal"') && frame.includes(`"type":"${type}"`);
 const ufragOf = (frame: string) => /a=ice-ufrag:(\S+)/.exec((JSON.parse(frame) as { data: { description: { sdp: string } } }).data.description.sdp)?.[1];
 async function lowVoice(f: Friend, on: boolean): Promise<void> {
-  await f.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await f.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await f.page.locator('.panel').getByLabel('Low bandwidth voice').setChecked(on);
-  await f.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await f.desktopCall.getByTitle('Audio settings', { exact: true }).click();
 }
 
 test('a late second answer to an offer sent again is never applied to a newer offer', async ({ crowd }) => {
@@ -668,7 +668,7 @@ test('a friend cut off from the server stays in the call, dimmed, as long as the
   await bob.join();
   await bob.connectedTo('Alice');
   await alice.wire.cut();
-  const lost = bob.selectedRoom.locator('li.lost');
+  const lost = bob.lostRows;
   await expect(lost).toContainText('connection to server lost');
   // The end of the 60 s grace period is what used to close a working connection. With the hooks it is run at once, the
   // same code the timer runs; without them (or on a deployed copy older than the hook) the test waits it out.
@@ -780,7 +780,7 @@ test('a friend whose server socket drops and comes back while the voice stays up
   // Bob's socket drops and stays away long enough for the Room to tell Alice he is gone, then comes back.
   await bob.wire.cut();
   await expect(bob.banner).toContainText(/Reconnecting|Server unavailable/);
-  await expect(alice.selectedRoom.locator('li.lost')).toContainText('connection to server lost');
+  await expect(alice.lostRows).toContainText('connection to server lost');
   bob.wire.restore();
   await bob.connected();
   await expect(bob.banner).toHaveCount(0);
@@ -858,7 +858,7 @@ test('a friend whose server socket drops and comes back plays no join cue for a 
   // Bob's socket drops and stays away long enough for the Room to tell the others he is gone, then comes back.
   await bob.wire.cut();
   await expect(bob.banner).toContainText(/Reconnecting|Server unavailable/);
-  await expect(alice.selectedRoom.locator('li.lost')).toContainText('connection to server lost');
+  await expect(alice.lostRows).toContainText('connection to server lost');
   bob.wire.restore();
   await bob.connected();
   await expect(bob.banner).toHaveCount(0);
@@ -1107,7 +1107,7 @@ test('a microphone that ends and cannot be opened again leaves me in the call, u
   await expect(alice.badge('Bob'), 'still in the call').toHaveText('direct');
 
   await alice.page.evaluate(() => { navigator.mediaDevices.getUserMedia = (window as unknown as { __gum: MediaDevices['getUserMedia'] }).__gum; });
-  await alice.selectedRoom.getByRole('button', { name: 'Unmute', exact: true }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Unmute', exact: true }).click();
   await expect(alice.page.getByText('The microphone stopped.')).toHaveCount(0);
   await alice.page.waitForTimeout(1000);
   await bob.hearing('Alice');

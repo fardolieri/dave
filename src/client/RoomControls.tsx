@@ -40,7 +40,7 @@ export function ClearDialog(props: { ask: ClearAsk; onClose: () => void }) {
  * of the phone layout, which has Hear, Mute and Leave (App.tsx, `callStrip`): the audio settings alone, on a button of
  * their own.
  */
-export function CallControls(props: { call: Call; game: GameHandle; panel: 'audio' | 'share' | null; onPanel: (p: 'audio' | 'share' | null) => void; canShare: boolean; onRow?: boolean }) {
+export function CallControls(props: { call: Call; game: GameHandle; panel: 'audio' | 'share' | null; onPanel: (p: 'audio' | 'share' | null) => void; canShare: boolean; onRow: boolean }) {
   const toggle = (p: 'audio' | 'share') => props.onPanel(props.panel === p ? null : p);
   const audio = () => { toggle('audio'); void props.call.refreshDevices(); };
   return (

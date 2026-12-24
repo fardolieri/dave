@@ -24,7 +24,7 @@ test('a mesh of three: every pair connects, a visitor sees the call without bein
   await bob.connectedTo('Alice', 'Carol');
   await carol.connectedTo('Alice', 'Bob');
   await expect.poll(async () => (await vera.inCall()).sort()).toEqual(['Alice', 'Bob', 'Carol']);
-  await expect.poll(() => vera.online()).toEqual(['Vera']);
+  await expect.poll(async () => (await vera.online()).sort()).toEqual(['Alice', 'Bob', 'Carol', 'Vera']);
   await expect(vera.selectedRoom.locator('.conn')).toHaveCount(0); // a visitor holds no call connections
 });
 
@@ -34,14 +34,15 @@ test('mute shows for everyone; leaving removes a participant at once', async ({ 
   await alice.join();
   await bob.join();
   await bob.connectedTo('Alice');
-  await alice.selectedRoom.getByRole('button', { name: 'Mute' }).click();
-  const aliceRow = bob.selectedRoom.locator('li.prow', { hasText: 'Alice' });
+  await alice.desktopCall.getByRole('button', { name: 'Mute' }).click();
+  const aliceRow = bob.row('Alice');
   await expect(aliceRow).toContainText('muted');
-  await alice.selectedRoom.getByRole('button', { name: 'Unmute' }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Unmute' }).click();
   await expect(aliceRow).not.toContainText('muted');
   await alice.leave();
   await expect.poll(() => bob.inCall()).toEqual(['Bob']);
-  await expect.poll(() => bob.online()).toEqual(['Alice']);
+  await expect(bob.page.locator('aside.side .online li.face')).toHaveCount(1);
+  await expect(bob.page.locator('aside.side .online').getByRole('button', { name: 'Alice', exact: true })).toBeVisible();
 });
 
 test('a friend without a microphone joins to listen, shown muted; Unmute takes one plugged in later', async ({ crowd }) => {
@@ -57,11 +58,11 @@ test('a friend without a microphone joins to listen, shown muted; Unmute takes o
   await nick.open();
   await alice.join();
   await nick.join();
-  const hint = nick.selectedRoom.locator('.hint', { hasText: 'No microphone found.' });
+  const hint = nick.desktopCall.locator('.hint', { hasText: 'No microphone found.' });
   await expect(hint).toBeVisible();
   await alice.connectedTo('Nick');
   await nick.connectedTo('Alice');
-  const nickRow = alice.selectedRoom.locator('li.prow', { hasText: 'Nick' });
+  const nickRow = alice.row('Nick');
   await expect(nickRow).toContainText('muted');
   await needHooks(nick);
   await nick.hearing('Alice');
@@ -99,7 +100,7 @@ test('regression: a room left takes its call off the device list, which it no lo
   await expect.poll(listeners).toBe(2);
   bob.page.once('dialog', (d) => void d.accept());
   await openRoomMenu(bob.page);
-  await bob.page.getByRole('button', { name: `Leave ${crowd.room.name}` }).click();
+  await bob.page.getByRole('button', { name: `Forget ${crowd.room.name}` }).click();
   await expect(bob.page.locator('button.room-name', { hasText: crowd.room.name })).toHaveCount(0);
   await expect.poll(listeners).toBe(1);
 });
@@ -223,11 +224,11 @@ test('the title says whether I am heard in my call, and that I am muted, and not
   await expect(alice.page).toHaveTitle('dave 😀'); // not in the call: no mark
   await alice.join(); // my own face first, as the call list has it
   await expect(alice.page).toHaveTitle(/^(⚪|🟢) dave 🦊😀$/u);
-  await alice.selectedRoom.getByRole('button', { name: 'Mute' }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Mute' }).click();
   await expect(alice.page).toHaveTitle('🔇 dave 🦊😀');
   await alice.page.waitForTimeout(1000); // the fake microphone keeps beeping: muted, none of it is heard
   await expect(alice.page).toHaveTitle('🔇 dave 🦊😀');
-  await alice.selectedRoom.getByRole('button', { name: 'Unmute' }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Unmute' }).click();
   await expect(alice.page).toHaveTitle(/^(⚪|🟢) dave 🦊😀$/u);
   await alice.leave();
   await expect(alice.page).toHaveTitle('dave 😀');
@@ -252,28 +253,45 @@ test('ticket 39: starting a share plays the sharer\'s cue with a high C6 on top,
   expect((await heard(bob)).at(-1)).toBe('sine 1047'); // Bob hears his own
 });
 
-test('in a call, the ⋯ of another room open on screen says it cannot go on top; folded, the call\'s room keeps its Leave', async ({ crowd }) => {
+test('another room opens with a click, and joins with a second once I left the call I am in: no room\'s line has a button', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   await alice.join();
   const box = (name: string) => alice.page.locator('aside.side section.room', { has: alice.page.locator('.room-title', { hasText: name }) });
-  await expect(box('Other').locator('button.room-more')).toHaveCount(0); // folded: its row is only its handle
+  const names = alice.page.locator('aside.side section.room .room-title');
   await alice.selectRoom('Other');
-  // The call's room folded: no ⋯, its Leave still there
-  await expect(box(crowd.room.name).locator('button.room-more')).toHaveCount(0);
-  await expect(box(crowd.room.name).locator('button.room-leave')).toBeVisible();
-  await box('Other').locator('button.room-more').click();
-  const first = box('Other').locator('.room-menu button.link').first();
-  await expect(first).toHaveText('Put on top');
-  await expect(first).toBeDisabled();
-  await expect(first).toHaveAttribute('title', /stays on top while you are in the call/);
-  // The room of the call has no Put on top: it is there
-  await alice.page.keyboard.press('Escape');
-  await alice.selectRoom(crowd.room.name);
-  const menu = box(crowd.room.name).locator('.room-menu');
-  await box(crowd.room.name).locator('button.room-more').click();
-  await expect(menu.getByRole('button', { name: `Leave ${crowd.room.name}` })).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'Put on top' })).toHaveCount(0);
+  await expect(box('Other').getByRole('button'), 'its name, and nothing to press by accident').toHaveCount(1);
+  await expect(names, 'the call at the top').toHaveText([crowd.room.name, 'Other']);
+  await alice.leave();
+  await expect(names, 'out of it, the room I read').toHaveText(['Other', crowd.room.name]);
+  await expect(box(crowd.room.name).getByRole('button')).toHaveCount(1);
+  await alice.join();
+  await expect(box('Other')).toHaveClass(/selected/);
+  await expect(box('Other')).toHaveClass(/in-call/);
+  await expect(box(crowd.room.name).locator('.callers li.face')).toHaveCount(0);
+  await openRoomMenu(alice.page);
+  const menu = alice.page.locator('#side-menu');
+  await expect(menu.locator('.menu-head')).toHaveText('Other');
+  await expect(menu.getByRole('button', { name: 'Forget Other' })).toBeVisible();
+});
+
+test('by keyboard: Join hands the focus to the call\'s controls and Leave back to Join; Themes opens on the look the room has', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const { page } = alice;
+  const open = page.locator('aside.side section.room.top .actions');
+  await open.locator('button.join').press('Enter');
+  await expect(open.getByRole('button', { name: 'Mute', exact: true })).toBeFocused();
+  await open.locator('button.leave').press('Enter');
+  await expect(open.locator('button.join')).toBeFocused();
+  // By mouse it goes nowhere: Space, in a game, is not a press of Mute.
+  await open.locator('button.join').click();
+  await expect(open.getByRole('button', { name: 'Mute', exact: true })).toBeVisible();
+  await expect(open.getByRole('button', { name: 'Mute', exact: true })).not.toBeFocused();
+  await page.locator('.side-head button.gear').press('Enter');
+  await page.locator('#side-menu').getByRole('button', { name: 'Themes', exact: true }).press('Enter');
+  await expect(page.locator('.themes .theme-choice[aria-pressed="true"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.side-head button.gear')).toBeFocused();
 });
 
 test('regression: the call\'s sound that stopped playing while voices arrive plays again, and a report says how it plays', async ({ crowd, browserName }) => {

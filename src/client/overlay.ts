@@ -125,8 +125,8 @@ function draw(canvas: HTMLCanvasElement, g: CanvasRenderingContext2D, m: Overlay
       g.font = fonts.title; spaced.letterSpacing = spacing; g.fillStyle = t?.color || dim;
       g.fillText(titleCase(op.text), op.x, op.y);
     } else if (op.kind === 'box') {
-      // As the call box on the page: the call's green, faint
-      g.save(); g.globalAlpha = 0.1; g.fillStyle = ok;
+      // A shade over the ground, as the room open on the page: who is in the call is apart from who is only here
+      g.save(); g.globalAlpha = 0.075; g.fillStyle = fg;
       g.beginPath(); g.roundRect(op.x, op.y, op.w, op.h, 8); g.fill(); g.restore();
     } else if (op.kind === 'face') {
       g.beginPath(); g.arc(op.cx, op.cy, op.r, 0, 2 * Math.PI); g.fillStyle = panel2; g.fill();

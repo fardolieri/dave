@@ -41,6 +41,7 @@ export const STORED_STATE: Record<string, unknown> = {
   "localStorage dave.noiseRemovalChoice": {"default":null,"shape":{"mode":"string","oldOn":"boolean"},"fixtures":{"2026-12-09, onto the 8-bit Light":{"mode":"full","oldOn":true}}},
   "localStorage dave.unsent": {"default":{},"shape":{"<key>":[{"at":"number","id":"string","text":"string"}]},"fixtures":{"2026-10-14, unsent texts":{"roomA":[{"id":"0a1b2c3d4e5f60718293a4b5","text":"hi","at":1760450000000}]}}},
   "localStorage dave.roomThemes": {"default":{},"shape":{"<key>":"string"},"fixtures":{"2026-10-24, a look per room":{"roomA":"fd-walkie","roomB":""}}},
+  "localStorage dave.openCalls": {"default":[],"shape":["string"],"fixtures":{"2026-12-24, one room unfolded":["roomA"]}},
   "localStorage dave.theme": {"default":null,"shape":"string","fixtures":{"2026-10-15":"fd-walkie"}},
   "localStorage dave.viewerSettings": {"default":{"jitterBufferTargetMs":0},"shape":{"jitterBufferTargetMs":"number"},"fixtures":{"2026-09-06, low latency":{"jitterBufferTargetMs":100}}},
   "localStorage dave.partyVolume": {"default":100,"shape":"number","fixtures":{"2026-12-04, the party's slider":60}},

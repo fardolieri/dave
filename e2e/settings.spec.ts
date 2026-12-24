@@ -9,7 +9,7 @@ const noiseRemoval = (page: Page, mode: 'Full' | 'Light' | 'Off') => page.locato
 test('turning audio processing off warns, and the change reaches the microphone track live', async ({ crowd, browserName }) => {
   const alice = await crowd.open('Alice');
   await alice.join();
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   const panel = alice.page.locator('.panel');
   await expect(panel.locator('.hint', { hasText: 'usually makes you sound worse' })).toBeVisible();
   // Noise removal (ticket 26) stands in for the browser's noise suppression, whose box is off limits while it runs.
@@ -62,7 +62,7 @@ test('noise removal runs on the outgoing voice, Light by default, Full when pick
   expect((await audio()).track?.noiseSuppression).not.toBe(true); // the browser's own suppression stepped aside
   await bob.hearing('Alice');
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await expect(noiseRemoval(alice.page, 'Light')).toBeChecked();
   await expect(alice.page.locator('.panel .hint', { hasText: 'Light is new' })).toBeVisible();
   const gate = alice.page.locator('.panel').getByLabel('Voice gate');
@@ -115,7 +115,7 @@ test('every friend moves onto Light once, those who had picked Full or Off too, 
   const mode = async () => ((await alice.hasHooks()) ? (await alice.hook<Audio>('audio')).mode : null);
   await expect.poll(mode).toBe('light');
   await alice.join();
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await expect(noiseRemoval(alice.page, 'Light')).toBeChecked();
   // The switch is stored at once; `audioSettings` keeps its off for the apps before, and the older keys stay as they were.
   expect(JSON.parse((await stored()).pick!)).toEqual({ mode: 'light', oldOn: false });
@@ -129,9 +129,9 @@ test('every friend moves onto Light once, those who had picked Full or Off too, 
   await expect.poll(mode, { message: 'a reload keeps Light: the switch happens once' }).toBe('light');
 
   // Off picked after the switch stays off, over a reload. A reload in a call joins it again by itself (ticket 25).
-  const rejoined = () => expect(alice.selectedRoom.locator('button.leave')).toBeVisible();
+  const rejoined = () => expect(alice.desktopCall.locator('button.leave')).toBeVisible();
   await rejoined();
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await noiseRemoval(alice.page, 'Off').check();
   await expect.poll(mode).toBe('off');
   expect(JSON.parse((await stored()).pick!)).toEqual({ mode: 'off', oldOn: false });
@@ -140,7 +140,7 @@ test('every friend moves onto Light once, those who had picked Full or Off too, 
 
   // Full picked: stored as on for the apps before, which run their own for it.
   await rejoined();
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await expect(noiseRemoval(alice.page, 'Off')).toBeChecked();
   await noiseRemoval(alice.page, 'Full').check();
   await expect.poll(async () => JSON.parse((await stored()).pick!)).toEqual({ mode: 'full', oldOn: true });
@@ -200,7 +200,7 @@ test('noise removal keeps time with the microphone, and stops itself only when f
   await dave((d) => d.strainVoice({ droppedMs: 300, pct: 120 }));
   await expect.poll(async () => (await audio()).noiseRemoval, { timeout: 15_000, message: 'noise removal stops' }).toBe('unavailable');
   expect(await audio()).toMatchObject({ sending: 'microphone', stop: 'overload', kind: null });
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await expect(alice.page.locator('.panel')).toContainText('Noise removal stopped: this device could not keep up with it');
   await bob.hearing('Alice');
 
@@ -267,12 +267,12 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   type MicTest = { phase: string | null; clip: boolean; playing: boolean; follows: string | null; level: number | null; wire: string | null };
   const test40 = () => alice.hook<MicTest>('micTest');
   const bobGain = async () => (await alice.hook<{ peers: Array<{ name: string; voiceGain: number | null }> }>('volumes')).peers.find((p) => p.name === 'Bob')?.voiceGain;
-  const aliceRow = bob.selectedRoom.locator('li.prow', { hasText: 'Alice' });
+  const aliceRow = bob.row('Alice');
   const context = await alice.hook<{ context: string | null }>('playback').then((p) => p.context);
   test.skip(context !== 'running', `no running AudioContext here (${context}): nothing to play the test through`);
   await expect.poll(async () => (await alice.hook<{ noiseRemoval: string }>('audio')).noiseRemoval, { message: 'noise removal runs' }).toBe('on');
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   const panel = alice.page.locator('.panel');
   await panel.getByLabel('Voice gate').fill('0'); // the fake microphone beeps, which the gate would shut on
   const live = panel.getByRole('button', { name: 'Hear yourself' });
@@ -337,17 +337,17 @@ test('ticket 40: the mic test plays my voice as friends get it, while friends ge
   // Play it again, then close the panel: closing ends the test.
   await panel.getByRole('button', { name: 'Play' }).click();
   await expect.poll(async () => (await test40()).phase).toBe('playing');
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await expect.poll(async () => (await test40()).phase).toBe(null);
   await expect(aliceRow).not.toContainText('muted');
 
   // Muted before the test: the test still hears me, Mute ends it, and I stay muted.
-  await alice.selectedRoom.getByRole('button', { name: 'Mute' }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Mute' }).click();
   await expect(aliceRow).toContainText('muted');
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await live.click();
   await expect.poll(async () => (await test40()).level ?? 0, { message: 'a muted microphone still plays in the test' }).toBeGreaterThan(0.001);
-  await alice.selectedRoom.getByRole('button', { name: 'Unmute' }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Unmute' }).click();
   await expect.poll(async () => (await test40()).phase).toBe(null);
   await expect(aliceRow).not.toContainText('muted');
   expect((await test40()).wire).toBe('voice');
@@ -360,7 +360,7 @@ test('low bandwidth voice caps the voice both ways from one side, and the delay 
   await bob.join();
   await alice.connectedTo('Bob');
   await needHooks(alice);
-  await expect(alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('.lag')).toHaveText(/^\d+ ms$/);
+  await expect(alice.row('Bob').locator('.lag')).toHaveText(/^\d+ ms$/);
 
   type Voice = { packetsSent?: number; bytesSent?: number };
   type Inbound = { jitterBufferTargetDelay?: number; jitterBufferEmittedCount?: number };
@@ -388,7 +388,7 @@ test('low bandwidth voice caps the voice both ways from one side, and the delay 
   const full = (r: { pps: number; kbps: number }) => r.pps > 80;
   await expect.poll(() => rate(alice).then(full), { message: 'full voice at first' }).toBe(true);
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel').getByLabel('Low bandwidth voice').check();
   // Alice's own encoder follows the rewritten answer, Bob's the rewritten offer: Alice alone switched it on.
   for (const f of [alice, bob]) await expect.poll(() => rate(f).then(low), { message: `${f.name} sends low bandwidth voice` }).toBe(true);
@@ -403,7 +403,7 @@ test('low bandwidth voice caps the voice both ways from one side, and the delay 
   await alice.connectedTo('Bob');
   await expect.poll(() => rate(bob).then(low), { message: 'Bob sends low bandwidth voice to the reloaded Alice' }).toBe(true);
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel').getByLabel('Low bandwidth voice').uncheck();
   // Flaked once in Firefox against nightly (2026-10-08, run 37784001226): the Room dropped both sockets right after this
   // offer went out, it was lost, and Alice's voice stayed low. The app wrongly never sent it again; now it does (see
@@ -429,12 +429,12 @@ test('a friend\'s volume and the master volume multiply, and survive a reload', 
   await needHooks(alice);
   const gainOfBob = async () => (await alice.hook<{ peers: Array<{ name: string; voiceGain: number | null }> }>('volumes')).peers.find((p) => p.name === 'Bob')?.voiceGain;
 
-  await alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('button.vol').click();
-  await alice.selectedRoom.locator('.volrow input[type=range]').fill('60');
+  await alice.row('Bob').locator('button.vol').click();
+  await alice.page.locator('.volrow input[type=range]').fill('60');
   await expect.poll(gainOfBob).toBeCloseTo(0.6);
-  await expect(alice.selectedRoom.locator('li.prow', { hasText: 'Bob' }).locator('button.vol')).toContainText('60%');
+  await expect(alice.row('Bob').locator('button.vol')).toContainText('60%');
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel label.mvol input[type=range]').fill('50');
   await expect.poll(gainOfBob).toBeCloseTo(0.3);
 
@@ -453,8 +453,8 @@ test('regression: a volume set in one room survives one set in another', async (
   const carol = await crowd.open('Carol', { rooms: [other] });
   const bob = await crowd.open('Bob', { rooms: [crowd.room, other] });
   const setVolume = async (of: string, value: string) => {
-    await bob.selectedRoom.locator('li.prow', { hasText: of }).locator('button.vol').click();
-    await bob.selectedRoom.locator('.volrow input[type=range]').fill(value);
+    await bob.row(of).locator('button.vol').click();
+    await bob.page.locator('.volrow input[type=range]').fill(value);
   };
   const saved = () => bob.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dave.volumes') ?? '{}') as Record<string, number>).sort());
 
@@ -787,7 +787,7 @@ test('voice repair: RED chosen by one side doubles the voice packets both ways, 
   const red = (f: typeof alice) => async () => (await bytesPerPacket(f)) >= baseline.get(f.name)! * 1.5;
   expect((await alice.hook<Diag>('diagnostics')).voiceRepair).toBe('fec');
 
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel').getByLabel('RED').check();
   if (browserName === 'firefox') {
     await alice.page.waitForTimeout(3000); // the offer goes round; nothing about RED can change

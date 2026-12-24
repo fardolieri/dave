@@ -121,16 +121,15 @@ button:where(:hover:not(:disabled, .on, .join, .leave, .unblock)) { border-color
 input, :where(.chat-field) > textarea, select.picker, dialog.report textarea { border-radius: var(--border-radius-sm); }
 input:focus, textarea:focus { border-color: var(--color-border-focus); }
 /* the room on screen gets the one orange dot, like a Braun power indicator */
-.room-head { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-/* a room is a panel of the housing with the same small radii as its keys; folded, it is all head, so the hairline
+.room-head { border-bottom: 1px solid var(--line); }
+/* a room is a panel of the housing with the same small radii as its keys; but for the one open at the top it is all head, so the hairline
    under the head would only underline the panel's own edge. A room's box is the root of its own look wherever it
    sits, so it is named as the root (`:where(:scope)`, no weight); so is the composer in a page of another look. */
 .room:where(:scope) { border-radius: var(--border-radius-lg); }
-.room:where(:scope) > .room-head { border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0; }
-.room:where(:scope).folded > .room-head { border-bottom: 0; border-radius: var(--border-radius-lg); }
-.plist.callbox { border-radius: var(--border-radius-md); }
+.room:where(:scope):not(.top) > .room-head { border-bottom: 0; }
+.room:where(:scope).top > .room-head { margin-bottom: 8px; }
 :is(.room-menu, .side-foot)[popover] { border-radius: var(--border-radius-lg); }
-:is(.room-menu button.link, .side-foot > button.link) { border-radius: var(--border-radius-sm); }
+.side-foot > button.link { border-radius: var(--border-radius-sm); }
 button.room-leave { border-radius: var(--border-radius-sm); color: var(--color-text-on-error); font-weight: 600; }
 .room:where(:scope).selected .room-title::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--acc); vertical-align: middle; }
 /* round dials for faces; speaking adds a green ring set off by a gap of housing */
@@ -205,9 +204,9 @@ dialog.report, dialog.about { border-radius: var(--border-radius-lg); }
 }
 @scope ([data-theme="ds-rams"]) to ([data-theme]) {
 
-/* A room's box, wherever it sits, is a panel of the same radio: the corner of its round speaker grille behind the ⋯,
+/* A room's box, wherever it sits, is a panel of the same radio: the corner of its round speaker grille at its end,
    holes a shade darker than the housing on the 8px grid, cut by the box's edge as the page's is by the screen's, and
-   nothing else. The top room open on screen, at rest, stands on the bare sidebar (styles.css), so it gets no grille. The chat of
+   nothing else. The chat of
    a room in this look, inside a page of another, is the page's corner: the grille and the tuning wheel beside it,
    sized as the page sizes them; the composer is the bare housing. */
 :scope.room {

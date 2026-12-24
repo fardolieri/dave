@@ -119,17 +119,17 @@ class Group {
         await expect(f.tile(a.of)).toHaveClass(/share-closed/);
         return;
       case 'volume': {
-        const row = rowOf(f, a.of);
+        const row = f.row(a.of);
         await row.locator('button.vol').click();
         await row.locator('.volrow input[type=range]').fill(String(a.value));
         await row.locator('button.vol').click();
         return;
       }
       case 'settings':
-        await f.selectedRoom.getByTitle('Share settings').click();
+        await f.desktopCall.getByTitle('Share settings').click();
         await f.page.locator('.panel label', { hasText: /^Frame rate/ }).locator('select').selectOption(String(a.frameRate));
         await f.page.locator('.panel label', { hasText: /^Resolution/ }).locator('select').selectOption(String(a.maxHeight));
-        await f.selectedRoom.getByTitle('Share settings').click();
+        await f.desktopCall.getByTitle('Share settings').click();
         return;
       case 'say': return f.say(a.text);
       case 'reload':
@@ -172,7 +172,6 @@ class Group {
     const m = this.model;
     const out: string[] = [];
     const inCall = participants(m);
-    const visitors = NAMES.filter((n) => !inCall.includes(n));
     const shares = sharers(m);
     for (const [n, f] of this.friends) {
       const problems = await f.unexpectedProblems();
@@ -181,10 +180,10 @@ class Group {
       const me = m.friends[n];
       const differ = (what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`${what}: ${n} sees ${JSON.stringify(got)}, should see ${JSON.stringify(want)}`); };
       differ('call list', (await f.inCall()).sort(), [...inCall].sort());
-      differ('online list', (await f.online()).sort(), [...visitors].sort());
+      differ('online list', (await f.online()).sort(), [...NAMES].sort());
       differ('share tiles', (await f.page.locator('.share .share-head > span:first-child').allInnerTexts()).sort(), shares.map((s) => (s === n ? 'Your screen' : `${s}'s screen`)).sort());
       for (const x of inCall) {
-        const flags = await rowOf(f, x).locator('.pflags em').allInnerTexts();
+        const flags = await f.row(x).locator('.pflags em').allTextContents();
         differ(`flags of ${x}`, flags.filter((t) => t === 'muted' || t === 'sharing').sort(), [...(m.friends[x].muted ? ['muted'] : []), ...(m.friends[x].sharing ? ['sharing'] : [])]);
       }
       differ('texts', await f.chatTexts(), m.texts);
@@ -245,7 +244,6 @@ class Group {
   }
 }
 
-const rowOf = (f: Friend, of: Name) => f.selectedRoom.locator('li.prow').filter({ has: f.page.locator('.nm', { hasText: new RegExp(`^${of}( \\(you\\))?$`) }) });
 const redact = (s: string, secret: string) => s.split(secret).join('<room secret>');
 
 /**

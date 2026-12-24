@@ -223,8 +223,8 @@ test('regression: a friend\'s voice volume and their share\'s volume are set apa
     return { voice: round(p?.voiceGain), share: round(p?.shareGain) };
   };
 
-  await bob.selectedRoom.locator('li.prow', { hasText: 'Alice' }).locator('button.vol').click();
-  await bob.selectedRoom.locator('.volrow input[type=range]').fill('5');
+  await bob.row('Alice').locator('button.vol').click();
+  await bob.page.locator('.volrow input[type=range]').fill('5');
   await expect.poll(gains).toEqual({ voice: 0.05, share: 1 });
   await bob.tile('Alice').locator('.share-vol input[type=range]').fill('50');
   await expect.poll(gains).toEqual({ voice: 0.05, share: 0.5 });
@@ -247,7 +247,7 @@ test('regression: presence changes neither recreate a watched tile nor end its f
   await vic.connectedTo('Tom');
   expect(await state()).toEqual({ fullscreen: true, same: true });
   await tom.button('Mute').click();
-  await expect(vic.selectedRoom.locator('li.prow', { hasText: 'Tom' })).toContainText('muted');
+  await expect(vic.row('Tom')).toContainText('muted');
   expect(await state()).toEqual({ fullscreen: true, same: true });
 });
 
@@ -299,7 +299,7 @@ test('a Stop sharing lost with its socket still ends the share for everyone', as
   sam.wire.restore();
   await sam.connected();
   await expect(vic.page.locator('.share')).toHaveCount(0);
-  await expect(vic.selectedRoom.locator('li.prow', { hasText: 'Sam' })).not.toContainText('sharing');
+  await expect(vic.row('Sam')).not.toContainText('sharing');
 });
 
 test('leaving while sharing ends the share; rejoining does not bring it back', async ({ crowd }) => {
@@ -311,7 +311,7 @@ test('leaving while sharing ends the share; rejoining does not bring it back', a
   await alice.join();
   await expect(alice.button('Share screen')).toBeVisible();
   await expect(alice.page.locator('.share')).toHaveCount(0);
-  await expect(bob.selectedRoom.locator('li.prow', { hasText: 'Alice' })).not.toContainText('sharing');
+  await expect(bob.row('Alice')).not.toContainText('sharing');
 });
 
 test('regression: a viewer whose browser blocks autoplay gets the picture on a real click', async ({ crowd }) => {
@@ -343,7 +343,7 @@ test('share settings reach the capture and the encoder live', async ({ crowd, br
   await needHooks(alice);
   await alice.startShare();
   await bob.watchShare('Alice');
-  await alice.selectedRoom.getByTitle('Share settings').click();
+  await alice.desktopCall.getByTitle('Share settings').click();
   // Anchored: "Under pressure keep" offers "resolution" and "frame rate" as options too.
   await alice.page.locator('.panel label', { hasText: /^Frame rate/ }).locator('select').selectOption('15');
   await alice.page.locator('.panel label', { hasText: /^Resolution/ }).locator('select').selectOption('720');
@@ -400,7 +400,7 @@ test('regression: a new friend muted and sharing keeps "new" off the badges, cen
   const [sam, vic] = await callOf(crowd, ['Samantha Featherstonehaugh', 'Vic']);
   await sam.button('Mute').click();
   await sam.startShare();
-  const row = vic.selectedRoom.locator('li.prow', { hasText: 'Samantha' });
+  const row = vic.row('Samantha Featherstonehaugh');
   await expect(row.locator('.pflags em')).toHaveText(['muted', 'sharing']);
   await expect(row.locator('.new')).toBeVisible();
   // How far "new" runs past the end of who it is or into the badges, and how far its middle is from theirs (px).

@@ -48,11 +48,10 @@ button:disabled { opacity: .5; cursor: default; }
    target: that is their button. */
 .icon { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.28em; pointer-events: none; }
 .icon-play { fill: currentColor; }
-.icon-more { stroke-width: 2.75; } /* its dots, as heavy as the lines of the others look */
-/* A button that is nothing but its icon, on a disc: the phone's menu button, ⚙ beside it, ⚙ at the sidebar's foot.
+/* A button that is nothing but its icon, on a disc: the phone's menu button, ⚙ beside it, ⚙ at the head of the sidebar.
    Lighter under a pointer; not after a finger's tap, which a phone would leave it at. */
-.app.topmenu .menu-button, :is(.side-me, .side-top) .gear { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
-@media (hover: hover) { .app.topmenu .menu-button:hover, :is(.side-me, .side-top) .gear:hover { background: color-mix(in srgb, var(--fg) 12%, var(--panel2)); } }
+.app.topmenu .menu-button, :is(.side-head, .side-top) .gear { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel2); color: var(--fg); box-shadow: none; }
+@media (hover: hover) { .app.topmenu .menu-button:hover, :is(.side-head, .side-top) .gear:hover { background: color-mix(in srgb, var(--fg) 12%, var(--panel2)); } }
 :where(input:focus-visible, textarea:focus-visible) { outline: 2px solid color-mix(in srgb, var(--acc) 60%, transparent); outline-offset: 0; border-color: var(--acc); }
 /* The parts the browser draws, in the palette too: placeholders, selected text, scrollbars */
 :where(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
@@ -82,36 +81,63 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .app > *, .scroll > * { min-width: 0; min-height: 0; }
 /* On desktop the wrapper is invisible to layout (its children are grid items of .app); phones turn it into the scrolling part above the composer. */
 .scroll { display: contents; }
-.side { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); padding: 0 14px 14px; overflow: auto; }
-.side > * { flex: none; }
-/* Me at the bottom of the sidebar, after every room; the rare actions behind ⚙, far from anything clicked often. Not sticky:
-   a bar of its own colour would cover what a theme draws at the bottom of the sidebar. */
-.side-me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px 0 0; border-top: 1px solid var(--line); }
-.side-me .who { flex: 0 1 auto; margin-right: auto; } /* my picture and name, one handle; the ⚙ at the end */
-.side-me .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-me .nm.pending { opacity: .45; }
-:is(.side-me, .side-top) .gear { width: 32px; height: 32px; color: var(--dim); }
-:is(.side-me, .side-top) .gear .icon { width: 20px; height: 20px; }
-:is(.side-me, .side-top) .gear:is(:hover, :focus-visible) { color: var(--fg); }
+.side { --side-pad: 14px; grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); padding: 0 var(--side-pad); overflow: hidden; }
+.side > *, .rooms > * { flex: none; }
+/* The rooms and Direct messages scroll under who is online and ⚙, which stay. Edge to edge, for a room's focus ring and its
+   scrollbar. Its edges fade while there is more past them (where a scroll can drive an animation; else the scrollbar
+   tells): not scrollable, the animation does not run and nothing fades. */
+.side > .rooms { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; margin: 0 calc(-1 * var(--side-pad)); padding: 0 var(--side-pad) 14px; }
+@property --rooms-above { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --rooms-below { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .side > .rooms { mask-image: linear-gradient(transparent, #000 var(--rooms-above), #000 calc(100% - var(--rooms-below)), transparent); 
+    /* one by one: the build puts a whole "animation" and its timeline into one shorthand, which no browser takes */
+    animation-name: rooms-more; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(self); }
+}
+@keyframes rooms-more { from { --rooms-above: 0px; --rooms-below: 36px; } 10% { --rooms-above: 24px; } 90% { --rooms-below: 36px; } to { --rooms-above: 24px; --rooms-below: 0px; } }
+:is(.side-head, .side-top) .gear { width: 32px; height: 32px; color: var(--dim); }
+:is(.side-head, .side-top) .gear .icon { width: 20px; height: 20px; }
+:is(.side-head, .side-top) .gear:is(:hover, :focus-visible) { color: var(--fg); }
 .side-foot[popover] { position: fixed; inset: auto; margin: 0; overflow: auto; padding: 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .side-foot[popover]:popover-open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .side-foot > button.link, .side-foot .about-link button.link { text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--fg); font-size: 14px; text-decoration: none; }
 .side-foot > button.link:is(:hover, :focus-visible), .side-foot .about-link button.link:is(:hover, :focus-visible) { background: var(--panel2); }
-/* Another room, at a glance beside its name: the faces of who is in it, overlapping a little; a green ring for those in
-   its call, who come first, a plain one for the rest */
-.roomfaces { display: flex; flex: none; padding: 0 2px; }
-.roomfaces .face { position: relative; display: inline-flex; margin-left: -6px; border-radius: 50%; }
-.roomfaces .face:first-child { margin-left: 0; }
-aside.side .room-head .roomfaces .avatar { width: 22px; height: 22px; font-size: 11px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--line); }
-aside.side .room-head .roomfaces .face.in-call .avatar { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ok); }
-aside.side .room-head .roomfaces .avatar.pic { font-size: 13px; } /* over any theme's size for avatars: a busy room keeps its name */
-.roomfaces .face .newdot { position: absolute; z-index: 1; pointer-events: none; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--panel); }
-.roomfaces .more { align-self: center; margin-left: 4px; font-size: 11px; color: var(--dim); }
-/* The call of the room on screen, in a box of its own; who is here and not in it follows below, ready to join */
-.plist.callbox { padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.plist.here { margin: 0 0 12px; } /* above the call box: a clear gap between who is ready to join and who is in the call */
+/* People on one line of faces (client/Faces.tsx): who is online, and on each room's line who is in its call, overlapping
+   and ringed in green, filled and with a glow while they talk. The line keeps its height whoever comes and goes, so
+   the rooms keep their places. */
+.faceline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.roomfaces { display: flex; flex: none; list-style: none; margin: 0; padding: 0; }
+.roomfaces .face { position: relative; display: inline-flex; flex: none; transition: opacity .4s ease-out; }
+.roomfaces .face.lost { opacity: .5; }
+.roomfaces .face.pending { opacity: .45; }
+.roomfaces .face:is([data-conn="connecting"], [data-conn="reconnecting"], [data-conn="unreachable"]) .avatar { opacity: .5; } /* no voice from them now */
+.roomfaces .newdot { position: absolute; z-index: 1; pointer-events: none; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--panel); }
+.roomfaces:empty { display: none; }
+.roomfaces .face > .unread { position: absolute; z-index: 2; top: -7px; right: -7px; cursor: pointer; }
+.roomfaces .face.arrive { animation: face-in .42s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes face-in { from { transform: scale(0); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .roomfaces .face { transition: none; } .roomfaces .face.arrive { animation: none; } }
+.roomfaces .face.in-call { margin-left: -6px; }
+.roomfaces .face.in-call:first-child { margin-left: 0; }
+.roomfaces .face.in-call .avatar { width: 26px; height: 26px; font-size: 13px; box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3px var(--ok); }
+.roomfaces .face.in-call .avatar.pic { font-size: 16px; }
+.roomfaces .face.in-call .avatar.speaking { box-shadow: 0 0 0 2.5px var(--ok), 0 0 0 5px color-mix(in srgb, var(--ok) 45%, transparent); }
+.faceline .face button.avatar:hover { filter: brightness(1.2); }
+.faceline.online { flex: 1; }
+.faceline.online .roomfaces { gap: 9px; }
+.faceline.callers { flex: none; padding: 0 3px; }
+.roomfaces .more { align-self: center; margin-left: 6px; }
+.more { font-size: 12px; font-weight: 600; color: var(--dim); }
+button.more { flex: none; min-width: 26px; min-height: 26px; padding: 0 4px; background: none; border: 0; border-radius: 999px; box-shadow: none; }
+button.more:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
+.faceline .nobody { font-size: 13px; color: var(--dim); }
+.faceline .room-menu { padding: 12px; }
 .newroom { display: flex; gap: 6px; width: 100%; }
 .newroom input { flex: 1; min-width: 0; }
+/* In the ⚙ menu a form stands where its button was: in line with the others' words, a field as wide as it gets */
+.side-foot :is(.newroom, .joinlink) { margin: 4px 0; padding: 0 10px; }
+.side-foot .newroom { flex-wrap: wrap; }
+.side-foot .newroom input { flex-basis: 100%; }
 /* the pasted link is long, so the field takes a line of its own and the buttons the next */
 .joinlink { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .joinlink input { width: 100%; min-width: 0; }
@@ -121,69 +147,45 @@ aside.side .room-head .roomfaces .avatar.pic { font-size: 13px; } /* over any th
 
 /* Rooms: each one is a section of the sidebar headed by its name; the one on screen is bright, the rest dim.
    The header is a button: clicking a name brings that room's chat on screen without touching the call. */
-.room-head { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; }
-button.room-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 6px; padding: 2px 0; text-align: left; cursor: pointer; }
+.room-head { display: flex; align-items: center; }
+button.room-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer; }
 .room-title { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room.selected .room-title, .room-head:hover .room-title { color: var(--fg); }
-button.room-name:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.room.selected .room-title, :where(.rooms:not(.moved)) .room-name:hover .room-title { color: var(--fg); } /* :where(): a look's own colour for the names wins */
+/* The ring goes around the room, which is what the key opens */
+button.room-name:focus-visible { outline: none; }
+.room:has(> .room-head > .room-name:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
 .unread { flex: none; min-width: 1.6em; text-align: center; font-size: 10px; line-height: 16px; background: var(--acc); color: #fff; border-radius: 999px; padding: 0 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
-/* Every room a box of its own; its top row, the one with its name, is its handle: hovered or pressed, the whole box
-   shades, and a click there opens the room, or folds the room on screen. The rest of the box is only what it shows.
-   At rest 2.5%, hovered 5%; the room on screen 7.5%, hovered 10%; pressed 12.5%. A private conversation on screen makes
-   the room behind it a room at rest again. The row hovered is the row, not the ⋯ menu that hangs from it. (No :has()
-   inside a :has(): a browser drops such a selector whole.) */
-:where(.room) { margin: 8px -8px 0; padding: 0 8px 8px; border-radius: 12px; --room-shade: color-mix(in srgb, var(--fg) 2.5%, transparent); } /* no fade: a hover shows at once */
-/* A room's box is painted in two layers: the shade (at rest, hovered, on screen, pressed: `--room-shade`) over its own
-   ground (`--room-ground`): the ground of its own theme wherever the box is, its scenery if the theme has one. A theme
-   that paints its rooms whole (`background`) does so as before. */
-:where(.room) { background: linear-gradient(var(--room-shade, transparent), var(--room-shade, transparent)), var(--room-ground, transparent); }
-:where(.room[data-theme]) { --room-ground: linear-gradient(var(--panel), var(--panel)); }
-:where(.room) > .room-head { cursor: pointer; }
-:where(.room:is(:not(.selected), .behind):has(> .room-head:hover):not(:has(.room-menu:hover, .room-more:hover, .room-leave:hover, .room-hear:hover, .room-unmute:hover))) { --room-shade: color-mix(in srgb, var(--fg) 5%, transparent); }
+/* Who is online and in no call on one line, ⚙ over its end, then the rooms, each but the top one with its callers
+   on its own line. */
+.side-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; }
+.side-heading { margin: 0; }
+.side > .online { flex: none; min-height: 32px; margin-bottom: 18px; } /* clear of the rooms, which need no heading */
+/* Every room a box of its own, painted in two layers: a shade over the ground of its own theme (`--room-ground`), its
+   scenery if the theme has one. At rest 2.5%, hovered 5%; the chat on screen 7.5%, hovered 10%; pressed 12.5%. A private
+   conversation on screen makes the room behind it a room at rest again. All at zero weight, so a theme's own rooms win. */
+:where(.room) { border-radius: 12px; margin: 0 -8px 8px; padding: 0 8px; --room-shade: color-mix(in srgb, var(--fg) 2.5%, transparent);
+  background: linear-gradient(var(--room-shade), var(--room-shade)), var(--room-ground, var(--panel)); }
+:where(.rooms:not(.moved) .room:has(> .room-head .room-name:hover)) { --room-shade: color-mix(in srgb, var(--fg) 5%, transparent); }
 :where(.room.selected:not(.behind)) { --room-shade: color-mix(in srgb, var(--fg) 7.5%, transparent); }
-:where(.room.selected:not(.behind):has(> .room-head:hover):not(:has(.room-menu:hover, .room-more:hover, .room-leave:hover, .room-hear:hover, .room-unmute:hover))) { --room-shade: color-mix(in srgb, var(--fg) 10%, transparent); }
-:where(.room:has(> .room-head:active):not(:has(.room-more:active, .room-menu:active, .room-leave:active, .room-hear:active, .room-unmute:active))) { --room-shade: color-mix(in srgb, var(--fg) 12.5%, transparent); }
-:where(.room button.room-name:active) { translate: none; } /* pressed, the box brightens; its name does not move */
-/* The room of my call, folded (another room or a conversation on screen, or folded by a click): in the call's green, so
-   it is found at a glance. After the shades above, which it follows in order (all at zero weight, so a theme's own
-   rooms win). */
-:where(.room.in-call.folded) { --room-shade: color-mix(in srgb, var(--ok) 9%, transparent); }
-:where(.room.in-call.folded:has(> .room-head:hover):not(:has(.room-leave:hover, .room-hear:hover, .room-unmute:hover))) { --room-shade: color-mix(in srgb, var(--ok) 14%, transparent); }
-:where(.room.in-call.folded:has(> .room-head:active):not(:has(.room-leave:active, .room-hear:active, .room-unmute:active))) { --room-shade: color-mix(in srgb, var(--ok) 19%, transparent); } /* pressed, brighter, as any room */
-/* The first room (the one whose call I join goes there) at the top of the sidebar, the rest at its bottom, above Direct
-   messages: the second room takes the free space above it. */
-aside.side > section.room:first-of-type + section.room { margin-top: auto; } /* the second only: the rest follow it. In full weight: it is the layout (my row at the bottom), a theme's room margins give way here */
-:where(aside.side > section.room:first-of-type) { margin-bottom: 8px; } /* a gap left when there is no free space (many rooms, a long list) */
-@media (max-width: 700px) { aside.side > section.room:first-of-type + section.room { margin-top: 0; } } /* the first room's own 8px below it: a phone's sidebar has no height of its own to share: the gap between any two rooms */
-aside.side:has(> section.room + section.room) > :is(.dms, .side-me) { margin-top: 0; }
-aside.side:has(> section.room + section.room) > section.room + .side-me { margin-top: 10px; } /* no Direct messages between: a gap above my row's line, not the last room on it */
-/* The top room open on screen stands on the sidebar's own ground, no box at rest; hovered and pressed, it shows its box,
-   its own theme's scenery under the shade of the room on screen (10%, 12.5%), and a click folds it. Folded, or not on
-   screen, it shades as any room. In full weight: a theme's `--room-ground` on its boxes gives way here. */
-aside.side > section.room:first-of-type.selected:not(.folded):not(:has(> .room-head:is(:hover, :active))) { --room-shade: transparent; --room-ground: none; }
-aside.side > section.room:first-of-type.selected:not(.folded):has(.room-menu:hover) { --room-shade: transparent; --room-ground: none; } /* its ⋯ menu hovered is not its row */
-/* The handle reaches the box's edges: the row takes the box's padding into itself, so a folded room (all row) is a click
-   anywhere, and an open one at its top and sides as far as its row goes. */
-:where(.room) > .room-head { margin: 0 -8px; padding: 8px 8px 6px; border-radius: 12px 12px 0 0; }
-:where(.room.folded) { padding-bottom: 0; }
-:where(.room.folded) > .room-head { padding-bottom: 8px; border-radius: 12px; }
-/* The ⋯ menu of the room open on screen: put on top, invite, themes, clear chat history, leave */
-.room.folded button.room-name { flex: 0 1 auto; } /* its faces right after its name */
-.room-more { flex: none; margin-left: auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--dim); }
-.room-more .icon { width: 18px; height: 18px; }
-:where(aside.side > section.room:not(:first-of-type)) .room-more { background: color-mix(in srgb, var(--panel) 85%, transparent); } /* below the top: on a disc of its own, so its box's scenery cannot hide it */
-.room-more:hover, .room-more:focus-visible { color: var(--fg); background: var(--panel2); }
+:where(.room.selected:not(.behind):has(> .room-head .room-name:hover)) { --room-shade: color-mix(in srgb, var(--fg) 10%, transparent); }
+:where(.room:has(> .room-head .room-name:active)) { --room-shade: color-mix(in srgb, var(--fg) 12.5%, transparent); }
+:where(.room button.room-name:active) { translate: none; }
+.room > .room-head { margin: 0 -8px; padding: 3px 8px; gap: 6px; }
+.room-head button.room-name { min-height: 34px; padding: 4px 0; }
+.room > .warn { margin: 0 0 8px; }
+/* The top room is open: who is in its call and its controls. The others are out of its way at the bottom. In full weight:
+   it is the layout, a theme's room margins give way here. */
+.room.top { padding-bottom: 8px; }
+section.room.top + section.room { margin-top: auto; }
+section.room.top:not(:last-child) { margin-bottom: 16px; } /* the gap left when there is no free space */
+.rooms:has(> section.room.top + section.room) > .dms { margin-top: 0; }
+.room > .panel.invite { margin-top: 6px; }
 /* The chat of a room whose look is not the page's: on its own ground, its scenery if its theme has one */
 :where(.chat[data-theme], .chat-input[data-theme]) { background: var(--chat-ground, var(--bg)); }
 .room-menu[popover] { position: fixed; inset: auto; margin: 0; overflow: auto; padding: 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .room-menu[popover]:popover-open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
-.room-menu button.link { text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--fg); font-size: 14px; text-decoration: none; }
-.room-menu button.link:is(:hover, :focus-visible) { background: var(--panel2); }
-.room-menu button.link.danger { color: var(--bad); } /* Leave: this browser forgets the room and its history */
 /* that room's presence is stale while its socket is down (spec §8.1); the header stays clickable */
-.room.frozen .plist, .room.frozen .roomfaces { opacity: .45; transition: opacity .2s; } /* stale, like the rest of the room, but still the way to a friend's private conversation */
-.room.frozen .actions { opacity: .45; pointer-events: none; transition: opacity .2s; }
-/* clear of the rows below it, as the list of who is here is of the call box: a row hovered lays its ground 4px past it */
+.room.frozen :is(.callers, .plist) { opacity: .45; transition: opacity .2s; } /* stale, like the rest of the room, but still the way to a friend's private conversation */
 .panel.invite { margin-bottom: 12px; }
 .panel.invite input { width: 100%; font-size: 12px; font-family: monospace; }
 .panel.invite .hint { margin: 0; }
@@ -342,9 +344,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    a shadow of its colour, so the face does not touch its edge and nothing moves. */
 .away li.on { background: color-mix(in srgb, var(--fg) 7.5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 7.5%, transparent); border-radius: 4px; } /* the conversation on screen: active, as the room on screen is */
 .away li.on:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 10%, transparent); }
-/* Everyone I have a conversation with, folded away above me at the bottom of the sidebar; a friend offline dimmed */
+/* Everyone I have a conversation with, folded away at the bottom of the sidebar; a friend offline dimmed */
 .dms { margin-top: auto; padding: 6px 0 10px; }
-.dms + .side-me { margin-top: 0; }
 .dms > summary { padding: 4px 0; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
 .dms > summary:hover { color: var(--fg); }
 .dms > summary .unread { margin-left: 6px; text-transform: none; letter-spacing: 0; }
@@ -517,10 +518,8 @@ dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-f
    button whole at the end. */
 .plist .tight .pflags { overflow: clip; overflow-clip-margin: 4px; }
 .plist li.lost { opacity: .5; }
-/* Your own row in Online is there from the start, dimmed until the room is connected (App.tsx). Every row fades
-   when its opacity changes: yours as it lights up, a dropped participant's as it dims. */
+/* A row fades when its opacity changes: a dropped participant's as it dims. */
 .plist li { transition: opacity .4s ease-out; }
-.plist li.pending { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .plist li { transition: none; } }
 .avatar.speaking { box-shadow: 0 0 0 2px var(--ok); }
 .plist em { font-style: normal; font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
@@ -541,13 +540,10 @@ dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-f
 button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
 button.join { background: var(--ok); color: #062; border-color: transparent; font-weight: 600; }
 button.leave { background: var(--bad); color: #fff; border-color: transparent; }
-/* The small Leave on the row of my call's folded room, at its end */
-button.room-leave { flex: none; margin-left: auto; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 18px; border-radius: 999px; background: var(--bad); color: #fff; border-color: transparent; }
-/* Beside it, while the browser holds the call's sound back: the way to hear it, from the folded room too */
-button.room-unmute { flex: none; margin-left: auto; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 18px; } /* as Hear: the small Leave's size, a theme button's look */
-button.room-unmute + button.room-hear { margin-left: 6px; }
-button.room-hear { flex: none; margin-left: auto; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 18px; } /* the size of the small Leave beside it; its look (ground, frame, corners) a theme's own button's */
-button.room-hear + button.room-leave, button.room-unmute + button.room-leave { margin-left: 6px; }
+.app.topmenu .room-head button:where(:not(.faceline *)) { min-height: 38px; }
+/* Leave is also on the phone's call row, and in its bar while I read another chat. */
+button.room-leave { background: var(--bad); color: #fff; border-color: transparent; }
+button.room-unmute, button.room-hear { flex: none; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 18px; } /* on my call's line in the phone's menu; its look (ground, frame, corners) is a theme's own button's */
 button.unblock { background: #4a3a12; color: var(--warn); border-color: transparent; font-weight: 600; }
 
 /* shares */
@@ -754,7 +750,7 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .share-bar .share-stats { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-bar .fs { display: grid; place-items: center; padding: 0 6px; min-height: 1.4em; }
 :is(.share-bar, .share-head) .fs .icon { width: 1.15em; height: 1.15em; }
-/* who watches, before the numbers: small overlapping pictures like a folded room's faces, no taller than the bar's text. On my
+/* who watches, before the numbers: small overlapping pictures like the faces on a room's line, no taller than the bar's text. On my
    own share each says on hover what goes to that viewer, above the bar (the tile clips below it) */
 .share-faces { display: flex; flex: none; padding-left: 2px; }
 .share-faces .face { position: relative; display: inline-flex; margin-left: -5px; border-radius: 50%; }
@@ -916,9 +912,7 @@ button.avatar.own:hover .own-edit { color: var(--fg); }
    The ground spills 4px past by a shadow of its colour, into the gap and the box's padding, so nothing moves. */
 .who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 10 auto; cursor: pointer; border-radius: 4px; } /* short of room, the name gives way before the flags */
 .who .pname { flex: 0 1 auto; }
-.plist.visitors .who .pname .nm { min-width: 0; }
 .prow .pline .pflags { margin-left: auto; }
-.plist li .in-call-of { margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ok); }
 :where(.who button.avatar:active) { translate: none; } /* the picture does not move: the whole of who it is brightens instead */
 :where(.who:hover:not(:has(.unread:hover))) { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 6%, transparent); }
 :where(.who:active:not(:has(.unread:active))) { background: color-mix(in srgb, var(--fg) 12.5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 12.5%, transparent); } /* pressed: brighter, as a room's box */
@@ -1010,8 +1004,8 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 }
 
 /* A phone's one column, in a window this narrow (client/layout.ts sets `.app.topmenu` there, and the script moves the
-   sidebar out of the page). Top to bottom: the bar (the menu's button, the name of the room on screen, ⚙), the room's
-   call in one row, what scrolls (the shares, the chat), the composer. The sidebar is the menu: out of the page until
+   sidebar out of the page). Top to bottom: the bar (the menu's button, who is online, ⚙), the room on
+   screen and its call in one row, what scrolls (the shares, the chat), the composer. The sidebar is the menu: out of the page until
    its button brings it down from the top. */
 @media (max-width: 700px) {
   /* One screen tall, and never taller than the page: the installed app on Android opened taller than its window, the
@@ -1036,7 +1030,7 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
   .chat-input { grid-column: 1; border-top: 1px solid var(--line); padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); }
   .emoji-picker[popover] { width: calc(100vw - 16px); } /* the whole width: the finger is the pointer here */
 }
-.app.topmenu { --head-h: 52px; grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
+.app.topmenu { grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
 .app.topmenu:has(> .callstrip) { --head-h: 99px; }
 .app.topmenu > .topbar { grid-row: 1; }
 .app.topmenu > .callstrip { grid-row: 2; }
@@ -1045,73 +1039,66 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 .app.topmenu .shares { grid-row: 1; }
 .app.topmenu .chat { grid-row: 2; }
 .app.topmenu > .chat-input { grid-row: 5; }
-.app.topmenu .banner { top: calc(var(--head-h) + var(--unread-h, 0px)); } /* under the bar and the call's row: over them it would cover Mute and Leave */
-/* The bar. The name is the room's, in the type its box in the sidebar names it in, centred between two buttons of one
-   size. The menu's button is the two lines of a drawer's, the second shorter; on it, how much waits unread elsewhere,
-   and a green dot while the call I am in is not the one on screen. */
-.app.topmenu > .topbar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 10px; height: 52px; padding: 0 10px; background: var(--panel); }
-.topbar .room-title { text-align: center; font-size: 14px; color: var(--fg); }
-.topbar .room-title.person { letter-spacing: normal; text-transform: none; } /* a friend's name, as they write it */
+/* At the top of what scrolls, under the call's row and its box as they are, and staying there as it scrolls: over them
+   it would cover Mute and Leave. In the shares' row and the chat's, where it takes no room of its own. */
+.app.topmenu .banner { position: sticky; top: 0; left: auto; transform: none; grid-area: 1 / 1 / span 2; place-self: start center; }
+/* The bar: who is online, between two buttons of one size. The menu's button is the two lines of a drawer's, the second
+   shorter; on it, how much waits unread elsewhere, and a green dot while the call I am in is not the one on screen. */
+.app.topmenu > .topbar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px; background: var(--panel); }
 .app.topmenu .menu-button { position: relative; width: 40px; height: 40px; }
 .app.topmenu .menu-button .icon { width: 24px; height: 24px; }
 .topbar .menu-button .unread { position: absolute; top: -4px; right: -6px; pointer-events: none; }
 .topbar .menu-button .in-call-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
 /* ⚙ in the bar is the menu button's twin: its size, its disc, in every look (a look's own corners are for ⚙ in the sidebar) */
-.app.topmenu .topbar .gear { justify-self: end; width: 40px; height: 40px; border-radius: 50%; color: var(--fg); }
+.app.topmenu .topbar .gear { width: 40px; height: 40px; border-radius: 50%; color: var(--fg); }
 .topbar .gear .icon { width: 22px; height: 22px; }
-/* A bar and a row in a look that is not the page's (their room's, as its chat): the type back, as the chat takes it */
-:where(.topbar[data-theme], .callstrip[data-theme]) { font: 14px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
-/* The call's row: the faces of who is in it, overlapping as beside a folded room's name, a word on it, and Join, or
-   Mute and Leave. All of it but those buttons opens the box under it, which lies over the chat and scrolls by itself.
-   The word is there whole or not at all: with no room for all of it beside the faces (a narrow phone, many in the
-   call, a wide type) it wraps onto a second line, which the row cuts off. */
+/* The bar in a look that is not the page's (my call's room's): the type back, as the chat takes it */
+:where(.topbar[data-theme]) { font: 14px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
+/* The room's row: its name, the faces of who is in its call, and Join, or Mute and Leave. All
+   of it but those buttons unfolds the box under it, and folds it. Short of room, the name gives way. */
 .callstrip { position: relative; z-index: 30; background: var(--panel); border-bottom: 1px solid var(--line); }
-.strip-row { --strip-h: 46px; display: flex; align-items: center; gap: 8px; height: var(--strip-h); padding: 0 10px 0 0; }
+.strip-row { --strip-h: 46px; display: flex; align-items: center; gap: 10px; height: var(--strip-h); padding: 0 10px 0 0; }
 .strip-who { flex: 1; min-width: 0; height: var(--strip-h); display: flex; align-items: center; gap: 10px; overflow: hidden; padding: 0 0 0 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--dim); text-align: left; }
 :where(.strip-who:active) { translate: none; } /* pressed, it opens; it does not move */
-.strip-note { flex: 0 1 auto; min-width: 0; height: var(--strip-h); display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; font-size: 13px; }
-.strip-note::before { content: ''; width: 0; height: var(--strip-h); }
-.strip-note > span { flex: none; height: var(--strip-h); display: flex; align-items: center; white-space: nowrap; }
-.strip-fold { width: 14px; height: 14px; transition: rotate .2s ease-out; }
+.strip-who .room-title { min-width: 0; color: var(--fg); }
+.strip-fold { flex: none; width: 14px; height: 14px; transition: rotate .2s ease-out; }
 .callstrip.open .strip-fold { rotate: 180deg; }
-.callstrip.in-call .strip-note { color: var(--ok); }
-.callstrip .roomfaces { flex: none; padding: 0 2px 0 3px; }
-.callstrip .roomfaces .face { margin-left: -7px; }
-.callstrip .roomfaces .face:first-child { margin-left: 0; }
-.callstrip .roomfaces .avatar { width: 28px; height: 28px; font-size: 13px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--line); }
-.callstrip .roomfaces .avatar.pic { font-size: 17px; }
-.callstrip .roomfaces .face.in-call .avatar { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ok); }
-.callstrip .roomfaces .face .avatar.speaking { box-shadow: 0 0 0 2px var(--ok), 0 0 0 5px color-mix(in srgb, var(--ok) 45%, transparent); } /* talking: the ring filled, and a glow around it */
-.strip-row > button:not(.strip-who) { flex: none; width: auto; min-height: 32px; margin: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1; }
+.callstrip .roomfaces { padding: 0 4px; } /* by the room's name, clear of Mute */
+/* As tall as the bar's buttons: a thumb after Mute must not end the call. Leave is the same button in the bar. */
+.strip-row > button:not(.strip-who), .app.topmenu > .topbar > button.room-leave { flex: none; width: auto; min-height: 40px; margin: 0; padding: 0 15px; font-size: 13px; font-weight: 600; line-height: 1; }
+button:where(.strip-row > :not(.strip-who), .topbar > .room-leave) { border-radius: 999px; } /* pills, unless a look's own buttons have another shape */
 .callstrip > .warn { margin: 0 14px 10px; }
-.strip-box { position: absolute; top: calc(100% + 1px); left: 0; right: 0; max-height: calc(100dvh - var(--head-h) - 72px); overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 16px 32px rgba(0,0,0,.45); }
+/* In the page, not over it: the chat has the room below. Of what is between the call's row and the composer (57px) the box
+   leaves the chat the 180px it never goes under, which would push its newest line behind the composer (`--room`: the
+   same as measured, client/stripfit.ts). While I type it does not scroll but makes way; otherwise, longer than that, it
+   scrolls, and its lower edge fades for as long as there is more below. */
+.strip-box { --between: calc(100dvh - var(--head-h) - var(--unread-h, 0px) - 57px); max-height: var(--room, calc(var(--between) - 180px)); overflow: auto; overscroll-behavior: contain; padding: 4px 14px 14px; }
+/* In the call: the green ring, on the picture's own edge, so it is in line with the pictures under Online and the buttons
+   below; thicker and with a glow while they talk. `ringed`: the list behind a call's +3 */
+.plist:is(.callbox, .ringed) li:not(.lost) .avatar { box-shadow: inset 0 0 0 1.5px var(--ok); }
+.plist.callbox li .avatar.speaking { box-shadow: inset 0 0 0 2px var(--ok), 0 0 0 2.5px color-mix(in srgb, var(--ok) 45%, transparent); }
+.strip-box.more { mask-image: linear-gradient(to top, transparent, #000 44px); }
+.strip-box:has(> .invite) { max-height: calc(var(--between) - 15px); } /* the link, its code and its buttons in one view, for the moment it is there */
 /* Where a view transition opens it (below), none: one would start as the transition's class goes, and show it again */
 @supports not (view-transition-name: none) { .strip-box { animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes strip-open { from { opacity: 0; translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .strip-box { animation: none; } .app.topmenu, .menu-scrim, .strip-fold { transition: none; } }
 /* Stale while the room's socket is down, as its box in the sidebar is */
 .callstrip.frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
-.callstrip.frozen .actions { opacity: .45; pointer-events: none; transition: opacity .2s; }
 /* The box opening and shutting as a view transition (client/stripmove.ts). Only what moves has a name, so only it is
    captured: the rest of the page, the row's buttons too, goes on live under it, and takes taps. Each face on the row
-   has the name of the avatar in its friend's row (`--vt`). The box unfolds from under the row, its shadow with it, and
+   has the name of the avatar in its friend's row (`--vt`). The box unfolds from under the row, and
    folds back up. */
 html.strip-moving { view-transition-name: none; }
 html.strip-moving::view-transition { pointer-events: none; }
 html.strip-moving .callstrip :is(.roomfaces .face, .strip-box .plist li .avatar) { view-transition-name: var(--vt, none); } /* a face with its badges */
 html.strip-moving .callstrip .roomfaces .more { view-transition-name: strip-more; }
-html.strip-moving .callstrip .strip-note { view-transition-name: strip-note; }
-html.strip-moving .callstrip .strip-fold { view-transition-name: strip-fold; }
 html.strip-moving .callstrip .strip-box { view-transition-name: strip-box; }
 /* The faces (every name but the ones below) go a little past their place and come back to it, one after the other
    (the script); the rest glides. */
 html.strip-moving::view-transition-group(*) { z-index: 1; animation-duration: .4s; animation-timing-function: cubic-bezier(.34, 1.36, .64, 1); }
 html.strip-moving::view-transition-group(strip-box) { z-index: 0; } /* under the faces flying in and out of it */
-html.strip-moving::view-transition-group(strip-box), html.strip-moving::view-transition-group(strip-note),
-html.strip-moving::view-transition-group(strip-fold), html.strip-moving::view-transition-group(strip-more) { animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
-/* The fold's arrow turns by its own transition, live: no second arrow fading out beside it */
-html.strip-moving::view-transition-old(strip-fold) { animation: none; opacity: 0; }
-html.strip-moving::view-transition-new(strip-fold) { animation: none; }
+html.strip-moving::view-transition-group(strip-box), html.strip-moving::view-transition-group(strip-more) { animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
 html.strip-moving::view-transition-new(strip-box) { animation: box-unfold .4s cubic-bezier(.2, .8, .2, 1) both; }
 /* Folding away it starts at once, fast, and slows into the row: the opening's run backwards would linger first */
 html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubic-bezier(.2, .8, .2, 1) both; }
@@ -1120,20 +1107,20 @@ html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubi
 /* The menu: the sidebar as a sheet from the top edge, as wide as the screen and as tall as what is in it, short of the
    screen's foot so the page behind stays in reach: a tap there puts it away. A popover, so it lies over everything and
    is out of the page while put away; the script slides it (App.tsx). At its head, where the button that brought it
-   down is, the one that puts it away: the same two lines, crossing as it arrives. No ⚙ there (the bar has it); then
-   every room as a row, Direct messages, and my own row; a grip at its foot says it goes back up. */
-.app.topmenu aside.side[popover] { position: fixed; inset: 0 0 auto; width: auto; height: auto; max-width: none; max-height: min(86dvh, 100dvh - 84px); margin: 0; padding: 0 14px; overflow: auto; overscroll-behavior: contain; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 0 22px 22px; color: inherit; outline: none; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
+   down is, the one that puts it away: the same two lines, crossing as it arrives, and beside it who is online, where the
+   bar has them. No ⚙ there (the bar has it); then every room as a row, and Direct messages; a grip at its foot says it goes back up. */
+.app.topmenu aside.side[popover] { position: fixed; inset: 0 0 auto; width: auto; height: auto; max-width: none; max-height: min(86dvh, 100dvh - 84px); margin: 0; --side-pad: 14px; padding: 0 var(--side-pad); overscroll-behavior: contain; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 0 22px 22px; color: inherit; outline: none; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
 .app.topmenu aside.side[popover]:not(:popover-open) { display: none; }
 .app.topmenu aside.side::after { content: ''; flex: none; align-self: center; width: 40px; height: 4px; margin: 12px 0 8px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
-.app.topmenu aside.side .side-top { display: flex; align-items: center; margin: 0 -4px; padding: 6px 0; }
+.app.topmenu aside.side > .rooms { flex: 0 1 auto; overscroll-behavior: contain; padding-bottom: 0; }
+.app.topmenu aside.side .side-top { display: flex; align-items: center; gap: 12px; margin: 0 -4px 4px; padding: 6px 0; }
+.app.topmenu aside.side .side-top > button { flex: none; }
 .menu-close i { position: absolute; left: 11.5px; width: 17px; height: 2px; border-radius: 1px; background: currentColor; animation: .3s cubic-bezier(.22, 1, .36, 1) .1s backwards; }
 .menu-close i:first-child { top: 16px; transform: translateY(3px) rotate(45deg); animation-name: menu-cross-a; }
 .menu-close i:last-child { top: 22.5px; transform: translateY(-3.5px) rotate(-45deg); animation-name: menu-cross-b; }
 @keyframes menu-cross-a { from { transform: none; } }
 @keyframes menu-cross-b { from { width: 11px; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .menu-close i:is(:first-child, :last-child) { animation: none; } }
-.app.topmenu aside.side .side-me .gear { display: none; } /* the bar has it */
-.app.topmenu aside.side .side-me { margin-top: 10px; }
 /* The page behind the open menu steps back into the screen a little: smaller about its middle, its corners rounded,
    dimmed, and what is around it darker still. What dims it takes the tap that puts the menu away, and says so with
    its cursor: an iPhone sends no click for a tap on what nothing listens on, and the page under it is inert. */
@@ -1143,10 +1130,12 @@ html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubi
 /* The strip around the smaller page takes that tap too, the same way; the page and the menu in it keep their own cursors. */
 #app:has(> .app.topmenu.menu-open) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .app.topmenu.menu-open { cursor: auto; -webkit-tap-highlight-color: initial; }
-/* The ⚙ menu there: the room on screen named over what is its own, a line, then what is the app's */
+/* The ⚙ menu: the room on screen named over what is its own, a line, then what is the app's */
 .side-foot .menu-head { padding: 6px 10px 2px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-foot .menu-line { flex: none; height: 1px; margin: 4px 6px; background: var(--line); }
+.side-foot .menu-line { flex: none; height: 1px; margin: 4px 10px; background: var(--line); }
 .side-foot > button.link.danger { color: var(--bad); }
+.app.topmenu .side-foot > button.link, .app.topmenu .side-foot .about-link button.link { padding: 11px 10px; } /* a finger's */
+.app.topmenu .private-head .private-back { padding: 11px 14px 11px 0; font-size: 13px; }
 
 /* "About": among the sidebar's rare actions and on the front page; its dialog shares the report dialog's frame. */
 .about-link { display: contents; }

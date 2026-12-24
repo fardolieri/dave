@@ -33,23 +33,21 @@ button.link:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"
 .panel .mictest button.recording:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background-image: linear-gradient(#0B5A87, #0B5A87); }
 
 /* the destination sign: a black slot with the room's name in LEDs; the room on screen glows */
-/* the room is a box now and its sign row the handle, so the sign sits at the box's top, not 16px down inside it */
-.room-head:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { margin-top: 0; }
 button.room-name:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: var(--sign); border: 1px solid #22365A; border-radius: 3px; padding: 5px 8px 3px; }
 .room-title:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { font-family: 'Doto', 'Overpass', monospace; font-weight: 800; font-size: 19px; line-height: 1.1;
   text-transform: none; letter-spacing: .02em; color: var(--led-off); }
-.room:where(:scope).selected .room-title:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), .room-head:hover .room-title:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { color: var(--led);
+.room:where(:scope).selected .room-title:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), .rooms:not(.moved) :where(:scope) .room-name:hover .room-title:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { color: var(--led);
   text-shadow: 0 0 6px rgba(255,158,27,.55); }
 .room:where(:scope).selected button.room-name:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-color: #5A3A10; }
-/* square-cornered like the rest of the bus: the room boxes, the call box, ⋯, ⚙ and their menus. A room's box is the
+/* square-cornered like the rest of the bus: the room boxes, ⚙ and their menus. A room's box is the
    root of its own look wherever it sits, so it is named as the root (`:where(:scope)`, no weight); so is the composer
    when it wears this look in a page of another. */
-.room:where(:scope):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), .room:where(:scope).folded > .room-head:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
+.room:where(:scope):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
 .room:where(:scope) > .room-head:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px 4px 0 0; }
-:is(.plist.callbox, .room-more, .side-me .gear, .who, .away li):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 3px; }
+:is(.side-head .gear, .who, .away li):is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 3px; }
 :is(.room-menu, .side-foot)[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
-:is(.room-menu, .side-foot) button.link:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 2px; }
-/* the small Leave of my call's folded room as the big one: dark text on the red, which white is too faint on */
+.side-foot button.link:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 2px; }
+/* the phone's Leave as the big one: dark text on the red, which white is too faint on */
 button.room-leave:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 3px; color: #2E0505; font-weight: 800; }
 .unread:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: var(--acc); color: #04213A; font-family: 'Overpass', sans-serif; font-size: 11px; }
 
@@ -165,8 +163,7 @@ body:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-
 
 /* A room's box, wherever it sits, is a bus window at night beside its sign: the glass darker at the top, a few of the
    city's lights out of focus in it (sodium lamps, a lit window, a cool shop sign), the near ones big and faint, and
-   the streetlamp's band across it, all held still. The top room open on screen, at rest, stands on the bare cabin (styles.css),
-   so it gets no window. The chat of a room in this look, inside a page of another, is the window the page looks
+   the streetlamp's band across it, all held still. The chat of a room in this look, inside a page of another, is the window the page looks
    through: the lights in its upper part and the band, still; the composer is the cabin. */
 :scope.room {
   --room-ground:

@@ -35,22 +35,21 @@ button.unblock:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"]
 .panel .mictest button.recording:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background-image: linear-gradient(#7A2E58, #7A2E58); }
 .actions .gear:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: 44px; padding-left: 0; padding-right: 0; }
 
-.side:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--panel); border-right: 0; box-shadow: inset -1px 0 0 rgba(255,255,255,.04), 8px 0 24px rgba(0,0,0,.25); padding-left: 18px; padding-right: 18px; }
+.side:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--panel); border-right: 0; box-shadow: inset -1px 0 0 rgba(255,255,255,.04), 8px 0 24px rgba(0,0,0,.25); --side-pad: 18px; }
 .room:where(:scope):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { margin-top: 6px; }
 .room-title:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 18px; color: var(--dim); }
-.room:where(:scope).selected .room-title:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), .room-head:hover .room-title:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { color: var(--fg); }
+.room:where(:scope).selected .room-title:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), .rooms:not(.moved) :where(:scope) .room-name:hover .room-title:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { color: var(--fg); }
 .unread:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--acc); color: #3A0F28; }
-/* a room is a cushion of its own, as soft as the panels; its name, ⋯ and ⚙ are words on the velvet, not buttons,
+/* a room is a cushion of its own, as soft as the panels; its name and ⚙ are words on the velvet, not buttons,
    so they go without the buttons' sheen of light on the top edge. A room's box is the root of its own look wherever it
    sits, so it is named as the root (`:where(:scope)`, no weight). */
-.room:where(:scope):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), .room:where(:scope).folded > .room-head:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 18px; }
+.room:where(:scope):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 18px; }
 .room:where(:scope) > .room-head:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 18px 18px 0 0; }
-.plist.callbox:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 14px; }
-:is(button.room-name, .room-more, .side-me .gear, .side-top .gear):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { box-shadow: none; }
-/* the small Leave of my call's folded room in the colours of the big one: the bare red under white would glare in a lamp-lit room */
+:is(button.room-name, .side-head .gear, .side-top .gear):is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { box-shadow: none; }
+/* the phone's Leave in the colours of the big one: the bare red under white would glare in a lamp-lit room */
 button.room-leave:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: #5A2430; color: #FFD3D3; }
 :is(.room-menu, .side-foot)[popover]:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--panel); border: 0; border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
-:is(.room-menu, .side-foot) button.link:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 12px; }
+.side-foot button.link:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 12px; }
 .plist:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { gap: 9px; }
 .avatar:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: 32px; height: 32px; background: var(--panel2); color: var(--fg); }
 .avatar.big:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: 60px; height: 60px; }
@@ -175,8 +174,7 @@ dialog.report textarea:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-
 @scope ([data-theme="fd-lounge"]) to ([data-theme]) {
 
 /* A room's box, wherever it sits, is a buttoned velvet cushion: the tufts in a diamond, each pulling the pile into a
-   soft dimple, the lamp's warm pool falling over it from the top right and two motes of dust held still in the light.
-   The top room open on screen, at rest, sits on the bare sofa (styles.css), so it gets no cushion. The chat of a room in this
+   soft dimple, the lamp's warm pool falling over it from the top right and two motes of dust held still in the light. The chat of a room in this
    look, inside a page of another, is the room in lamplight: the pool from the top right and its grain, still; the
    composer the bare velvet. */
 :scope.room {

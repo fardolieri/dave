@@ -388,41 +388,34 @@ export class Friend {
   /** The banner while the room's socket is away or not let in yet. */
   get away(): Locator { return this.banner.filter({ hasText: /Connecting|Reconnecting|Server unavailable/ }); }
   get selectedRoom(): Locator { return this.page.locator('section.room.selected'); }
+  get desktopCall(): Locator { return this.page.locator('aside.side .actions'); }
   /**
-   * Names of everyone in the room on screen and not in its call, as the sidebar lists them (a friend in another room's call
-   * too): me first, unless I am in a call, then friends newest first (or this tab holds no place in the room). Another room's
-   * people are faces beside its name, not listed.
+   * Everyone the sidebar shows: a face under Online for who is in no call (myself first, then newest arrivals), then who is
+   * in each room's call: a row by name in the room open at the top, a face on the line of any other.
    */
-  async online(): Promise<string[]> {
-    // Not deduplicated: a friend listed twice is a bug these lists must show.
-    return (await this.page.locator('aside.side ul.plist.visitors .nm').allInnerTexts()).map(clean);
-  }
+  get people(): Locator { return this.page.locator('aside.side :is(:is(.online, .callers) li.face, li.prow)'); }
+  /** Myself among them: under Online, or in the call I am in. */
+  get me(): Locator { return this.page.locator('aside.side :is(li.face, li.prow)[data-me]'); }
+  /** A friend among them. */
+  face(of: string): Locator { return this.page.locator(`aside.side li.face:has(> button.avatar:is([aria-label="${of}"], [aria-label="${of} (you)"]))`).or(this.page.locator('aside.side').locator(this.row(of))); }
+  /** Their names, "(you)" stripped. A line with more people than fit has the rest behind its +3: they are not in here. */
+  async online(): Promise<string[]> { return namesOf(this.people); } // Not deduplicated: a friend shown twice is a bug these lines must show.
   /**
-   * Names of everyone the sidebar shows, wherever: in the lists of the room on screen, its call box, or as a face beside
-   * the name of another room (a face's title starts with the name).
-   */
-  async seen(): Promise<string[]> {
-    const listed = (await this.page.locator('aside.side ul.plist .nm').allInnerTexts()).map(clean);
-    const faces = await this.page.locator('aside.side .roomfaces .avatar').evaluateAll((els) => els.map((e) => (e.getAttribute('title') ?? '').split(/[.,]/)[0]!.trim()));
-    return [...listed, ...faces];
-  }
-  /** As settledOnline, for names shown anywhere in the sidebar (`seen`): a friend in another room only is a face there. */
-  async settledSeen(...names: string[]): Promise<void> {
-    await expect.poll(async () => { const seen = await this.seen(); return names.filter((n) => !seen.includes(n)); }, { message: `${this.name} shows ${names.join(', ')}` }).toEqual([]);
-    await expect.poll(() => this.page.locator('aside.side').evaluate((side) => [...side.querySelectorAll('ul.plist.visitors')].flatMap((ul) => ul.getAnimations({ subtree: true })).filter((a) => a.effect?.getTiming().iterations !== Infinity).length), { message: `${this.name}'s lists stop moving` }).toBe(0);
-  }
-  /**
-   * Waits until the Online list holds these names and has stopped moving: a row slides in over 460 ms, after up to 400 ms
-   * (`open` in App.tsx), and a click that Playwright found stable can still land where the row pushed it from. Endless
-   * animations (a speaking glow, a spinner) never stop, and move nothing: they do not count.
+   * Waits until the sidebar shows these friends and Online has stopped moving: a click that Playwright found stable can
+   * still land where a face coming in pushed another from. Endless animations (a speaking glow, a spinner) never stop, and
+   * move nothing: they do not count.
    */
   async settledOnline(...names: string[]): Promise<void> {
     await expect.poll(async () => { const online = await this.online(); return names.filter((n) => !online.includes(n)); }, { message: `${this.name} lists ${names.join(', ')}` }).toEqual([]);
-    await expect.poll(() => this.page.locator('aside.side').evaluate((side) => [...side.querySelectorAll('ul.plist.visitors')].flatMap((ul) => ul.getAnimations({ subtree: true })).filter((a) => a.effect?.getTiming().iterations !== Infinity).length), { message: `${this.name}'s Online list stops moving` }).toBe(0);
+    await expect.poll(() => this.page.locator('aside.side').evaluate((side) => [...side.querySelectorAll('.online')].flatMap((line) => line.getAnimations({ subtree: true })).filter((a) => a.effect?.getTiming().iterations !== Infinity).length), { message: `${this.name}'s Online line stops moving` }).toBe(0);
   }
 
-  /** Names in the selected room's call list, "(you)" stripped. */
-  async inCall(): Promise<string[]> { return (await this.selectedRoom.locator('li.prow .nm').allInnerTexts()).map(clean); }
+  /** Who is in the selected room's call, "(you)" stripped: by name in the room at the top, else by the faces on its line (all of them up to four, as `online`). */
+  async inCall(): Promise<string[]> { return namesOf(this.selectedRoom.locator(':is(.callers li.face, li.prow)')); }
+  /** A participant's row, by name with badges, connection and volume: in the room open at the top of the sidebar, or the box under a phone's call row. */
+  row(of: string): Locator { return this.page.locator('li.prow').filter({ has: this.page.locator('.nm', { hasText: new RegExp(`^${escape(of)}( \\(you\\))?$`) }) }); }
+  /** The rows there of who the server lost, whose voice may go on. */
+  get lostRows(): Locator { return this.page.locator('.plist li.lost'); }
   /**
    * Chat lines of the room on screen: sender and text, system lines left out, and my own texts the Room has not brought back
    * yet (`pendingTexts`). A follow-on line has no name of its own and takes the one above.
@@ -534,9 +527,9 @@ export class Friend {
     await expect(this.staged).toHaveCount(0);
   }
 
-  /** Brings a room on screen, open in the sidebar; not a click on it when it is so already, which would fold it. */
+  /** Brings the chat on screen, including from a private conversation. */
   async selectRoom(name: string): Promise<void> {
-    const open = this.page.locator('section.room.selected:not(.folded) .room-title');
+    const open = this.page.locator('section.room.selected:not(.behind) .room-title');
     if (!(await open.allTextContents()).some((t) => t.trim() === name)) await this.page.locator('button.room-name', { hasText: name }).click();
     await expect(open).toHaveText(name);
   }
@@ -547,21 +540,19 @@ export class Friend {
   private get strip(): Locator { return this.page.locator('.callstrip'); }
 
   /**
-   * Where the call's controls of the room on screen are (Share screen, the games, the lists): the room's box in the
-   * sidebar, or on a phone the box under the call's row, opened first, whose Mute and Leave are on the row. A tap
-   * outside that box puts it away again.
+   * Share screen and games are in the call's room at the top of the sidebar, or in the phone's call controls. Open those first.
    */
   async callControls(): Promise<Locator> {
-    if (!(await this.phone())) return this.selectedRoom;
+    if (!(await this.phone())) return this.desktopCall;
     if (await this.strip.locator('.strip-box').count() === 0) await this.strip.locator('.strip-who').click();
     await expect(this.strip.locator('.strip-box')).toBeVisible();
     return this.strip.locator('.strip-box');
   }
 
   async join(): Promise<void> {
-    const at = (await this.phone()) ? this.strip : this.selectedRoom;
-    await this.press(at.locator('button.join'));
-    await expect(at.locator('button.leave, button.room-leave')).toBeVisible();
+    const phone = await this.phone();
+    await this.press((phone ? this.strip : this.selectedRoom).locator('button.join'));
+    await expect((phone ? this.strip : this.desktopCall).locator('button.leave, button.room-leave')).toBeVisible();
     await this.noiseFilterLoaded();
   }
 
@@ -593,9 +584,9 @@ export class Friend {
   }
 
   async leave(): Promise<void> {
-    const at = (await this.phone()) ? this.strip : this.selectedRoom;
-    await this.press(at.locator('button.leave, button.room-leave'));
-    await expect(at.locator('button.join')).toBeVisible();
+    const phone = await this.phone();
+    await this.press((phone ? this.strip : this.desktopCall).locator('button.leave, button.room-leave'));
+    await expect((phone ? this.strip : this.selectedRoom).locator('button.join')).toBeVisible();
   }
 
   /**
@@ -614,12 +605,12 @@ export class Friend {
   }
 
   /** The connection badge this friend shows for another participant in the call list. */
-  badge(of: string): Locator { return this.selectedRoom.locator('li.prow', { has: this.page.locator('.nm', { hasText: new RegExp(`^${escape(of)}$`) }) }).locator('.conn'); }
+  badge(of: string): Locator { return this.row(of).locator('.conn'); }
 
   /** Waits until every other named participant shows a direct (or relayed) connection. */
   /** The share tile for one sharer, as this friend sees it. */
   tile(of: string): Locator { return this.page.locator('.share', { has: this.page.locator('.share-head', { hasText: of }) }); }
-  button(name: string | RegExp): Locator { return this.selectedRoom.getByRole('button', { name, exact: typeof name === 'string' }); }
+  button(name: string | RegExp): Locator { return (name === 'Join' ? this.selectedRoom : this.desktopCall).getByRole('button', { name, exact: typeof name === 'string' }); }
   /**
    * What this friend's next shares carry for sound, whatever the browser's fake capture gives: the fake microphone's beep
    * (as a shared tab with sound), or nothing (as a shared window).
@@ -708,6 +699,8 @@ export class Friend {
   }
 }
 
+/** The names of these faces (client/Faces.tsx), as their labels say them. */
+const namesOf = async (people: Locator) => (await people.evaluateAll((els) => els.map((el) => el.querySelector('.nm')?.textContent ?? el.querySelector('button.avatar')?.getAttribute('aria-label') ?? ''))).map(clean);
 const clean = (s: string) => s.replace(/\s*\(you\)\s*$/, '').trim();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -752,9 +745,8 @@ export const test = base.extend<{ crowd: Crowd }>({
             // A friend without a composer (a form, a step-back screen) is not in the room: isConnected would wait for one.
             if ((await o.friend.composer.count().catch(() => 0)) > 0 && (await o.friend.isConnected().catch(() => false))) peers.push(o.friend);
           }
-          // Shown, not only listed: a friend in a room of mine that is not on screen is a face beside its name.
-          for (const f of peers) await f.settledSeen(name);
-          await friend.settledSeen(...peers.map((f) => f.name));
+          for (const f of peers) await f.settledOnline(name);
+          await friend.settledOnline(...peers.map((f) => f.name));
           opened.push({ friend, secrets });
         }
         return friend;
@@ -815,11 +807,9 @@ const SOLID_ALLOWED: RegExp[] = [
   // The room's people are told anew with every presence the server sends, even when nobody in it changed: the call
   // reconciles its connections on each (client/room.ts, client/call.ts), as it did when they were a signal.
   /^warning: \[UNSTABLE_MEMO_OUTPUT\] memo "createRoom\.people" /,
-  // The room whose call I am in goes to the top of the stored list, however I got in (a Join, a rejoin after a reload):
-  // the order is kept, so it is written, and what reads the list sees it a flush later.
-  /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "createCall\.inCall": .* by writing "rooms"/,
-  // The page wears the top room's look (client/theme.ts): set on the document and told to PostHog as it changes.
-  /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "rooms": .* by writing "theme"/,
+  // The page wears the look of my call's room, else of the one on screen (client/theme.ts): set on the document and told
+  // to PostHog as it changes.
+  /^warning: \[EFFECT_RELAY_TEAR\] .* one write of "(rooms|selected|createCall\.\w+)": .* by writing "theme"/,
   // A room is read as it comes on screen (client/App.tsx): the count is kept over a reload, and what was unread at that
   // moment holds the log open until the next time (`readFrom`), a snapshot of then, not something to compute from the
   // lines. What comes while it is on screen is read as it comes, in the same flush (client/room.ts, `shown`).
@@ -862,27 +852,28 @@ async function writeSolidDiagnostics(friends: Friend[], testInfo: TestInfo): Pro
 /** Opens the ⚙ menu (new room, join by link, theme, report a problem…), if it is not open already. */
 export async function openMenu(page: Page): Promise<void> {
   if (await page.locator('#side-menu:popover-open').count()) return;
-  await page.locator('button.gear[popovertarget="side-menu"]:visible').click(); // at the foot of the sidebar on a desktop, in the bar on a phone
+  await page.locator('button.gear[popovertarget="side-menu"]:visible').click(); // at the head of the sidebar on a desktop, in the bar on a phone
   await expect(page.locator('#side-menu')).toBeVisible();
 }
 
-/** Opens the ⋯ menu of the room on screen (put on top, invite, overlay, themes, clear chat history, leave), if it is not open already. */
+/**
+ * Opens the ⚙ menu for what it offers of the room on screen (invite, overlay, themes, clear chat history, forget it), if it is
+ * not open already. A private conversation on screen has none of it: back to the room first.
+ */
 export async function openRoomMenu(page: Page): Promise<void> {
-  if (await page.locator('.room-menu:popover-open').count()) return;
-  // Only the room open on screen has its ⋯ (the top one or not): opened first, folded or behind a private conversation
-  const on = page.locator('aside.side section.room.selected');
-  if (await on.locator('button.room-more').count() === 0) await on.locator('.room-head button.room-name').click();
-  await on.locator('button.room-more').click();
-  await expect(page.locator('.room-menu:popover-open')).toBeVisible();
+  const behind = page.locator('aside.side section.room.selected.behind button.room-name');
+  if (await behind.count()) await behind.click();
+  await openMenu(page);
+  await expect(page.locator('#side-menu .menu-head')).toBeVisible();
 }
 
 /**
- * Picks the look of the room on screen from its ⋯ menu's themes card, then puts the card away, so nothing of it is over
+ * Picks the look of the room on screen from the ⚙ menu's themes card, then puts the card away, so nothing of it is over
  * what the test looks at next.
  */
 export async function pickTheme(page: Page, value: string): Promise<void> {
   await openRoomMenu(page);
-  await page.locator('.room-menu:popover-open').getByRole('button', { name: 'Themes', exact: true }).click();
+  await page.locator('#side-menu').getByRole('button', { name: 'Themes', exact: true }).click();
   const card = page.locator('.themes:popover-open');
   await card.locator(`.theme-choice[data-theme-name="${value}"]`).click();
   await expect(card.locator(`.theme-choice[data-theme-name="${value}"]`)).toHaveAttribute('aria-pressed', 'true');

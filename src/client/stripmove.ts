@@ -25,7 +25,7 @@ document.addEventListener('beforetoggle', (e) => { if ((e as ToggleEvent).newSta
  * less motion asked for, in a hidden tab, which gets no frames to show one in, and under something open over the page.
  */
 export function moveStrip(open: boolean, change: () => void): void {
-  if (goingTo === open) return; // a tap on the composer shuts it twice: its pointerdown, then its focus
+  if (goingTo === open) return; // tapped again before the change is made
   if (!('startViewTransition' in document) || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible' ||
     document.querySelector(':popover-open, dialog[open]')) { change(); return; }
   const root = document.documentElement;

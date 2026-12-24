@@ -16,16 +16,16 @@ export const sameLabel = (a: Label | undefined, b: Label | undefined): boolean =
 export function Avatar(props: { initial: string; picture?: string; speaking?: boolean; title: string; onOpen: (anchor: HTMLElement) => void }) {
   // Out of PostHog's autocapture (`ph-no-capture`): a friend's avatar opens their card, the way to our private
   // conversation, and whom I write to privately is mine.
-  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} onClick={(e) => { e.stopPropagation(); props.onOpen(e.currentTarget); }}>{props.picture ?? props.initial}</button>;
+  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} aria-label={props.title} onClick={(e) => { e.stopPropagation(); props.onOpen(e.currentTarget); }}>{props.picture ?? props.initial}</button>;
 }
 
 /**
- * A menu of the sidebar's: a popover hanging from its button, on the side of it with more room (`prefer` on a tie), right
+ * A menu of the sidebar's: a popover hanging from its button, on the side of it with more room (below it on a tie), right
  * edges aligned, never past the window. Placed before it shows, so it never paints elsewhere first. Open, it follows its
- * button: a turned phone, the column scrolled, a row added above it (a friend comes online), a theme picked and its fonts
+ * button: a turned phone, the column scrolled, a row added above it (a friend joins the call), a theme picked and its fonts
  * arriving. Placing only sets the menu's own style, which none of these watch, so it cannot loop; once a frame at most.
  */
-export function sidebarMenu(opts: { width: number; prefer: 'above' | 'below'; onOpen?: () => void }) {
+export function sidebarMenu(opts: { width: number; onOpen?: () => void }) {
   let menu: HTMLDivElement | undefined;
   // Its buttons: the one on screen is the one it hangs from (the ⚙ has one for a phone and one for a desktop).
   let anchors: HTMLElement[] = [];
@@ -42,7 +42,7 @@ export function sidebarMenu(opts: { width: number; prefer: 'above' | 'below'; on
     const below = innerHeight - a.bottom - 16;
     menu.style.width = `${width}px`;
     menu.style.left = `${Math.max(8, Math.min(a.right - width, innerWidth - width - 8))}px`;
-    if (opts.prefer === 'above' ? above >= below : above > below) {
+    if (above > below) {
       menu.style.top = 'auto';
       menu.style.bottom = `${Math.max(8, innerHeight - a.top + 8)}px`;
       menu.style.maxHeight = `${Math.max(0, Math.min(above, innerHeight - 16))}px`;
@@ -53,7 +53,7 @@ export function sidebarMenu(opts: { width: number; prefer: 'above' | 'below'; on
     }
   };
   const follow = () => {
-    // Gone from the page without a toggle (its room no longer on screen): nothing left to follow.
+    // Gone from the page without a toggle (its +3 gone): nothing left to follow.
     if (!isOpen()) { watch(false); return; }
     if (!placing) placing = requestAnimationFrame(() => { placing = 0; place(); });
   };
@@ -94,10 +94,11 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
     if (!o) { if (isOpen()) card.hidePopover(); return; }
     if (!isOpen()) card.showPopover();
     place(card, o.anchor, 'beside', o.anchor.closest<HTMLElement>('aside.side') ?? undefined);
+    card.querySelector<HTMLElement>('.theme-choice[aria-pressed="true"]')?.focus(); // by keyboard, the next look is a Tab away
   });
-  // Beside its room's ⋯, as the looks change under it: a pick re-themes the room and the card (the page too, for the top
-  // room: other fonts, other padding) while the card stays open for the next try; the rooms reordered, the sidebar
-  // scrolled. Its ⋯ gone (the room folded or left), put away.
+  // Beside ⚙, as the looks change under it: a pick re-themes the page, the room and the card (other
+  // fonts, other padding) while the card stays open for the next try. Follow a scroll, and put the
+  // card away when ⚙ goes (a turned phone).
   createEffect(() => props.open, (o) => {
     if (!o) return;
     let placing = 0;
@@ -112,8 +113,6 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
     const moved = new MutationObserver(follow);
     moved.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     if (card?.parentElement) moved.observe(card.parentElement, { attributes: true, attributeFilter: ['data-theme'] }); // the card's own look
-    const lists = o.anchor.closest('aside.side');
-    if (lists) moved.observe(lists, { childList: true }); // the rooms reordered
     addEventListener('scroll', follow, true);
     addEventListener('resize', follow);
     return () => { cancelAnimationFrame(placing); moved.disconnect(); removeEventListener('scroll', follow, true); removeEventListener('resize', follow); };
@@ -138,6 +137,9 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
   );
 }
 
+/** For each line of faces (client/Faces.tsx), where a card of someone on it hangs from now: their face, else its +3; null once they are not on it. */
+export const cardAnchors = new WeakMap<Element, (publicKey: string) => HTMLElement | null>();
+
 /**
  * The profile card (issues #6, #7, #8): a popover hanging from a person's row or avatar. Mine has my name, my fingerprint,
  * and the edits that are mine to make: the name everyone sees, and the profile picture from the emoji picker, which opens
@@ -155,17 +157,28 @@ export function ProfileCard(props: { open: { publicKey: string; anchor: HTMLElem
     if (!isOpen()) card.showPopover();
     placeCard(o.anchor);
   });
-  // Beside its row as the lists move (a friend comes online above it, the sidebar scrolls); its row gone (the friend
-  // joined the call, left the room), put away: it would point at whoever is there now. The lists are the sidebar's, or
-  // the ones under the call's row of the phone layout.
+  // Beside its face or row as the lists move (a friend comes online before it, the sidebar scrolls); its own gone (the
+  // friend joined the call, left the room), put away: it would point at whoever is there now, unless they only went behind
+  // their line's +3, which has it then: I may be typing their nickname. Mine goes along as my face
+  // moves between Online and the call (a join that took its time, a rejoin by itself): I may be typing my name in it. In
+  // the list it was in if I am still there, else wherever I am: the phone's bar and the row under it are two.
   createEffect(() => props.open, (o) => {
     if (!o) return;
-    const lists = o.anchor.closest('aside.side, .callstrip');
+    const lists = o.anchor.closest('.app');
     if (!lists) return;
+    const line = o.anchor.closest('.faceline');
+    const home = o.anchor.closest('aside.side, .callstrip, .topbar');
+    const mine = () => [...home?.querySelectorAll<HTMLElement>('[data-me]') ?? [], ...lists.querySelectorAll<HTMLElement>('[data-me]')].find((el) => el.getClientRects().length > 0);
     let placing = 0;
     const follow = () => {
       if (placing) return; // once a frame at most
-      placing = requestAnimationFrame(() => { placing = 0; if (!o.anchor.isConnected) props.onClose(); else if (isOpen()) placeCard(o.anchor); });
+      placing = requestAnimationFrame(() => {
+        placing = 0;
+        // The same opening on another row: a new one would start out not editing
+        if (!o.anchor.isConnected && line) o.anchor = cardAnchors.get(line)?.(o.publicKey) ?? o.anchor;
+        if (!o.anchor.isConnected && o.publicKey === props.me) o.anchor = mine() ?? o.anchor;
+        if (!o.anchor.isConnected) props.onClose(); else if (isOpen()) placeCard(o.anchor);
+      });
     };
     const moved = new MutationObserver(follow);
     moved.observe(lists, { childList: true, subtree: true });
@@ -177,7 +190,7 @@ export function ProfileCard(props: { open: { publicKey: string; anchor: HTMLElem
   // From the sidebar it opens beside it, in the chat area at the row's height, so the next row is still there to click;
   // on a phone, where the sidebar is the whole width, below the row.
   const placeCard = (anchor: HTMLElement) => { if (card) place(card, anchor, 'beside', anchor.closest<HTMLElement>('aside.side') ?? undefined); };
-  // Placed again when it changes size (✎ makes it taller): from my avatar at the bottom of the sidebar it would grow past the
+  // Placed again when it changes size (✎ makes it taller): from a row low in the sidebar it would grow past the
   // window. Placing moves it and does not resize it, so this cannot loop.
   onSettled(() => {
     const resized = new ResizeObserver(() => { if (card && props.open?.anchor.isConnected && isOpen()) placeCard(props.open.anchor); });

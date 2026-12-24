@@ -1,13 +1,13 @@
-import { expect, needHooks, openRoomMenu, test } from './fixtures';
+import { expect, needHooks, newSecret, openRoomMenu, test } from './fixtures';
 
 type Overlay = { room: string; lines: string[]; pip: boolean } | null;
 
 test('the overlay shows the room\'s friends in picture-in-picture, and follows who joins, speaks and mutes', async ({ crowd, browserName }) => {
-  const alice = await crowd.open('Alice');
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, { secret: newSecret(), name: 'Other' }] });
   await needHooks(alice);
   const bob = await crowd.open('Bob', { picture: '🦎' });
   const { page } = alice;
-  const menu = page.locator('.room-menu:popover-open');
+  const menu = page.locator('#side-menu');
   await openRoomMenu(page);
   // Only where a page can ask for picture-in-picture of a video: elsewhere the menu has no Overlay
   const supported = await page.evaluate(() => (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled === true && 'requestPictureInPicture' in HTMLVideoElement.prototype);
@@ -32,21 +32,21 @@ test('the overlay shows the room\'s friends in picture-in-picture, and follows w
   // Who speaks has the ring, as on the page: Alice, her voice gate all the way open (the fake microphone's beep is no voice
   // to noise removal), until she mutes
   const own = async () => (await overlay())?.lines.find((l) => l.includes('Alice'));
-  await alice.selectedRoom.getByTitle('Audio settings', { exact: true }).click();
+  await alice.desktopCall.getByTitle('Audio settings', { exact: true }).click();
   await alice.page.locator('.panel').getByLabel('Voice gate').fill('0');
   // Headless Firefox on a runner without a sound device never gets a running AudioContext (settings.spec.ts): nobody
   // speaks there, on the page either
   const context = await alice.hook<{ context: string | null }>('playback').then((p) => p.context);
   if (context === 'running') await expect.poll(own).toBe('A (speaking) Alice (you)');
   else test.info().annotations.push({ type: 'not checked', description: `the speaking ring: no running AudioContext here (${context})` });
-  await alice.selectedRoom.getByRole('button', { name: 'Mute', exact: true }).click();
+  await alice.desktopCall.getByRole('button', { name: 'Mute', exact: true }).click();
   await expect.poll(own).toBe('A Alice (you) [muted]');
-  // It follows the room folded too
-  await page.locator('section.room.selected .room-head button.room-name').click();
-  await expect(page.locator('section.room.selected')).toHaveClass(/folded/);
-  await bob.selectedRoom.getByRole('button', { name: 'Mute', exact: true }).click();
+  // The overlay keeps following the call when I read another chat.
+  await alice.selectRoom('Other');
+  await bob.desktopCall.getByRole('button', { name: 'Mute', exact: true }).click();
   await expect.poll(lines).toEqual(['Room', 'call:', 'A Alice (you) [muted]', '🦎 Bob [muted]']);
   // Closed from the menu, the window goes with it
+  await alice.selectRoom(crowd.room.name);
   await openRoomMenu(page);
   await menu.getByRole('button', { name: 'Close overlay', exact: true }).click();
   await expect.poll(overlay).toBeNull();

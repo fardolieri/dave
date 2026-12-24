@@ -57,7 +57,7 @@ function sideways(page: Page): Promise<string[]> {
     const out: string[] = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) out.push(`page: ${root.scrollWidth} > ${root.clientWidth}`);
-    for (const sel of ['.scroll', '.side', '.chat-input']) {
+    for (const sel of ['.scroll', '.side', '.rooms', '.chat-input']) {
       for (const el of document.querySelectorAll(sel)) if (el.scrollWidth > el.clientWidth + 1) out.push(`${sel}: ${el.scrollWidth} > ${el.clientWidth}`);
     }
     return out;
@@ -136,8 +136,8 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
   page.on('requestfailed', (r) => { if (/\.woff2(\?|$)/.test(r.url())) badFonts.push(`${r.failure()?.errorText} ${r.url()}`); });
 
   const shoot = shooter(page, testInfo);
-  /** Back to the top of whatever scrolls: picking scrolls the sidebar down to the picker. */
-  const toTop = () => page.evaluate(() => { for (const el of document.querySelectorAll('.side, .scroll')) el.scrollTop = 0; });
+  /** Back to the top of whatever scrolls. */
+  const toTop = () => page.evaluate(() => { for (const el of document.querySelectorAll('.rooms, .scroll')) el.scrollTop = 0; });
 
   for (const value of themes) {
     const name = value || 'default';
@@ -150,7 +150,7 @@ test('every theme applies, loads its fonts and keeps the console quiet, at deskt
     expect(await endless(page), `${name}: nothing moves on its own with reduced motion`).toEqual([]);
     await toTop();
     await shoot(`${name}-desktop`);
-    // Each room and the chat of a room wear their own look inside the page's: the next look on the folded room and the
+    // Each room and the chat of a room wear their own look inside the page's: the next look on the other room and the
     // chat, for this one's page around them (so every look is seen in a box once). Set on the elements for the shot only.
     const next = themes[(themes.indexOf(value) + 1) % themes.length] || 'default';
     const was = await page.evaluate((n) => {
@@ -229,65 +229,83 @@ test('every theme at phone width: the call\'s box and the menu from the top load
     await expect.poll(() => sideways(page), { message: `${name}: nothing scrolls sideways with the call's box open` }).toEqual([]);
     await page.locator('.topbar .menu-button').click();
     await expect(page.locator('aside.side')).toBeVisible();
-    await expect(page.locator('.callstrip .strip-box'), `${name}: the box went as the menu came`).toHaveCount(0);
     await expect.poll(() => fontTrouble(page), { message: `${name}: every font in the menu loaded` }).toEqual({ failed: [], notLoaded: [] });
     await shoot(`${name}-phone-menu`);
     await expect.poll(() => sideways(page), { message: `${name}: nothing scrolls sideways with the menu open` }).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.locator('aside.side')).toBeHidden();
+    await page.locator('.callstrip .strip-who').click();
+    await expect(page.locator('.callstrip .strip-box')).toHaveCount(0);
   }
 });
 
-test('each room wears its own look: the page the top room\'s, a room\'s box and its chat their own, kept over a reload', async ({ crowd }) => {
+test('each room wears its own look, and the page that of my call\'s room, else of the room on screen, kept over a reload', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   const page = alice.page;
-  const look = (await themeNames(page)).filter(Boolean)[0]!;
+  const html = page.locator('html');
+  const [look, next] = (await themeNames(page)).filter(Boolean);
   const box = (name: string) => page.locator('aside.side section.room', { has: page.locator('.room-title', { hasText: name }) });
-  await pickTheme(page, look); // for Room, the top one
-  await expect(page.locator('html')).toHaveAttribute('data-theme', look);
-  await expect(box('Room')).toHaveAttribute('data-theme', look);
+  await pickTheme(page, look!);
+  await expect(html).toHaveAttribute('data-theme', look!);
+  await expect(box('Room')).toHaveAttribute('data-theme', look!);
   await expect(box('Other')).toHaveAttribute('data-theme', 'default');
-  // Other on screen: its chat in its own look, the page still the top room's.
+  // Other on screen: the page goes along, though Room is still the first in the saved list.
   await alice.selectRoom('Other');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', look);
-  await expect(page.locator('.chat:not(.private)')).toHaveAttribute('data-theme', 'default');
-  // Other to the top, from its ⋯: still on screen and open, the page in its look now, Room's box in its own.
-  await box('Other').locator('button.room-more').click();
-  await box('Other').locator('.room-menu').getByRole('button', { name: 'Put on top' }).click();
-  await expect(page.locator('aside.side section.room').first()).toContainText('Other');
-  await expect(box('Other')).toHaveClass(/\bselected\b/);
-  await expect(box('Other')).not.toHaveClass(/\bfolded\b/);
-  await expect(page.locator('.chat:not(.private)')).not.toHaveAttribute('data-theme');
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
-  await expect(box('Room')).toHaveAttribute('data-theme', look);
+  await expect(html).not.toHaveAttribute('data-theme');
+  await expect(box('Room')).toHaveAttribute('data-theme', look!);
+  await pickTheme(page, next!);
+  await expect(html).toHaveAttribute('data-theme', next!);
+  // In Other's call the page stays Other's while I read Room, whose chat wears its own.
+  await alice.join();
+  await alice.selectRoom('Room');
+  await expect(page.locator('.chat:not(.private)')).toHaveAttribute('data-theme', look!);
+  await expect(html).toHaveAttribute('data-theme', next!);
+  await alice.leave();
+  await expect(html).toHaveAttribute('data-theme', look!);
+  await alice.selectRoom('Other');
+  await expect(html).toHaveAttribute('data-theme', next!);
   await page.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready; }); // a reload must not cut off a font download
   await page.reload();
   await alice.connected();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
-  await expect(box('Room')).toHaveAttribute('data-theme', look);
+  await expect(html).toHaveAttribute('data-theme', next!);
+  await expect(box('Other')).toHaveClass(/\bselected\b/);
+  await expect(box('Room')).toHaveAttribute('data-theme', look!);
 });
-test('a room\'s ⋯ menu and the cards opened from it wear its look, not the page\'s, and a folded room has no ⋯', async ({ crowd }) => {
+test('Pastel fog gives each room\'s name a colour of its own, which stays with it as the room opens at the top', async ({ crowd }) => {
+  const rooms = ['Two', 'Three', 'Four'].map((name) => ({ secret: newSecret(), name }));
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, ...rooms] });
+  const { page } = alice;
+  for (const { name } of [crowd.room, ...rooms]) { await alice.selectRoom(name); await pickTheme(page, 'fd-pastel-fog'); }
+  const colours = () => page.locator('aside.side section.room .room-title').evaluateAll((els) => Object.fromEntries(els.map((el) => [el.textContent, getComputedStyle(el).color])));
+  const before = await colours();
+  expect(new Set(Object.values(before)).size).toBe(4);
+  await alice.selectRoom('Three');
+  await expect(page.locator('aside.side section.room.top .room-title')).toHaveText('Three');
+  await expect.poll(colours).toEqual(before);
+  await page.locator('aside.side button.room-name', { hasText: crowd.room.name }).hover();
+  await expect(page.locator('.rooms.moved')).toHaveCount(0);
+  expect(await colours(), 'under the pointer too').toEqual(before);
+});
+test('the ⚙ menu is of the room I read, in the page\'s look, and the cards opened from a room wear that room\'s', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
+  const bob = await crowd.open('Bob', { rooms: [other] });
   const page = alice.page;
   const box = (name: string) => page.locator('aside.side section.room', { has: page.locator('.room-title', { hasText: name }) });
   const look = 'fd-riso'; // light: its paper is nothing like the default look's dark panel
   const defaultPanel = 'rgb(26, 29, 36)'; // --panel of the default look (styles.css)
-  await pickTheme(page, look); // for Room, the top one: the page's look
+  await pickTheme(page, look); // for Room, whose call she is in: the page's look
+  await alice.join();
   await expect(page.locator('html')).toHaveAttribute('data-theme', look);
-  await expect(box('Other')).toHaveClass(/\bfolded\b/);
-  await expect(box('Other').locator('button.room-more')).toHaveCount(0);
-  // Other open on screen, not on top: its ⋯ and its menu in its own look (the default), the way to the top first in it;
-  // Room folded, no ⋯
   await alice.selectRoom('Other');
-  await expect(box(crowd.room.name).locator('button.room-more')).toHaveCount(0);
-  await box('Other').locator('button.room-more').click();
-  const menu = box('Other').locator('.room-menu:popover-open');
-  await expect(menu).toHaveCSS('background-color', defaultPanel);
-  await expect(menu.locator('button.link').first()).toHaveText('Put on top');
+  await openRoomMenu(page);
+  const menu = page.locator('#side-menu');
+  await expect(menu.locator('.menu-head')).toHaveText('Other');
+  await expect(menu).not.toHaveCSS('background-color', defaultPanel);
+  await expect(menu.locator('button.link').first()).toHaveText('Invite');
   await expect(menu.locator('button.link').first()).toBeEnabled();
-  // Its themes card too, and the card wears a look picked there at once, the page still the top room's
+  // Its themes card is for Other, and wears a look picked there at once, the page still the call's room's
   await menu.getByRole('button', { name: 'Themes', exact: true }).click();
   const card = page.locator('.themes:popover-open');
   await expect(card).toHaveCSS('background-color', defaultPanel);
@@ -298,13 +316,14 @@ test('a room\'s ⋯ menu and the cards opened from it wear its look, not the pag
   await expect(page.locator('html')).toHaveAttribute('data-theme', look);
   await page.keyboard.press('Escape');
   await expect(page.locator('.themes')).toBeHidden();
-  // A profile card from Other's lists in Other's look; from Room's, the page's
-  await box('Other').locator('.plist .who', { hasText: '(you)' }).click();
+  // A profile card from a room's call wears that room's look, one from Online the page's.
+  await bob.join();
+  await box('Other').locator('.callers button.avatar').click();
   await expect(page.locator('.profile:popover-open')).toHaveCSS('background-color', defaultPanel);
   await page.keyboard.press('Escape');
   await expect(page.locator('.profile')).toBeHidden();
-  await alice.selectRoom(crowd.room.name);
-  await box(crowd.room.name).locator('.plist .who', { hasText: '(you)' }).click();
+  await bob.leave();
+  await page.locator('aside.side .online li.face button.avatar').click();
   await expect(page.locator('.profile:popover-open')).not.toHaveCSS('background-color', defaultPanel);
 });
 test('a stored theme whose file a later deploy dropped reads as the default look, and a theme picked then is kept', async ({ crowd }) => {
@@ -362,7 +381,7 @@ test('a look picked in a second tab stays when the first tab takes the app back,
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   const [look, next] = (await themeNames(alice.page)).filter(Boolean);
   const box = (page: Page, name: string) => page.locator('aside.side section.room', { has: page.locator('.room-title', { hasText: name }) });
-  // A link tapped elsewhere opens a second tab; Alice uses dave there and picks a look for the top room.
+  // A link tapped elsewhere opens a second tab; Alice uses dave there and picks a look for the room on screen.
   const second = await alice.context.newPage();
   alice.watch(second);
   await second.goto('/');
@@ -722,13 +741,13 @@ test('Pixel grove also answers three touches locally, except with reduced motion
 // The invite panel and the rows below it: a row hovered lays its ground 4px past its edges (styles.css, `.who:hover`), so
 // with nothing between them a friend's row hovered under the panel ran into its border, in every theme (report of Oct 30).
 test('the invite panel stands clear of the rows below it, in every theme', async ({ crowd }) => {
-  const alice = await crowd.open('Alice', { viewport: DESKTOP });
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, { secret: newSecret(), name: 'Other' }], viewport: DESKTOP });
   const page = alice.page;
   await openRoomMenu(page);
-  await page.locator('.room-menu:popover-open').getByRole('button', { name: 'Invite', exact: true }).click();
+  await page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true }).click();
   const panel = page.locator('.panel.invite');
   await expect(panel).toBeVisible();
-  const gap = () => panel.evaluate((el) => el.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
+  const gap = () => panel.evaluate((el) => el.closest('section.room')!.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
   const themes = await themeNames(page);
   expect(themes.length, 'the picker offers the default look and at least one theme').toBeGreaterThan(1);
   const gaps: Record<string, number> = {};

@@ -1715,6 +1715,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     status,
     you,
     people,
+    // Keep the last snapshot for the call during an outage. Only count it as Online once this
+    // socket has its own presence frame, which comes after the welcome.
+    hasPresence: createMemo(() => {
+      wirePeople();
+      return status().kind === 'connected' && welcomed !== null && toldWho === welcomed;
+    }),
     /** The chat: what came back from the Room, then my own texts still on their way, as waiting. */
     lines: createMemo((): ChatLine[] => {
       const waiting = pending();

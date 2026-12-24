@@ -19,7 +19,7 @@
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { color: var(--tf-link); }
 .msg-from:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { color: #ffb27a; }
-:is(button.room-name, button.avatar):focus-visible:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { outline-color: var(--tf-link); }
+:is(button.avatar:focus-visible, .room:where(:scope):has(> .room-head > .room-name:focus-visible)):is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { outline-color: var(--tf-link); }
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 14px; }
@@ -133,8 +133,8 @@ button.unblock:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfi
 @scope ([data-theme="tf-campfire"]) to ([data-theme]) {
 
 /* A room's box, wherever it sits, is a seat at the fire: the charcoal of the night, warming towards its bottom edge
-   where the embers glow, and a few sparks caught in mid-flight above them, held still. A folded box is the warm band
-   with a spark or two. The top room open on screen, at rest, is the sidebar's own night (styles.css), so it gets no fire. The chat
+   where the embers glow, and a few sparks caught in mid-flight above them, held still. A room's one line is the warm band
+   with a spark or two. The chat
    of a room in this look, inside a page of another, is the night with its soup of embers, the glows held where they lie. */
 :scope.room {
   --room-ground: radial-gradient(circle at 82% 62%, rgb(255 164 99 / .55) 0 1px, transparent 1.8px),

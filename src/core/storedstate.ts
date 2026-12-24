@@ -24,7 +24,7 @@ import { parseHistory, parsePrivateThreads } from './chatlog';
 import { parseRecentReactions, parseStoredReactions } from './reaction';
 import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
 import { parseUnsent } from './unsent';
-import { parseCounts, parseRoomThemes } from './unread';
+import { parseCounts, parseOpenCalls, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
 import { parseAudioSettings, parseNoiseRemovalPick, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
 
@@ -224,10 +224,15 @@ export const LOCAL = {
   },
   theme: { about: 'The look picked before rooms had their own, a file name in client/themes/; none is the default look. Read once on the update: it becomes the pick of each room there is, in `roomThemes`, and is removed (client/theme.ts).', parse: text, fixtures: { '2026-10-15': 'fd-walkie' } },
   roomThemes: {
-    about: "Each room's own look, by room id, picked from its ⋯ menu: a file name in client/themes/, '' for the default look (client/theme.ts).",
+    about: "Each room's own look, by room id, picked from the ⚙ menu: a file name in client/themes/, '' for the default look (client/theme.ts).",
     parse: parseRoomThemes,
     map: true,
     fixtures: { '2026-10-24, a look per room': '{"roomA":"fd-walkie","roomB":""}' },
+  },
+  openCalls: {
+    about: "The rooms whose call I left unfolded in the phone layout, by room id: who is in the call by name and its controls, under the call's row (client/layout.ts).",
+    parse: parseOpenCalls,
+    fixtures: { '2026-12-24, one room unfolded': '["roomA"]' },
   },
   viewerSettings: { about: 'Low latency for shares I watch (core/settings.ts, client/call.ts).', parse: parseViewerSettings, fixtures: { '2026-09-06, low latency': '{"jitterBufferTargetMs":100}' } },
   partyVolume: { about: "The watch party's volume, YouTube's 0 to 100, set by the slider under its player or by the player's own (core/settings.ts, client/party.ts).", parse: parsePartyVolume, fixtures: { '2026-12-04, the party\'s slider': '60' } },

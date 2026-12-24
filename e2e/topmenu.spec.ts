@@ -1,12 +1,16 @@
-import type { Page } from '@playwright/test';
-import { expect, newSecret, test } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+import { expect, newSecret, pickTheme, test } from './fixtures';
 
-// The phone layout (client/layout.ts), in a window as narrow as a phone's: a bar with the menu's button, the room's name
-// and ⚙; the call in one row under it; the sidebar a menu that comes down from the top.
+// The phone layout (client/layout.ts), in a window as narrow as a phone's: a bar with the menu's button, who is online
+// and ⚙; under it the room on screen in one row, its name and its call; the sidebar a menu that comes down from the top.
 const PHONE = { width: 390, height: 780 };
 const menuButton = (page: Page) => page.locator('.topbar .menu-button');
 const menu = (page: Page) => page.locator('aside.side');
-const title = (page: Page) => page.locator('.topbar .room-title');
+const title = (page: Page) => page.locator('.callstrip .room-title');
+/** Who is on a line of faces, by their labels. */
+const facesOn = (line: Locator) => line.locator('li.face > button.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+/** Who is online, in the bar over the chat. */
+const barFaces = (page: Page) => facesOn(page.locator('.topbar .online'));
 /** How far back the page stands: 1 in place, smaller behind the open menu. */
 const scale = (page: Page) => page.locator('.app').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
 const openMenu = async (page: Page) => { await menuButton(page).click(); await expect(menu(page)).toBeVisible(); };
@@ -20,7 +24,7 @@ test('on a phone the chat has the screen under a bar and the call\'s row, the co
   await expect(page.locator('.topbar')).toBeVisible();
   await expect(menu(page), 'the sidebar is the menu, put away').toBeHidden();
   await expect(title(page)).toHaveText('Room');
-  await expect(page.locator('.callstrip .strip-note')).toHaveText('nobody in the call');
+  await expect.poll(() => barFaces(page), { message: 'who is online, at a glance' }).toEqual(['Alice (you)', 'Bob']);
   // The bar and the call's row are all there is above the chat, and nothing scrolls sideways; the composer is at the foot.
   expect((await page.locator('.chat-log').boundingBox())!.y).toBeLessThan(130);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
@@ -52,7 +56,7 @@ test('on a phone the chat has the screen under a bar and the call\'s row, the co
   await expect(gearMenu.locator('.menu-head')).toHaveText('Room');
   const entries = await gearMenu.locator(':scope > :is(button.link, .menu-line), :scope > .about-link button.link').evaluateAll((els) => els.map((e) => (e.matches('.menu-line') ? '—' : e.textContent!.trim())));
   const line = entries.indexOf('—');
-  expect(entries.slice(0, line)).toEqual(expect.arrayContaining(['Invite', 'Clear chat history', 'Leave Room']));
+  expect(entries.slice(0, line)).toEqual(expect.arrayContaining(['Invite', 'Clear chat history', 'Forget Room']));
   expect(entries.slice(line + 1)).toEqual(expect.arrayContaining(['New room', 'Join by link', 'About']));
   expect(entries.slice(line + 1)).not.toContain('Invite');
   expect(entries.filter((e) => /phone layout/.test(e))).toEqual([]);
@@ -73,14 +77,15 @@ test('on a phone: the menu comes down from the top while the page steps back, an
   await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
   expect(await page.locator('form.chat-input').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
   await expect(menu(page).locator('section.room .room-title')).toHaveText(['Room', 'Other']);
-  await expect(menu(page).locator('.side-me .nm')).toHaveText('Alice');
+  await expect(alice.me.locator('button.avatar')).toHaveAttribute('aria-label', 'Alice (you)');
+  await expect.poll(() => facesOn(menu(page).locator('.side-top .online')), { message: 'the same faces, where the bar has them' }).toEqual(['Alice (you)', 'Bob']);
 
   // A tap on the page behind only puts the menu away: the composer under the tap is not taken. What dims the page takes
   // the tap, as something a tap is for (an iPhone sends no click for a tap on what nothing listens on).
   const composer = (await alice.composer.boundingBox())!;
   expect(await page.evaluate(([x, y]) => { const hit = document.elementFromPoint(x!, y!); return [hit?.className, hit && getComputedStyle(hit).cursor]; }, [composer.x + 40, composer.y + composer.height / 2])).toEqual(['menu-scrim', 'pointer']);
   // So is the strip around the smaller page, which is not the page's own: the root's, with the same cursor.
-  expect(await page.evaluate(() => { const hit = document.elementFromPoint(3, innerHeight - 4); return [hit?.id, hit && getComputedStyle(hit).cursor, getComputedStyle(document.querySelector('aside.side .side-me')!).cursor]; })).toEqual(['app', 'pointer', 'auto']);
+  expect(await page.evaluate(() => { const hit = document.elementFromPoint(3, innerHeight - 4); return [hit?.id, hit && getComputedStyle(hit).cursor, getComputedStyle(document.querySelector('aside.side .side-top')!).cursor]; })).toEqual(['app', 'pointer', 'auto']);
   await page.mouse.click(composer.x + 40, composer.y + composer.height / 2);
   await expect(menu(page)).toBeHidden();
   await expect.poll(() => scale(page)).toBe(1);
@@ -107,10 +112,10 @@ test('on a phone: the menu comes down from the top while the page steps back, an
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();
   await expect(title(page), 'none of them picked a room').toHaveText('Other');
-  // A swipe up, as the grip at its foot asks for. My card, open from my row in the menu, goes with it: a swipe is no
+  // A swipe up, as the grip at its foot asks for. My card, open from my face in the menu, goes with it: a swipe is no
   // tap, which would have put the card away first.
   await openMenu(page);
-  await menu(page).locator('.side-me .who').click();
+  await alice.me.locator('button.avatar').click();
   await expect(page.locator('.profile')).toBeVisible();
   const sheet = (await menu(page).boundingBox())!;
   const touch = (y: number) => [{ identifier: 0, clientX: sheet.width / 2, clientY: y }];
@@ -126,7 +131,7 @@ test('on a phone: the menu comes down from the top while the page steps back, an
   await expect.poll(() => alice.chatTexts()).toContain('while you were away');
 });
 
-test('on a phone: the call is one row of faces with Join, then Mute and Leave; a tap opens the lists and controls under it, and a tap on the chat or the composer puts them away', async ({ crowd }) => {
+test('on a phone: the room is one row, its name, its call\'s faces and Join, then Mute and Leave; a tap unfolds the list and controls under it, which stay until another folds them', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE });
   const bob = await crowd.open('Bob');
@@ -136,41 +141,49 @@ test('on a phone: the call is one row of faces with Join, then Mute and Leave; a
   const box = strip.locator('.strip-box');
   const faces = () => strip.locator('.roomfaces .face').evaluateAll((els) => els.map((e) => `${e.querySelector('.avatar')!.getAttribute('title')!.split(/[.,]/)[0]!.trim()}${e.matches('.in-call') ? ' (in the call)' : ''}`));
 
-  // Bob is here: a face, in no call. Then in the call: ringed, and counted.
-  await expect.poll(faces).toEqual(['Bob']);
-  await expect(strip.locator('.strip-note')).toHaveText('nobody in the call');
+  // Bob is online: a face in the bar, none on the room's row. Then in the call: from the bar to the row, ringed.
+  await expect.poll(() => barFaces(page)).toEqual(['Alice (you)', 'Bob']);
+  await expect(title(page)).toHaveText('Room');
+  expect(await faces()).toEqual([]);
   // His name is on his face alone, which PostHog is kept from (`ph-no-capture`): what it reads from a tap on the row,
   // the attributes on the way up, names nobody.
   const named = () => strip.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((n) => !n.closest('.ph-no-capture, .ph-no-autocapture')).flatMap((n) => [...n.attributes].map((a) => `${a.name}=${a.value}`)).filter((v) => v.includes('Bob')));
-  await expect(strip.locator('.roomfaces')).toHaveAttribute('title', 'Bob');
-  expect(await named()).toEqual([]);
   // Invite, behind ⚙, shows the link in the box, and the link goes with the box: ⚙ offers it again, not to hide it.
   const gear = page.locator('#side-menu');
   await page.locator('.topbar button.gear').click();
   await gear.getByRole('button', { name: 'Invite', exact: true }).click();
   await expect(box.locator('.invite input')).toHaveValue(/#.+\/Room$/);
-  await alice.composer.click();
+  await expect(box.locator('.invite').getByRole('button', { name: 'Done' }), 'its buttons in sight with it').toBeInViewport({ ratio: 1 });
+  await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
   await strip.locator('.strip-who').click();
   await expect(box).toBeVisible();
   await expect(box.locator('.invite'), 'the link did not wait in the box').toHaveCount(0);
-  await alice.composer.click();
+  await strip.locator('.strip-who').click();
+  await expect(box).toHaveCount(0);
   await page.locator('.topbar button.gear').click();
   await expect(gear.getByRole('button', { name: 'Invite', exact: true })).toBeVisible();
   await expect(gear.getByRole('button', { name: 'Hide invite link' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(gear).toBeHidden();
-  // Bob's card from his row in the box goes when the row does: he joins the call, and it would point at whoever is
+  // Bob's card from his face in the bar goes when the face does: he joins the call, and it would point at whoever is
   // there now.
   await strip.locator('.strip-who').click();
-  await box.locator('ul.plist.here li', { hasText: 'Bob' }).locator('.nm').click();
-  await expect(page.locator('.profile')).toBeVisible();
+  await expect(box).toHaveText('nobody in the call');
+  await page.locator('.topbar .online').getByRole('button', { name: 'Bob', exact: true }).click();
+  await expect(page.locator('.profile .profile-name strong')).toHaveText('Bob');
   await bob.join();
   await expect(page.locator('.profile')).toBeHidden();
+  await expect.poll(() => barFaces(page)).toEqual(['Alice (you)']);
+  await expect(box.locator('li.prow .nm')).toHaveText(['Bob']);
   expect(await named(), 'nor with the box open').toEqual([]);
-  await alice.composer.click();
+  await strip.locator('.strip-who').click();
   await expect.poll(faces).toEqual(['Bob (in the call)']);
-  await expect(strip.locator('.strip-note')).toHaveText('1 in the call');
+  await expect(strip.locator('.roomfaces')).toHaveAttribute('title', 'Bob');
+  await expect(row.getByRole('button', { name: 'Room In the call: Bob' }), 'a screen reader is told who').toBeVisible();
+  const [name, bobs] = [(await title(page).boundingBox())!, (await strip.locator('.roomfaces .face').first().boundingBox())!];
+  expect(bobs.x - name.x - name.width, 'by the room\'s name, not by the button').toBeLessThan(50);
+  expect(await named()).toEqual([]);
 
   // The box under the row: who is in the call. Join stays on the row, and the box has no second one.
   await expect(box).toHaveCount(0);
@@ -178,28 +191,58 @@ test('on a phone: the call is one row of faces with Join, then Mute and Leave; a
   await expect(box).toBeVisible();
   await expect(strip.locator('.strip-who')).toHaveAttribute('aria-expanded', 'true');
   await expect(box.locator('li.prow .nm')).toHaveText(['Bob']);
-  await expect(box.locator('ul.plist.here .nm')).toHaveText(['Alice (you)']);
   await expect(row.locator('button.join')).toBeVisible();
   await expect(box.locator('button.join')).toHaveCount(0);
-  // Over the chat, not pushing it down.
+  // In the page, the chat under it: nothing of the chat is behind it.
   const log = (await page.locator('.chat-log').boundingBox())!;
   const lists = (await box.boundingBox())!;
-  expect(lists.y + lists.height).toBeGreaterThan(log.y);
-  // A tap on the chat puts it away.
+  expect(lists.y + lists.height).toBeLessThanOrEqual(log.y);
+  expect(log.height).toBeGreaterThan(200);
+  // It stays as I use the chat: a tap on it, a text written and sent.
   await page.locator('.chat-log').click({ position: { x: 100, y: log.height - 40 } });
-  await expect(box).toHaveCount(0);
-  // And the composer does, taking the tap.
-  await strip.locator('.strip-who').click();
-  await expect(box).toBeVisible();
   await alice.composer.click();
-  await expect(box).toHaveCount(0);
   await expect(alice.composer).toBeFocused();
+  await alice.say('still open');
+  await expect.poll(() => bob.chat()).toEqual([{ from: 'Alice', text: 'still open' }]);
+  await expect(box).toBeVisible();
+  // With a keyboard out (an Android phone's makes the page shorter) the newest line is in sight above the composer: at
+  // 500px there is room for the chat and the box, at 330px the box makes way while I type (the test after this one).
+  for (const height of [330, 500]) {
+    await page.setViewportSize({ width: PHONE.width, height });
+    const newest = page.locator('.chat-log').getByText('still open', { exact: true });
+    await expect.poll(async () => (await alice.composer.boundingBox())!.y - (await newest.boundingBox())!.y - (await newest.boundingBox())!.height, { message: `the newest line above the composer, ${height}px tall` }).toBeGreaterThanOrEqual(0);
+    await expect(box).toHaveCount(height === 330 ? 0 : 1);
+  }
+  await page.setViewportSize(PHONE);
+  await expect(box).toBeVisible();
+  // The banner of a lost connection is under it, over the top of the chat, which does not move for it.
+  await alice.wire.cut();
+  await expect(alice.away).toBeVisible();
+  const [open, banner, chat] = [(await strip.boundingBox())!, (await alice.away.boundingBox())!, (await page.locator('.scroll .chat').boundingBox())!];
+  expect(Math.abs(banner.y - (open.y + open.height))).toBeLessThan(2);
+  expect(Math.abs(chat.y - (open.y + open.height))).toBeLessThan(2);
+  alice.wire.restore();
+  await alice.connected();
+  // Another room is folded, as I left it there; back in this one, after a reload too, it is open. A tap on the row folds it.
+  await openMenu(page);
+  await expect(box, 'nor does the menu fold it').toBeVisible();
+  await menu(page).locator('button.room-name', { hasText: 'Other' }).click();
+  await expect(title(page)).toHaveText('Other');
+  await expect(box).toHaveCount(0);
+  await openMenu(page);
+  await menu(page).locator('button.room-name', { hasText: 'Room' }).click();
+  await expect(box).toBeVisible();
+  await page.reload();
+  await alice.connected();
+  await expect(box.locator('li.prow .nm')).toHaveText(['Bob']);
+  await strip.locator('.strip-who').click();
+  await expect(box).toHaveCount(0);
 
   // Join from the row: me first among the faces, Mute and Leave in Join's place.
   await row.locator('button.join').click();
   await expect(row.locator('button.room-leave')).toBeVisible();
   await expect.poll(faces).toEqual(['Alice (you) (in the call)', 'Bob (in the call)']);
-  await expect(strip.locator('.strip-note')).toHaveText('2 in the call');
+  await expect(page.locator('.topbar .online')).toHaveText('nobody free');
   await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
   await row.locator('button.strip-mute').click();
   await expect(row.locator('button.strip-mute')).toHaveText('Unmute');
@@ -219,31 +262,33 @@ test('on a phone: the call is one row of faces with Join, then Mute and Leave; a
   await expect(row.locator('button.strip-mute')).toHaveText('Unmute');
   await row.locator('button.strip-mute').click();
   await expect(row.locator('button.strip-mute')).toHaveText('Mute');
-  await expect(box, 'a tap on the row is no tap outside the box').toBeVisible();
+  await expect(box, 'only the row\'s own button folds the box').toBeVisible();
   await expect(row.locator('button.room-leave')).toBeVisible();
-  await alice.composer.click();
+  await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
 
-  // Another room on screen: the call I am in is a dot on the menu's button, and Leave is on its room's row in the menu.
+  // Another room on screen: the call I am in is a dot on the menu's button, and Leave is in the bar.
   await expect(menuButton(page).locator('.in-call-dot')).toHaveCount(0);
   await openMenu(page);
   await menu(page).locator('button.room-name', { hasText: 'Other' }).click();
   await expect(title(page)).toHaveText('Other');
   await expect(menuButton(page).locator('.in-call-dot')).toBeVisible();
-  await expect(row.locator('button.join'), 'the room on screen has a call of its own to join').toBeVisible();
+  await expect(row.locator('button.join'), 'the call I am in is left first').toHaveCount(0);
   await openMenu(page);
-  await menu(page).locator('section.room', { hasText: 'Room' }).locator('button.room-leave').click();
-  await expect.poll(() => bob.inCall()).toEqual(['Bob']);
-  await expect(menuButton(page).locator('.in-call-dot')).toHaveCount(0);
+  const rooms = menu(page).locator('section.room');
+  await expect.poll(() => facesOn(rooms.nth(0).locator('.callers'))).toEqual(['Alice (you)', 'Bob']);
+  await expect(menu(page).locator('.room-head').getByRole('button', { name: /^(Join|Leave)$/ }), 'the menu only picks a room').toHaveCount(0);
   await menu(page).locator('.menu-close').click();
   await expect(menu(page)).toBeHidden();
+  await page.locator('.topbar button.room-leave').click();
+  await expect.poll(() => bob.inCall()).toEqual(['Bob']);
+  await expect(menuButton(page).locator('.in-call-dot')).toHaveCount(0);
 
-  // Join from the row with the box open, in a room that is not the top one: its room goes to the top of the list, and
-  // the box stays open on the call it began, with the call's controls.
+  // Joining keeps the room order and the controls open.
   await expect(title(page)).toHaveText('Other');
   await strip.locator('.strip-who').click();
   await row.locator('button.join').click();
-  await expect(menu(page).locator('section.room .room-title'), 'the room of my call is the top one, in the menu put away').toHaveText(['Other', 'Room']);
+  await expect(menu(page).locator('section.room .room-title'), 'room order stays fixed').toHaveText(['Room', 'Other']);
   await expect(row.locator('button.room-leave')).toBeVisible();
   await expect(box.locator('li.prow .nm')).toHaveText(['Alice (you)']);
   await expect(box.getByRole('button', { name: 'Share screen' })).toBeVisible();
@@ -273,18 +318,117 @@ const flightNames = (where: ReturnType<Page['locator']>, each: string) => where.
   getComputedStyle(e).getPropertyValue('--vt').trim(),
 ]).filter(([, vt]) => vt)));
 
+test('on a phone: in a narrow window with wide buttons the faces give way before the room loses its name', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: { width: 390, height: 640 } });
+  const friends = [await crowd.open('Bob'), await crowd.open('Carol')];
+  for (const f of friends) await f.join();
+  const { page } = alice;
+  const row = page.locator('.callstrip .strip-row');
+  await row.locator('button.join').click();
+  await expect(row.locator('.face')).toHaveCount(3);
+  await pickTheme(page, 'fd-pixel-grove'); // its letters are the widest
+  await row.locator('button.strip-mute').click();
+  await expect(row.locator('button.strip-mute')).toHaveText('Unmute');
+  await expect(row.locator('.face')).toHaveCount(1);
+  await expect(row.locator('.more')).toHaveText('+2');
+  const fits = async (width: number) => {
+    const [name, more, mute, leave] = await Promise.all(['.room-title', '.more', '.strip-mute', '.room-leave'].map(async (s) => (await row.locator(s).boundingBox())!));
+    expect(name!.width, 'still says which room').toBeGreaterThan(30);
+    expect(more!.x + more!.width, 'nothing cut off').toBeLessThanOrEqual(mute!.x);
+    expect(leave!.x + leave!.width).toBeLessThanOrEqual(width);
+    for (const b of [mute!, leave!]) expect(b.height, 'a finger\'s').toBeGreaterThanOrEqual(40);
+  };
+  await fits(390);
+  await page.setViewportSize({ width: 344, height: 640 });
+  await expect(row.locator('.more'), 'no room for a face: how many').toHaveText('3');
+  await expect(row.locator('.face')).toHaveCount(0);
+  await fits(344);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await pickTheme(page, '');
+  await expect(row.locator('.face')).toHaveCount(3);
+});
+
+test('on a phone: the call\'s box makes way while I type and the chat has little room, and is back after; not typing, it scrolls under a fading edge', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob');
+  const { page } = alice;
+  const who = page.locator('.callstrip .strip-who');
+  const box = page.locator('.callstrip .strip-box');
+  /** Between the newest line's end and the message box: under 0, the line is behind it. */
+  const above = (text: string) => async () => {
+    const line = (await page.locator('.chat-log').getByText(text, { exact: true }).boundingBox())!;
+    return (await page.locator('.chat-input').boundingBox())!.y - line.y - line.height;
+  };
+  const tall = (height: number) => page.setViewportSize({ width: PHONE.width, height });
+  await bob.join();
+  await bob.say('hello');
+  await page.locator('.strip-row button.join').click();
+  await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
+  await who.click();
+  await expect(box.getByRole('button', { name: 'Share screen' })).toBeVisible();
+  // Room for both: typing folds nothing, and all of the box is there.
+  await alice.composer.click();
+  await expect(alice.composer).toBeFocused();
+  await expect(box).toBeVisible();
+  await expect(box).not.toHaveClass(/more/);
+  // The keyboard comes: the row alone, with everybody's face, Mute and Leave, and the chat has the rest.
+  await tall(400);
+  await expect(box).toHaveCount(0);
+  await expect(who).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.callstrip .roomfaces .face')).toHaveCount(2);
+  await expect.poll(above('hello')).toBeGreaterThanOrEqual(0);
+  // Mute and Send leave me in the message box, the keyboard out and the box away.
+  await page.locator('.strip-mute').click();
+  await expect(page.locator('.strip-mute')).toHaveText('Unmute');
+  await alice.composer.fill('one');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => bob.chat()).toEqual([{ from: 'Bob', text: 'hello' }, { from: 'Alice', text: 'one' }]);
+  await expect(alice.composer).toBeFocused();
+  await expect(box).toHaveCount(0);
+  // The keyboard goes, the message box still in focus (an Android phone's back button): the box is back, as I left it.
+  await tall(PHONE.height);
+  await expect(box).toBeVisible();
+  await expect(alice.composer).toBeFocused();
+  // Out again, and a tap on the row asks for the box: it comes, I am out of the message box, and it stays.
+  await tall(400);
+  await expect(box).toHaveCount(0);
+  await who.click({ delay: 500 }); // a slow press too
+  await expect(box).toBeVisible();
+  await expect(alice.composer).not.toBeFocused();
+  await page.waitForTimeout(500); // longer than a tap elsewhere takes to end the typing (stripfit.ts)
+  await expect(box).toBeVisible();
+  // Too tall for what is there: its lower edge fades until I am at its end, and the chat keeps its share.
+  await expect(box).toHaveClass(/more/);
+  await expect.poll(above('one')).toBeGreaterThanOrEqual(0);
+  // A draft of several lines makes the message box taller: the box gives way for it, not the chat's newest line.
+  await alice.composer.fill('a\nb\nc');
+  await alice.composer.blur();
+  await expect(box).toBeVisible();
+  await expect.poll(above('one')).toBeGreaterThanOrEqual(0);
+  await alice.composer.fill('');
+  await alice.composer.blur();
+  await expect(box).toBeVisible();
+  await box.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(box).not.toHaveClass(/more/);
+  // Into the message box once more it makes way, and done typing it is back, with no change of the window.
+  await alice.composer.click();
+  await expect(box).toHaveCount(0);
+  await alice.composer.blur();
+  await expect(box).toBeVisible();
+});
+
 test('on a phone: the faces on the call\'s row are in the box\'s order and go down into their rows as it opens, and back up as it shuts, the buttons staying on the row; at once with less motion asked for', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   const bob = await crowd.open('Bob');
-  await crowd.open('Carol');
+  const carol = await crowd.open('Carol');
   const { page } = alice;
   const strip = page.locator('.callstrip');
   const row = strip.locator('.strip-row');
   const box = strip.locator('.strip-box');
   const rowFaces = () => row.locator('.roomfaces .face .avatar').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.split(/[.,]/)[0]!.trim()));
   await bob.join();
-  await expect(strip.locator('.strip-note')).toHaveText('1 in the call');
-  await expect.poll(rowFaces).toHaveLength(2);
+  await carol.join();
+  await expect.poll(rowFaces).toEqual(['Bob', 'Carol']);
   const before = await flightNames(row, '.roomfaces .face');
   const order = await rowFaces();
 
@@ -297,22 +441,17 @@ test('on a phone: the faces on the call\'s row are in the box\'s order and go do
     '::view-transition-group(strip-face-0)', '::view-transition-group(strip-face-1)', '::view-transition-new(strip-box)',
   ]));
   await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
-  expect((await moved(page)).filter((p) => !/\(strip-(face-\d+|box|note|fold|more)\)$/.test(p)), 'nothing else moved').toEqual([]);
+  expect((await moved(page)).filter((p) => !/\(strip-(face-\d+|box|more)\)$/.test(p)), 'nothing else moved').toEqual([]);
   await expect(row.locator('.roomfaces'), 'nobody is both on the row and in the box').toHaveCount(0);
   await expect(row.locator('button.join')).toBeVisible();
   await expect(box.locator('button.join')).toHaveCount(0);
   expect(await flightNames(box, '.plist li'), 'each face has the name of its friend\'s row in the box').toEqual(before);
-  // The row's order is the box's, top to bottom: who is here first, then the call. Me first among who is here, as in the
-  // call's list, and no face on the row while I am in no call.
-  await expect(box.locator('ul.plist.here .nm')).toHaveText(['Alice (you)', 'Carol']);
-  const listed = (await box.locator('.plist li .nm').allTextContents()).filter((n) => !n.endsWith('(you)'));
-  expect(listed).toEqual(order);
-  expect(order).toEqual(['Carol', 'Bob']);
+  // The row's order is the box's, top to bottom.
+  await expect(box.locator('.plist li .nm')).toHaveText(order);
 
-  // Shut by a tap on the chat: back up, the box folding away.
+  // Folded by another tap on the row: back up, the box folding away.
   await watchMoves(page);
-  const log = (await page.locator('.chat-log').boundingBox())!;
-  await page.locator('.chat-log').click({ position: { x: 100, y: log.height - 40 } });
+  await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
   await expect.poll(() => moved(page)).toEqual(expect.arrayContaining([
     '::view-transition-group(strip-face-0)', '::view-transition-group(strip-face-1)', '::view-transition-old(strip-box)',
@@ -323,33 +462,21 @@ test('on a phone: the faces on the call\'s row are in the box\'s order and go do
   // In the call, me first among the call's faces, and my face flies to my row in the call's list. Mute and Leave stay
   // on the row; the box has the rest of the call's controls.
   await alice.join();
-  await expect.poll(rowFaces).toEqual(['Carol', 'Alice (you)', 'Bob']);
+  await expect.poll(rowFaces).toEqual(['Alice (you)', 'Bob', 'Carol']);
   await watchMoves(page);
   await strip.locator('.strip-who').click();
   await expect.poll(() => moved(page)).toEqual(expect.arrayContaining([
     '::view-transition-group(strip-face-0)', '::view-transition-group(strip-face-1)', '::view-transition-group(strip-face-2)',
   ]));
   await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
-  expect((await moved(page)).filter((p) => !/\(strip-(face-\d+|box|note|fold|more)\)$/.test(p)), 'nothing else moved').toEqual([]);
+  expect((await moved(page)).filter((p) => !/\(strip-(face-\d+|box|more)\)$/.test(p)), 'nothing else moved').toEqual([]);
   await expect(row.locator('button.strip-mute')).toBeVisible();
   await expect(row.locator('button.room-leave')).toBeVisible();
   await expect(box.getByRole('button', { name: 'Audio settings' })).toBeVisible();
   await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
   await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
-  // A tap elsewhere does what it is for as well as putting the box away: the transition waits for its click. What it
-  // opened over the page is not flown over: the box goes at once under it.
-  await strip.locator('.strip-who').click();
-  await expect(box).toBeVisible();
-  await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
-  await watchMoves(page);
-  await openMenu(page);
-  await expect(box).toHaveCount(0);
-  await page.waitForTimeout(500);
-  expect(await moved(page), 'nothing flew over the menu').toEqual([]);
-  await menu(page).locator('.menu-close').click();
-  await expect(menu(page)).toBeHidden();
-  // Nor the faces still flying back to the row (here slowed to ten seconds): the menu coming ends their flight.
+  // Faces still flying back to the row (here slowed to ten seconds) do not fly over the menu: its coming ends their flight.
   await strip.locator('.strip-who').click();
   await expect(box).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
@@ -372,18 +499,19 @@ test('on a phone: the faces on the call\'s row are in the box\'s order and go do
   expect(await moved(page)).toEqual([]);
 });
 
-test('on a phone: a conversation is named by its friend in the bar, with no call row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
+test('on a phone: a face in the bar has the way to a conversation, which has no room\'s row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   await crowd.open('Bob');
   const { page } = alice;
-  // Bob's profile from his row in the box, and from there our conversation.
+  // Bob's profile from his face in the bar, and from there our conversation.
   await page.locator('.callstrip .strip-who').click();
-  await page.locator('.strip-box ul.plist.here li', { hasText: 'Bob' }).locator('.nm').click();
+  await page.locator('.topbar .online').getByRole('button', { name: 'Bob', exact: true }).click();
   await expect(page.locator('.profile')).toBeVisible();
-  await expect(page.locator('.strip-box'), 'the card is not a tap on the chat').toBeVisible();
+  await expect(page.locator('.strip-box'), 'the box stays under the card').toBeVisible();
   await page.locator('.profile button.profile-message').click();
   await expect(page.locator('.chat.private')).toBeVisible();
-  await expect(title(page)).toHaveText('Bob');
+  await expect(page.locator('.private-head')).toContainText('Bob');
+  await expect.poll(() => barFaces(page), { message: 'the bar stays as it is' }).toEqual(['Alice (you)', 'Bob']);
   await expect(page.locator('.callstrip')).toHaveCount(0);
   await page.locator('.topbar button.gear').click();
   await expect(page.locator('#side-menu')).toBeVisible();
@@ -393,9 +521,9 @@ test('on a phone: a conversation is named by its friend in the bar, with no call
   await page.keyboard.press('Escape');
   await expect(page.locator('#side-menu')).toBeHidden();
 
-  // My own card from my row in the menu lies over it; Escape puts the card away, and only the next one the menu.
+  // My own card from my face in the menu lies over it; Escape puts the card away, and only the next one the menu.
   await openMenu(page);
-  await menu(page).locator('.side-me .who').click();
+  await alice.me.locator('button.avatar').click();
   const card = page.locator('.profile');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Alice (you)');
@@ -421,10 +549,11 @@ test('a wide window has the sidebar beside the chat, and a phone turned with the
   await expect(menu(page)).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
   expect(await inPlace()).toBe(true);
-  // ⚙ is at the foot of the sidebar there, by my name, and lists nothing of a room: each has its ⋯.
-  await page.locator('aside.side .side-me button.gear').click();
+  // ⚙ is at the head of the sidebar there, and has the room on screen first, as on a phone.
+  await page.locator('aside.side .side-head button.gear').click();
   await expect(page.locator('#side-menu')).toBeVisible();
-  await expect(page.locator('#side-menu .menu-head')).toHaveCount(0);
+  await expect(page.locator('#side-menu .menu-head')).toHaveText(crowd.room.name);
+  await expect(page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
   await page.setViewportSize(PHONE);
@@ -445,4 +574,30 @@ test('a wide window has the sidebar beside the chat, and a phone turned with the
   await expect(page.locator('.topbar')).toBeVisible();
   await expect(menu(page)).toBeHidden();
   expect(await scale(page)).toBe(1);
+});
+
+test('two taps join a room from the phone menu, and Leave stays in reach in another chat', async ({ crowd }) => {
+  const other = { secret: newSecret(), name: 'Other' };
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE, hasTouch: true });
+  const bob = await crowd.open('Bob', { rooms: [other] });
+  await bob.join();
+  const { page } = alice;
+  await openMenu(page);
+  await expect.poll(() => facesOn(menu(page).locator('.online'))).toEqual(['Alice (you)']);
+  const room = menu(page).locator('section.room').nth(1);
+  await expect.poll(() => facesOn(room.locator('.callers'))).toEqual(['Bob']);
+  await room.locator('button.room-name').tap();
+  await expect(menu(page)).toBeHidden();
+  await expect(title(page)).toHaveText('Other');
+  await page.locator('.strip-row button.join').tap();
+  await expect(page.locator('.strip-row button.room-leave')).toBeVisible();
+  await page.locator('.strip-row .strip-mute').tap();
+  await openMenu(page);
+  await room.locator('button.room-unmute').tap();
+  await expect(room.locator('button.room-unmute')).toHaveCount(0);
+  await menu(page).locator('button.room-name', { hasText: 'Room' }).tap();
+  await expect(title(page)).toHaveText('Room');
+  await page.locator('.topbar button.room-leave').tap();
+  await expect.poll(() => bob.inCall()).toEqual(['Bob']);
+  await expect(page.locator('.topbar button.room-leave')).toHaveCount(0);
 });

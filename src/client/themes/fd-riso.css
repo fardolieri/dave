@@ -72,28 +72,28 @@ button.link.on:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][dat
 button.room-name:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), button.avatar:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .emoji-tabs button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 .emoji-grid button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .chat-input:where(:scope, :scope *) .emoji-open:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .profile button.edit:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 .private-head button.edit:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
-.chat-older:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .room-more:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), :is(.side-me, .side-top) .gear:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { box-shadow: none; }
-/* the small Leave of my call's folded room printed as the big one, red over a blue slip */
+.chat-older:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), :is(.side-head, .side-top) .gear:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { box-shadow: none; }
+/* the phone's Leave printed as the big one, red over a blue slip */
 button.room-leave:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border: 2px solid var(--bad); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink); }
-/* rooms and the call box are cards with the cards' corners; the ⋯ and ⚙ menus are printed as the profile card is,
-   their links in ink at reading size and Leave in red. A room's box is the root of its own look wherever it sits, so
+/* rooms are cards with the cards' corners; the menus are printed as the profile card is,
+   their links in ink at reading size and Forget in red. A room's box is the root of its own look wherever it sits, so
    it is named as the root (`:where(:scope)`, no weight); so is the composer in a page of another look. */
-.room:where(:scope):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .room:where(:scope).folded > .room-head:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 6px; }
-.room:where(:scope) > .room-head:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 6px 6px 0 0; }
-.plist.callbox:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 4px; }
+.room:where(:scope):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 6px; }
 :is(.room-menu, .side-foot)[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--panel2); border: 2px solid var(--blue); border-radius: 6px; box-shadow: 6px 6px 0 var(--pink); }
-:is(.room-menu, .side-foot) button.link:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); font-size: 14px; border-radius: 4px; }
-:is(.room-menu, .side-foot) button.link:is(:hover, :focus-visible):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink-soft); }
-.room-menu button.link.danger:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--bad); }
+.side-foot button.link:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); font-size: 14px; border-radius: 4px; }
+.side-foot button.link:is(:hover, :focus-visible):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink-soft); }
+.side-foot > button.link.danger:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--bad); }
 
 .side:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-right: 2px solid var(--blue); box-shadow: 4px 0 0 var(--pink); }
 .room-title:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { text-transform: none; letter-spacing: -.01em; font-size: 19px; font-weight: 800; color: var(--dim); }
-.room:where(:scope).selected .room-title:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .room-head:hover .room-title:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); }
+.room:where(:scope).selected .room-title:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .rooms:not(.moved) :where(:scope) .room-name:hover .room-title:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); }
 .unread:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink); color: var(--ink); font-size: 11px; }
 
 /* faces in halftone: pink dots on paper, the initial printed over them in blue */
 .avatar:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); font-weight: 800;
   background: radial-gradient(circle, var(--pink-soft) 1.4px, transparent 1.9px) 0 0 / 5px 5px, #F3F4F5; border: 2px solid var(--blue); }
+.plist:is(.callbox, .ringed) li:not(.lost) .avatar:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-color: var(--ok); } /* its blue border is the ring of who is in a call */
+.plist:is(.callbox, .ringed) li:not(.lost) .avatar:not(.speaking):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { box-shadow: none; }
 .avatar.speaking:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { box-shadow: 0 0 0 3px var(--ok); border-color: var(--ok); }
 .plist em:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border: 1.5px solid var(--blue); color: var(--ink); border-radius: 3px; }
 .new:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink); color: var(--ink); }
@@ -161,8 +161,7 @@ dialog.report textarea:is([data-theme="fd-riso"][data-theme], [data-theme="fd-ri
 
 /* A room's box, wherever it sits, is a scrap of the poster: two halftone suns on the newsprint, a big pink one cut by
    its top right corner and a smaller blue one overprinting it a little off register, each screen at its own angle,
-   held still, light enough that ink reads over them. The top room open on screen, at rest, stands on the bare sidebar
-   (styles.css), so it gets no scrap. The chat of a room in this look, inside a page of another, is the poster: three
+   held still, light enough that ink reads over them. The chat of a room in this look, inside a page of another, is the poster: three
    of its suns where the page has them, still; the composer is the page's own panel. */
 :scope[data-theme="fd-riso"] {
   --riso-sun-pink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cdefs%3E%3Cpattern id='d' width='7' height='7' patternUnits='userSpaceOnUse' patternTransform='rotate(15)'%3E%3Ccircle cx='3.5' cy='3.5' r='2.2' fill='%23FF48B0'/%3E%3C/pattern%3E%3CradialGradient id='g' cx='.4' cy='.38' r='.62'%3E%3Cstop offset='.25' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cmask id='m'%3E%3Crect width='100%25' height='100%25' fill='url(%23g)'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23d)' mask='url(%23m)' opacity='.42'/%3E%3C/svg%3E");

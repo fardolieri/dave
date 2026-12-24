@@ -19,7 +19,7 @@
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { color: var(--tf-link); }
 .msg-from:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { color: #c4b4e4; }
-:is(button.room-name, button.avatar):focus-visible:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { outline-color: var(--tf-link); }
+:is(button.avatar:focus-visible, .room:where(:scope):has(> .room-head > .room-name:focus-visible)):is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-galaxy"][data-theme] *) { outline-color: var(--tf-link); }
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 12px; }
@@ -132,9 +132,8 @@ body:is([data-theme="tf-midnight-galaxy"][data-theme], [data-theme="tf-midnight-
   --galaxy-wide: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='830' height='390' fill='%23e6e6fa'%3E%3Ccircle cx='61' cy='311' r='1' opacity='0.8'/%3E%3Ccircle cx='198' cy='47' r='0.8' opacity='0.6'/%3E%3Ccircle cx='347' cy='233' r='1.2' opacity='0.85'/%3E%3Ccircle cx='512' cy='128' r='0.9' opacity='0.7' fill='%23a490c2'/%3E%3Ccircle cx='633' cy='356' r='0.8' opacity='0.6'/%3E%3Ccircle cx='749' cy='82' r='1.1' opacity='0.8'/%3E%3Ccircle cx='421' cy='18' r='0.7' opacity='0.5'/%3E%3Ccircle cx='784' cy='247' r='0.7' opacity='0.55' fill='%23c4b4e4'/%3E%3C/svg%3E");
   --galaxy-small: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='90' fill='%23e6e6fa'%3E%3Ccircle cx='12' cy='14' r='1' opacity='0.8'/%3E%3Ccircle cx='47' cy='58' r='0.7' opacity='0.6'/%3E%3Ccircle cx='83' cy='25' r='1.2' opacity='0.9' fill='%23c4b4e4'/%3E%3Ccircle cx='121' cy='70' r='0.8' opacity='0.6'/%3E%3Ccircle cx='150' cy='12' r='1' opacity='0.8'/%3E%3Ccircle cx='169' cy='49' r='0.7' opacity='0.5'/%3E%3Ccircle cx='30' cy='80' r='0.9' opacity='0.7'/%3E%3Ccircle cx='101' cy='44' r='0.6' opacity='0.45'/%3E%3Ccircle cx='64' cy='6' r='0.6' opacity='0.5'/%3E%3Ccircle cx='140' cy='36' r='0.6' opacity='0.5' fill='%23a490c2'/%3E%3C/svg%3E"); }
 /* A room's box, wherever it sits, is a window on the sky: the deep purple, the cosmic-blue nebula glowing in its top
-   corner, and stars, a close field of small ones so a folded box still shows a handful and the far field behind them,
-   held still. One glinting star sits by the nebula. The top room open on screen, at rest, is the sidebar's own night (styles.css),
-   so it gets no window. The chat of a room in this look, inside a page of another, is the page's sky: the nebula in
+   corner, and stars, a close field of small ones so a room's one line still shows a handful and the far field behind them,
+   held still. One glinting star sits by the nebula. The chat of a room in this look, inside a page of another, is the page's sky: the nebula in
    its far corner, the lavender glow under the composer and both fields of stars over them, dimmed behind the lines. */
 :scope.room {
   --room-ground: radial-gradient(closest-side, #f4f2ff 0 1px, rgba(230,230,250,.3) 2px, transparent) right 64px top 9px / 9px 9px no-repeat,

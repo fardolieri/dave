@@ -226,7 +226,7 @@ export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; l
     return () => { resize.disconnect(); mutation.disconnect(); document.fonts.removeEventListener('loadingdone', check); };
   });
   return (
-    <li class="prow ph-no-autocapture" ref={row} style={{ '--vt': props.vt }}>
+    <li class="prow ph-no-autocapture" ref={row} data-me={props.isMe ? '' : undefined} style={{ '--vt': props.vt }}>
       {/* Who it is (picture, unread count, name) opens the profile card, beside the row, but for the count, which goes
           straight to the private conversation it counts; the rest of the line is the room's. One handler for both, not
           a count that stops the click: it goes on to the window, where the first one unlocks the cues (sound.ts) */}

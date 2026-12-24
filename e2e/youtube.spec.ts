@@ -284,7 +284,7 @@ test('a /yt in a private conversation rolls until its sender\'s app says it foun
   await alice.context.route('**/yt-search', async (r) => { await answered; return serve('application/json', JSON.stringify({ error: 'none' }))(r); });
   // The conversation with Bob, as from his card in the sidebar (private.spec.ts).
   await alice.settledOnline('Bob');
-  await alice.page.locator('aside.side ul.plist.visitors li', { hasText: 'Bob' }).first().locator('.nm').click();
+  await alice.face('Bob').locator('button.avatar').click();
   await alice.page.locator('.profile .profile-message').click();
   await expect(alice.page.locator('.private-head')).toContainText('Bob');
   await alice.composer.fill('/yt zzzz');

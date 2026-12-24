@@ -24,10 +24,10 @@ function png(width: number, height: number): Buffer {
 // browsers derive, entered under keys of their own. These pin what each friend sees, what reaches Carol's browser at all,
 // and what the server can tell.
 
-/** Opens the private conversation with a friend from their row in the sidebar's lists: their card, then Message. */
+/** Opens the private conversation with a friend from their face in the sidebar: their card, then Message. */
 async function openFromOnline(f: Friend, name: string): Promise<void> {
   await f.settledOnline(name);
-  await f.page.locator('aside.side ul.plist.visitors li', { hasText: name }).first().locator('.nm').click();
+  await f.face(name).locator('button.avatar').click();
   await f.page.locator('.profile .profile-message').click();
   await expect(f.page.locator('.private-head')).toContainText(name);
 }
@@ -206,29 +206,30 @@ test('a picture sent privately reaches only its friend, inline, and nobody else 
   expect(carol.wire.log.filter((f) => f.dir === 'down' && /^\{"t":"(private|file|link)"/.test(f.frame))).toEqual([]);
 });
 
-test('a friend\'s row opens their card beside the sidebar, the next row another card, and Message their conversation', async ({ crowd }) => {
+test('a friend\'s face opens their card beside the sidebar, the next face another card, and Message their conversation', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   await crowd.open('Bob');
   const carol = await crowd.open('Carol');
   await alice.settledOnline('Carol', 'Bob', 'Alice');
   const card = alice.page.locator('.profile');
-  const row = (name: string) => alice.page.locator('aside.side ul.plist.visitors li', { hasText: name }).first();
-  await row('Bob').locator('.nm').click();
+  const face = (name: string) => alice.page.locator('aside.side .online').getByRole('button', { name, exact: true });
+  await face('Bob').click();
   await expect(card.locator('.profile-name strong')).toHaveText('Bob');
-  // In the chat area, clear of the sidebar, so the next row is still there to click.
+  // In the chat area, clear of the sidebar, so the next face is still there to click.
   const side = (await alice.page.locator('aside.side').boundingBox())!;
   expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(side.x + side.width);
-  await row('Carol').locator('.nm').click();
+  await face('Carol').click();
   await expect(card.locator('.profile-name strong')).toHaveText('Carol');
-  // Her row again puts her card away; once more brings it back.
-  await row('Carol').locator('.nm').click();
+  // Her face again puts her card away; once more brings it back.
+  await face('Carol').click();
   await expect(card).toBeHidden();
-  await row('Carol').locator('.nm').click();
+  await face('Carol').click();
   await expect(card.locator('.profile-name strong')).toHaveText('Carol');
-  // Carol into the call: her row here is gone, and the card with it; her row in the call box opens it again.
+  // She joins the call: she moves into the room, and the card that hung from her face goes. It opens there too.
   await carol.join();
+  await expect(face('Carol')).toHaveCount(0);
   await expect(card).toBeHidden();
-  await alice.selectedRoom.locator('li.prow', { hasText: 'Carol' }).locator('.nm').click();
+  await alice.selectedRoom.locator('li.prow .nm', { hasText: 'Carol' }).click();
   await expect(card.locator('.profile-name strong')).toHaveText('Carol');
   await card.locator('.profile-message').click();
   await expect(card).toBeHidden();
@@ -272,13 +273,13 @@ test('unread senders open in one click from the chat, on a phone and a wide scre
   await expect(bob.composer).toHaveValue('room draft');
 });
 
-test('a friend\'s count of unread private texts opens our conversation, not their card, in the room\'s list and in its call', async ({ crowd }) => {
+test('a friend\'s count of unread private texts opens our conversation, not their card, under Online and in a call', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   await openFromOnline(alice, 'Bob');
   await alice.composer.fill('one');
   await alice.composer.press('Enter');
-  // Bob comes back to the room on screen: Alice's row there carries the count, and a click on it, his first, is the
+  // Bob comes back to the room on screen: Alice's face there carries the count, and a click on it, his first, is the
   // conversation, and lets the cues sound as any first click does.
   await expect.poll(() => threads(bob)).toEqual(['Alice (1)']);
   await bob.page.reload();
@@ -288,7 +289,7 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   const hooks = await bob.hasHooks();
   const cues = () => bob.hook<{ cues: string | null }>('playback').then((p) => p.cues);
   if (hooks) expect(await cues(), 'no gesture yet, no cues').toBeNull();
-  const listed = bob.page.locator('aside.side ul.plist.visitors li', { hasText: 'Alice' }).locator('.unread');
+  const listed = bob.page.locator('aside.side .online li.face').locator('.unread');
   await expect(listed).toHaveText('1');
   await listed.click();
   await expect(bob.page.locator('.private-head')).toContainText('Alice');
@@ -296,14 +297,14 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   if (hooks) expect(await cues(), 'the click on the count unlocked the cues').not.toBeNull();
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }]);
   await expect.poll(() => threads(bob)).toEqual([]);
-  // Back in the room, Alice in its call: her row in the call box carries the next count, and does the same.
+  // Back in the room, Alice in its call: her row in the room carries the next count, and does the same.
   await bob.page.locator('.private-back').click();
   await alice.page.locator('.private-back').click();
   await alice.join();
   await openFromList(alice, 'Bob');
   await alice.composer.fill('two');
   await alice.composer.press('Enter');
-  const inCall = bob.selectedRoom.locator('li.prow', { hasText: 'Alice' }).locator('.unread');
+  const inCall = bob.selectedRoom.locator('li.prow .unread');
   await expect(inCall).toHaveText('1');
   await inCall.click();
   await expect(bob.page.locator('.private-head')).toContainText('Alice');
@@ -311,31 +312,24 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
 });
 
-test('the room on screen folds from its box and opens again, and a private conversation on screen folds it too', async ({ crowd }) => {
+test('room names always open chat and who is in the call stays visible through a private conversation', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
-  await crowd.open('Bob');
-  await alice.settledOnline('Bob', 'Alice');
-  const room = alice.page.locator('section.room').first();
-  // A click on the box (its name here) folds it: Bob's row goes, his face comes beside the name; again, it opens.
-  await room.locator('button.room-name').click();
-  await expect(room).toHaveClass(/folded/);
-  await expect(room.locator('ul.plist.here')).toHaveCount(0);
-  await expect(room.locator('.roomfaces .avatar')).toHaveCount(1);
-  await room.locator('button.room-name').click();
-  await expect(room).not.toHaveClass(/folded/);
-  // A click on Bob's name is his, not the box's: his card, and the room stays open.
-  await room.locator('ul.plist.here li', { hasText: 'Bob' }).locator('.nm').click();
-  await expect(alice.page.locator('.profile .profile-name strong')).toHaveText('Bob');
-  await expect(room).not.toHaveClass(/folded/);
-  // Our conversation on screen: the room behind it folds, and the conversation's row is the active one.
-  await alice.page.locator('.profile .profile-message').click();
-  await expect(room).toHaveClass(/folded/);
+  const bob = await crowd.open('Bob');
+  await bob.join();
+  const room = alice.selectedRoom;
+  const name = room.locator('button.room-name');
+  await name.click();
+  await expect(name).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => alice.inCall()).toEqual(['Bob']);
+  await openFromOnline(alice, 'Bob');
+  await expect(name).not.toHaveAttribute('aria-current');
+  await expect.poll(() => alice.inCall()).toEqual(['Bob']);
   await alice.composer.fill('hi');
   await alice.composer.press('Enter');
   await expect(alice.page.locator('aside.side details.dms li.on')).toContainText('Bob');
-  // Back: the room is open again.
-  await alice.page.locator('.private-back').click();
-  await expect(room).not.toHaveClass(/folded/);
+  await name.click();
+  await expect(alice.page.locator('.private-head')).toBeHidden();
+  await expect(name).toHaveAttribute('aria-current', 'page');
 });
 
 test('a private text not read yet is still unread after a reload', async ({ crowd }) => {

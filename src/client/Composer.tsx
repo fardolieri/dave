@@ -308,7 +308,8 @@ export function Composer(props: {
         {/* Wrapped, so the field's own children are its text field and the buttons over it */}
         <span hidden><input ref={picker} type="file" multiple data-testid="attach" onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; for (const f of files) props.onStage(f); }} /></span>
       </div>
-      <button disabled={!props.writable || (!draft().trim() && !props.staged.length) || !props.staged.every(settled) || !!privateHeld()}
+      {/* A press on it leaves me in the text field, and a phone's keyboard out for the next message */}
+      <button onMouseDown={(e) => e.preventDefault()} disabled={!props.writable || (!draft().trim() && !props.staged.length) || !props.staged.every(settled) || !!privateHeld()}
               title={privateHeld() ?? (props.staged.every(settled) ? undefined : 'Waiting for the files to be ready')}>Send</button>
       {props.children}
     </form>

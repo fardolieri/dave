@@ -356,7 +356,7 @@ export function QueueButtons(props: { party: PartyHandle; file: FileMeta; onPlay
 /** How long Add to queue says ✓ after it took. */
 const QUEUED_TICK_MS = 1500;
 
-/** Who watches a share, as overlapping pictures like a folded room's faces; with `tip`, each shows it on hover (and on keyboard focus). */
+/** Who watches a share, as overlapping pictures like the faces on a room's line; with `tip`, each shows it on hover (and on keyboard focus). */
 export function ShareFaces(props: { keys: string[]; label: (publicKey: string) => Label | undefined; tip?: (publicKey: string) => JSX.Element }) {
   return (
     <span class="share-faces ph-no-capture">

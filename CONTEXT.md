@@ -37,7 +37,7 @@ A text to one friend, in our room of two, so that only the two of us can read it
 _Avoid_: DM, whisper, direct message (in UI copy)
 
 **Private conversation**:
-All private texts and files between me and one friend, apart from every room: our room of two. Opened from the sender button above the chat, from Message on the friend's profile card, from their row under Direct messages, or from the unread count on their row in a room's lists. Their profile heads the conversation.
+All private texts and files between me and one friend, apart from every room: our room of two. Opened from the sender button above the chat, from Message on the friend's profile card, from their row under Direct messages, or, with something from them unread, from their face. Their profile heads the conversation.
 
 **Room of two**:
 The room a private conversation is in underneath: its secret derived by the two browsers alone from their private text keys, and entered under a key each makes for it, so the server cannot tell whose it is (ADR 0011). Not listed among the rooms.
@@ -81,6 +81,10 @@ _Avoid_: Member, peer (reserve "peer" for the transport layer), user
 **Visitor**:
 A friend who has the page open but is not in the call. Visitors see presence and can read and write text.
 _Avoid_: Lurker, spectator, viewer (reserve "viewer" for someone watching a share)
+
+**Online**:
+The line of faces of everyone who is in no call, over all my rooms, me first. Whoever joins a call moves from it into that call's room.
+_Avoid_: Visitors (in UI copy), online list, counter
 
 **Presence**:
 The list of participants and visitors, published by the server and visible without joining the call.
@@ -271,7 +275,7 @@ A per-browser keypair that makes a friend's display name stable and unforgeable 
 _Avoid_: Account, login, profile
 
 **Profile card**:
-Who someone is: name, fingerprint, since when this browser knows the key, and the edits that fit, a nickname for a friend, or your own name and profile picture for everyone. Mine is a popover from my own avatar; a friend's is the head of my private conversation with them.
+Who someone is: name, fingerprint, since when this browser knows the key, and the edits that fit, a nickname for a friend, or your own name and profile picture for everyone. A popover from a face or a name in a list: mine from my own, in Online or in the room whose call I am in. A friend's also heads my private conversation with them.
 _Avoid_: Popup, tooltip, user details, modal
 
 **Profile picture**:
@@ -279,7 +283,7 @@ The one emoji a friend chose to fill their avatar instead of their initial. Self
 _Avoid_: Avatar (the circle itself, which shows either), icon, emoji (the picker's currency, not the role), image, photo
 
 **Avatar**:
-The circle beside a name in the lists: the profile picture when there is one, else the initial. Clicking mine opens my profile card; clicking a friend's opens my private conversation with them.
+The circle that stands for a friend, beside their name or alone in a line of faces: the profile picture when there is one, else the initial. In the call it has a green ring, filled and brighter while they talk. A click opens their profile card, or our private conversation if something from them is unread.
 _Avoid_: Badge, bubble, icon
 
 **Acknowledged**:

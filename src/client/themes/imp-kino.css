@@ -52,7 +52,7 @@ select.picker option:checked { background: var(--acc); color: #0d1a2b; }
 .chat-new { background: rgba(61,27,33,.92); border-color: var(--field); color: var(--fg); }
 
 /* the shell: velvet sidebar, dark auditorium */
-.side { padding: 4px 16px 16px; transition: background-color .25s ease-out; }
+.side { --side-pad: 16px; padding-top: 4px; transition: background-color .25s ease-out; }
 .avatar { background: var(--panel2); }
 .plist em { border-color: var(--field); border-radius: 999px; padding: 0 6px; }
 .panel { border-radius: 16px; border-color: var(--line); background: #341719; }
@@ -163,8 +163,7 @@ dialog.about details.change p { border-left-width: 1px; }
 @scope ([data-theme="imp-kino"]) to ([data-theme]) {
 
 /* A room's box, wherever it sits, is the velvet with the house's glows on it: a few soft balls of its reds and one of
-   amber, each with a soft fade to nothing like the glows behind the chat, so none has an edge, held still. Sized by the box, so a folded box is a band with a glow or two in it and an open one the whole wash. The top
-   room open on screen, at rest, is the sidebar's own velvet (styles.css), so it gets none. The chat of a room in this
+   amber, each with a soft fade to nothing like the glows behind the chat, so none has an edge, held still. Sized by the box, so a room's one line is a band with a glow or two in it and the one open at the top the whole wash. The chat of a room in this
    look, inside a page of another, is the dark hall with its glows of red and one of amber where the house's drift
    through it, held still. */
 :scope.room {

@@ -19,7 +19,7 @@
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { color: var(--tf-link); }
 .msg-from:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { color: #a23f25; }
-:is(button.room-name, button.avatar):focus-visible:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { outline-color: var(--tf-link); }
+:is(button.avatar:focus-visible, .room:where(:scope):has(> .room-head > .room-name:focus-visible)):is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { outline-color: var(--tf-link); }
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 10px; }
@@ -126,8 +126,7 @@ button.unblock:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="t
 
 /* A room's box, wherever it sits, is a herbarium sheet: the sidebar's sage paper, paler where the greenhouse light
    falls on it from the top, and a pressed fern sprig in its top corner, its leaflets as faint as the frond in the chat.
-   A folded box shows the sprig's first leaflets. The top room open on screen, at rest, is the sidebar's own paper (styles.css), so
-   it gets no sheet. The chat of a room in this look, inside a page of another, is the cream of the page with the warm
+   A room's one line shows the sprig's first leaflets. The chat of a room in this look, inside a page of another, is the cream of the page with the warm
    light through the glass in its top corner; the frond leans in over it as on its own page (above), which needs the chat
    to keep its pseudo-element above its own ground. */
 :scope.room {

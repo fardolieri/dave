@@ -1,4 +1,5 @@
-import { expect, newSecret, openRoomMenu, test } from './fixtures';
+import type { Locator } from '@playwright/test';
+import { expect, newSecret, openRoomMenu, test, type Friend } from './fixtures';
 
 test('first visit through an invite link: pick a name, land in the room, the secret leaves the address bar', async ({ crowd }) => {
   const secret = newSecret();
@@ -32,7 +33,7 @@ test('the invite panel puts itself away once its link is copied, and stays open 
   const panel = page.locator('.panel.invite');
   const openInvite = async () => {
     await openRoomMenu(page);
-    await page.locator('.room-menu:popover-open').getByRole('button', { name: 'Invite', exact: true }).click();
+    await page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true }).click();
     await expect(panel).toBeVisible();
   };
   await openInvite();
@@ -55,7 +56,7 @@ test('presence lists everyone online and drops a friend who closes the page', as
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   const carol = await crowd.open('Carol');
-  // You first, as in a call's list; then friends in the order they came, the newest on top.
+  // You first, as in a call's list; then friends in the order they came, the newest first.
   await expect.poll(() => alice.online()).toEqual(['Alice', 'Carol', 'Bob']);
   await carol.close();
   await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
@@ -73,82 +74,286 @@ test('rooms are separate: presence and text do not cross', async ({ crowd }) => 
   expect(await alice.online()).toEqual(['Alice']);
 });
 
-test('the sidebar lists who is in the room on screen, and shows another room\'s people as faces beside its name, its call first', async ({ crowd }) => {
+test('who joins a call moves from Online into its room, by name in the one open at the top and as a face on the line of any other, and back on leaving; the others stay at the bottom', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
-  const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
-  await crowd.open('Bob');
+  const last = { secret: newSecret(), name: 'Last' };
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other, last] });
+  const bob = await crowd.open('Bob');
   const carol = await crowd.open('Carol', { rooms: [other] });
   const dave = await crowd.open('Dave', { rooms: [other] });
-  const here = async () => (await alice.page.locator('aside.side ul.plist.here .nm').allInnerTexts()).map((t) => t.replace(/\s*\(you\)\s*$/, '').trim());
-  const faces = () => alice.page.locator('aside.side section.room:not(.selected) .room-head .roomfaces .face').evaluateAll((els) =>
-    els.map((e) => `${e.querySelector('.avatar')!.getAttribute('title')!.split(/[.,]/)[0]}${e.classList.contains('in-call') ? ' [call]' : ''}`));
-  // Bob and I are here, ready to join the call; Carol and Dave are in Other, as faces beside its name, the newest first.
-  await expect.poll(here).toEqual(['Alice', 'Bob']);
-  await expect.poll(faces).toEqual(['Dave', 'Carol']);
-  await expect(alice.page.locator('aside.side h2'), 'no list of other rooms').toHaveCount(0);
-  // In Other's call, Carol comes first, in the call's ring.
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Dave', 'Carol', 'Bob']);
+  const side = alice.page.locator('aside.side');
+  const line = (where: Locator) => where.locator('li.face > button.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+  const online = () => line(side.locator('.online'));
+  const calls = async () => [await side.locator('section.room.top li.prow .nm').allTextContents(), await line(side.locator('section.room').nth(1)), await line(side.locator('section.room').nth(2))];
+  const places = () => side.locator('section.room:not(.top)').evaluateAll((els) => els.map((el) => [(el as HTMLElement).offsetTop, (el as HTMLElement).offsetHeight]));
+  await expect(side.locator('section.room .room-title')).toHaveText([crowd.room.name, 'Other', 'Last']);
+  const before = await places();
+  expect(new Set(before.map(([, height]) => height)).size, 'one line each').toBe(1);
+  expect(await side.evaluate((el) => el.clientHeight) - before.at(-1)!.reduce((a, b) => a + b), 'at the bottom').toBeLessThan(40);
   await carol.join();
-  await expect.poll(faces).toEqual(['Carol [call]', 'Dave']);
-  expect(await here()).toEqual(['Alice', 'Bob']);
-  // Out of it, she is back as the newest.
+  await dave.join();
+  await expect.poll(calls).toEqual([[], ['Carol', 'Dave'], []]);
+  expect(await online()).toEqual(['Alice (you)', 'Bob']);
+  expect(await places(), 'two in a call').toEqual(before);
+  await expect(side.locator('.callers button.avatar').first(), 'who it is, and what they do').toHaveAttribute('title', /^Carol, in the call/);
+  // The second click of a double click on a room, another's faces under the pointer by then, opens no card and acknowledges no key.
+  await side.locator('.callers button.avatar').first().dispatchEvent('click', { detail: 2 });
+  await expect(side.locator('.callers .newdot')).toHaveCount(2);
+  await alice.join();
+  await bob.join();
+  await expect.poll(calls).toEqual([['Alice (you)', 'Bob'], ['Carol', 'Dave'], []]);
+  await expect(side.locator('section.room.top button.leave'), 'its controls are in it').toBeVisible();
+  await expect(side.locator('.online'), 'the line stays, with nobody on it').toHaveText('nobody free');
+  await expect(side.locator('.side-heading')).toHaveText('Online');
+  expect(await places(), 'everyone in a call').toEqual(before);
+  const rings = side.locator(':is(.callers li.face, li.prow) .avatar');
+  await expect(rings).toHaveCount(4);
+  expect(await rings.evaluateAll((els) => els.filter((el) => getComputedStyle(el).boxShadow === 'none').length), 'a ring says in the call, in the open room as on a line').toBe(0);
   await carol.leave();
-  await expect.poll(faces).toEqual(['Carol', 'Dave']);
+  await bob.leave();
+  await alice.leave();
+  await expect.poll(calls).toEqual([[], ['Dave'], []]);
+  await expect.poll(online).toEqual(['Alice (you)', 'Carol', 'Bob']);
+  expect(await places()).toEqual(before);
 });
 
-test('the room whose call I join goes to the top of the list, and stays there after a reload', async ({ crowd }) => {
+test('with more rooms than fit, they scroll under who is online and ⚙, and the last is in reach', async ({ crowd }) => {
+  const rooms = Array.from({ length: 12 }, (_, i) => ({ secret: newSecret(), name: `Room ${i + 1}` }));
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, ...rooms] });
+  const { page } = alice;
+  await page.setViewportSize({ width: 900, height: 420 });
+  const last = page.locator('aside.side section.room').last();
+  // The edge past which there is more fades, where a scroll can drive that (not in Firefox, whose scrollbar tells).
+  const fades = () => page.locator('.rooms').evaluate((el) => CSS.supports('animation-timeline: scroll()') ? ['--rooms-above', '--rooms-below'].map((p) => parseFloat(getComputedStyle(el).getPropertyValue(p)) > 0) : null);
+  const at = async (above: boolean, below: boolean) => expect.poll(async () => (await fades()) ?? [above, below]).toEqual([above, below]);
+  await at(false, true);
+  await expect(last).not.toBeInViewport();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.locator('.rooms').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await at(true, false);
+  await expect(page.locator('.side-head button.gear')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('aside.side .online li.face')).toBeInViewport({ ratio: 1 });
+  // Picked, it opens at the top, in view; the room that is under the pointer by then does not light up as if it was picked.
+  await last.locator('button.room-name').click();
+  const top = page.locator('aside.side section.room.top');
+  await expect(top.locator('.room-title')).toHaveText('Room 12');
+  await expect(top).toBeInViewport();
+  const lit = () => page.locator('aside.side section.room:not(.top) .room-title').evaluateAll((els) => {
+    const dim = getComputedStyle(document.querySelector('.side-heading')!).color;
+    return els.filter((el) => getComputedStyle(el).color !== dim).map((el) => el.textContent);
+  });
+  const low = page.locator('aside.side section.room:not(.top)').nth(2).locator('button.room-name');
+  await expect(page.locator('.rooms.moved')).toHaveCount(1);
+  expect(await lit()).toEqual([]);
+  await low.hover(); // moved, it says what a click would open
+  await expect(page.locator('.rooms.moved')).toHaveCount(0);
+  await expect.poll(lit).toHaveLength(1);
+});
+
+test('more in a call than its line has room for: three faces and a +2, which has everybody by name, each with their card', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, { secret: newSecret(), name: 'Other' }] });
+  const names = ['Bob', 'Carol', 'Dave', 'Eve', 'Frank'];
+  // Alice hears of each of them as in the call. They are not: five friends' voices would cost this test two minutes.
+  const joined: string[] = [];
+  let me = '';
+  alice.wire.down = (frame) => {
+    if (!frame.includes('"t":"presence"')) return frame;
+    const m = JSON.parse(frame) as { people: Array<{ publicKey: string; role: string; joinSeq: number | null }> };
+    for (const p of m.people) {
+      if (p.publicKey === me) continue;
+      if (!joined.includes(p.publicKey)) joined.push(p.publicKey);
+      Object.assign(p, { role: 'participant', joinSeq: joined.indexOf(p.publicKey) + 1 });
+    }
+    return JSON.stringify(m);
+  };
+  me = alice.wire.frames<{ you: { publicKey: string } }>('down', 'welcome')[0]!.you.publicKey;
+  const friends: Friend[] = [];
+  const come = async (name: string) => { const f = await crowd.open(name, { connect: false }); friends.push(f); return f.open(); }; // `crowd.open` waits for Alice to show their face
+  for (const name of names.slice(0, 4)) await come(name);
+  // On a line of the list, as the room at the top has everybody by name
+  await alice.selectRoom('Other');
+  const room = alice.page.locator('aside.side section.room:not(.top)');
+  const callers = () => room.locator('.callers li.face button.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+  const card = alice.page.locator('.profile');
+  await expect.poll(callers).toEqual(['Bob', 'Carol', 'Dave', 'Eve']);
+  const tall = (which: Locator) => which.evaluate((el) => (el as HTMLElement).offsetHeight);
+  const height = await tall(room);
+  // A nickname half typed on Eve's card as Frank comes, and her face goes behind the +2, is still there.
+  await alice.face('Eve').locator('button.avatar').click();
+  await card.locator('button.edit').click();
+  await card.locator('.profile-edit input').fill('Evi');
+  const frank = await come('Frank');
+  await expect.poll(callers).toEqual(['Bob', 'Carol', 'Dave']);
+  const more = room.locator('.callers button.more');
+  await expect(more).toHaveText('+2');
+  await alice.page.waitForTimeout(300); // the card follows within a frame, or is gone
+  await expect(card.locator('.profile-edit input')).toHaveValue('Evi');
+  expect(await tall(room)).toBe(height);
+  await alice.page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await more.click();
+  const list = room.locator('.callers .room-menu:popover-open');
+  await expect(list.locator('.nm')).toHaveText(names);
+  expect(await list.locator('li .avatar').evaluateAll((els) => els.filter((el) => getComputedStyle(el).boxShadow === 'none').length), 'with the ring of who is in a call').toBe(0);
+  await list.locator('.nm', { hasText: 'Frank' }).click();
+  await expect(list).toBeHidden();
+  await expect(card.locator('.profile-name strong')).toHaveText('Frank');
+  // Their unread texts are counted in the list too, and a click on the count is the conversation, the list gone.
+  await frank.face('Alice').locator('button.avatar').click();
+  await frank.page.locator('.profile .profile-message').click();
+  await expect(frank.page.locator('.private-head')).toContainText('Alice');
+  await frank.composer.fill('psst');
+  await frank.composer.press('Enter');
+  await alice.page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await more.click();
+  await list.locator('li', { hasText: 'Frank' }).locator('.unread').click();
+  await expect(alice.page.locator('.private-head')).toContainText('Frank');
+  await expect(list).toBeHidden();
+  // With one fewer they all fit again.
+  await friends[0]!.close();
+  await expect.poll(callers).toEqual(['Carol', 'Dave', 'Eve', 'Frank']);
+  await expect(more).toHaveCount(0);
+  // Opened, it is at the top with all of them by name.
+  await alice.selectRoom(crowd.room.name);
+  await expect.poll(() => alice.inCall()).toEqual(['Carol', 'Dave', 'Eve', 'Frank']);
+});
+
+test('another room opens at the top, and joined stays there while I read another; the last chat survives a reload', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
-  const names = () => alice.page.locator('aside.side section.room .room-title').allTextContents(); // not innerText: shown in capitals
-  await expect.poll(names).toEqual(['Room', 'Other']);
-  await alice.selectRoom('Other');
+  const side = alice.page.locator('aside.side');
+  const names = side.locator('section.room .room-title');
+  await expect(names).toHaveText(['Room', 'Other']);
+  const top = side.locator('section.room.top');
+  // The second click of a double click is not for the room that is under it by then.
+  await side.locator('section.room').nth(1).locator('button.room-name').dblclick();
+  await expect(names).toHaveText(['Other', 'Room']);
   await alice.join();
-  await expect.poll(names).toEqual(['Other', 'Room']);
+  await expect(top).toHaveClass(/in-call/);
   await expect(alice.selectedRoom.locator('.room-title')).toHaveText('Other');
+  await expect(names).toHaveText(['Other', 'Room']);
+  await alice.selectRoom('Room');
+  await expect(names).toHaveText(['Other', 'Room']);
+  await expect(top).toHaveClass(/in-call/);
+  await expect(top.locator('li.prow[data-me]')).toHaveCount(1);
+  await side.locator('button.leave').click();
+  await expect(names, 'out of the call, the room on screen is the one at the top').toHaveText(['Room', 'Other']);
+  // Picked far down a list that scrolls, a room opens in view.
+  await alice.page.setViewportSize({ width: 950, height: 200 });
+  await alice.selectRoom('Other');
+  await expect(top.locator('button.room-name')).toBeInViewport({ ratio: 1 });
+  await alice.page.setViewportSize({ width: 950, height: 680 });
   await alice.page.reload();
   await alice.connected();
-  await expect.poll(names).toEqual(['Other', 'Room']);
+  await expect(names).toHaveText(['Other', 'Room']);
+  await expect(alice.selectedRoom.locator('.room-title')).toHaveText('Other');
 });
-test('report of 2026-10-23: a friend in two of my rooms, in the call of the other one, is still listed in the room on screen', async ({ crowd }) => {
-  const other = { secret: newSecret(), name: 'Other' };
-  const alice = await crowd.open('Alice', { rooms: [crowd.room, other] }); // Room on screen
-  const bob = await crowd.open('Bob', { rooms: [other, crowd.room] }); // Other on screen
+
+test('the second click of a double click on a room does not join its call, and another room\'s invite link opens in view under the call', async ({ crowd }) => {
+  const others = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven'].map((name) => ({ secret: newSecret(), name }));
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, ...others] });
+  const { page } = alice;
+  const top = page.locator('aside.side section.room.top');
+  await page.setViewportSize({ width: 950, height: 540 });
+  // A room picked can open with its Join where its name was: the double click's second one lands there.
+  await alice.selectRoom('Two');
+  await expect(top.locator('button.join')).toBeEnabled();
+  await top.locator('button.join').dispatchEvent('click', { detail: 2 });
+  await page.waitForTimeout(500); // a join would be on its way by then
+  await alice.join();
+  expect(alice.wire.frames('up', 'join'), 'one join, by the single click').toHaveLength(1);
+  await alice.selectRoom('Seven');
+  await openRoomMenu(page);
+  await page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(page.locator('.panel.invite button').last()).toBeInViewport({ ratio: 1 });
+});
+
+test('a friend the server lost during my call keeps their one face there, and gets none under Online', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  await alice.join();
   await bob.join();
-  const row = alice.selectedRoom.locator('ul.plist.here li', { hasText: 'Bob' });
-  await expect(row).toHaveCount(1);
-  await expect(row.locator('.in-call-of')).toHaveText('in Other');
-  // And stays: a moment later too, once every room's presence is in.
-  await alice.page.waitForTimeout(1500);
-  await expect(row).toHaveCount(1);
+  await alice.connectedTo('Bob');
+  // Bob back as a visitor while his rejoin is on its way, as Alice hears it: the last to join is him.
+  alice.wire.down = (frame) => {
+    if (!frame.includes('"t":"presence"')) return frame;
+    const m = JSON.parse(frame) as { people: Array<{ role: string; joinSeq: number | null }> };
+    const last = m.people.filter((p) => p.role === 'participant').sort((x, y) => y.joinSeq! - x.joinSeq!)[0];
+    if (last) Object.assign(last, { role: 'visitor', joinSeq: null });
+    return JSON.stringify(m);
+  };
+  await bob.desktopCall.getByRole('button', { name: 'Mute' }).click(); // a presence frame
+  await expect(alice.lostRows).toContainText('Bob');
+  await expect(alice.lostRows).toContainText('connection to server lost');
+  await expect(alice.page.locator('aside.side .online li')).toHaveCount(0);
+});
+
+test('a friend in two shared rooms has one face, under Online and then in a call', async ({ crowd }) => {
+  const other = { secret: newSecret(), name: 'Other' };
+  const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
+  const bob = await crowd.open('Bob', { rooms: [other, crowd.room] });
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
+  await bob.join();
+  await expect(alice.page.locator('aside.side section.room').nth(1).getByRole('button', { name: 'Bob', exact: true })).toBeVisible();
+  expect(await alice.online()).toEqual(['Alice', 'Bob']);
 });
 
 test('a new name reaches everyone', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
-  await alice.page.locator('aside.side .side-me button.avatar').click();
+  await alice.me.locator('button.avatar').click();
   await alice.page.locator('.profile button.edit').click();
   await alice.page.locator('.profile-edit input').fill('Alicia');
   await alice.page.locator('.profile-edit button.on').click();
   await expect.poll(() => bob.online()).toContain('Alicia');
 });
 
-test('a hovered avatar has no ring of its own: the picture and name around it light up together, as the one handle', async ({ crowd }) => {
+test('a hovered avatar in the call\'s list has no ring of its own: the picture and name around it light up together, as the one handle', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const ring = (el: Element) => getComputedStyle(el).boxShadow;
-  for (const who of [alice.page.locator('aside.side .side-me .who'), alice.selectedRoom.locator('.plist .who', { hasText: '(you)' })]) {
-    await who.locator('button.avatar').hover();
-    await expect.poll(() => who.evaluate(ring), 'the row lights up').not.toBe('none');
-    expect(await who.locator('button.avatar').evaluate(ring), 'the avatar adds nothing').toBe('none');
-  }
+  await alice.join();
+  await alice.button('Mute').click(); // no ring for talking either
+  const who = alice.row('Alice').locator('.who');
+  await expect(who.locator('button.avatar')).not.toHaveClass(/speaking/);
+  const calm = await who.locator('button.avatar').evaluate(ring); // the call's, thin
+  await who.locator('button.avatar').hover();
+  await expect.poll(() => who.evaluate(ring), 'the row lights up').not.toBe('none');
+  expect(await who.locator('button.avatar').evaluate(ring), 'the avatar adds nothing').toBe(calm);
   // My big avatar in my card does something else, the emoji picker, and still rings.
-  await alice.page.locator('aside.side .side-me button.avatar').click();
+  await alice.me.locator('button.avatar').click();
   const own = alice.page.locator('.profile button.avatar.own');
   await own.hover();
   await expect.poll(() => own.evaluate(ring)).not.toBe('none');
 });
 
+test('my card stays open on a name half typed as my face moves into the call, and back to Online', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const card = alice.page.locator('.profile');
+  const input = card.locator('.profile-edit input');
+  const beside = async () => Math.abs((await card.boundingBox())!.y - (await alice.me.boundingBox())!.y);
+  await alice.me.locator('button.avatar').click();
+  await card.locator('button.edit').click();
+  await input.fill('Alici');
+  // Not by the pointer, whose press puts the card away: as a join that was under way when the card opened
+  await alice.selectedRoom.locator('button.join').evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(() => alice.inCall()).toEqual(['Alice']);
+  await expect(input).toHaveValue('Alici');
+  await expect.poll(beside, 'the card moved along').toBeLessThan(40);
+  await alice.desktopCall.getByRole('button', { name: 'Leave', exact: true }).evaluate((el) => (el as HTMLElement).click());
+  await expect(alice.page.locator('aside.side .online [data-me]')).toHaveCount(1);
+  await expect(input).toHaveValue('Alici');
+  await expect.poll(beside).toBeLessThan(40);
+  // A press on my face, wherever it is now, still puts the card away.
+  await alice.me.locator('button.avatar').click();
+  await expect(card).toBeHidden();
+});
+
 test('the cross on your own picture takes it off, and focus stays in the card', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { picture: '😀' });
-  await alice.page.locator('aside.side .side-me button.avatar').click();
+  await alice.me.locator('button.avatar').click();
   const card = alice.page.locator('.profile');
   await card.getByRole('button', { name: 'Remove the picture' }).focus();
   await alice.page.keyboard.press('Enter');
@@ -167,7 +372,7 @@ test('a new name and picture chosen during the handshake reach everyone', async 
   await bob.connectedTo('Alice');
   // The new name typed, not saved yet. In CI a click on the call list or its controls waited out the whole handshake,
   // which the app gives up 9 s after the socket opened: only the last two clicks, inside the open card, happen during it.
-  await alice.selectedRoom.locator('li.prow', { hasText: '(you)' }).locator('button.avatar').click();
+  await alice.row(alice.name).locator('button.avatar').click();
   await alice.page.locator('.profile button.edit').click();
   await alice.page.locator('.profile-edit input').fill('Alicia');
   // Alice's next welcome to the room is held back: her socket is open, the Room has her in with the auth she sent, she
@@ -197,7 +402,7 @@ test('a new name and picture chosen during the handshake reach everyone', async 
   expect(roomAuths(), 'the welcome held is the one let in').toHaveLength(auths.length);
 
   // In the call list, where Bob sees her.
-  const row = bob.selectedRoom.locator('li.prow', { hasText: 'Alicia' });
+  const row = bob.row('Alicia');
   await expect(row, 'Bob sees the new name').toHaveCount(1);
   await expect(row.locator('button.avatar'), 'Bob sees the picture gone').toHaveText('A');
 });
@@ -230,7 +435,7 @@ test('ticket 25: one tab at a time; the first keeps working, a second waits, tak
   await expect(second.locator('.chat-field > textarea')).toBeEnabled();
   await expect(notice(alice.page)).toBeVisible();
   await expect.poll(() => bob.inCall()).toEqual(['Bob']);
-  await expect.poll(() => bob.online()).toEqual(['Alice']); // Bob is in the call, so only Alice is listed as online
+  await expect.poll(() => bob.online()).toEqual(['Alice', 'Bob']);
 
   // The tab in charge closes: the waiting one takes over by itself, and does not pull Alice back into a call.
   await second.locator('section.room.selected button.join').click();
@@ -238,4 +443,51 @@ test('ticket 25: one tab at a time; the first keeps working, a second waits, tak
   await second.close();
   await alice.connected();
   await expect(alice.selectedRoom.locator('button.join')).toBeVisible();
+});
+
+test('Online waits for fresh presence after a disconnect, even after the room reconnects; my own face stays, dimmed, with my card open on it', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  await crowd.open('Bob');
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
+  await expect(alice.me).not.toHaveClass(/pending/);
+  // A name half typed as the socket drops, and comes back, is still there.
+  await alice.me.locator('button.avatar').click();
+  await alice.page.locator('.profile button.edit').click();
+  await alice.page.locator('.profile-edit input').fill('Alici');
+  await alice.wire.cut();
+  await expect(alice.away).toBeVisible();
+  await expect.poll(() => alice.online()).toEqual(['Alice']);
+  await expect(alice.me).toHaveClass(/pending/);
+  const held: string[] = [];
+  alice.wire.down = (frame) => frame.includes('"t":"presence"') ? (held.push(frame), null) : frame;
+  alice.wire.restore();
+  await alice.connected();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  expect(await alice.online()).toEqual(['Alice']);
+  alice.wire.down = null;
+  for (const frame of held) alice.wire.deliver(frame);
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
+  await expect(alice.me).not.toHaveClass(/pending/);
+  await expect(alice.page.locator('.profile-edit input')).toHaveValue('Alici');
+});
+
+test('a caller has one face, with a fresh name from another room, while the call’s room reconnects', async ({ crowd }) => {
+  const rooms = [crowd.room, { secret: newSecret(), name: 'Other' }];
+  const alice = await crowd.open('Alice', { rooms });
+  const bob = await crowd.open('Bob', { rooms });
+  await bob.join();
+  await expect.poll(() => alice.inCall()).toEqual(['Bob']);
+  await alice.wire.cut();
+  await expect(alice.away).toBeVisible();
+  // Only Room has a participant. Keep its old snapshot on Alice's page while Other gets updates.
+  alice.wire.down = (frame) => frame.includes('"t":"presence"') && frame.includes('"role":"participant"') ? null : frame;
+  alice.wire.restore();
+  await alice.connected();
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bob']);
+  await expect(alice.selectedRoom).toHaveClass(/frozen/);
+  await bob.me.locator('button.avatar').click();
+  await bob.page.locator('.profile button.edit').click();
+  await bob.page.locator('.profile-edit input').fill('Bobby');
+  await bob.page.locator('.profile-edit button.on').click();
+  await expect.poll(() => alice.online()).toEqual(['Alice', 'Bobby']);
 });

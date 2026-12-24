@@ -22,8 +22,8 @@ export const THEME_GROUPS: readonly { label: string; themes: { name: string; lab
     }),
   }));
 
-// Each room has its own look, picked from its ⋯ menu (`dave.roomThemes`, by room id); the page wears the look of the room
-// on screen. The look picked before rooms had their own (`dave.theme`) becomes the pick of every room there is on the
+// Each room has its own look, picked from the ⚙ menu (`dave.roomThemes`, by room id); the page wears the look of the room
+// of my call, else of the one on screen. The look picked before rooms had their own (`dave.theme`) becomes the pick of every room there is on the
 // update (adoptOldTheme), so nobody's look changes. A stored name whose file is gone reads as the default look.
 const known = (name: string): string => (name === '' || THEMES.includes(name) ? name : '');
 const stored = local.read('theme');
@@ -64,7 +64,7 @@ export const themeOf = (roomId: string): string => { const p = picks()[roomId]; 
 const [theme, setThemeSignal] = createSignal(fallback);
 /** A room's look is not the page's: its box and its chat wear it apart (and the chat carries it only then). */
 export const lookApart = (roomId: string): boolean => themeOf(roomId) !== theme();
-/** The look of the page: the top room's (each room's box and the chat of the room on screen wear their own). */
+/** The look of the page: my call's room's, else the room's on screen (each room's box and the chat of the room on screen wear their own). */
 export { theme };
 
 // Which themes friends keep, not only try (the bake-off of PR #63, .scratch/themes/issues/01-keep-or-drop.md): every
@@ -82,8 +82,8 @@ createRoot(() => createEffect(windowFocused, (focused) => { document.documentEle
 let pickedAt: number | null = null;
 let shownRoom: string | null = null;
 
-/** A room is the top one (the first in the list): the page wears its look. */
-export function showTopTheme(roomId: string): void {
+/** The room of my call, else the one on screen: the page wears its look. */
+export function showPageTheme(roomId: string): void {
   shownRoom = roomId;
   const name = untrack(() => themeOf(roomId));
   if (name === untrack(theme) && (document.documentElement.dataset['theme'] ?? '') === name) return;
@@ -92,12 +92,11 @@ export function showTopTheme(roomId: string): void {
   apply(name);
 }
 
-/** Picks a room's look; the page's too if the room is the top one. */
+/** Picks a room's look; the page's too if it wears that room's. */
 export function setRoomTheme(roomId: string, name: string): void {
   // Against the stored name, not the look: a pick of a dropped theme reads as the default look, and picking that is kept.
   if (untrack(picks)[roomId] === name) return;
-  // Only the page's look is counted, which is the top room's (a pick for a room further down is not on screen):
-  // previous_ms is how long the look before had been on the page.
+  // Only the page's look is counted, and ⚙ offers no other room's: previous_ms is how long the look before had been on the page.
   if (roomId === shownRoom && name !== untrack(theme)) {
     posthog.capture('theme_picked', {
       theme: name || 'default',

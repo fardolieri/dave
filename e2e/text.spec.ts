@@ -226,7 +226,7 @@ test('leaving a room forgets its history in this browser: the link brings the ro
   await expect.poll(() => bob.storedTexts()).toEqual(['before']);
   bob.page.once('dialog', (d) => void d.accept());
   await openRoomMenu(bob.page);
-  await bob.page.getByRole('button', { name: `Leave ${crowd.room.name}` }).click();
+  await bob.page.getByRole('button', { name: `Forget ${crowd.room.name}` }).click();
   await expect(bob.page.locator('button.room-name', { hasText: crowd.room.name })).toHaveCount(0);
   // The room goes from the list at once, its history a moment later; the room the link brings back loads its history
   // without waiting for that delete (ticket 43).

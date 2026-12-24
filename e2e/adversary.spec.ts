@@ -66,7 +66,7 @@ test('ADR 0010: the server never sees a name or picture in plain, from the auth,
   const alice = await crowd.open('Zebediah', { picture: '🦩' });
   const bob = await crowd.open('Bob');
   await expect.poll(() => bob.online()).toContain('Zebediah');
-  await alice.page.locator('aside.side .side-me button.avatar').click();
+  await alice.me.locator('button.avatar').click();
   await alice.page.locator('.profile button.edit').click();
   await alice.page.locator('.profile-edit input').fill('Quentin');
   await alice.page.locator('.profile-edit button.on').click();

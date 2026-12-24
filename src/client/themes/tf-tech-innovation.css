@@ -19,15 +19,15 @@
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { color: var(--tf-link); }
 .msg-from:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { color: #ffffff; }
-:is(button.room-name, button.avatar):focus-visible:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { outline-color: var(--tf-link); }
+:is(button.avatar:focus-visible, .room:where(:scope):has(> .room-head > .room-name:focus-visible)):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { outline-color: var(--tf-link); }
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 4px; }
 :is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 4px; }
 .share.share-fs:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 0; }
-/* the room boxes, their call box and the sidebar's menus in the same small corners (a room's box is the root of its own
+/* the room boxes and the sidebar's menus in the same small corners (a room's box is the root of its own
    look wherever it sits, so it is named as the root) */
-:is(.room:where(:scope), .plist.callbox, .room-menu[popover], .side-foot[popover]):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 4px; }
+:is(.room:where(:scope), .room-menu[popover], .side-foot[popover]):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { border-radius: 4px; }
 
 /* the colours styles.css writes for its dark page, each taken from this palette */
 .update:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { color: var(--tf-on-acc); }
@@ -186,9 +186,8 @@ body:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-inno
 @scope ([data-theme="tf-tech-innovation"]) to ([data-theme]) {
 
 /* A room's box, wherever it sits, is a corner of the lit board: the cyan dot grid coming in from its right, where the
-   electric-blue glow sits low, and a trace running in along it to a lit node. Held still. A folded box shows the trace
-   and a row or two of the grid. The top room open on screen, at rest, is the sidebar's own graphite (styles.css), so it gets no
-   board. The chat of a room in this look, inside a page of another, is the page's board: the grid spreading in from the
+   electric-blue glow sits low, and a trace running in along it to a lit node. Held still. A room's one line shows the trace
+   and a row or two of the grid. The chat of a room in this look, inside a page of another, is the page's board: the grid spreading in from the
    bottom-right corner under the glow, both held where they are at rest. */
 :scope.room {
   --room-ground: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='40' fill='none'%3E%3Cpath d='M0 33h58l10-10h44l10-10h28M86 23v-17h64' stroke='%2300ffff' stroke-opacity='.28' stroke-width='1.2'/%3E%3Ccircle cx='68' cy='23' r='2.4' fill='%230066ff'/%3E%3Ccircle cx='86' cy='6' r='2' fill='none' stroke='%2300ffff' stroke-opacity='.45'/%3E%3C/svg%3E") right 0 top 4px / 150px 40px no-repeat,

@@ -15,6 +15,14 @@ export function parseRoomThemes(raw: string | null): Record<string, string> {
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'));
 }
 
+/** The rooms whose call is left unfolded on a phone (`dave.openCalls`), by room id. */
+export function parseOpenCalls(raw: string | null): string[] {
+  if (!raw) return [];
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { return []; }
+  return Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === 'string'))] : [];
+}
+
 /** A stored map of counts; anything that is not a whole number above 0 is left out. */
 export function parseCounts(raw: string | null): Counts {
   if (!raw) return {};
