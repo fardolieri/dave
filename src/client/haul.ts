@@ -33,6 +33,7 @@ import { BORED, DOZES, hopping, lullaby } from '../core/haulnap';
 import { director, opening, POSES, RUNS, posing, staring, type Shot } from '../core/haulfilm';
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { AIRS, COMES, DAZED, FAIR, graded, HEARD, OPENS as SWELLS, SHUTS as SPENT, SPOT_ON, told as leapt, waveAt, worth as leapWorth, type Leap } from '../core/haulwave';
+import { comes as setsOut, CREEPS, dropped, eerie, gone, hides, nightOf, reaches, RESTS as CALM, spooking, TOLD, type Haunt } from '../core/haulghost';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -84,6 +85,8 @@ const favour = { visit: '', bow: undefined as Bow | undefined, answer: null as n
 // can last, by my own clock. They outlive the game: whoever closes it and comes back neither loses their teeth nor has them paid twice.
 type Visit = { mouth: Mouth; mine: Set<number>; sore: number; paid: boolean; until: number };
 const visits = new Map<string, Visit>();
+// The last night a ghost was behind me in, and the game: there is one a night, also for whoever closes the game and comes back.
+const haunted = { game: '', night: -1 };
 
 export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandle; faceOf: (key: string) => Face }) {
   const { me, links } = game;
@@ -361,10 +364,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Over everything while I am asleep (core/haulnap.ts): whatever is touched, I am up.
   const cover = button('haul-nap', view ? '' : '🦩💤', () => uncover());
   cover.hidden = true;
-  scheme.hidden = snorkel.hidden = true;
+  // Whoever is not sure that they are alone in the mist (core/haulghost.ts). It has the place of the other thought.
+  const eyes = button('haul-eyes', '', () => {});
+  eyes.append(icon('eyes'));
+  eyes.setAttribute('aria-label', 'Look behind you');
+  scheme.hidden = snorkel.hidden = eyes.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
-  root.append(canvas, el('div', 'haul-bars'), spoils, scheme, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, el('div', 'haul-bars'), spoils, scheme, imp, poke, pet, drops, eyes, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers, cover);
@@ -529,7 +536,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !wave() && !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25) && !stone && !stoneAt(age() / 1000 + 25);
+    return !wave() && !(haunt && spooking(haunt, age())) && !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25) && !stone && !stoneAt(age() / 1000 + 25);
   };
   // It is quicker than the hook.
   function ambush(now: number) {
@@ -667,7 +674,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
-      nap, leap: leap && leapt(leap, age()) ? leap : undefined, tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
+      nap, leap: leap && leapt(leap, age()) ? leap : undefined, haunt, peek: peek !== undefined && age() < peek + 1000 * CALM ? peek : undefined, tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
     };
   };
   let sequence = 0;
@@ -1208,14 +1215,81 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // A click may come without a pointer. And whoever comes back to the page has only just come.
   for (const what of ['pointerdown', 'click', 'wheel']) root.addEventListener(what, stir, { passive: true, capture: true });
   document.addEventListener('visibilitychange', stir);
+  // The ghost (core/haulghost.ts): the one behind me, when I last looked round, for which night the next is planned and
+  // when it comes, how often I have heard the one that is there, which one I have jumped at, and which of my friends' I
+  // know of. In the tests there is one only where one asks for it.
+  let eery = !exposeHooks, stalked = eery, haunt: Haunt | undefined, peek: number | undefined, night = -1, stalks = Infinity, whispers = 0, frights = 0;
+  const met = (second: number) => haunted.game === id && haunted.night === nightOf(second);
+  const setOff = (ms: number) => {
+    haunt = { at: Math.round(ms) };
+    Object.assign(haunted, { game: id, night: nightOf(ms / 1000) });
+    stalks = Infinity;
+    whispers = 0;
+  };
+  const heardOf = new Map<string, { at: number; done: boolean }>();
+  eyes.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    // One tap too many goes to the water, and casts no line.
+    touched = performance.now();
+    mashing = touched + 700;
+    const now = Math.round(age());
+    if (peek !== undefined && now >= peek && now < peek + 1000 * CALM) return;
+    peek = now;
+    if (haunt && haunt.seen === undefined && now >= haunt.at && now < reaches(haunt)) {
+      haunt = { ...haunt, seen: now };
+      play('boing', 1.5); play('giggle', .75, .9);
+      buzz([15, 30, 15]);
+      earn(dropped(haunt), view?.thought());
+    } else {
+      stalks = hides(stalks, now / 1000, Math.random());
+      play('sneak', 1.3, .4);
+    }
+    send();
+    hud();
+  };
+  function stalk() {
+    const ms = age(), second = ms / 1000, here = !run && !page && !document.hidden && nap === undefined && premiere === undefined;
+    if (stalked && night !== nightOf(second)) { night = nightOf(second); stalks = met(second) ? Infinity : setsOut(second, Math.random()); }
+    if (second >= stalks && !eerie(second + CREEPS)) stalks = Infinity;
+    if (second >= stalks && here && !fighting() && !cast?.challenge && !(tide().active && others.size) && quiet()) {
+      setOff(ms);
+      send();
+    }
+    if (haunt) {
+      const it = spooking(haunt, ms);
+      // Somewhere else nobody can be frightened.
+      if (gone(haunt, ms) || it?.doing === 'creeping' && !here) { haunt = undefined; send(); }
+      else if (it?.doing === 'creeping' && whispers < 2 && it.way > (whispers ? .66 : .3)) play('whisper', 1, whispers++ ? .75 : .4);
+      else if (it?.doing === 'boo' && frights !== haunt.at) {
+        frights = haunt.at;
+        if (here) { play('boo'); buzz([90, 40, 160]); }
+        send();
+      }
+    }
+    // A friend's, which I can see: it is heard as it sets out, and there is something in it for all who were there as it drops what it has.
+    for (const [key, { haunt: it }] of others) {
+      if (!it || !here) continue;
+      let known = heardOf.get(key);
+      if (known?.at !== it.at) {
+        heardOf.set(key, known = { at: it.at, done: false });
+        if (ms < it.at + 2000) play('whisper', 1.2, .3);
+      }
+      // They may have looked round at the last moment, and that is still on its way.
+      if (known.done || it.seen === undefined && ms < reaches(it) + 300) continue;
+      known.done = true;
+      if (it.seen === undefined) { if (ms < reaches(it) + 2000) play('boo', 1.15, .35); }
+      else if (ms < it.seen + 3000) { play('giggle', .75, .5); earn(TOLD); }
+    }
+  }
   // Not while a tap is meant for something else. Whoever comes for me can be tapped even with a fish on the line.
   function plot() {
     const up = !run && !page, still = up && !fighting() && gale === null && !plight() && !lurking() && !straining() && !batting() && !mineToThrow() && !wave() && gift.hidden && performance.now() >= Math.max(mashing, again);
-    const w = canvas.clientWidth, h = canvas.clientHeight, free = still && prey().length > 0, coming = up && !!threat();
+    const w = canvas.clientWidth, h = canvas.clientHeight, around = up && eery && eerie(age() / 1000) && nap === undefined && premiere === undefined && gale === null && (!haunt ? !met(age() / 1000) : spooking(haunt, age())?.doing === 'creeping'), free = still && !around && prey().length > 0, coming = up && !!threat();
     const thought = view?.thought(), guest = view?.spot();
     // Nor in front of a drop of paint, or of whoever drifts by.
     const covers = thought && (view!.docks().some(({ x, y }) => Math.hypot(x - thought.x, y - thought.y) < 52) || !!guest && Math.hypot(guest.x - thought.x, guest.y - thought.y) < 26 + Math.max(28, guest.r));
-    const spots = [[scheme, !free || covers ? null : view ? thought! : { x: .5 * w, y: .32 * h, r: 0 }, 48], [snorkel, !coming ? null : view ? view.peeper() : { x: .3 * w, y: .5 * h, r: 0 }, 64]] as const;
+    const spots = [[scheme, !free || covers || thought?.duck ? null : view ? thought! : { x: .5 * w, y: .32 * h, r: 0 }, 48], [snorkel, !coming ? null : view ? view.peeper() : { x: .3 * w, y: .5 * h, r: 0 }, 64],
+      [eyes, !around ? null : view ? thought! : { x: .5 * w, y: .32 * h, r: 0 }, 48]] as const;
     for (const [node, spot, least] of spots) {
       if (!spot && document.activeElement === node) host.focus({ preventScroll: true });
       if (node.hidden === !!spot) node.hidden = !spot;
@@ -2814,6 +2888,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // Who comes by, and who got what, for whoever hears the game or has no scene.
     if (gale !== null && gale < 3) calls.push('Fishnado!');
     if ((wave()?.since ?? Infinity) < 4) calls.push('Big wave!');
+    // Not for whoever it is behind.
+    for (const [key, h] of [[me, haunt] as const, ...[...others].map(([key, f]) => [key, f.haunt] as const)]) {
+      const it = h && spooking(h, ms);
+      if (it && (key !== me || it.doing !== 'creeping')) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${it.doing === 'creeping' ? 'A ghost!' : it.doing === 'boo' ? 'Boo!' : 'Peekaboo!'}`);
+    }
     for (const [key, l] of [[me, leap] as const, ...[...others].map(([key, f]) => [key, f.leap] as const)]) if (l && ms >= l.at && ms < l.at + 3000) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${l.good ? 'Whee!' : 'Splat!'}`);
     if (drifter && drifter.across < .15) calls.push(`${DRIFTERS[drifter.kind]!.name}!`);
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
@@ -2978,6 +3057,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pass(age() / 1000);
     storm();
     roll();
+    stalk();
     nestle();
     stow();
     perch();
@@ -3014,6 +3094,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     recount();
     trim();
     prowl();
+    stalk();
     stow();
     sizzle();
     if (washed(coat, age())) coat = [];
@@ -3135,6 +3216,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (opens !== undefined) filmed = !!view && !still;
       if (opens && filmed) raiseCurtain();
       return { scene: scene.split(' ')[0]!, on: film?.on ?? 0, lens: view?.lens() ?? null };
+    },
+    // The ghost: whether I can look behind me, which one is there, behind whom the scene has one, on whom its sheet, and whether the ship is there (null without a
+    // scene). With `now` one sets off for me, with 'soon' it comes when it likes, as it does for everybody.
+    __daveHaulGhost: (now?: boolean | 'soon') => {
+      eery = true;
+      if (now === 'soon') stalked = true;
+      else if (now) setOff(age());
+      const seen = view?.spooks(), names = (keys: string[]) => keys.map(key => faceOf(key).name);
+      return { haunt: haunt ?? null, doing: haunt ? spooking(haunt, age())?.doing ?? null : null, seen: seen ? { ghosts: names(seen.ghosts), sheets: names(seen.sheets), ship: seen.ship } : null };
     },
     // The big wave, which comes by the room's clock from the first time this is asked: for how long it has been on its way, how my last leap off one went, by whose boats
     // somebody leaps, and what the scene has of it (null without one).

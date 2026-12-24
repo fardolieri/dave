@@ -25,7 +25,7 @@ import { beachball, inflate } from './haulball';
 import { pack, packed, stowaway } from './haulgnome';
 import { arc, blacken, charge, powder, stock, stocked } from './haulbomb';
 import { portraits } from './haulportrait';
-import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
+import { BLOWS, bossFish, duckTime, gulping, jackpot, mistAt, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
 import { eye } from '../core/haulnado';
@@ -41,6 +41,8 @@ import { pocket, prop } from './haulshove';
 import { cosy, LEAN, plump } from './haulnap';
 import type { Shot } from '../core/haulfilm';
 import { crestAt, leaping, rise } from '../core/haulwave';
+import { BOO, FLEES, looking, sheeted, spooking } from '../core/haulghost';
+import { conjure, LIGHTS, phantom, spook, wreck } from './haulghost';
 import { berth, BORED, hopping, LIES, WAKES } from '../core/haulnap';
 import { acting, BACK, SNEAKS, soaking, SOAKS, starred, STARTLED } from '../core/haulshove';
 import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
@@ -322,6 +324,8 @@ function launch(v: Vessel, mine: boolean, look: number) {
     berth: new T.Vector4(),
     // The snorkel of whoever is out for mischief, and the starfish of whoever has been in the sea (haulshove.ts).
     snorkel: undefined as T.Mesh | undefined, starfish: undefined as T.Mesh | undefined,
+    // The ghost behind its skipper, and its sheet over them (haulghost.ts).
+    ghost: undefined as ReturnType<typeof phantom> | undefined, sheet: undefined as T.Mesh | undefined,
     // How far its skipper is on the way to a flamingo (haulnap.ts), from 0 to 1, and what there is to that.
     doze: 0, nap: undefined as Nap | undefined,
     // What its skipper puts on next, or had on before.
@@ -440,6 +444,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let crest: ReturnType<typeof crestAt> | null = null;
   // Whose skippers are in the air off it, or flat on their bellies.
   let leapers: string[] = [];
+  // The ghost ship, once there has been mist.
+  let wraith: { mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>; glows: ReturnType<typeof glowing>[] } | undefined;
   const borne = (p: T.Vector3, on = p) => { if (crest) p.y += rise(on.x, on.z, crest); return p; };
   const above = (p: T.Vector3, on: T.Vector3) => crest ? rise(p.x, p.z, crest) - rise(on.x, on.z, crest) : 0;
   const light = skylight();
@@ -462,7 +468,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   // The water about whoever is out for mischief and whoever went in for it, the stranger, where the one is who comes for
   // me, and where there is room over my skipper for a thought.
   const waters = new Map<string, { ring: T.Mesh; splashes: T.Mesh[] }>();
-  let stranger: { hull: T.Group; skipper: Penguin } | undefined, peeper = null as { x: number; y: number; r: number } | null, thought = null as { x: number; y: number; r: number } | null;
+  let stranger: { hull: T.Group; skipper: Penguin } | undefined, peeper = null as { x: number; y: number; r: number } | null, thought = null as { x: number; y: number; r: number; duck: boolean } | null;
   // And where the gnome is, unless he is in the air.
   let perch = null as { x: number; y: number; r: number } | null;
   // And where my chick is.
@@ -950,10 +956,85 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
     }
     const me = fleet.get(view.boats[0]!.key)!;
-    if (view.tank || !me.hull.visible) return;
+    if (view.tank) return;
     const p = me.skipper.group.localToWorld(new T.Vector3(.1, me.skipper.top + me.high + (me.crown ? .55 : 0) + .5, 0)), px = h / (2 * slope * away(p));
     borne(p, me.hull.position).project(camera);
-    thought = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .42 * me.size * px };
+    thought = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .42 * me.size * px, duck: !me.hull.visible };
+  }
+  // A lamp burns low, and nearly goes out now and then, with a ghost behind whoever sits by it.
+  function chill({ haunt }: Vessel, t: number) {
+    const it = haunt && spooking(haunt, t * 1000);
+    return !it || it.doing === 'fleeing' ? 1 : it.doing === 'boo' ? .15 : 1 - it.way * (reduced ? .7 : .5 + .42 * Math.sin(t * 7.3) * Math.sin(t * 2.9));
+  }
+  // The ghosts (haulghost.ts), for everybody but the one they are behind: that one only sees what comes of it. And their ship, far out in the
+  // mist, from one side of the harbour to the other.
+  function haunting(view: Picture, t: number, w: number, h: number) {
+    const ms = t * 1000, first = view.boats[0]!, mist = view.tank ? 0 : T.MathUtils.smoothstep(mistAt(t), .1, .8) * (1 - view.show.dark);
+    if (mist && !wraith) {
+      const mesh = wreck();
+      const glows = LIGHTS.map(([x, y]) => { const glow = glowing(1.5, .8, 'vec3(.55,1.,.6)'); glow.position.set(x, y, .5); return glow; });
+      mesh.add(...glows);
+      scene.add(mesh);
+      wraith = { mesh, glows };
+    }
+    if (wraith) {
+      const { mesh, glows } = wraith, z = -24, wide = Math.tan(camera.fov * Math.PI / 360) * (11 - z) * w / h + 5, f = ((t % 260 + 260) % 260 - 150) / 80, bob = reduced ? 0 : 1;
+      mesh.visible = mist > 0;
+      mesh.position.set(wide * (1 - 2 * f), -.35 + bob * .22 * Math.sin(t * .6), z);
+      mesh.rotation.set(0, Math.PI, bob * .035 * Math.sin(t * .47));
+      mesh.scale.setScalar(1.25);
+      mesh.material.opacity = .5 * mist;
+      glows.forEach((glow, i) => { glow.material.uniforms.light!.value = mist * (.8 + bob * .2 * Math.sin(t * 2.7 + i * 2)); });
+    }
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, { haunt } = v, mine = v === first, { hull, size, skipper: { group, flippers } } = obj, it = haunt && !view.tank ? spooking(haunt, ms) : null;
+      const over = !!haunt && !view.tank && sheeted(haunt, ms);
+      if (over && !obj.sheet) group.add(obj.sheet = spook('sheet'));
+      if (!over && obj.sheet) { dispose(obj.sheet); obj.sheet = undefined; }
+      const round = looking(v.peek, ms);
+      if (round) group.rotation.y += 2.5 * round;
+      if (it?.doing === 'creeping' && !reduced) group.position.x += .02 * it.way * Math.sin(t * 71);
+      if (!it || mine && it.doing === 'creeping') { if (obj.ghost) { dispose(obj.ghost.group); obj.ghost = undefined; } continue; }
+      if (!obj.ghost) obj.group.add((obj.ghost = phantom()).group);
+      const ghost = obj.ghost, seat = hull.localToWorld(group.position.clone()), side = seat.x < hull.position.x ? -1 : 1, still = reduced ? 0 : 1;
+      // Behind them and a little to the side whoever watches can see.
+      const near = new T.Vector3(seat.x - .8 * side * size, seat.y + .75 * size, seat.z - .35 * size), out = new T.Vector3(near.x - 3.6 * side * size, near.y + 1.2 * size, near.z - 3.4 * size);
+      const at = out.lerp(near, it.way);
+      at.y += still * .1 * size * Math.sin(t * 2.6);
+      let clear = Math.min(1, it.since / 1.2), big = 1.15 * size, yaw = Math.atan2(at.z - seat.z, seat.x - at.x), grabs = .25 + .5 * it.way, tilt = 0;
+      const eye = Math.atan2(at.z - camera.position.z, camera.position.x - at.x);
+      if (it.doing === 'creeping') {
+        // Whenever it waits it looks at whoever is watching. They would not tell, would they?
+        if (!it.glides) yaw = eye;
+        tilt = it.glides ? -.18 * still : 0;
+      } else if (it.doing === 'fleeing') {
+        const f = it.since / FLEES;
+        // It nearly jumps out of its sheet, and is off into the sky.
+        at.y += size * (f < .3 ? .7 * Math.sin(Math.PI * f / .3) : 5 * (f - .3) ** 2);
+        at.x -= side * size * 2.2 * Math.max(0, f - .3);
+        yaw += still * (f < .3 ? 0 : 14 * (f - .3));
+        grabs = 1.5; clear = 1 - Math.max(0, f - .55) / .45;
+      } else {
+        const f = it.since / BOO, jump = Math.sin(Math.PI * Math.min(1, f / .55));
+        group.position.y += still * 1.1 * Math.sin(Math.PI * Math.min(1, f / .5));
+        flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (2.7 + still * .3 * Math.sin(t * 33 + i)), 0, 0); });
+        // Right into the face of whoever it was behind, and then over them.
+        if (mine && still) {
+          const lens = camera.position.clone().addScaledVector(camera.getWorldDirection(new T.Vector3()), 2.6);
+          // The big wave lifts all of the boat's own, and the picture already.
+          lens.y -= .62 * 1.5 * jump + borne(new T.Vector3(), hull.position).y;
+          at.lerp(lens, jump);
+          big = T.MathUtils.lerp(big, 1.5 * Math.min(1, w / h * 1.3), jump);
+        } else at.y += .5 * size * jump;
+        if (f > .5) at.lerp(seat, T.MathUtils.smoothstep(f, .5, .62));
+        yaw = eye; grabs = 1; clear = f > .62 ? 0 : 1.1;
+        if (!mine) big *= 1 + .45 * jump;
+      }
+      ghost.show(clear, grabs, t, reduced);
+      ghost.group.position.copy(at);
+      ghost.group.rotation.set(0, yaw, tilt);
+      ghost.group.scale.setScalar(big);
+    }
   }
   // Whoever dozes on a flamingo (haulnap.ts): friends side by side, right in front of me if I am one of them, and out between the
   // boats if not. The flamingo is blown up first, and then they leap into it.
@@ -1250,7 +1331,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || !!view.raids.length && pocket() || view.boats.some(({ cocoa, nap }) => cocoa >= 0 || nap !== undefined) && plump() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew() || pocket(); }
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || !!view.raids.length && pocket() || mistAt(t + 20) > 0 && conjure() || view.boats.some(({ cocoa, nap }) => cocoa >= 0 || nap !== undefined) && plump() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew() || pocket(); }
     // And they dance for a shark that has no toothache any more.
     const healed = !!shark?.end && !bite && sated >= 0 && sated < 3;
     view.boats.forEach((v, i) => {
@@ -1383,7 +1464,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       const wake = sea.wakes[i];
       if (wake) wake.set(x, z, size);
       // Nobody lights theirs at the same moment, and none of them burns quite steadily.
-      const light = T.MathUtils.smoothstep(night, .22 + .28 * obj.dusk, .4 + .28 * obj.dusk)
+      const light = T.MathUtils.smoothstep(night, .22 + .28 * obj.dusk, .4 + .28 * obj.dusk) * chill(v, t)
         * (reduced ? 1 : .93 + .05 * Math.sin(t * 6.1 + i * 2) + .04 * Math.sin(t * 13.7 + i));
       obj.lamp.show(light);
       if (light > .01 && group.visible && hull.visible) {
@@ -1550,6 +1631,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     yule(view, t, w, h, back, night);
     mischief(view, t, w, h);
     siesta(view, t, dt, w, h);
+    haunting(view, t, w, h);
     stow(view, t, w, h);
     hotPotato(view, t, w, h);
     paint(view, t, w, h);
@@ -1725,5 +1807,6 @@ export function harbour(canvas: HTMLCanvasElement) {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
   // Without a GPU there are too few pictures in a second for a camera that moves.
-  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, surf: () => ({ high: crest?.high ?? 0, up: leapers }), lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
+  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, surf: () => ({ high: crest?.high ?? 0, up: leapers }),
+    spooks: () => ({ ghosts: [...fleet].flatMap(([key, o]) => o.ghost ? [key] : []), sheets: [...fleet].flatMap(([key, o]) => o.sheet ? [key] : []), ship: !!wraith?.mesh.visible }), lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
 }

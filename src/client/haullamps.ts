@@ -19,7 +19,7 @@ function panes(hull: T.Mesh) {
 
 // The glow about a lamp, `wide` from its middle to its edge. It always faces whoever looks, and is drawn from a little
 // nearer than it is, so that no mast cuts it in two.
-export function glowing(wide: number, nearer = .5) {
+export function glowing(wide: number, nearer = .5, colour = 'vec3(1.,.64,.25)') {
   return new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { light: { value: 0 }, wide: { value: wide } },
     vertexShader: `varying vec2 p; uniform float wide;
@@ -33,7 +33,7 @@ export function glowing(wide: number, nearer = .5) {
     fragmentShader: `varying vec2 p; uniform float light;
       void main(){
         float r=length(p);
-        gl_FragColor=vec4(1.,.64,.25,light*(.62*exp(-r*3.2)+.9*exp(-r*r*70.))*(1.-smoothstep(.6,1.,r)));
+        gl_FragColor=vec4(${colour},light*(.62*exp(-r*3.2)+.9*exp(-r*r*70.))*(1.-smoothstep(.6,1.,r)));
       }`,
   }));
 }

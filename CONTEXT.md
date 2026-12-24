@@ -214,6 +214,10 @@ _Avoid_: Cutscene, cinematic, intro
 A wave that rolls in from the horizon now and then, at the same moment for everybody, under every boat and the camera. While it is close the big button is for a **leap**: at its top the skipper turns over in the air, twice if it was right on top, for coins, and half as much again for every friend who leaps off the same one. Too early or too late is a belly flop.
 _Avoid_: tsunami, surf
 
+**Ghost** (in HAUL):
+Comes out of the mist late in the night and creeps up behind a skipper, while its **ghost ship** passes far out. Everybody sees it but the skipper it is behind, whose friends have to say so. Whoever **looks round** in time has the coins it drops, and each friend a few; whoever does not gets a fright, and wears its **sheet** for a while.
+_Avoid_: spirit, monster, jump scare
+
 **Beach ball** (in HAUL):
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy

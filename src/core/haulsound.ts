@@ -14,7 +14,7 @@ const lengths = {
   grind: 1.9, legend: 4.2,
   jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4, overture: 5, roller: 6,
+  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4, overture: 5, roller: 6, whisper: 2.2, boo: 1.4,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -513,6 +513,20 @@ export function makeHaulSound(sound: HaulSound) {
       // A swell lifts the hull, breaks along it and runs out as foam.
       rush(0, 2.7, .03, .16, 2.2, .45, -.15);
       rush(.95, 1.9, .34, .08, .5, .3, .2);
+      break;
+    case 'whisper':
+      // Whoooo, with more breath than voice, from right behind one ear.
+      call(.05, 2, .034, f => 262 + 96 * Math.sin(Math.PI * Math.min(1, f * 1.15)) + 5 * Math.sin(f * 62), f => 420 + 260 * Math.sin(Math.PI * f));
+      rush(0, 2.1, .1, .2, .5, .5, .45);
+      ring(.3, 740, 1.5, .012, .5, 560);
+      break;
+    case 'boo':
+      // BOO! And whoever it was meant for hears their own heart.
+      rush(0, .1, .6, .3, .3, .1);
+      call(0, .62, .085, f => 300 + 170 * Math.exp(-f * 9) - 90 * f, f => 380 + 260 * Math.exp(-f * 5), 0);
+      call(.01, .6, .048, f => 451 + 255 * Math.exp(-f * 9) - 135 * f, f => 620 - 180 * f);
+      ring(0, 92, .5, .1, 0, 46);
+      ring(.78, 62, .16, .16); ring(.95, 54, .2, .12);
       break;
     case 'roller': {
       // The big wave (haulwave.ts): a rumble that comes nearer, bursts as it is under the boat, and runs off behind. It is long and deep, so

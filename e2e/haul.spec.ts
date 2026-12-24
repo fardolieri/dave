@@ -3322,3 +3322,90 @@ test('HAUL: a leap off the top of the big wave is seen by a friend, and is worth
   await shot(a, 'wave');
   await shot(b, 'wave-phone');
 });
+
+type Ghost = { haunt: { at: number; seen?: number } | null; doing: string | null; seen: { ghosts: string[]; sheets: string[]; ship: boolean } | null };
+const ghost = (f: Friend, now?: boolean | 'soon') => f.page.evaluate(now => (window as unknown as { __daveHaulGhost: (now?: boolean | 'soon') => Ghost }).__daveHaulGhost(now), now);
+const says = (f: Friend, text: string) => tile(f).getByRole('status').filter({ hasText: text });
+test('HAUL: everybody sees the ghost but the one it is behind, who looks round in time, and there is something in it for both', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await sail(a);
+  await sail(b);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(b, 'Cast')).toBeVisible();
+  await expect(button(a, 'Crew 2')).toBeVisible();
+  // The sixth night: in the first one friends have a derby.
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1465); }
+  await ghost(b, true);
+  for (const f of [a, b]) await clock(f, 1473);
+  await expect(says(a, 'Bob · A ghost!')).toHaveCount(1);
+  const { seen } = await ghost(a);
+  if (seen) await expect.poll(async () => (await ghost(a)).seen).toEqual({ ghosts: ['Bob'], sheets: [], ship: true });
+  await shot(a, 'ghost');
+  // Nothing on his own screen says so.
+  await expect(says(b, 'ghost')).toHaveCount(0);
+  if (seen) expect((await ghost(b)).seen!.ghosts).toEqual([]);
+  await shot(b, 'ghost-behind-me');
+  await button(b, 'Look behind you').tap();
+  await expect(says(b, 'You · Peekaboo!')).toHaveCount(1);
+  await expect(says(a, 'Bob · Peekaboo!')).toHaveCount(1);
+  if (seen) await expect.poll(async () => (await ghost(b)).seen!.ghosts).toEqual(['Bob']);
+  // It dropped something, and there is some of it for whoever was there to tell him.
+  await expect.poll(async () => (await saved(a)).coins).toBeGreaterThan(0);
+  expect((await saved(b)).coins).toBeGreaterThan((await saved(a)).coins);
+  // That was the one for this night, as misty as it still is, also for whoever closes the game and comes back.
+  for (const f of [a, b]) await clock(f, 1480);
+  await expect(button(a, 'Look behind you')).toBeVisible();
+  await expect.poll(async () => (await ghost(b)).haunt).toBe(null);
+  await expect(button(b, 'Look behind you')).toBeHidden();
+  await button(b, 'Leave game').tap();
+  await expect(button(a, 'Crew 1')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(b, 'Crew 2')).toBeVisible();
+  await tide(b, 10000);
+  await clock(b, 1480);
+  await ghost(b, 'soon');
+  await expect.poll(async () => (await ghost(b)).haunt).toBe(null);
+  await b.page.waitForTimeout(1000);
+  await expect(button(b, 'Look behind you')).toBeHidden();
+});
+
+test('HAUL: whoever does not look round has the ghost in their face and its sheet over their head, and loses nothing by it', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a, { coins: 70 });
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).tap();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 163);
+  await ghost(a, 'soon');
+  // There is nothing behind her yet.
+  await button(a, 'Look behind you').tap();
+  expect((await ghost(a)).haunt).toBe(null);
+  // By now one has come, whenever it wanted to.
+  await clock(a, 185);
+  await expect.poll(async () => (await ghost(a)).haunt).toEqual({ at: 185000 });
+  await clock(a, 197.5);
+  await expect(says(a, 'You · Boo!')).toHaveCount(1);
+  const { seen } = await ghost(a);
+  if (seen) await expect.poll(async () => (await ghost(a)).seen!.ghosts).toEqual(['Alice']);
+  await expect(button(a, 'Look behind you')).toBeHidden();
+  await shot(a, 'boo');
+  await clock(a, 199);
+  if (seen) await expect.poll(async () => (await ghost(a)).seen).toEqual({ ghosts: [], sheets: ['Alice'], ship: true });
+  await shot(a, 'sheet');
+  expect((await saved(a)).coins).toBe(70);
+  // It slips off, and with the day there is nothing to be afraid of.
+  await clock(a, 250);
+  await expect.poll(async () => (await ghost(a)).haunt).toBe(null);
+  if (seen) await expect.poll(async () => (await ghost(a)).seen).toEqual({ ghosts: [], sheets: [], ship: false });
+  await expect(button(a, 'Look behind you')).toBeHidden();
+});

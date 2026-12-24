@@ -335,3 +335,11 @@ for a leap, a line that is out waits with its fish, and a ring that closes in on
 breaks with the wave. A leap is judged on the leaper's own screen and told to the others with when and how it went, for six seconds. A good one
 is worth 1 or 2.5 common fish of the water, and half as much again for every friend off the same wave: less than a cast brings in that time.
 For whoever wants less motion it is a low swell that leaves the camera where it is.
+
+**The ghost (2026-12-24).** Late in the night, while the mist is up, a ghost creeps up behind a skipper for twelve seconds (`src/core/haulghost.ts`).
+Every other screen shows it and the skipper's own does not, so what has to go from one friend to the other goes through the call: the game
+leaves that to them on purpose. Each boat has one of its own, a night at most and only when nothing else is going on, and says in its frame since
+when it has been there and when its skipper looked round. Everything else follows from that and the Room's clock. The skipper's own page knows of
+it and only does not say so. Alone, the lamp that burns low, a shiver and a whisper have to do. Whoever looks round gets 2 to 6 common fish of the water, the more the sooner, and every friend who is there one.
+A look round for nothing puts it off for a while if it was about to come, so looking all the time never meets it, and never brings it sooner. Whoever is caught loses nothing. For whoever wants less
+motion it does not rush at the picture. An app from before this shows none of it.

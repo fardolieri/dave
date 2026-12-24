@@ -43,15 +43,21 @@
 .haul .haul-bomb { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 46px; }
 .haul-bomb::after { content: ''; position: absolute; inset: 0; border: 5px solid #ffe04a; border-radius: 50%; }
 @media (prefers-reduced-motion: no-preference) { .haul-bomb::after { animation: haul-poke .5s ease-out infinite; } }
-/* What my skipper is thinking of: pushing a friend into the sea. */
-.haul .haul-plot { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; display: grid; place-items: center; color: #24324a; background: #fff; border: 0; border-radius: 50%; box-shadow: 0 3px 8px #03182860; }
-.haul-plot::before, .haul-plot::after { content: ''; position: absolute; background: #fff; border-radius: 50%; }
-.haul-plot::before { width: 24%; height: 24%; left: 16%; bottom: -12%; }
-.haul-plot::after { width: 12%; height: 12%; left: 14%; bottom: -27%; }
-.haul-plot .haul-icon { width: 62%; height: 62%; }
+/* What my skipper is thinking of: pushing a friend into the sea, or whether there is something behind them. */
+.haul :is(.haul-plot,.haul-eyes) { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; display: grid; place-items: center; color: #24324a; background: #fff; border: 0; border-radius: 50%; box-shadow: 0 3px 8px #03182860; }
+:is(.haul-plot,.haul-eyes)::before, :is(.haul-plot,.haul-eyes)::after { content: ''; position: absolute; background: #fff; border-radius: 50%; }
+:is(.haul-plot,.haul-eyes)::before { width: 24%; height: 24%; left: 16%; bottom: -12%; }
+:is(.haul-plot,.haul-eyes)::after { width: 12%; height: 12%; left: 14%; bottom: -27%; }
+:is(.haul-plot,.haul-eyes) .haul-icon { width: 62%; height: 62%; }
 @media (prefers-reduced-motion: no-preference) {
-  .haul-plot .haul-icon { animation: haul-plot 2.4s ease-in-out infinite; }
+  :is(.haul-plot,.haul-eyes) .haul-icon { animation: haul-plot 2.4s ease-in-out infinite; }
   @keyframes haul-plot { 50% { translate: 0 -2px; rotate: 9deg; scale: 1.1; } }
+}
+.haul-eyes .haul-icon { width: 74%; height: 74%; }
+@media (prefers-reduced-motion: no-preference) {
+  .haul-eyes .haul-icon { animation: haul-eyes 3.1s steps(1) infinite; }
+  /* One way, a blink, and the other. */
+  @keyframes haul-eyes { 42%, 90% { scale: 1 .15; } 46% { scale: -1 1; } 94% { scale: 1; } }
 }
 /* Whoever comes to push me. Nothing says so but the snorkel itself. */
 .haul .haul-peeper { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 34px; }
