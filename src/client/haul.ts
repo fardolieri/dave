@@ -21,9 +21,11 @@ import { AHEAD, audience, calm, ENOUGH, ends, into, LEAD, onStage, pitch, sung, 
 import { answers, bow, bowedTo, emperorAt, near, stately, type Bow } from '../core/haulemperor';
 import { enough, hear as told, holding, LEAVES, OPENS, plastered, pull as tugAt, settled as through, sharkAt, SHUTS, soreTooth, TEETH, tell as passOn, treated, TUG, type Mouth, type Treated } from '../core/haulshark';
 import { caped, holds, past, release, whacked, type Grab, type Whacks } from '../core/haulhero';
+import { ANTICS, comes, follow as trail, HOP, hostOf, shoo, type Gnome } from '../core/haulgnome';
 import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } from '../core/haulball';
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
+import { packed } from './haulgnome';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -204,6 +206,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // The same over my chick, to stroke it. It is there with a scene only.
   const pet = button('haul-pet', '', () => {});
   pet.hidden = true;
+  // And over the gnome, to shoo him.
+  const imp = button('haul-imp', '', () => {});
+  imp.hidden = true;
   // And over the beach ball, with the longest volley I had a flipper in. It is hit the moment it is touched: by the time
   // the finger is up again it is somewhere else.
   const toy = button('haul-toy', '', () => {}), toyIcon = el('span', ''), toyBest = el('b', '');
@@ -322,7 +327,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   });
   const purse = el('strong', 'haul-purse');
   purse.hidden = true;
-  root.append(canvas, spoils, poke, pet, drops, ...teeth, purse, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -554,7 +559,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, bow: emperor ? favour.bow : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bow: emperor ? favour.bow : undefined,
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -816,6 +821,63 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pet.classList.toggle('unknown', fed === HATCH && stroked === undefined);
     lay(pet, spot);
   }
+  // The gnome (core/haulgnome.ts) as everybody has him, what he is up to here and in which order that goes on, whether I was looking the last
+  // time, and when he snickers behind my back. `hop`: when he last set off, from whose boat to whose, and whether he has come down.
+  let gnome: Gnome | undefined, antic = Math.floor(ANTICS.length * Math.random()), looking = true, snicker = Infinity;
+  let hop = { at: -1, from: me, to: me, down: true };
+  const step = 1 + 2 * Math.floor(ANTICS.length / 2 * Math.random());
+  const aboard = () => [me, ...others.keys()];
+  // Something else, unless it is still to be built.
+  function shift() {
+    const next = comes(antic, step);
+    if (packed(next)) antic = next;
+  }
+  function stow() {
+    const now = age(), all = aboard(), on = hostOf(gnome, all.map(whoOf)), to = all.find(key => whoOf(key) === on)!;
+    // Without a scene he is not there.
+    const eyes = !!view && !run && !page && !document.hidden && !fighting();
+    if (gnome && gnome.at !== hop.at) {
+      const fresh = Math.abs(now - gnome.at) < 1000 * HOP;
+      if (fresh && eyes) play('giggle', .96 + .1 * Math.random(), .8);
+      // With motion reduced he is there at once, and up to something else as he appears.
+      if (fresh && still) shift();
+      const down = !fresh || still;
+      hop = { at: gnome.at, from: down ? to : hop.to, to, down };
+    }
+    hop.to = to;
+    if (!hop.down) {
+      if (Math.abs(now - hop.at) < 1000 * HOP) return;
+      hop.down = true;
+      shift();
+      if (eyes) play('plop', 1.25, .5);
+    }
+    if (looking && !eyes) {
+      shift();
+      snicker = Math.random() < .3 ? performance.now() + 1500 : Infinity;
+    }
+    looking = eyes;
+    if (eyes && message.hidden && performance.now() >= snicker) { snicker = Infinity; play('giggle', 1.1, .25); }
+  }
+  imp.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    const next = shoo(gnome, aboard().map(whoOf), Math.random(), age());
+    if (!next) return;
+    gnome = next;
+    // The second tap of two goes to the water, where he was.
+    touched = performance.now();
+    buzz(15);
+    stow();
+    send();
+  };
+  // Not while a tap is meant for something else.
+  function perch() {
+    const spot = view?.perch() ?? null, shown = !!spot && hop.down && !run && !page && gale === null && !fighting() && !plight() && !lurking() && !batting() && performance.now() >= mashing;
+    if (!shown && document.activeElement === imp) host.focus({ preventScroll: true });
+    if (imp.hidden === shown) imp.hidden = !shown;
+    if (!shown) return;
+    if (imp.getAttribute('aria-label') !== ANTICS[antic]) imp.setAttribute('aria-label', ANTICS[antic]!);
+    lay(imp, spot);
+  }
   // The beach ball (core/haulball.ts): the one that everybody follows, and what of it was seen and heard here. `volley`:
   // the one I have a flipper in and how far it got, `at` when I last hit the ball, in the room's ms. `ended`: how that went.
   let ball: Ball | undefined, seen = { of: 0, n: 0, fell: true }, volley: { of: number; n: number; at: number } | null = null, ended: { n: number; at: number } | null = null;
@@ -842,8 +904,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // For a key, and for whatever else clicks without a finger. A key that is held down does not play by itself.
   toy.onclick = () => { if (!grazed()) bat(); };
   toy.onkeydown = e => { if (e.repeat) e.preventDefault(); };
-  // The click of a touch on the ball. It can go to the water, where the ball was.
+  // The click of a touch on the ball, or one tap too many on the gnome. It can go to the water, where they were.
   const grazed = () => performance.now() - touched < 700;
+  // Nor is it a pull at a fish that has only just bitten.
+  const stray = () => grazed() && !(cast && performance.now() >= cast.bite + 350);
   // Whoever is at it and misses the ball casts no line by that.
   const batting = () => !!volley && inPlay(ball, age()) && ball.of === volley.of && age() - volley.at < 5000
     && !towing && gale === null && !plight() && !(cast && performance.now() >= cast.bite + 350);
@@ -1039,6 +1103,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!f) return;
     others.set(key, f);
     ball = follow(ball, f.ball, age());
+    gnome = trail(gnome, f.gnome, age());
     if (volley && ball?.of === volley.of) volley.n = ball.n;
     pauses.note(key, { ...f, cast: f.cast || spellbound(key, performance.now()) }, performance.now());
     // The link repeats a boat every quarter second. Never replay a greeting on rejoin
@@ -2256,7 +2321,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (run) steer(Math.min(2, Math.floor(3 * e.offsetX / canvas.clientWidth)) - 1);
     // A fish on the line has every tap, but a finger on its way through the fishnado is not one. Without one the
     // finger has already done what it came for, or missed.
-    else if (!page && !swept && !batting() && !grazed() && !probing(e.offsetX, e.offsetY) && (gale === null || !view || fighting())) act();
+    else if (!page && !swept && !batting() && !stray() && !probing(e.offsetX, e.offsetY) && (gale === null || !view || fighting())) act();
   };
   let drag = 0, swept = false;
   const fingers = new Map<number, { x: number; y: number; far: number }>();
@@ -2353,6 +2418,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pass(age() / 1000);
     storm();
     nestle();
+    stow();
+    perch();
     bounce();
     juggle();
     dabble(age());
@@ -2368,7 +2435,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null,
+      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2379,6 +2446,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     rally();
     attend();
     operate();
+    stow();
     if (washed(coat, age())) coat = [];
     if (collect(s, Date.now(), odds.nets) || unsaved) { save(); unsaved = false; }
     send();
@@ -2456,6 +2524,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // and how many teeth the scene has (null without one).
     __daveHaulShark: () => ({ here: lurking(), sore: visit?.sore ?? -1, out: shark?.out.map(({ tooth, by }) => [tooth, by === who]) ?? [], end: shark?.end && age() >= shark.end.at ? shark.end.snap ? 'snap' : 'cured' : null,
       held: shark ? share(visit!, shark, age()) : 0, paid: !!visit?.paid, plasters: [[me, bitten] as const, ...[...others].map(([key, f]) => [key, f.bitten] as const)].flatMap(([key, at]) => plastered(at, age()) ? [faceOf(key).name] : []), seen: view?.teeth().length ?? null }),
+    // By whose boat the gnome is, what he is up to here, or shall be, whether what comes next is built, and what the scene has of him
+    // (null without one, or while he is in the air).
+    __daveHaulGnome: (n?: number) => {
+      if (n !== undefined) antic = n;
+      return { by: faceOf(hop.to).name, antic, ready: packed(comes(antic, step)), down: hop.down, seen: view?.perch() ? view.antics() : null };
+    },
     // The beach ball as everybody has it, whether it can be hit, my longest volley and what the scene has it as (null without one).
     __daveHaulBall: () => ({ ball: ball ?? null, ...where(ball, age()), longest, seen: view?.toys() ?? null }),
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have

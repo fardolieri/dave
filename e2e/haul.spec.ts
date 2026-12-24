@@ -11,6 +11,7 @@ import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 import { ENOUGH, LEAD, TAIL, TUNES, voices } from '../src/core/haultune';
 import { COUNTS, LOOKS } from '../src/core/haulball';
+import { ANTICS } from '../src/core/haulgnome';
 import { COW, loot } from '../src/core/haulnado';
 import { BOW, WAITS } from '../src/core/haulemperor';
 import { TEETH, TUG } from '../src/core/haulshark';
@@ -2434,4 +2435,91 @@ test('HAUL: a boat has its lamp lit from dusk until the sun comes up in the mist
     await expect.poll(lit, { message: `lamps at ${name}` }).toBe(lamps);
     await shot(a, `lamps-${name}`);
   }
+});
+
+type Stowaway = { by: string; antic: number; ready: boolean; down: boolean; seen: number | null };
+const gnome = (f: Friend, antic?: number) => f.page.evaluate(n => (window as unknown as { __daveHaulGnome: (n?: number) => Stowaway }).__daveHaulGnome(n), antic);
+
+const gnomeless = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulLamps: () => number | null }).__daveHaulLamps() === null);
+
+test('HAUL: the gnome never moves while a friend looks, but is up to something else whenever they looked away', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1300);
+  test.skip(await gnomeless(a), 'no WebGL here, so no gnome');
+  await gnome(a, 2);
+  // He is built bit by bit, and so is what comes next.
+  const settled = (antic: number) => expect.poll(() => gnome(a), { timeout: 60000 }).toMatchObject({ by: 'Alice', antic, seen: antic, ready: true, down: true });
+  await settled(2);
+  await expect(button(a, 'Gnome on the loo')).toBeVisible();
+  await shot(a, 'gnome-alone');
+  await clock(a, 1304);
+  expect((await gnome(a)).antic).toBe(2);
+  // A page is enough to look away...
+  await button(a, 'Crew 1').tap();
+  await expect.poll(async () => (await gnome(a)).antic).not.toBe(2);
+  await expect(tile(a).locator('.haul-imp')).toBeHidden();
+  const { antic } = await gnome(a);
+  await button(a, 'Back').tap();
+  await settled(antic);
+  // ...and so is a fish on the line, which has every tap.
+  await expect(button(a, ANTICS[antic]!)).toBeVisible();
+  await button(a, 'Cast').tap();
+  await expect(tile(a).locator('.haul-imp')).toBeHidden();
+  await expect.poll(async () => (await gnome(a)).antic).not.toBe(antic);
+});
+
+test('HAUL: friends have the gnome by the same boat but each see him do something else, and a tap sends him to the other boat', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  // Alice sees no flight: for her he is on the other boat at once.
+  await a.page.emulateMedia({ reducedMotion: 'reduce' });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); }
+  test.skip(await gnomeless(a) || await gnomeless(b), 'no WebGL here, so no gnome');
+  await gnome(a, 2);
+  await gnome(b, 6);
+  for (const [f, antic] of [[a, 2], [b, 6]] as const) await expect.poll(() => gnome(f), { timeout: 60000 }).toMatchObject({ antic, seen: antic, ready: true, down: true });
+  const { by } = await gnome(a), other = by === 'Alice' ? 'Bob' : 'Alice';
+  expect((await gnome(b)).by).toBe(by);
+  await expect(button(a, 'Gnome on the loo')).toBeVisible();
+  await expect(button(b, 'Definitely a penguin')).toBeVisible();
+  await Promise.all([shot(a, 'gnome'), shot(b, 'gnome-phone')]);
+  // A tap too many on him casts no line. In the air he cannot be tapped.
+  expect(await b.page.evaluate(() => {
+    document.querySelector<HTMLElement>('.haul-imp')!.click();
+    document.querySelector<HTMLElement>('.haul-world')!.click();
+    return document.querySelector('.haul-action')!.textContent;
+  })).toBe('Cast');
+  await expect.poll(() => gnome(b)).toMatchObject({ by: other, down: false, antic: 6 });
+  await expect(tile(b).locator('.haul-imp')).toBeHidden();
+  await expect.poll(() => gnome(a)).toMatchObject({ by: other, down: true });
+  const { antic: next } = await gnome(a);
+  expect(next).not.toBe(2);
+  for (const f of [a, b]) await clock(f, 1300.5);
+  await shot(b, 'gnome-flies-phone');
+  // On the other boat he is up to something else for both, and she did not see him change.
+  for (const [f, was] of [[a, 2], [b, 6]] as const) {
+    await clock(f, 1302);
+    await expect.poll(() => gnome(f)).toMatchObject({ by: other, down: true });
+    const { antic } = await gnome(f);
+    expect(antic).not.toBe(was);
+    await expect(button(f, ANTICS[antic]!)).toBeVisible();
+  }
+  expect((await gnome(a)).antic).toBe(next);
+  await Promise.all([shot(a, 'gnome-moved'), shot(b, 'gnome-moved-phone')]);
 });

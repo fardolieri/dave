@@ -12,6 +12,8 @@ import { cape, flight, octopus } from '../src/client/haulhero';
 import { bent, part, robe } from '../src/client/haulemperor';
 import { dentist, piece, sharpen, socket } from '../src/client/haulshark';
 import { inflate, look } from '../src/client/haulball';
+import { pack, packed, part as doll, stowaway } from '../src/client/haulgnome';
+import { ANTICS } from '../src/core/haulgnome';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
@@ -178,6 +180,27 @@ it('the shark can be drawn with every tooth, and a tooth that was pulled is gone
   expect(shut[0]!.at.y).toBeLessThan(spots[0]!.at.y - .3);
   it.leave();
   expect(scene.children).toHaveLength(0);
+}, 60000);
+
+it('the gnome can be drawn at everything he gets up to, and never has more about him than that takes', () => {
+  check('gnome', doll('gnome'), 3600, 1.4);
+  const him = stowaway();
+  for (const antic of ANTICS.keys()) {
+    check(`gnome's arms ${antic}`, doll(`arms${antic}`), 3000, 2.1, .4);
+    check(`gnome's things ${antic}`, doll(`set${antic}`), 2600, 1.6);
+    // One part to a picture, until all is there.
+    expect(pack(antic)).toBe(false);
+    expect(packed(antic)).toBe(true);
+    him.show(antic, false);
+    let meshes = 0;
+    him.group.traverse(o => { if (o instanceof T.Mesh && o.visible) meshes++; });
+    expect(meshes).toBe(3);
+    // All of it is over the water, or as deep in it as a raft is.
+    const box = new T.Box3().setFromObject(him.group);
+    expect(box.min.y, ANTICS[antic]).toBeGreaterThan(-.2);
+    expect(box.max.y, ANTICS[antic]).toBeLessThan(2);
+    expect(box.max.y, ANTICS[antic]).toBeGreaterThan(.6);
+  }
 }, 60000);
 
 it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {

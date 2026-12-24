@@ -242,6 +242,14 @@ falls, everybody who had a part in it: a common fish of their own water for ever
 that misses the ball casts no line, and no choir and no octopus comes. The longest volley is kept in the browser under a key of
 its own, `haulVolley`, which starts at none for everybody.
 
+**The gnome (2026-12-24).** A garden gnome stows away by one of the boats (`src/core/haulgnome.ts`): on a raft in front of one's own,
+and on top of the name over a friend's, as in the water he would be behind the nearer boats. Two things about him are kept apart.
+Whose boat he is at is the same for everybody: every boat sends who was last given him and when, the latest wins, and until
+somebody taps him, or once whoever had him has left, it is the first of those there by their keys. What he is up to belongs to
+each app alone and is never sent. It changes only while nobody looks (a fish on the line, a page, a dive, a hidden tab) and as he
+comes down from a flight (with motion reduced there is none, and he is there at once), so friends see him do different things and have that to argue about. What comes next is built ahead,
+part by part, and until it is he stays as he is. He earns nothing and nothing is kept. Without a scene he is not there.
+
 **Lamps and mist (2026-12-24).** The harbour's day of 260 s already said when it is night (`sunAt`). From dusk to sunrise, and in
 a storm, every boat now has its lamp lit and light behind its windows (`src/client/haullamps.ts`: whatever is glass in the boat's
 model, drawn once more in front of itself), the lamps lie on the water in the sea's own shader, and the lighthouse of the first

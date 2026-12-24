@@ -10,7 +10,7 @@ const lengths = {
   splat: .5, rainbow: 2.6,
   bonk: .34, hero: 2.3, fanfare: 4.4, blessing: 2.4,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7,
+  boing: .42, plop: .7, giggle: .8,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -139,6 +139,13 @@ export function makeHaulSound(sound: HaulSound) {
   switch (sound) {
     case 'meow':
       call(0, .62, .085, f => 520 + 330 * Math.sin(Math.PI * Math.min(1, f * 1.25)) - 90 * f, f => 700 + 1300 * Math.sin(Math.PI * f) ** 1.5);
+      break;
+    case 'giggle':
+      // Hihihi, by somebody very small, with a last one that slips out.
+      [[0, 820], [.11, 900], [.21, 860], [.31, 790], [.5, 980]].forEach(([at, hz], i) => {
+        call(at!, .085, .09 - .008 * i, f => hz! * (1 + .22 * Math.sin(Math.PI * f)), f => 2300 - 300 * f);
+        rush(at!, .05, .9, .7, .05, .3);
+      });
       break;
     case 'baa':
       call(0, .7, .1, f => 345 - 45 * f + 14 * Math.sin(f * 40), f => 620 + 520 * Math.min(1, f * 7) - 180 * f, 8.5);

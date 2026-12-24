@@ -190,6 +190,10 @@ _Avoid_: Kraken, monster, boss (that is a guardian or a Titan on the line)
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy
 
+**Gnome** (in HAUL):
+The garden gnome who stows away by one boat of the harbour. He never moves while a skipper looks, but is up to something else whenever they looked away, and something different for each of them. Whoever taps him sends him to another boat. He is only for fun: he does nothing.
+_Avoid_: Dwarf, elf, mascot
+
 **Lamp** (in HAUL):
 What every boat has out from dusk to sunrise, and in a storm. Its windows are lit then too, and the lighthouse of the first waters shines.
 _Avoid_: Lantern (those are the glowing jellyfish that rise out of the sea)
