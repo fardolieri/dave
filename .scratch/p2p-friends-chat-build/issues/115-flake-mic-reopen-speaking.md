@@ -43,3 +43,12 @@ false for 15 s. `bob.hearing('Alice')` comes after that poll, so this try does n
 automatic retry passed. #288 changes HAUL alone, whose code this test never loads. The failed jobs alone ran again
 under the flake rule. So the reopening is not needed for the ring to stay dark: look first at how Bob comes to see a
 friend speak at all, right after a join.
+
+2026-12-24 UTC, #322 at 14207dc, [Chromium shard 5](https://github.com/fardolieri/dave/actions/runs/51537934910/job/159279974804),
+against a local build. The first test again, at the same poll, and the automatic retry passed. #322 changes HAUL alone, which
+this test never opens. The failed jobs alone ran again under the flake rule, and passed. Its trace answers half of what is
+asked under Next: the sound's packets do arrive. In Bob's 146 polls of `peers`, Alice's `speaking` was true once, just before her
+microphone ended. After it reopened `audioBytesIn` grew by some 6,100 bytes every 2 s for all of the 16 s, about as much as came
+the other way, with 500 packets in 5 s and none lost, and `speaking` stayed false. The trace does not say whether those packets
+carry sound or silence. So look next at Bob's meter (the analyser that `speakingTimer` in `src/client/call.ts` reads) and at the
+level of what Alice sends (`audioLevel` in the stats of both), rather than at whether the track reached the connection.
