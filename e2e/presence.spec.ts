@@ -88,6 +88,8 @@ test('who joins a call moves from Online into its room, by name in the one open 
   const calls = async () => [await side.locator('section.room.top li.prow .nm').allTextContents(), await line(side.locator('section.room').nth(1)), await line(side.locator('section.room').nth(2))];
   const places = () => side.locator('section.room:not(.top)').evaluateAll((els) => els.map((el) => [(el as HTMLElement).offsetTop, (el as HTMLElement).offsetHeight]));
   await expect(side.locator('section.room .room-title')).toHaveText([crowd.room.name, 'Other', 'Last']);
+  const onlineLine = side.locator('.online');
+  const onlineHeight = await onlineLine.evaluate((el) => el.getBoundingClientRect().height);
   const before = await places();
   expect(new Set(before.map(([, height]) => height)).size, 'one line each').toBe(1);
   expect(await side.evaluate((el) => el.clientHeight) - before.at(-1)!.reduce((a, b) => a + b), 'at the bottom').toBeLessThan(40);
@@ -104,7 +106,9 @@ test('who joins a call moves from Online into its room, by name in the one open 
   await bob.join();
   await expect.poll(calls).toEqual([['Alice (you)', 'Bob'], ['Carol', 'Dave'], []]);
   await expect(side.locator('section.room.top button.leave'), 'its controls are in it').toBeVisible();
-  await expect(side.locator('.online'), 'the line stays, with nobody on it').toHaveText('nobody free');
+  await expect(onlineLine.getByRole('img', { name: 'Online: nobody free', exact: true })).toBeVisible();
+  await expect(onlineLine.locator('.face')).toHaveCount(0);
+  expect(await onlineLine.evaluate((el) => el.getBoundingClientRect().height)).toBe(onlineHeight);
   await expect(side.locator('.side-heading')).toHaveText('Online');
   expect(await places(), 'everyone in a call').toEqual(before);
   const rings = side.locator(':is(.callers li.face, li.prow) .avatar');

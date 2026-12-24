@@ -130,8 +130,7 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .more { font-size: 12px; font-weight: 600; color: var(--dim); }
 button.more { flex: none; min-width: 26px; min-height: 26px; padding: 0 4px; background: none; border: 0; border-radius: 999px; box-shadow: none; }
 button.more:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
-.faceline .nobody { font-size: 13px; color: var(--dim); }
-.faceline .room-menu { padding: 12px; }
+.faceline .nobody { min-width: 0; color: color-mix(in srgb, var(--dim) 30%, transparent); pointer-events: none; }
 .newroom { display: flex; gap: 6px; width: 100%; }
 .newroom input { flex: 1; min-width: 0; }
 /* In the ⚙ menu a form stands where its button was: in line with the others' words, a field as wide as it gets */

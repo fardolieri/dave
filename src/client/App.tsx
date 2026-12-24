@@ -754,7 +754,15 @@ function Workspace(props: WorkspaceProps) {
   );
   /** Who is online and in no call, on one line: at the head of the desktop's sidebar, in the phone's bar and at the head of its menu. */
   const onlineLine = () => (
-    <FaceLine class="online" label="Online" keys={onlineKeys()} empty="nobody free"
+    <FaceLine class="online" label="Online" keys={onlineKeys()} empty={
+      <svg class="nobody" role="img" aria-label="Online: nobody free" viewBox="4 0 84 28" width="84" height="28"
+           fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        {/* A sleeping stegosaurus, its tail where the first face would start */}
+        <path fill="currentColor" fill-opacity=".12" d="M5 20Q11 22 17 16Q25 5 41 13L46 16Q47 11 53 11Q60 11 61 16Q68 16 66 21Q65 23 58 23H13Q7 23 5 20Z" />
+        <path d="M16 17Q12 10 21 13Q18 4 28 10Q30 1 36 10Q44 4 43 14M51 16q2 2 4 0M62 19h.5M23 23q0-5 8-3l3 3m5 0q1-5 7-2l2 2" />
+        <path stroke-width="1.25" d="M68 9h4l-4 4h4m3-10h6l-6 6h6" />
+      </svg>
+    }
       face={(key) => {
         let last = untrack(() => online().find((p) => p.publicKey === key)!);
         const p = () => (last = online().find((q) => q.publicKey === key) ?? last);

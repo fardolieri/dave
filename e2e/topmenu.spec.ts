@@ -238,11 +238,15 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   await strip.locator('.strip-who').click();
   await expect(box).toHaveCount(0);
 
+  const onlineLine = page.locator('.topbar .online');
+  const onlineHeight = await onlineLine.evaluate((el) => el.getBoundingClientRect().height);
   // Join from the row: me first among the faces, Mute and Leave in Join's place.
   await row.locator('button.join').click();
   await expect(row.locator('button.room-leave')).toBeVisible();
   await expect.poll(faces).toEqual(['Alice (you) (in the call)', 'Bob (in the call)']);
-  await expect(page.locator('.topbar .online')).toHaveText('nobody free');
+  await expect(onlineLine.getByRole('img', { name: 'Online: nobody free', exact: true })).toBeVisible();
+  await expect(onlineLine.locator('.face')).toHaveCount(0);
+  expect(await onlineLine.evaluate((el) => el.getBoundingClientRect().height)).toBe(onlineHeight);
   await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
   await row.locator('button.strip-mute').click();
   await expect(row.locator('button.strip-mute')).toHaveText('Unmute');

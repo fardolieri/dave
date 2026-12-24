@@ -40,7 +40,7 @@ const FACE_PX = 28;
  * (`max`, or measured), the rest behind a +3 that lists everybody by name (`rows`, given what their cards hang from, as the
  * list is gone by then, and what puts it away). Out of PostHog's recordings and autocapture: whom I look up is mine.
  */
-export function FaceLine(props: { class: string; label: string; keys: string[]; max?: number; empty?: string; face: (key: string) => JSX.Element; rows: (anchor: () => HTMLElement, close: () => void) => JSX.Element }) {
+export function FaceLine(props: { class: string; label: string; keys: string[]; max?: number; empty?: JSX.Element; face: (key: string) => JSX.Element; rows: (anchor: () => HTMLElement, close: () => void) => JSX.Element }) {
   const id = `faces-${++lines}`;
   const [fits, setFits] = createSignal(Infinity);
   const [listed, setListed] = createSignal(false);
@@ -78,7 +78,7 @@ export function FaceLine(props: { class: string; label: string; keys: string[]; 
     <div class={['faceline ph-no-capture', props.class]} ref={line}>
       {/* There with nobody on it too: its gaps are measured */}
       <ul class="roomfaces" ref={faces} aria-label={props.label}><For each={shown()}>{(key) => props.face(key)}</For></ul>
-      <Show when={props.empty && props.keys.length === 0}><span class="nobody">{props.empty}</span></Show>
+      <Show when={props.keys.length === 0}>{props.empty}</Show>
       <Show when={over() > 0}>
         <button class="more" ref={(el) => { more = el; list.anchor(el); }} popovertarget={id} title={`${props.label}: everybody by name`} aria-label={`${over()} more, everybody by name`}>+{over()}</button>
         <div class="room-menu" id={id} popover="auto" ref={list.menu} onBeforeToggle={(e) => { list.beforeToggle(e); setListed((e as ToggleEvent).newState === 'open'); }} onToggle={list.toggle}>
