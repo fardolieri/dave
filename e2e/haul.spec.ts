@@ -1,6 +1,6 @@
 import { expect, needHooks, pickTheme, test, themeNames, type Crowd, type Friend } from './fixtures';
 import { course, FINISH, gateAt } from '../src/core/hauldive';
-import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
+import { chest, common, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
 import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
 import { parseSailor, sailor, voyage } from '../src/core/haulsave';
 import { EVERY, GRACE, LASTS, OPENS } from '../src/core/haulderby';
@@ -16,14 +16,16 @@ import { COW, loot } from '../src/core/haulnado';
 import { BOW, WAITS } from '../src/core/haulemperor';
 import { TEETH, TUG } from '../src/core/haulshark';
 import { GOLDEN, POSE, TUG as HEAVE } from '../src/core/haulstone';
+import { DROPPED, FLY, FULL as LADEN, HOPS, LATE, LIT, SHOWN, SUIT } from '../src/core/haultree';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
 const saved = async (f: Friend) => parseSailor(await f.page.evaluate(() => localStorage.getItem('dave.haulSkipper')))!;
 // Every day has a weather that changes the game, so a test sails one of its own choosing, before the first Play. It is
-// years ahead, where the real day never turns it, and its fair winds make boats and gear cheaper and nothing else.
-let FAIR = dayOf(Date.UTC(2100, 0, 1));
+// years ahead, where the real day never turns it, and its fair winds make boats and gear cheaper and nothing else. It is
+// in summer: at Christmas there is a tree in the harbour.
+let FAIR = dayOf(Date.UTC(2100, 6, 1));
 while (weatherOf(FAIR).name !== 'Fair winds') FAIR++;
 const sail = (f: Friend, boat: Partial<ReturnType<typeof sailor>> = {}) => f.page.evaluate(boat =>
   localStorage.setItem('dave.haulSkipper', boat), JSON.stringify({ day: FAIR, ...boat }));
@@ -2759,4 +2761,153 @@ test('HAUL: friends tug at the golden rod together, one of them gets it on both 
   await both(out + POSE + 1);
   for (const f of [a, b]) if ((await stone(f)).seen) await expect.poll(async () => (await stone(f)).seen!.gilt).toEqual([name]);
   await Promise.all([shot(a, 'stone-theirs'), shot(b, 'stone-theirs-phone')]);
+});
+
+type Fir = { hung: number; mine: number; full: boolean; lit: number | null; waits: boolean; santas: string[]; seen: { hung: number; lit: boolean; gifts: number; away: number } | null };
+// The Christmas tree as this friend's app has it, or with `n` fish on it, `own` of them theirs and the rest nobody's who is here.
+const fir = (f: Friend, n?: number, own = 0) => f.page.evaluate(([n, own]) => (window as unknown as { __daveHaulTree: (n?: number, own?: number) => Fir }).__daveHaulTree(n, own), [n, own] as const);
+const looks = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulOutfits: () => number[] | null }).__daveHaulOutfits());
+// Under the same weather as every other test's day, but at Christmas.
+let XMAS = dayOf(Date.UTC(2100, 11, 1));
+while (weatherOf(XMAS).name !== 'Fair winds') XMAS++;
+
+test('HAUL: at Christmas a landed fish hangs on the tree, the last one lights it, and the present under it is opened with one tap', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a, { day: XMAS });
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  const start = 1300, gift = tile(a).locator('.haul-gift'), says = (text: string) => expect(tile(a).getByRole('status').filter({ hasText: text })).toHaveCount(1);
+  await clock(a, start);
+  if ((await looks(a)) !== null) await expect.poll(async () => (await fir(a)).seen, { timeout: 60000 }).toEqual({ hung: 0, lit: false, gifts: 0, away: 0 });
+  expect(await fir(a, LADEN - 1)).toMatchObject({ mine: 0, full: false, lit: null });
+  await reel(a);
+  // It is on its way there now.
+  expect(await fir(a)).toMatchObject({ hung: LADEN - 1, mine: 1, full: true, lit: null, waits: false });
+  const lit = start + SHOWN + FLY;
+  await clock(a, lit + .1);
+  await says('The Christmas tree is lit!');
+  expect(await fir(a)).toMatchObject({ hung: LADEN, waits: true });
+  await expect(gift).toBeHidden();
+  await clock(a, lit + DROPPED + 1);
+  await expect(button(a, 'Open your present')).toBeVisible();
+  if ((await fir(a)).seen) await expect.poll(async () => (await fir(a)).seen).toEqual({ hung: LADEN, lit: true, gifts: 1, away: 0 });
+  // The drop of paint that came with the fish does not hang in front of it.
+  expect((await paint(a)).pot).not.toBeNull();
+  await expect(tile(a).locator('.haul-drop')).toHaveCount(0);
+  await shot(a, 'fir');
+  const { coins } = await saved(a);
+  await button(a, 'Open your present').tap();
+  await expect(gift).toBeHidden();
+  // One tap too many casts no line.
+  const verb = await a.page.evaluate(() => {
+    const gift = document.querySelector<HTMLButtonElement>('.haul-gift')!, action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    gift.click();
+    action.click();
+    return action.textContent;
+  });
+  expect(verb).toBe('Cast');
+  expect((await saved(a)).coins - coins).toBe(Math.ceil(2 * common(0)));
+  // On its way.
+  await clock(a, lit + DROPPED + 1 + HOPS / 2);
+  expect((await fir(a)).santas).toEqual([]);
+  if ((await fir(a)).seen) await expect.poll(async () => (await fir(a)).seen!.away).toBe(1);
+  await shot(a, 'fir-present');
+  await clock(a, lit + DROPPED + 1 + HOPS + .2);
+  await says('You · Ho ho ho!');
+  expect(await fir(a)).toMatchObject({ waits: false, santas: ['Alice'] });
+  if ((await looks(a)) !== null) await expect.poll(() => looks(a)).toEqual([7]);
+  await shot(a, 'fir-santa');
+  // The next tree is bare, and there was one present only.
+  await clock(a, lit + LIT + 1);
+  await expect.poll(() => fir(a)).toMatchObject({ hung: 0, mine: 0, full: false, lit: null, waits: false });
+  expect((await saved(a)).coins - coins).toBe(Math.ceil(2 * common(0)));
+  await clock(a, lit + SUIT + 10);
+  await expect.poll(async () => (await fir(a)).santas).toEqual([]);
+  // Whoever leaves with a present under the tree has what was in it.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulCrate: (fish: Crated[]) => void }).__daveHaulCrate([]));
+  expect(await fir(a, LADEN, 2)).toMatchObject({ mine: 2, waits: true });
+  const before = (await saved(a)).coins;
+  await button(a, 'Leave game').click();
+  await expect.poll(async () => (await saved(a)).coins - before).toBe(Math.ceil(4 * common(0)));
+});
+
+test('HAUL: friends trim one Christmas tree together, each finds a present under it, and one that nobody opens opens itself', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f, { day: XMAS });
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const start = 1300, lit = start + SHOWN + FLY, both = async (seconds: number) => { for (const f of [a, b]) await clock(f, seconds); };
+  for (const f of [a, b]) await tide(f, 10000);
+  await both(start);
+  for (const f of [a, b]) if ((await looks(f)) !== null) await expect.poll(async () => (await fir(f)).seen, { timeout: 60000 }).not.toBeNull();
+  await fir(a, LADEN - 1, 1);
+  await expect.poll(async () => (await fir(b)).hung).toBe(LADEN - 1);
+  await reel(b);
+  for (const f of [a, b]) await expect.poll(() => fir(f)).toMatchObject({ mine: 1, full: true, lit: null });
+  await both(lit + DROPPED + 1);
+  for (const f of [a, b]) {
+    await expect(button(f, 'Open your present')).toBeVisible();
+    if ((await fir(f)).seen) await expect.poll(async () => (await fir(f)).seen).toEqual({ hung: LADEN, lit: true, gifts: 2, away: 0 });
+  }
+  await Promise.all([shot(a, 'fir-friends'), shot(b, 'fir-friends-phone')]);
+  await button(b, 'Open your present').tap();
+  await both(lit + DROPPED + 1 + HOPS + .3);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Ho ho ho!' })).toHaveCount(1);
+  expect(await fir(a)).toMatchObject({ waits: true, santas: ['Bob'] });
+  if ((await looks(a)) !== null) await expect.poll(async () => (await looks(a))![1]).toBe(7);
+  await Promise.all([shot(a, 'fir-theirs'), shot(b, 'fir-theirs-phone')]);
+  const { coins } = await saved(a);
+  await both(lit + LIT - LATE + .1);
+  await expect.poll(async () => (await saved(a)).coins - coins).toBe(Math.ceil(2 * common(0)));
+  await both(lit + LIT - LATE + 1);
+  for (const f of [a, b]) await expect.poll(async () => (await fir(f)).santas.sort()).toEqual(['Alice', 'Bob']);
+});
+
+test('HAUL: whoever comes back to a Christmas tree that is lit has had their present, is still Santa Claus, and hears nothing of what is over', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 } });
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f, { day: XMAS });
+  // What a phone would feel in the hand, as in the run's test, and how often that was the lights going on.
+  await b.page.evaluate(() => {
+    const felt: string[] = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (pattern: number | number[]) => (felt.push(String(pattern)), true) });
+    (window as unknown as { __felt: typeof felt }).__felt = felt;
+  });
+  const lights = () => b.page.evaluate(() => (window as unknown as { __felt: string[] }).__felt.filter(p => p === '40,60,40,60,40,60,40,60,160').length);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); }
+  if ((await looks(b)) !== null) await expect.poll(async () => (await fir(b)).seen, { timeout: 60000 }).not.toBeNull();
+  // All of them are Bob's. The lights go on, and then there is a present for him.
+  await fir(b, LADEN, LADEN);
+  await expect.poll(async () => (await fir(a)).full).toBe(true);
+  await clock(b, 1300 + DROPPED + 1);
+  await button(b, 'Open your present').tap();
+  await clock(b, 1300 + DROPPED + 1 + HOPS + .3);
+  await expect.poll(() => fir(b)).toMatchObject({ waits: false, santas: ['Bob'] });
+  await button(b, 'Leave game').tap();
+  const before = await lights();
+  await expect(button(a, 'Crew 1')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(b, 'Crew 2')).toBeVisible();
+  await clock(b, 1300 + DROPPED + 3);
+  await expect.poll(() => fir(b)).toMatchObject({ hung: LADEN, mine: LADEN, waits: false, santas: ['Bob'] });
+  expect(await lights()).toBe(before);
 });

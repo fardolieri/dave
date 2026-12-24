@@ -19,7 +19,9 @@ import { hew, hewn, quarried, quarry } from '../src/client/haulstone';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
-import { deckhand, penguin } from '../src/client/haulpenguin';
+import { change, deckhand, penguin, SANTA, tailor } from '../src/client/haulpenguin';
+import { eve, EVE, flurry, forest, grow, grown, parcel, ripe, type Helper } from '../src/client/haultree';
+import { FLY, FULL as LADEN, HOPS, LIT, type Tree } from '../src/core/haultree';
 
 // A model is code, and a slip in it shows as a black face, a corner gone missing or a fish the size of the harbour. No
 // picture is drawn here: this catches those, and a model too heavy for a phone.
@@ -54,7 +56,7 @@ it('every catch in HAUL can be drawn, golden or not: lit all over, light enough 
 
 it('every boat, skipper and deckhand can be drawn, and so can the duck and the sky whale', () => {
   for (let hull = 0; hull < 5; hull++) check(`boat ${hull}`, boat(0x35b8ff, hull), 4200, 5);
-  for (let look = 0; look < 7; look++) check(`outfit ${look}`, penguin(look, 0x35b8ff).group, 4500, 2);
+  for (let look = 0; look <= SANTA; look++) check(`outfit ${look}`, penguin(look, 0x35b8ff).group, 4500, 2);
   check('deckhand', deckhand(0xed493b), 2500, 1.4);
   check('duck', duckBoat(0x35b8ff).group, 4500, 4);
   check('sky whale', skywhale().mesh, 5000, 12);
@@ -242,6 +244,19 @@ it('whoever the bomb went off on is black all over but for the eyes, and clean a
   expect(light()).toEqual(light().map(() => 1));
 });
 
+it('a skipper puts on another suit and has their own back after, and keeps what else they carry', () => {
+  const skipper = penguin(2, 0x35b8ff), suit = tailor(SANTA, 0x35b8ff), mug = new T.Object3D(), worn = () => skipper.parts.map(part => part.geometry);
+  skipper.group.add(mug);
+  const own = { cut: worn(), top: skipper.top }, santa = { cut: suit.parts.map(part => part.geometry), top: suit.top };
+  change(skipper, suit);
+  expect([skipper.look, skipper.top, suit.look, suit.top]).toEqual([SANTA, santa.top, 2, own.top]);
+  worn().forEach((cut, i) => expect(cut).toBe(santa.cut[i]));
+  expect(skipper.group.children).toEqual([...skipper.parts, mug]);
+  change(skipper, suit);
+  expect([skipper.look, skipper.top, suit.look]).toEqual([2, own.top, SANTA]);
+  worn().forEach((cut, i) => expect(cut).toBe(own.cut[i]));
+});
+
 it('the stone and the golden rod can be drawn, from the way up to the way down, and leave nothing behind', () => {
   for (const [name, most, wide] of [['rock', 3000, 3.6], ['rod', 2200, 2.5], ['glint', 500, 2.1]] as const) check(name, hewn(name), most, wide);
   expect(hew()).toBe(false);
@@ -282,3 +297,42 @@ it('a catch that comes up again is not built again, and each has a body of its o
   for (let id = 10; id < 30; id++) specimen(id);
   expect(specimen(1).geometry).not.toBe(first.geometry);
 }, 60000);
+
+it('the Christmas tree can be drawn, from the first fish on it until they all jump off, with a present for everybody, and leaves nothing behind', () => {
+  for (const [name, most, wide, least] of [['floe', 1600, 4.3, 3], ['tree', 9000, 5, 4], ['star', 200, 1, .8], ['bauble', 900, .8, .5], ['confetti', 1600, 2.2, 1.5]] as const) check(name, grown(name), most, wide, least);
+  check('present', parcel(0x35b8ff), 700, .9, .6);
+  expect(grow()).toBe(false);
+  expect(ripe()).toBe(true);
+  for (const software of [true, false]) flurry(new T.Scene(), software).fall(1, 5, 300, 0);
+  expect([eve(null), eve(0), eve(EVE + 3)]).toEqual([0, 0, 0]);
+  expect(eve(EVE / 2)).toBeCloseTo(.85, 5);
+  const scene = new T.Scene(), wood = forest(scene), at = new T.Vector3(-3, 0, -11), boat = new T.Vector3(-1, 1, 0);
+  const tree: Tree = { from: 0, hung: Array.from({ length: LADEN }, (_, i) => [i % 2 ? 'ada' : 'ben', 1000 * i, i % 5 ? i : -1]) }, lit = 1000 * (LADEN - 1 + FLY);
+  const draw = (ms: number, opened?: number, still = false) => wood.draw(tree, ms, { at, size: 1, px: 40, still, night: .5, from: who => who === 'ada' ? boat : null,
+    helpers: [{ who: 'ada', paint: 0x35b8ff, opened, at: boat }, { who: 'ben', paint: 0xff4f64, opened: undefined, at: null }] satisfies Helper[] });
+  for (const still of [false, true]) {
+    for (let ms = 0; ms <= lit + 1000 * LIT; ms += 170) {
+      const present = draw(ms, undefined, still);
+      scene.updateMatrixWorld(true);
+      scene.traverse(o => { expect(o.matrixWorld.elements.every(Number.isFinite), `${ms}`).toBe(true); });
+      // Nothing to open before it is lit, and no longer once it is about to be over.
+      if (ms < lit + 1200 || ms > lit + 1000 * LIT - 1000) expect(present, `${ms}`).toBeNull();
+      if (ms > lit + 3500 && ms < lit + 1000 * LIT - 2000) expect(present, `${ms}`).not.toBeNull();
+    }
+    expect(draw(1000 * FLY + 500, undefined, still)).toBeNull();
+    expect(wood.shown).toEqual({ hung: 1, lit: false, gifts: 0, away: 0 });
+    draw(lit + 9000, undefined, still);
+    expect(wood.shown).toEqual({ hung: LADEN, lit: true, gifts: 2, away: 0 });
+  }
+  // One that was opened comes over, bursts, and is gone.
+  const opened = lit + 10000;
+  expect(draw(opened - 500 * HOPS, opened)).toBeNull();
+  expect(wood.shown).toMatchObject({ gifts: 1, away: 1 });
+  draw(opened + 500, opened);
+  expect(wood.shown).toMatchObject({ gifts: 1, away: 0 });
+  draw(opened + 2000, opened);
+  expect(wood.shown!.gifts).toBe(1);
+  wood.leave();
+  expect(wood.shown).toBeNull();
+  expect(scene.children).toHaveLength(0);
+});

@@ -28,6 +28,7 @@ import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } f
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { packed } from './haulgnome';
+import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -67,7 +68,8 @@ type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart' | 'Voyage';
 const plunder = { storm: '', got: new Set<number>() };
 // Up to which hit I was paid for a volley of the beach ball. A friend's late hit can still save it, and whoever leaves is
 // paid at once and may come back to it.
-const wages = { volley: '', n: 0 };
+// `game`: the one I got my last present in, `gift` when the last fish it was for set off for the Christmas tree, and `santa` when the present was with me.
+const wages = { volley: '', n: 0, game: '', gift: 0, santa: 0 };
 // My bow to the Emperor on his latest visit, since when he bows back, whether he has paid for it, and whether my next fish is
 // to be a golden one.
 const favour = { visit: '', bow: undefined as Bow | undefined, answer: null as number | null, paid: false, blest: false };
@@ -211,6 +213,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // And over the gnome, to shoo him.
   const imp = button('haul-imp', '', () => {});
   imp.hidden = true;
+  // And over my present under the Christmas tree, to open it.
+  const gift = button('haul-gift', view ? '' : '🎁', () => {});
+  gift.setAttribute('aria-label', 'Open your present');
+  gift.hidden = true;
   // And over the beach ball, with the longest volley I had a flipper in. It is hit the moment it is touched: by the time
   // the finger is up again it is somewhere else.
   const toy = button('haul-toy', '', () => {}), toyIcon = el('span', ''), toyBest = el('b', '');
@@ -339,7 +345,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   bombe.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
-  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, grip, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -638,7 +644,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, heave: stone ? heaved : undefined, rod, bow: emperor ? favour.bow : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, heave: stone ? heaved : undefined, rod, tree: yule(s.day) && (fir.from || fir.hung.length) ? fir : undefined, santa: santa !== undefined && age() < santa + 1000 * SUIT ? santa : undefined, bow: emperor ? favour.bow : undefined,
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -844,8 +850,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (held) label(purse, `+${coin(held)}`);
   }
   // Whoever misses a tooth casts no line by that, nor pulls at a fish that has only just bitten.
-  const probing = (x: number, y: number) => !towing && !(cast && performance.now() >= cast.bite + 350) && (nearHandle(x, y) || lurking() && teeth.some((_, i) => { const spot = socketAt(i); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 2.2 * Math.max(22, spot.r); }));
+  const probing = (x: number, y: number) => !towing && !(cast && performance.now() >= cast.bite + 350) && (nearHandle(x, y) || nearGift(x, y) || lurking() && teeth.some((_, i) => { const spot = socketAt(i); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 2.2 * Math.max(22, spot.r); }));
   const nearHandle = (x: number, y: number) => { const spot = stone && !plight() && view?.grip(); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 1.5 * Math.max(40, spot.r); };
+  // Its button is gone as soon as a fish bites. Until then it takes the tap itself.
+  const nearGift = (x: number, y: number) => { const spot = cast && performance.now() >= cast.bite && owedGift(fir) && present(); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 1.5 * Math.max(38, spot.r); };
   // The stone with the golden rod (core/haulstone.ts), while it is here, my last tug at it, whose the rod is as far as anybody knows, and what
   // was heard of it here: which stone, everybody's last tug, and the tug that got it out.
   let stone = stoneAt(age() / 1000), heaved: number | undefined, rod: Claim | undefined, tale = { n: -1, tugs: new Map<string, number>(), out: -1 };
@@ -903,6 +911,80 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     lay(grip, spot, 4, 80);
   }
   grip.onclick = e => strain(!e.detail);
+  // The Christmas tree (core/haultree.ts), while it is the time for one, when my last present was with me, what there was in it for as long as it
+  // is on its way, and what was heard of the tree here: which one, how many fish were on it, and that it was lit.
+  let fir: Tree = { from: 0, hung: [] }, santa = wages.game === id ? wages.santa : undefined, gifted = 0, carol = { of: -1, hung: 0, lit: false };
+  // For how many of my fish there is a present under it that I have not opened. Each fish counts once, whatever tree it is on: one
+  // friend's late fish may have it lit at another time than it was.
+  const owedGift = (tree: Tree) => shining(tree, age()) === null ? 0 : fishOn(tree, who, wages.game === id ? wages.gift : undefined);
+  function unwrap(tree = fir) {
+    const mine = owedGift(tree);
+    if (!mine) return;
+    Object.assign(wages, { game: id, gift: tree.hung.findLast(([by]) => by === who)![1] });
+    // As much as two common fish of my water for each of them.
+    const pay = Math.ceil(2 * mine * common(water()));
+    s.coins += pay;
+    save();
+    gifted += pay;
+    santa = wages.santa = Math.round(age() + 1000 * HOPS);
+    if (!run && !page && !document.hidden) {
+      buzz([20, 30, 20]);
+      play('toss', 1.1, .6);
+    }
+    send();
+  }
+  gift.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    // One tap or one press too many goes to the water, and casts no line.
+    touched = performance.now();
+    mashing = touched + 700;
+    unwrap();
+    wrapped();
+  };
+  // Whichever tree there is now. Nobody loses a present because they were looking at something else until it was over.
+  function plant(next: Tree) {
+    if (next.from !== fir.from) unwrap(fir);
+    fir = next;
+  }
+  function trim() {
+    const now = age(), here = !run && !page && !document.hidden;
+    if (!yule(s.day)) return;
+    plant(standingTree(fir, now));
+    const on = fir.hung.filter(([, at]) => at + 1000 * FLY <= now), lit = shining(fir, now);
+    if (carol.of !== fir.from) carol = { of: fir.from, hung: 0, lit: false };
+    // Whoever comes later, or has just heard of the tree, hears only what is still to come.
+    if (on.length > carol.hung) {
+      // Up a scale, the last one right before the star.
+      const n = carol.hung = on.length;
+      if (here && on.at(-1)![1] + 1000 * FLY > now - 1000) play('jingle', pitch([0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][n - 1]! - 7), on.at(-1)![0] === who ? .9 : .55);
+    }
+    if (lit !== null && !carol.lit) {
+      carol.lit = true;
+      if (lit < 1) {
+        if (here) play('noel');
+        buzz([40, 60, 40, 60, 40, 60, 40, 60, 160]);
+      }
+      hud();
+    }
+    if (lit !== null && lit > LIT - LATE) unwrap();
+    if (!gifted || now < santa!) return;
+    if (here) {
+      play('gift', 1.1);
+      play('counter', 1.05, .7);
+      pop(`+${coin(gifted)}`, 'cow gold', canvas.clientWidth * .5, canvas.clientHeight * .5, 1900);
+    }
+    gifted = 0;
+    hud();
+  }
+  const present = () => view ? view.present() : { x: canvas.clientWidth / 2, y: .5 * canvas.clientHeight, r: 0 };
+  // Not while a tap is meant for something else.
+  function wrapped() {
+    const lit = shining(fir, age()), open = lit !== null && lit > DROPPED && yule(s.day) && owedGift(fir) && !run && !page && gale === null && !fighting() && !plight() && !lurking() && !straining() && !batting() && performance.now() >= mashing;
+    const spot = open ? present() : null;
+    if (!spot && document.activeElement === gift) host.focus({ preventScroll: true });
+    if (gift.hidden === !!spot) gift.hidden = !spot;
+    if (spot) lay(gift, spot, 4, 76);
+  }
   // Over whoever it is, wherever the scene has them. Not while a fish is on the line or friends are hauling: then every
   // tap is the reel's.
   function pass(second: number) {
@@ -1117,7 +1199,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const stain = (hue: number, at: number) => { coat = splat(coat, hue, Math.round(at + TOSS * 1000)); };
   const arched = () => [coat, ...[...others.values()].map(f => f.coat)].some(c => rainbow(c, age()) !== null);
   // Not while a rainbow stands, so that it stays something special, nor while a tap is meant for something else.
-  const flingable = () => run || page || gale !== null || fighting() || arched() || plight() || batting() || lurking() || straining() || performance.now() < mashing ? null : pot;
+  const flingable = () => run || page || gale !== null || !gift.hidden || fighting() || arched() || plight() || batting() || lurking() || straining() || performance.now() < mashing ? null : pot;
   function daub(key: string) {
     if (pot === null) return;
     fling = { to: whoOf(key), hue: pot, at: Math.round(age()) };
@@ -1242,6 +1324,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     ball = follow(ball, f.ball, age());
     gnome = trail(gnome, f.gnome, age());
     rod = recall(rod, f.rod, at, age());
+    if (yule(s.day)) plant(trimmed(fir, f.tree, age()));
     // What came of it here, before it is forgotten.
     sizzle();
     bomb = handOn(bomb, f.bomb, age());
@@ -1491,6 +1574,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     landing++;
     fans.clear();
     feed();
+    // The crew's catch out of the wreck is nobody's own.
+    if (!wreck && yule(s.day)) plant(hang(fir, who, prize.gold ? -1 : prize.id, age()));
     pot = Math.floor(Math.random() * HUES.length);
     freshCatch = fresh;
     if (fresh) {
@@ -2432,6 +2517,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (shark && shark.since < 4) calls.push('Shark!');
     if (stone && stone.since < 4) calls.push('A golden rod in a stone!');
     if (rod && freed(rod, ms) >= 0 && freed(rod, ms) < 5) calls.push(`${patient(rod.by)} · Golden rod!`);
+    const jolly = yule(s.day) ? shining(fir, ms) : null;
+    if (jolly !== null && jolly < 5) calls.push('The Christmas tree is lit!');
+    for (const [key, at] of [[me, santa] as const, ...[...others].map(([key, f]) => [key, f.santa] as const)]) if (suited(at, ms) && ms - at! < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Ho ho ho!`);
     if (shark) for (const { by, at, tooth, worth } of shark.out) if (worth && ms >= at + 1000 * TUG && ms - at < 3500) calls.push(`${patient(by)} · Tooth ${tooth + 1}`);
     if (shark?.end && ms >= shark.end.at && ms - shark.end.at < 4000) calls.push(shark.end.snap ? `${patient(shark.end.by)} · Snap!` : 'No more toothache!');
     if (emperor && emperor.across < .15) calls.push('The Emperor!');
@@ -2564,6 +2652,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     chair();
     recount();
     haft();
+    trim();
+    wrapped();
     pass(age() / 1000);
     storm();
     nestle();
@@ -2586,7 +2676,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null, stone, rod,
+      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null, stone, rod, tree: yule(s.day) ? fir : null,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2598,6 +2688,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     attend();
     operate();
     recount();
+    trim();
     stow();
     sizzle();
     if (washed(coat, age())) coat = [];
@@ -2686,6 +2777,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       return { here: !!stone, loose: stone ? looseAt(at, stone.n) : -1, rod: rod && freed(rod, age()) >= 0 ? patient(rod.by) : null, golden: golden(),
         seen: seen ? { ready: seen.ready, out: seen.out, on: names(seen.on), gilt: names(seen.gilt) } : null };
     },
+    // The Christmas tree (null when it is not the time for one): how many fish hang on it and how many of them are mine, for how long it has been
+    // lit, whether a present waits for me, who is Santa Claus by their boats, and what the scene has of it (null without one). With `n` that many hang there,
+    // the first `own` of them mine and the rest somebody else's.
+    __daveHaulTree: (n?: number, own = 0) => {
+      if (!yule(s.day)) return null;
+      const ms = age(), away = 'x'.repeat(who.length);
+      if (n !== undefined) fir = { from: fir.from, hung: Array.from({ length: n }, (_, i): Tree['hung'][number] => [i < own ? who : away, Math.max(fir.from, Math.round(ms) - 5000) + i, i]) };
+      return { hung: fir.hung.filter(([, at]) => at + 1000 * FLY <= ms).length, mine: fishOn(fir, who), full: fir.hung.length === LADEN, lit: shining(fir, ms), waits: owedGift(fir) > 0,
+        santas: [[me, santa] as const, ...[...others].map(([key, f]) => [key, f.santa] as const)].flatMap(([key, at]) => suited(at, ms) ? [faceOf(key).name] : []), seen: view?.jolly() ?? null };
+    },
     // The bomb: who has it, how often it was thrown, how long its fuse still burns and since when it has gone off, in seconds, who is black
     // by their boats, and what the scene has of it (null without one). With `now` the next cast brings one.
     __daveHaulBomb: (now?: boolean) => {
@@ -2717,8 +2818,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   raf = requestAnimationFrame(loop);
   return () => {
     clearInterval(timer); cancelAnimationFrame(raf);
-    // Whoever leaves has the crate sold for them, and is paid for the ball they were at.
+    // Whoever leaves has the crate sold for them, and is paid for the ball they were at and for a present they did not open.
     settleVolley();
+    unwrap();
     if (unsaved || crate.length) { bank(); send(); }
     unlisten(); unwatch();
     for (const source of playing) source.stop();

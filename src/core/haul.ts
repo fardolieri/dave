@@ -14,6 +14,7 @@ import { isBall, type Ball } from './haulball';
 import { isGnome, type Gnome } from './haulgnome';
 import { isBomb, type Bomb } from './haulbomb';
 import { isClaim, type Claim } from './haulstone';
+import { isTree, type Tree } from './haultree';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -406,6 +407,8 @@ export type BoatFrame = {
   // Its skipper's last tug at the golden rod while the stone is there, in the room's ms, and whose that rod is, as far as its app
   // knows (core/haulstone.ts).
   heave?: number; rod?: Claim;
+  // The Christmas tree as its app knows it, and when its skipper's last present from under it was with them, or will be, in the room's ms (core/haultree.ts).
+  tree?: Tree; santa?: number;
   // Its skipper's bow to the Emperor, while he is there (core/haulemperor.ts).
   bow?: Bow;
   // The teeth that were pulled, as far as its skipper knows, while the shark is there, and when it last bit them, in the room's ms (core/haulshark.ts).
@@ -472,6 +475,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!between(f.soot, 0, Number.MAX_SAFE_INTEGER)) delete f.soot;
   if (!between(f.heave, 0, Number.MAX_SAFE_INTEGER)) delete f.heave;
   if (!isClaim(f.rod)) delete f.rod;
+  if (!isTree(f.tree)) delete f.tree;
+  if (!between(f.santa, 0, Number.MAX_SAFE_INTEGER)) delete f.santa;
   if (!isBow(f.bow)) delete f.bow;
   if (!isTeeth(f.teeth)) delete f.teeth;
   if (!between(f.bitten, 0, Number.MAX_SAFE_INTEGER)) delete f.bitten;

@@ -189,6 +189,18 @@ anybody is told, time enough for an earlier one to come in. From then on the rod
 their casts is golden, on top of the golden casts they are owed, which are kept for later. Nothing is stored. A friend who
 comes later, and the chosen one after a reload, hear of it from the others. An app from before it has a drifter pass at that time.
 
+**The Christmas tree (2026-12-24).** By the voyage's day it is Christmas from the first of December to the sixth of January, and then
+it snows and a tree floats in the harbour (`src/core/haultree.ts`). A fish that somebody lands sets off for it a second and a half
+later and hangs there. Every boat sends the whole tree as its app knows it: since when it is this one, and up to twelve
+fish, each with whose it is, when it set off and its species, some 400 characters. Friends' fish are put together, and in the order in
+which they set off the first twelve count. That second and a half is there so that all of them know the same twelve
+before the last one arrives, as the moment in which the tree is lit follows from it. It is lit for 45 seconds by the
+room's clock, and the next one, which begins right then, is bare. A present is each app's own business: whoever has a fish on
+the tree is paid two common fish of their water for each, once, whether they open it, let it open by itself or leave the game before that. A
+boat sends when its skipper last got one, and they are drawn as Santa Claus for five minutes from then on, whatever outfit they chose. Nothing is
+stored. The browser tests sail on a day of the summer, but for those about the tree. An app from before it has no tree and passes none
+on.
+
 **The fishnado (2026-12-23).** Now and then a twister full of fish crosses the harbour (`src/core/haulnado.ts`), at the same
 moment and with the same fish in the same places for everyone, by the Room's clock: nothing about it is sent. Everybody
 grabs their own fish out of it, so a friend's quick hands take nothing away, and what they bring are coins and nothing else.

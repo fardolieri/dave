@@ -190,6 +190,10 @@ _Avoid_: Kraken, monster, boss (that is a guardian or a Titan on the line)
 A fishing rod of gold in a **stone** that comes up in everyone's harbour every twenty minutes. Everybody may tug at it, and it stays stuck until its time has come, which nobody knows. The first to tug at it then has it: they hold it up on the stone while all the others bow, and for a minute every fish they cast for is a golden one.
 _Avoid_: Sword, Excalibur, legendary item
 
+**Christmas tree** (in HAUL):
+It floats in everyone's harbour from the first of December to the sixth of January, in the snow. Every fish anybody lands hangs on it as a **bauble**. With a dozen it is full: its star comes down, it is **lit**, and whoever has a fish on it finds a **present** under it, with coins and a Santa suit in it. After that the fish jump off and it is trimmed anew.
+_Avoid_: Advent calendar, event, Santa (that is a skipper in the suit)
+
 **Bomb** (in HAUL):
 What a cast brings up every few minutes instead of a fish, with its fuse lit. Whoever has it throws it to a friend, and nobody knows how long the fuse is. The longer it burns the more fish it is worth. When it goes off whoever has it is black with **soot** for some minutes, and everybody else is paid. A skipper who is alone throws it overboard, and is paid if that was in time.
 _Avoid_: Mine, dynamite, grenade

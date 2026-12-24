@@ -35,6 +35,10 @@
 .haul .haul-grip { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 46px; }
 .haul-grip.unknown::after { content: ''; position: absolute; inset: 0; border: 4px solid #fff3a8; border-radius: 50%; opacity: .7; }
 @media (prefers-reduced-motion: no-preference) { .haul-grip.unknown::after { animation: haul-poke 1.2s ease-out infinite; } }
+/* My present under the Christmas tree. */
+.haul .haul-gift { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 46px; }
+.haul-gift::after { content: ''; position: absolute; inset: 0; border: 4px solid #fff3a8; border-radius: 50%; opacity: .7; }
+@media (prefers-reduced-motion: no-preference) { .haul-gift::after { animation: haul-poke 1.2s ease-out infinite; } }
 .haul .haul-tooth { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 30px; }
 .haul-tooth.unknown::after { content: ''; position: absolute; inset: 2px; border: 3px solid #fffc; border-radius: 50%; opacity: .6; }
 /* Paint to fling, over every boat that has not got the colour. */

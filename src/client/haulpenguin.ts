@@ -86,6 +86,9 @@ function heart({ plate }: Brush, paint: number, y: number, size: number) {
     size * .32, put(x, y, z, 0, Math.PI / 2, 0).multiply(new T.Matrix4().makeRotationX(-Math.asin(tilt))));
 }
 
+// What was in a present from under the Christmas tree (haultree.ts), after all the looks there are to earn.
+export const SANTA = 7;
+
 // One name per look, in the order a skipper earns them (core/haul.ts, OUTFITS).
 function dress(m: Brush, look: number, tint: number) {
   const { ball, box, cone, tube, limb, skin, dome } = m;
@@ -163,6 +166,20 @@ function dress(m: Brush, look: number, tint: number) {
       dome(ink, shape(y, a, .038), outward(y, a), .014, .024, .01);
     }
     crown(m);
+  } else if (look === SANTA) {
+    // A red hat that flops over to one side, a beard that is not quite straight, and a belt with a buckle.
+    m.limb(0xe3263c, [[0, .92, 0], [-.01, 1.1, .01], [-.06, 1.27, .06], [-.1, 1.3, .19], [-.1, 1.2, .3]], [.3, .235, .15, .085, .045], { cols: 18, rows: 24 });
+    for (let i = 0; i < 14; i++) { const a = i * Math.PI / 7; ball(white, .285 * Math.cos(a), .935 + .012 * (i % 2), .285 * Math.sin(a), .075, .068, .075); }
+    ball(white, -.1, 1.15, .33, .085, .085, .085);
+    for (let i = 0; i < 9; i++) {
+      const a = (i - 4) * .235, long = .13 - .012 * Math.abs(i - 4) ** 1.4, [x, y, z] = shape(.6 + .012 * Math.abs(i - 4), a, .03);
+      ball(white, x, y - long * .5, z, .062, long, .062);
+    }
+    for (const side of [-1, 1]) limb(white, [shape(.66, side * .03, .05), shape(.655, side * .2, .055), shape(.69, side * .4, .03)], [.04, .038, .008], { cols: 7 });
+    wrap(m, ink, .2, .265, .02);
+    box(brass, shape(.232, 0, .02)[0], .232, 0, .03, .105, .13);
+    box(ink, shape(.232, 0, .03)[0], .232, 0, .03, .055, .075);
+    collar(m, 15, .055, () => white);
   } else {
     // The sou'wester everyone starts in, and a scarf in the boat's colour.
     skin((u, v) => {
@@ -182,25 +199,35 @@ function dress(m: Brush, look: number, tint: number) {
 
 const wing = [[0, .05], [.085, 0], [.105, -.14], [.085, -.29], [.03, -.42], [-.035, -.4], [-.08, -.27], [-.095, -.12], [-.075, 0]] as const;
 
-export function penguin(look: number, tint: number) {
-  const coat = look === 6 ? gold : navy;
+// A whole penguin in what it has on, first its figure and then both flippers.
+export function tailor(look: number, tint: number) {
+  const coat = look === 6 ? gold : look === SANTA ? 0xd8233a : navy;
   const body = model(1, true);
   figure(body, coat);
   dress(body, look, tint);
-  const group = new T.Group();
-  const flippers = [-1, 1].map(() => {
+  const parts = [body, ...[-1, 1].map(() => {
     const flipper = model(1, true);
     flipper.plate(coat, [...wing], .042);
-    const mesh = flipper.finish();
-    return mesh;
-  });
-  const figureMesh = body.finish();
-  group.add(figureMesh, ...flippers);
-  figureMesh.geometry.computeBoundingBox();
+    return flipper;
+  })].map(part => part.finish());
+  parts[0]!.geometry.computeBoundingBox();
   // `top`: how high the hat reaches.
-  return { group, flippers, look, top: figureMesh.geometry.boundingBox!.max.y };
+  return { look, parts, top: parts[0]!.geometry.boundingBox!.max.y };
+}
+export type Suit = ReturnType<typeof tailor>;
+
+export function penguin(look: number, tint: number) {
+  const { parts, top } = tailor(look, tint), group = new T.Group();
+  group.add(...parts);
+  return { group, parts, flippers: parts.slice(1), look, top };
 }
 export type Penguin = ReturnType<typeof penguin>;
+// It puts on the other suit and keeps whatever else it carries. What it had on is in that suit then.
+export function change(p: Penguin, suit: Suit) {
+  p.parts.forEach((part, i) => { const other = suit.parts[i]!; [part.geometry, other.geometry] = [other.geometry, part.geometry]; });
+  [p.look, suit.look] = [suit.look, p.look];
+  [p.top, suit.top] = [suit.top, p.top];
+}
 
 // The crown that hangs over whoever leads the derby or won the last one, whatever is on their head already.
 export function prizeCrown() {

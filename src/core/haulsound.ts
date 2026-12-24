@@ -10,6 +10,7 @@ const lengths = {
   splat: .5, rainbow: 2.6,
   bonk: .34, tick: .16, toss: .5, kaboom: 3, hero: 2.3, fanfare: 4.4, blessing: 2.4,
   grind: 1.9, legend: 4.2,
+  jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
   boing: .42, plop: .7, giggle: .8,
   note: .9, doo: .62, tuba: .5, shaker: .12,
@@ -232,6 +233,27 @@ export function makeHaulSound(sound: HaulSound) {
       rush(1.3, 2.2, .9, .5, .07, .01);
       for (let i = 0; i < 16; i++) bell(1.42 + .11 * i, 1046.5 * 2 ** ([0, 7, 12, 16, 19, 24, 16, 12][i % 8]! / 12), .02 * (1 - i / 20));
       break;
+    case 'jingle':
+      // One glass bauble, and a few bells of a harness with it.
+      bell(0, 1567.98, .1);
+      ring(0, 3135.96, .35, .05, .2);
+      for (let i = 0; i < 4; i++) rush(.035 * i, .06, .98, .8, .12, .1, .4 * noise());
+      break;
+    case 'noel': {
+      // Jingle bells, on bells, with a sleigh trotting along under it and a chord that stays.
+      const q = .205;
+      let at = .12;
+      ([[4, 1], [4, 1], [4, 2], [4, 1], [4, 1], [4, 2], [4, 1], [7, 1], [0, 1.5], [2, .5], [4, 4]] as const).forEach(([tone, long], i) => {
+        const hz = 523.25 * 2 ** (tone / 12);
+        mallet(at, hz, .085, i % 2 ? .18 : -.18);
+        bell(at, 2 * hz, .042);
+        at += long * q;
+      });
+      for (let i = 0; i < 16; i++) { const on = .12 + i * q; rush(on, .1, .99, .78, i % 2 ? .09 : .17, .06, .25); ring(on, 4186 + 160 * noise(), .09, .012, -.2); if (i % 4 === 0) ring(on, i % 8 ? 98 : 130.81, .4, .1); }
+      [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => bugle(.12 + 12 * q, hz, .85, .017, .16 * i - .24));
+      for (let i = 0; i < 12; i++) bell(2.75 + .1 * i, 1046.5 * 2 ** ([0, 4, 7, 12, 16, 19][i % 6]! / 12), .016 * (1 - i / 16));
+      break;
+    }
     case 'lurk':
       // Something is under the boat: two low strings, turn about, ever faster and louder. Then the water breaks.
       [0, .42, .8, 1.12, 1.38, 1.58, 1.74, 1.88].forEach((at, i) => {
