@@ -31,7 +31,7 @@ export function SharePanel(props: { call: Call }) {
   );
 }
 
-// Audio and listening settings. Lives under Mute so it is reachable on phones too, where screen sharing (and its gear) is absent.
+// Audio and listening settings. Lives under Mute so it is reachable on phones too, where screen sharing (and its settings) is absent.
 export function AudioPanel(props: { call: Call }) {
   const a = () => props.call.audioSettings();
   const set = (change: Partial<AudioSettings>) => void props.call.changeAudio(change);

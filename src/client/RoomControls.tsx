@@ -52,7 +52,7 @@ export function CallControls(props: { call: Call; game: GameHandle; panel: 'audi
           </Show>
           <div class="row">
             <button class={{ on: props.call.muted() }} onClick={() => void props.call.setMuted(!props.call.muted())}>{props.call.muted() ? 'Unmute' : 'Mute'}</button>
-            <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" aria-label="Audio settings" onClick={audio}><Icon name="gear" /></button>
+            <button class={['gear', { on: props.panel === 'audio' }]} title="Audio settings" aria-label="Audio settings" onClick={audio}><Icon name="mic-settings" /></button>
           </div>
         </>
       }>
@@ -63,7 +63,7 @@ export function CallControls(props: { call: Call; game: GameHandle; panel: 'audi
       <Show when={props.canShare} fallback={<div class="hint">Screen sharing is not available on this device</div>}>
         <div class="row">
           <button class={{ on: !!props.call.sharing() }} onClick={() => void (props.call.sharing() ? props.call.stopShare() : props.call.startShare())}>{props.call.sharing() ? 'Stop sharing' : 'Share screen'}</button>
-          <button class={['gear', { on: props.panel === 'share' }]} title="Share settings" aria-label="Share settings" onClick={() => toggle('share')}><Icon name="gear" /></button>
+          <button class={['gear', { on: props.panel === 'share' }]} title="Share settings" aria-label="Share settings" onClick={() => toggle('share')}><Icon name="screen-settings" /></button>
         </div>
       </Show>
       <Show when={props.panel === 'share'}><SharePanel call={props.call} /></Show>
