@@ -466,5 +466,9 @@
  {
   "match": "^haul\\.spec\\.ts › HAUL: a cat in a bathtub floats by for both friends, .* \\| expect\\(locator\\)\\.not\\.toHaveClass\\(expected\\) failed",
   "ticket": "120"
+ },
+ {
+  "match": "^haul\\.spec\\.ts › HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and friends dive together \\| expect\\(locator\\)\\.toContainText\\(expected\\) failed",
+  "ticket": "118"
  }
 ]
