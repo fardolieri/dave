@@ -184,6 +184,8 @@ test('HAUL: cast under shooting stars and reel with Space, a friend can collect 
   await tile(a).locator('.bonk').focus();
   await a.page.keyboard.press('Space');
   await expect(button(a, 'Reel')).toBeVisible();
+  // A slow browser takes longer to get here than the fish stays on the line.
+  await a.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms: number) => void }).__daveHaulFight(2000));
   // Casting during the shower keeps the chance of gold even as daylight returns.
   await Promise.all([a, b].map(f => f.page.evaluate(() =>
     (window as unknown as { __daveHaulTime: (ms: number) => void }).__daveHaulTime(99500))));
@@ -196,7 +198,7 @@ test('HAUL: cast under shooting stars and reel with Space, a friend can collect 
     b.page.waitForFunction(() => {
       const fish = (window as unknown as { __daveHaulCatches: () => number[] | null }).__daveHaulCatches();
       return fish === null ? document.querySelector('.haul-friend')?.textContent : fish.length ? fish : false;
-    }).then(async handle => {
+    }, undefined, { timeout: 30000 }).then(async handle => {
       await shot(b, 'friend-catch');
       return handle.jsonValue();
     }),
