@@ -64,7 +64,7 @@ export function FaceLine(props: { class: string; label: string; keys: string[]; 
     if (props.max !== undefined) return;
     let frame = 0;
     const measure = () => {
-      if (!el.clientWidth) return; // the phone's menu, put away: measured as it comes
+      if (!el.clientWidth) return; // not on screen: measured as it comes
       const gap = (faces && parseFloat(getComputedStyle(faces).columnGap)) || 0;
       const each = (el.querySelector<HTMLElement>('.face')?.offsetWidth || FACE_PX) + gap;
       setFits(Math.max(1, Math.floor((el.clientWidth + gap) / each)));

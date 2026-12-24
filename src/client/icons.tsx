@@ -10,6 +10,8 @@ const PATHS = {
   /** The phone's menu: two lines, the second shorter. The one the rest are drawn after. */
   menu: 'M4.5 9h15M4.5 15.5h9',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  /** A new room, at the head of the phone's menu: the menu's two lines, and one more. */
+  'new-room': 'M4.5 7h15M4.5 13.5h6.5M17 11.5v7M13.5 15h7',
   /** Settings: a wheel of eight teeth around its hub. */
   gear: 'M10.27 5.32L10.45 2.73A9.4 9.4 0 0 1 13.55 2.73L13.73 5.32A6.9 6.9 0 0 1 15.5 6.05L17.46 4.35A9.4 9.4 0 0 1 19.65 6.54L17.95 8.5A6.9 6.9 0 0 1 18.68 10.27L21.27 10.45A9.4 9.4 0 0 1 21.27 13.55L18.68 13.73A6.9 6.9 0 0 1 17.95 15.5L19.65 17.46A9.4 9.4 0 0 1 17.46 19.65L15.5 17.95A6.9 6.9 0 0 1 13.73 18.68L13.55 21.27A9.4 9.4 0 0 1 10.45 21.27L10.27 18.68A6.9 6.9 0 0 1 8.5 17.95L6.54 19.65A9.4 9.4 0 0 1 4.35 17.46L6.05 15.5A6.9 6.9 0 0 1 5.32 13.73L2.73 13.55A9.4 9.4 0 0 1 2.73 10.45L5.32 10.27A6.9 6.9 0 0 1 6.05 8.5L4.35 6.54A9.4 9.4 0 0 1 6.54 4.35L8.5 6.05A6.9 6.9 0 0 1 10.27 5.32ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   /** The call's settings, beside Mute and Share screen: a microphone and a screen, each with the menu's two lines beside it. */

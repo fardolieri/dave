@@ -1,4 +1,4 @@
-import { createSignal, Switch, Match, createMemo, createEffect, For, Show, untrack, onCleanup, onSettled, mapArray } from 'solid-js';
+import { createSignal, Switch, Match, createMemo, createEffect, For, Show, untrack, onCleanup, onSettled, mapArray, flush } from 'solid-js';
 import './styles.css';
 import posthog, { consent, isTestAccount, setConsent, telemetryOn } from './posthog';
 import { loadIdentity, type LocalIdentity } from './identity';
@@ -638,6 +638,9 @@ function Workspace(props: WorkspaceProps) {
   /** What scrolls in it: the rooms and Direct messages. Who is online and ⚙ stay over them. */
   let roomList: HTMLDivElement | undefined;
   let menuButton: HTMLButtonElement | undefined;
+  /** The phone's menu has the new room's name to type at its head, in place of its +, until it is put away. */
+  const [naming, setNaming] = createSignal(() => { menuOpen(); return false; });
+  let nameField: HTMLInputElement | undefined;
   /** ⚙: at the head of the desktop's sidebar, in the phone's bar. */
   let gear: HTMLButtonElement | undefined;
   let sliding: Animation | null = null;
@@ -672,7 +675,8 @@ function Workspace(props: WorkspaceProps) {
       document.removeEventListener('keydown', onKey);
       watcher?.destroy();
       for (const el of behind) el.inert = false;
-      if (menu.contains(document.activeElement)) menuButton?.focus({ preventScroll: true });
+      // The new room's name, typed in as it closes, is gone from the page by now, and the focus with it.
+      if (menu.contains(document.activeElement) || document.activeElement === document.body) menuButton?.focus({ preventScroll: true });
       // My card, open from my face in the menu, goes with it: a swipe is no tap, which would have put it away first.
       setProfile((p) => (p && menu.contains(p.anchor) ? null : p));
       if (!menu.matches(':popover-open')) return; // the layout itself went (a turned phone): hidden with it
@@ -700,9 +704,17 @@ function Workspace(props: WorkspaceProps) {
     const opening = menuOpenings;
     void props.onCreate(n).then((room) => {
       setCreating(false); setRoomDraft(''); setInviteFor(room.secret); // the new room needs its link sent around
+      if (untrack(naming)) setMenuOpen(false);
       if (menuOpenings === opening) closeMenu(); // not a menu opened again since, for something else
     });
   };
+  const newRoomForm = (field: (el: HTMLInputElement) => void, onCancel?: () => void) => (
+    <form class="newroom" onSubmit={createRoomFromDraft}>
+      <input ref={field} value={roomDraft()} onInput={(e) => setRoomDraft(e.currentTarget.value)} maxlength={MAX_NAME_LENGTH} autofocus placeholder="Room name" aria-label="Name of the new room" />
+      <button class="on" disabled={normaliseRoomName(roomDraft()) === null}>Start</button>
+      {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+    </form>
+  );
   /** The Clear dialog's question, while it is open (`ClearDialog`). */
   const [clearAsk, setClearAsk] = createSignal<ClearAsk | null>(null);
   const askForget = (l: Link) => {
@@ -764,7 +776,7 @@ function Workspace(props: WorkspaceProps) {
       {lost && lostRows(lost)}
     </ul>
   );
-  /** Who is online and in no call, on one line: at the head of the desktop's sidebar, in the phone's bar and at the head of its menu. */
+  /** Who is online and in no call, on one line: at the head of the desktop's sidebar, in the phone's bar. */
   const onlineLine = () => (
     <FaceLine class="online" label="Online" keys={onlineKeys()} empty={
       <svg class="nobody" role="img" aria-label="Online: nobody free" viewBox="4 0 84 28" width="84" height="28"
@@ -892,18 +904,21 @@ function Workspace(props: WorkspaceProps) {
    * the desktop's top room has them. Nothing else folds it but a game I start; it makes way only while I type and the chat has little
    * room left (stripfit.ts). The faces go down into it, each to its row there, and come back up as it shuts (stripmove.ts):
    * the row shows nobody the box has, and its faces are in the order of the box's rows, so none crosses another.
+   * With nobody in the call there is nothing to unfold: the name alone, with no arrow, and the box only for an invite link.
    */
   const callStrip = (l: Link) => {
     const call = callOf(l);
     const inThis = () => l.call.inCall();
     const { row, inCall, vt, line } = facesBeside(l, call, true);
     const fit = stripFit(() => app);
-    const unfolded = createMemo(() => stripOpen() && !fit.makesWay());
+    /** The call has somebody in it, or somebody the server lost. How I left the box waits for them. */
+    const anybody = createMemo(() => inThis() || inCall().length > 0 || call.lost().length > 0);
+    const unfolded = createMemo(() => (anybody() ? stripOpen() : inviteFor() === l.saved.secret) && !fit.makesWay());
     const toggle = () => { const open = !unfolded(); moveStrip(open, () => { if (open) fit.show(); setStripOpen(open); }); };
     return (
       <section class={['callstrip', { open: unfolded(), 'in-call': inThis(), frozen: !l.room.hasPresence() }]} aria-label={`The call in ${l.saved.name}`}>
         <div class="strip-row">
-          <button class="strip-who" ref={row} aria-expanded={unfolded() ? 'true' : 'false'} title={unfolded() ? 'Hide the call' : 'Show the call'} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
+          <button class="strip-who" ref={row} disabled={!anybody()} aria-expanded={anybody() ? (unfolded() ? 'true' : 'false') : undefined} title={anybody() ? (unfolded() ? 'Hide the call' : 'Show the call') : undefined} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
             <span class="room-title">{l.saved.name}</span>
             <Icon name="chevron-down" class="strip-fold" />
             {/* Open, they are in their rows in the box */}
@@ -924,7 +939,7 @@ function Workspace(props: WorkspaceProps) {
         <Show when={unfolded()}>
           <div class={['strip-box', { more: fit.more() }]} ref={fit.box} onScroll={fit.onScroll}>
             {invitePanel(l)}
-            {callList(l, call, vt)}
+            <Show when={anybody()}>{callList(l, call, vt)}</Show>
             <Show when={inThis()}><div class="actions">{controls(l, true)}</div></Show>
           </div>
         </Show>
@@ -987,11 +1002,15 @@ function Workspace(props: WorkspaceProps) {
           {/* In the phone layout it is the menu: a popover, out of the page until it is opened (styles.css) */}
           <aside class="side" ref={side} popover={topMenu() ? 'manual' : undefined} tabindex={topMenu() ? -1 : undefined} aria-label={topMenu() ? 'Rooms and direct messages' : undefined} onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
             {/* The phone's menu is headed by the button that puts it away, where the one that brought it down is: its two
-                lines, crossed (styles.css), and who is online beside it */}
+                lines, crossed (styles.css); across from it, where the bar has ⚙, a new room. Who is online is the bar's to say. */}
             <Show when={topMenu()}>
               <div class="side-top">
                 <button class="menu-button menu-close" title="Close" aria-label="Close the menu" onClick={() => setMenuOpen(false)}><i /><i /></button>
-                {onlineLine()}
+                <Show when={naming()} fallback={
+                  // Into the field within the tap: an iPhone brings its keyboard for no later one. An empty one: Start comes
+                  // to be under the finger, and a double tap must not start a room by a name left from the last time.
+                  <button class="menu-button" title="New room" aria-label="New room" onClick={() => { setRoomDraft(''); setNaming(true); flush(); nameField?.focus(); }}><Icon name="new-room" /></button>
+                }>{newRoomForm((el) => { nameField = el; })}</Show>
               </div>
             </Show>
             <Show when={!topMenu()}>
@@ -1115,11 +1134,7 @@ function Workspace(props: WorkspaceProps) {
               </>
             )}</Show>
             <Show when={creating()} fallback={<button class="link" onClick={() => { setJoining(false); setCreating(true); }}>New room</button>}>
-              <form class="newroom" onSubmit={createRoomFromDraft}>
-                <input value={roomDraft()} onInput={(e) => setRoomDraft(e.currentTarget.value)} maxlength={MAX_NAME_LENGTH} autofocus placeholder="Room name" aria-label="Name of the new room" />
-                <button class="on" disabled={normaliseRoomName(roomDraft()) === null}>Start</button>
-                <button type="button" onClick={() => setCreating(false)}>Cancel</button>
-              </form>
+              {newRoomForm(() => {}, () => setCreating(false))}
             </Show>
             <Show when={joining()} fallback={<button class="link" onClick={() => { setCreating(false); setJoining(true); }}>Join by link</button>}>
               <JoinLinkForm autofocus onJoin={(link) => { setJoining(false); closeMenu(); props.onJoin(link); }} onCancel={() => setJoining(false)} />
