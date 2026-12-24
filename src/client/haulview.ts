@@ -339,8 +339,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let fitted: Penguin | undefined;
   let underwater: ReturnType<typeof reef> | undefined;
   let guest: { n: number; group: T.Group; body: T.Mesh; foam?: T.Mesh } | undefined;
-  // Where on the canvas whoever drifts by is, in its CSS pixels, for a finger to find.
-  let spot: { x: number; y: number; r: number } | null = null;
+  // Where on the canvas whoever drifts by is, in its CSS pixels, for a finger to find, and which of them that is (`n`).
+  let spot: { n: number; x: number; y: number; r: number } | null = null;
   // And where the beach ball is.
   let toy: { x: number; y: number; r: number } | null = null;
   // And where my chick is.
@@ -380,7 +380,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     if (foam) { foam.position.set(-.85, .06, .1); foam.scale.setScalar(1.5 * (1 - leap)); }
     if (!group.visible) return;
     const at = new T.Vector3(group.position.x, size * (foam ? .85 : 1.25), z).project(camera);
-    spot = { x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: size * 1.12 * h / (2 * slope * far) };
+    spot = { n: d.n, x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: size * 1.12 * h / (2 * slope * far) };
   }
   // What a skipper has been given stands on their hat, swaying the more the higher it is. The latest is still in the air
   // for a moment, and one too many brings the lot down.

@@ -1567,6 +1567,21 @@ test('HAUL: a fishnado tears through the harbour on both screens, its fish are g
   await expect(button(a, 'Reel')).toBeVisible();
 });
 
+// Moves the room's clock to when `name` drifts by, and says where they could be poked in the 1.5 s from their first moment on.
+const comesBy = (f: Friend, seconds: number, name: string) => f.page.evaluate(({ seconds, name }) => new Promise<string[]>(resolve => {
+  const places = new Set<string>();
+  let until = performance.now() + 15000;
+  (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(1000 * seconds);
+  (function look() {
+    const poke = document.querySelector<HTMLElement>('.haul-poke')!;
+    if (!poke.hidden && poke.getAttribute('aria-label') === name) {
+      if (!places.size) until = performance.now() + 1500;
+      places.add(poke.style.translate);
+    }
+    if (performance.now() < until) requestAnimationFrame(look); else resolve([...places]);
+  })();
+}), { seconds, name });
+
 test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts something on the poker’s head for both to see, until it all comes down', async ({ crowd }) => {
   const a = await crowd.open('Alice');
   await needHooks(a);
@@ -1619,7 +1634,9 @@ test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts s
   await expect(button(a, 'Reel')).toBeVisible();
   await expect(button(a, 'Cat in a bathtub')).toBeHidden();
   // The next one is somebody else, and Bob keeps what he was given once it is gone.
-  await age(315);
+  const [places] = await Promise.all([comesBy(b, 315, 'Sheep on balloons'), age(315)]);
+  // From the first moment on where it is, not where the cat was until there is a picture of it: a tap would miss it.
+  expect(places).toHaveLength(1);
   await expect(button(b, 'Sheep on balloons')).toHaveClass(/unknown/);
   await button(b, 'Sheep on balloons').tap();
   await expect(button(b, 'Sheep on balloons')).not.toHaveClass(/unknown/);

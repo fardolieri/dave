@@ -596,7 +596,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // tap is the reel's.
   function pass(second: number) {
     drifter = drifterAt(second);
-    const spot = view?.spot() ?? null;
+    // The next one is not poked where the last one was, before a picture has them.
+    const drawn = view?.spot(), spot = drawn && drawn.n === drifter?.n ? drawn : null;
     const shown = !!drifter && !run && !page && !towing && !(cast && performance.now() >= cast.bite) && (!view || !!spot);
     if (!shown && document.activeElement === poke) host.focus({ preventScroll: true });
     if (poke.hidden === shown) poke.hidden = !shown;
