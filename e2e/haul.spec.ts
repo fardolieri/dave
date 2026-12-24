@@ -10,6 +10,7 @@ import type { Crated } from '../src/core/haulcrate';
 import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 import { ENOUGH, LEAD, TAIL, TUNES, voices } from '../src/core/haultune';
+import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
@@ -1977,4 +1978,131 @@ test('HAUL: the choir that one friend calls up sings on both screens, and everyb
   await Promise.all([shot(a, 'choir-friend'), shot(b, 'choir-friend-phone')]);
   for (const f of [a, b]) await clock(f, 1002.5 + LEAD + ROW.lasts + TAIL + .1);
   for (const f of [a, b]) await expect(sings(f)).toHaveCount(0);
+});
+
+type Rescue = { of: string | null; grab: { at: number; freed?: number; by?: string } | null; hits: number; mine: number; capes: string[]; seen: { held: string[]; capes: string[] } | null };
+const rescue = (f: Friend, now?: boolean) => f.page.evaluate(now =>
+  (window as unknown as { __daveHaulHero: (now?: boolean) => Rescue }).__daveHaulHero(now), now);
+const grown = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulChick: (n: number) => unknown }).__daveHaulChick(40));
+// So many whacks, as fast as the game takes them: it lets a press go by that comes too soon after another.
+const whack = (f: Friend, n: number) => f.page.evaluate(n => new Promise<void>(resolve => {
+  const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+  const mine = () => (window as unknown as { __daveHaulHero: () => Rescue }).__daveHaulHero().mine;
+  (function next() {
+    if (n <= 0 || action.textContent !== 'Save!') { resolve(); return; }
+    const before = mine();
+    action.click();
+    if (mine() > before) n--;
+    setTimeout(next, 30);
+  })();
+}), n);
+// Presses Cast until the game takes it, which it does not right after a landing.
+const press = (f: Friend) => f.page.waitForFunction(() => {
+  const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+  if (action.textContent === 'Cast') action.click();
+  return action.textContent !== 'Cast';
+});
+
+test('HAUL: an octopus grabs the chick instead of a cast, gives it back when it gets bored, and lets go when it is whacked: the hero wears a cape', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1000);
+  // None comes for an egg.
+  await rescue(a, true);
+  await press(a);
+  await expect(button(a, 'Casting…')).toBeVisible();
+  expect((await rescue(a)).grab).toBeNull();
+  await grown(a);
+  await reel(a);
+  await press(a);
+  await expect(button(a, 'Save!')).toBeVisible();
+  await expect(tile(a).getByRole('status').filter({ hasText: 'You · Save the chick!' })).toHaveCount(1);
+  await expect(button(a, 'Pet the chick')).toHaveCount(0);
+  await clock(a, 1002);
+  const { seen } = await rescue(a);
+  if (seen) await expect.poll(async () => (await rescue(a)).seen!.held).toEqual(['Alice']);
+  await whack(a, 3);
+  expect(await rescue(a)).toMatchObject({ of: 'Alice', hits: 3, capes: [] });
+  await shot(a, 'octopus');
+  await clock(a, 1000 + HOLD + FLYING + 1);
+  await expect(button(a, 'Cast')).toBeVisible();
+  await expect.poll(() => rescue(a)).toMatchObject({ grab: null, capes: [] });
+  // The next one is whacked until it lets go.
+  await clock(a, 1100);
+  await rescue(a, true);
+  await press(a);
+  await expect(button(a, 'Save!')).toBeVisible();
+  await clock(a, 1102);
+  const { coins } = await saved(a);
+  await whack(a, WHACKS - 1);
+  // The last of them, and one more press right after it has let go. That casts no line.
+  const pressed = await a.page.evaluate(() => {
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!, texts: (string | null)[] = [];
+    const hooks = window as unknown as { __daveHaulAge: (ms: number) => void };
+    for (const ms of [1102000, 1102300]) {
+      for (const from = performance.now(); performance.now() < from + 150;);
+      hooks.__daveHaulAge(ms);
+      action.click();
+      texts.push(action.textContent);
+    }
+    return texts;
+  });
+  expect(pressed).not.toContain('Casting…');
+  expect(await rescue(a)).toMatchObject({ mine: WHACKS });
+  await expect(button(a, 'Cast')).toBeVisible();
+  expect((await rescue(a)).grab).toMatchObject({ at: 1100000, freed: 1102250 });
+  await clock(a, 1102.25 + .5 * FLYING);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'You · Hero!' })).toHaveCount(1);
+  expect((await rescue(a)).capes).toEqual(['Alice']);
+  expect((await saved(a)).coins).toBeGreaterThan(coins);
+  if (seen) await expect.poll(async () => (await rescue(a)).seen!.capes).toEqual(['Alice']);
+  await shot(a, 'hero');
+  await clock(a, 1102.25 + FLYING + 1);
+  await expect.poll(() => rescue(a)).toMatchObject({ grab: null, capes: ['Alice'] });
+  await expect(button(a, 'Cast')).toBeVisible();
+  await shot(a, 'cape');
+  await clock(a, 1103 + CAPE);
+  await expect.poll(async () => (await rescue(a)).capes).toEqual([]);
+});
+
+test('HAUL: friends whack an octopus together, the one who hit it most flies the chick home on both screens, and both wear capes', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); await grown(f); }
+  await rescue(b, true);
+  await press(b);
+  for (const f of [a, b]) await expect(button(f, 'Save!')).toBeVisible();
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Save the chick!' })).toHaveCount(1);
+  for (const f of [a, b]) await clock(f, 1002);
+  await whack(b, 3);
+  await whack(a, WHACKS - 4);
+  for (const f of [a, b]) await expect.poll(async () => (await rescue(f)).hits).toBe(WHACKS - 1);
+  await Promise.all([shot(a, 'octopus-friend'), shot(b, 'octopus-friend-phone')]);
+  await whack(a, 1);
+  for (const f of [a, b]) await expect.poll(async () => (await rescue(f)).grab?.freed).toBe(1002250);
+  for (const f of [a, b]) await clock(f, 1002.25 + .5 * FLYING);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'You · Hero!' })).toHaveCount(1);
+  await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Hero!' })).toHaveCount(1);
+  for (const f of [a, b]) {
+    await expect.poll(async () => (await rescue(f)).capes.sort()).toEqual(['Alice', 'Bob']);
+    if ((await rescue(f)).seen) await expect.poll(async () => (await rescue(f)).seen!.capes.sort()).toEqual(['Alice', 'Bob']);
+  }
+  await Promise.all([shot(a, 'hero-friend'), shot(b, 'hero-friend-phone')]);
+  for (const f of [a, b]) await clock(f, 1002.25 + FLYING + 1);
+  for (const f of [a, b]) await expect(button(f, 'Cast')).toBeVisible();
 });

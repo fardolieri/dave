@@ -8,6 +8,7 @@ const lengths = {
   twister: 3.4, snatch: .26, moo: 1.3,
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
+  bonk: .34, hero: 2.3,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -175,6 +176,22 @@ export function makeHaulSound(sound: HaulSound) {
       break;
     case 'moo':
       call(0, 1.25, .085, f => 132 + 44 * Math.sin(Math.PI * Math.min(1, f * 1.3)) - 26 * f, f => 330 + 420 * Math.sin(Math.PI * Math.min(1, f * 1.5)));
+      break;
+    case 'bonk':
+      // A flipper on something big and soft, and how it rings.
+      rush(0, .06, .75, .2, .4, .06);
+      ring(0, 330, .16, .2, 0, 105);
+      ring(.012, 190, .3, .11, .1, 235);
+      ring(.02, 1240, .07, .05, -.1);
+      break;
+    case 'hero':
+      // Up through the chord to a high note that is held, over a drum.
+      ([[0, 392, .1], [.13, 523.25, .1], [.26, 659.25, .1], [.39, 783.99, .26], [.7, 659.25, .1], [.83, 1046.5, .8]] as const).forEach(([at, hz, long], i) =>
+        bugle(at, hz, long, .05, i % 2 ? .2 : -.2));
+      bugle(.83, 659.25, .75, .032, -.25);
+      bugle(.83, 783.99, .75, .032, .25);
+      for (const at of [0, .39, .83]) { ring(at, 98, .4, .2, 0, 70); rush(at, .09, .3, .1, .16, .06); }
+      for (let i = 0; i < 6; i++) bell(.95 + .11 * i, 2093 * 2 ** ([0, 4, 7, 12, 7, 12][i]! / 12), .018);
       break;
     // The band (core/haultune.ts), each on a C: every other note is the same sample, faster or slower.
     case 'note':

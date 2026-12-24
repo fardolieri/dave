@@ -201,3 +201,13 @@ four friends hear one every few minutes, not four. Each app sets the notes less 
 clock, softer than a cue since friends may be talking, and leaves them out under water and behind a page. Nothing is recorded or
 downloaded: the voices are two short samples made like the other sounds, played faster or slower. It earns nothing, and
 nothing of it is kept.
+
+**The rescue (2026-12-24).** Every four or five minutes a cast brings no fish but an octopus, which grabs the chick of whoever
+cast (`src/core/haulhero.ts`). While it holds on, sixteen seconds at most, the button and every tap of whoever has no line out
+are whacks, as they are grabs in a fishnado. Everybody sends their own number of whacks for that chick, so a frame that is lost or
+heard twice changes nothing, and the boat whose chick it is adds them up. At ten it says when the octopus lets go, a quarter of
+a second ahead, and who hit it most; that skipper flies the chick home on every screen, by the Room's clock. Nobody has to come,
+and nobody loses anything: a bored octopus puts the chick back. All who helped are paid ten common fish of their own water and
+wear a cape for four minutes, which each of them sends as the moment it began. Everybody waits anew after each octopus, so
+four friends do not see four times as many. An egg is left alone, and none comes while a choir, fireworks, a derby, a wreck or a
+fishnado has the harbour, nor with a guardian or a Titan at stake. Whoever is still whacking as it lets go casts no line by it. Nothing is kept but the coins.

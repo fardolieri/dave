@@ -174,6 +174,10 @@ _Avoid_: Hold, inventory, hand
 What every catch leaves a skipper, in one of six colours. Thrown at a boat that has not got that colour, their own or a friend's, it sticks there for everyone to see. All six are a **rainbow** over everyone's harbour for a while, and then the boat is clean again. It is only for fun: it earns nothing.
 _Avoid_: Splat, skin, dye
 
+**Octopus** (in HAUL):
+Who comes up every few minutes instead of a cast and holds up a skipper's chick. Everybody with no line out whacks it until it lets go; left alone it puts the chick back. Whoever hit it most is the **hero** and flies the chick home, and all who helped are paid and wear a **cape** for some minutes.
+_Avoid_: Kraken, monster, boss (that is a guardian or a Titan on the line)
+
 **Tune** (in HAUL):
 The old song that belongs to a water. Every good pull plays its next note, a perfect one two, and the more of it is played the more fish come to listen. In the end they are the **choir**, and sing the whole of it on every screen. It is only for fun: it earns nothing.
 _Avoid_: Song, melody, concert

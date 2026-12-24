@@ -7,6 +7,7 @@ import { isPile, type Pile } from './hauldrift';
 import { isChick, type Chick } from './haulchick';
 import { isCoat, isFling, type Coat, type Fling } from './haulpaint';
 import { isGig, type Gig } from './haultune';
+import { isCape, isGrab, isWhacks, type Grab, type Whacks } from './haulhero';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -384,6 +385,9 @@ export type BoatFrame = {
   coat?: Coat; fling?: Fling;
   // The choir it called up (core/haultune.ts).
   gig?: Gig;
+  // The octopus that has its chick, its skipper's whacks for a chick, and since when the skipper wears a cape, in the room's
+  // ms (core/haulhero.ts).
+  grab?: Grab; whacks?: Whacks; hero?: number;
   // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
   sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
@@ -437,6 +441,9 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!isCoat(f.coat)) delete f.coat;
   if (!isFling(f.fling) || !isWho(f.fling.to)) delete f.fling;
   if (!isGig(f.gig)) delete f.gig;
+  if (!isGrab(f.grab)) delete f.grab;
+  if (!isWhacks(f.whacks)) delete f.whacks;
+  if (!isCape(f.hero)) delete f.hero;
   if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
     && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.

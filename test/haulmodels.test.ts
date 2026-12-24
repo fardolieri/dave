@@ -7,6 +7,8 @@ import { drifter, gift } from '../src/client/hauldrift';
 import { DRIFTERS } from '../src/core/hauldrift';
 import { cow } from '../src/client/haulnado';
 import { chick } from '../src/client/haulchick';
+import { cape, flight, octopus } from '../src/client/haulhero';
+import { CATCH, HOME } from '../src/core/haulhero';
 import { deckhand, penguin } from '../src/client/haulpenguin';
 
 // A model is code, and a slip in it shows as a black face, a corner gone missing or a fish the size of the harbour. No
@@ -98,6 +100,19 @@ it('an egg that has just been fed for the third time shakes for a moment before 
   };
   expect([.2, 1, 1.2, 3, Infinity].map(ate => egg(ate))).toEqual([true, true, false, false, false]);
   expect(egg(.2, true)).toBe(false);
+});
+
+it('the octopus and the cape can be drawn, and the hero has the chick from where it was held to where it belongs', () => {
+  const { group, show, held } = octopus();
+  show(1, 0, Infinity, false, 5, 1, false);
+  check('octopus', group, 9000, 4.5);
+  check('cape', cape(), 2000, 1.6);
+  group.updateMatrixWorld();
+  const up = held(new T.Vector3()), home = new T.Vector3(-2, 0, 1), from = new T.Vector3(3, .5, -5), way = flight(from, up, home, 1);
+  expect(way(0).at.distanceTo(from)).toBeCloseTo(0);
+  expect(way(CATCH).at.distanceTo(up)).toBeCloseTo(.75);
+  expect(way(HOME).at.distanceTo(home)).toBeCloseTo(.95);
+  expect(way(1).at.distanceTo(from)).toBeCloseTo(0);
 });
 
 it('a catch that comes up again is not built again, and each has a body of its own to paint and bend', () => {

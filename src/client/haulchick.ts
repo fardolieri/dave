@@ -191,15 +191,15 @@ export function chick(tint: number) {
     }
   }
   // `ate`: how many seconds ago it was fed, Infinity for not since this boat came. `sun`: from -1 to 1. `glance`: which
-  // way it looks, about the vertical.
-  function show({ fed, pet }: Chick, t: number, { ate, sun, still, turn }: { ate: number; sun: number; still: boolean; turn: number }) {
+  // way it looks, about the vertical. `scared`: somebody has it who should not.
+  function show({ fed, pet }: Chick, t: number, { ate, sun, still, turn, scared = false }: { ate: number; sun: number; still: boolean; turn: number; scared?: boolean }) {
     const loved = pet === undefined ? Infinity : t - pet / 1000, love = loved >= 0 && loved < LOVE ? loved / LOVE : -1;
     glowing = love >= 0;
     const hatching = fed === HATCH && ate < HATCHING, coming = hatching && ate < OUT && !still;
     dress(coming ? HATCH - 1 : fed);
     if (fed === HATCH - 1 && ate > BITE) ahead();
     const born = isEgg(fed) || coming ? -1 : hatching ? (ate - OUT) / (HATCHING - OUT) : 1;
-    const nap = born >= 0 && asleep(sun, Math.min(ate, loved < 0 ? Infinity : loved)), glad = love >= 0 || ate < BITE + .5;
+    const nap = !scared && born >= 0 && asleep(sun, Math.min(ate, loved < 0 ? Infinity : loved)), glad = love >= 0 || ate < BITE + .5;
     dreaming = nap;
     // A hop for every bite, and little ones for as long as it is stroked.
     const bite = ate < BITE && !coming ? ate / BITE : -1;
@@ -212,14 +212,15 @@ export function chick(tint: number) {
     self.position.y = .42 * hop;
     // The nearer it is to hatching the more often the egg stirs.
     const stir = still || !isEgg(fed) && !coming ? 0 : coming ? .22 : (t % (5 - 1.6 * fed) < .7 || love >= 0 ? .13 : .02);
+    if (scared && !still) self.position.y = .09 * Math.abs(Math.sin(t * 13));
     self.rotation.set(stir * Math.sin(t * 23) + (nap ? .12 : 0), 0, stir * .6 * Math.sin(t * 17) + (nap ? -.1 : 0));
     float.rotation.y = turn + (still ? 0 : (nap ? .1 : .38) * Math.sin(t * .47) + .08 * Math.sin(t * 1.9));
     if (parts) {
-      const shut = nap || glad || !still && blinks(t);
+      const shut = nap || !scared && (glad || !still && blinks(t));
       parts.open.visible = !shut;
       parts.shut.visible = shut;
       parts.shut.scale.y = nap ? -1 : 1;
-      parts.flippers.scale.y = still || bite < 0 && love < 0 ? .97 : -Math.cos(t * 26) * .9 || .1;
+      parts.flippers.scale.y = still || bite < 0 && love < 0 && !scared ? .97 : -Math.cos(t * 26) * .9 || .1;
     }
     if (burst ? born < 0 || born >= 1 : born > 0 && born < 1 && !still) {
       if (burst) { burst.removeFromParent(); burst.geometry.dispose(); (burst.material as T.Material).dispose(); burst = undefined; }

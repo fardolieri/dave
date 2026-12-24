@@ -16,18 +16,22 @@ import { fishnado, type Spot } from './haulnado';
 import { chick } from './haulchick';
 import { arch, blob, coat, place } from './haulpaint';
 import { band, type Choir } from './haulband';
+import { cape, flight, octopus, rehearse, toss as thrown } from './haulhero';
 import { portraits } from './haulportrait';
 import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
 import { eye } from '../core/haulnado';
+import { caped, CATCH, ENOUGH as WHACKS, HOME, past, scene as plot } from '../core/haulhero';
+import { whoOf } from '../core/rounds';
 import { FLIGHT as TOSS, lacks, rainbow } from '../core/haulpaint';
 import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
 
 // `cocoa`: how long its skipper has been on a break, in seconds, or -1.
 // `tossed`: how many seconds ago the last of what is on their head was thrown (core/hauldrift.ts).
 // `aim`: the key of the boat its last paint was flung at.
-type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean; tossed: number; aim?: string };
+// `hits`: how often the octopus that has its chick was whacked (core/haulhero.ts).
+type Vessel = BoatFrame & { key: string; name: string; lift: Lift | undefined; cocoa: number; crowned: boolean; tossed: number; aim?: string; hits: number };
 export type Picture = {
   age: number; run: Dive | null; storm: boolean; starfall: number | null; below: number | null; lanterns: number | null; depth: number; boats: Vessel[];
   prize: number; jackpot: boolean; gold: boolean; fresh: boolean; salvage: boolean; standings: boolean; raised: number; tank: boolean; rotation: number;
@@ -238,6 +242,8 @@ function launch(v: Vessel, mine: boolean) {
     foam: undefined as ReturnType<typeof buddyWake> | undefined,
     // The chick in tow (haulchick.ts), what it had been fed when it was last drawn, and when that grew.
     chick: undefined as { model: ReturnType<typeof chick>; rope: T.Line; fed: number; ate: number } | undefined,
+    // The octopus that has it (haulhero.ts), how many whacks that has had and when the last was, and a helper's cape.
+    octopus: undefined as { model: ReturnType<typeof octopus>; hits: number; hit: number } | undefined, cape: undefined as { mesh: T.Mesh; since: number } | undefined, size: 1,
     catch: undefined as ReturnType<typeof landing> | undefined };
 }
 
@@ -333,6 +339,9 @@ export function harbour(canvas: HTMLCanvasElement) {
   let spot: { x: number; y: number; r: number } | null = null;
   // And where my chick is.
   let nest = null as { x: number; y: number; r: number } | null;
+  // And where the chicks are that an octopus has, by the key of their boat.
+  const lairs = new Map<string, { x: number; y: number }>();
+  let rehearsed = 0;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
   let width = 0, height = 0, last = 0, slow = 0, busy = false, lite = software;
@@ -435,13 +444,75 @@ export function harbour(canvas: HTMLCanvasElement) {
     group.scale.setScalar(size);
     group.rotation.set(sway * .05 * Math.sin(t * 1.9), 0, sway * .06 * Math.sin(t * 2.3));
     // It faces whoever watches, with a glance at its boat.
-    c.model.show(v.chick, t, { ate: (now - c.ate) / 1000, sun: sunAt(t), still: reduced, turn: -Math.PI / 2 + dir * .3 + obj.spin });
-    const from = obj.hull.localToWorld(new T.Vector3(-1.15, .42, .1)), to = group.position, line = c.rope.geometry.getAttribute('position');
+    c.model.show(v.chick, t, { ate: (now - c.ate) / 1000, sun: sunAt(t), still: reduced, turn: -Math.PI / 2 + dir * .3 + obj.spin, scared: !!v.grab && plot(v.grab, t * 1000).away });
+    moor(obj, size);
+  }
+  function moor(obj: ReturnType<typeof launch>, size: number) {
+    const c = obj.chick!, from = obj.hull.localToWorld(new T.Vector3(-1.15, .42, .1)), to = c.model.group.position, line = c.rope.geometry.getAttribute('position');
     for (let i = 0; i < line.count; i++) {
       const f = i / (line.count - 1);
       line.setXYZ(i, from.x + (to.x - from.x) * f, from.y + (to.y + .12 * size - from.y) * f - .3 * size * f * (1 - f), from.z + (to.z - .3 * size - from.z) * f);
     }
     line.needsUpdate = true;
+  }
+  // Once every boat is in its place: whose chick an octopus has, who flies it home, and who wears a cape.
+  function rescue(view: Picture, t: number, now: number, w: number, h: number) {
+    const ms = t * 1000;
+    lairs.clear();
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, { skipper } = obj, worn = caped(v.hero, ms);
+      if (worn !== !!obj.cape) {
+        if (obj.cape) { obj.cape.mesh.removeFromParent(); dispose(obj.cape.mesh); obj.cape = undefined; }
+        else skipper.group.add((obj.cape = { mesh: cape(), since: now }).mesh);
+      }
+      if (!obj.cape) continue;
+      obj.cape.mesh.scale.setScalar(reduced ? 1 : Math.min(1, (now - obj.cape.since) / 250 + .05));
+      obj.cape.mesh.rotation.z = reduced ? 0 : -.1 + .07 * Math.sin(t * 5.3) + .04 * Math.sin(t * 12.1);
+    }
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, { grab } = v, { size } = obj;
+      if (!grab || !obj.chick || view.tank || past(grab, ms)) {
+        if (obj.octopus) { dispose(obj.octopus.model.group); obj.octopus = undefined; }
+        continue;
+      }
+      if (!obj.octopus) {
+        obj.octopus = { model: octopus(), hits: v.hits, hit: -Infinity };
+        obj.group.add(obj.octopus.model.group);
+      }
+      const it = obj.octopus, { up, flight: f, away: off } = plot(grab, ms), side = obj.chick.model.group.position.x < 0 ? 1 : -1;
+      if (v.hits > it.hits) it.hit = now;
+      it.hits = v.hits;
+      const at = obj.chick.model.group.position, home = at.clone(), { group } = it.model;
+      group.visible = up > 0;
+      group.position.set(home.x + side * .95 * size, 0, home.z + .1 * size);
+      group.scale.setScalar(size);
+      it.model.show(up, Math.min(1, v.hits / WHACKS), (now - it.hit) / 1000, grab.freed !== undefined && ms >= grab.freed, t, side, reduced);
+      group.updateMatrixWorld();
+      // Where it is held once the arm is all the way up.
+      const held = it.model.held(new T.Vector3()), high = held.clone().setY(1.55 * size);
+      // The arm comes for it from below, and leaves it on the water as it goes.
+      if (f === null) { if (off) at.copy(held).setY(Math.max(home.y, held.y)); }
+      else if (!reduced) {
+        const hero = view.boats.find(({ key }) => whoOf(key) === grab.by), who = hero && fleet.get(hero.key), from = who ? who.hull.localToWorld(who.skipper.group.position.clone()) : home;
+        const way = flight(from, high, home, size)(f);
+        if (f < CATCH) at.copy(high).setY(high.y + 1.3 * size * thrown(f));
+        else if (f < HOME) at.copy(way.at).setY(way.at.y - .75 * size);
+        if (who) {
+          // Head first and belly down, one flipper ahead, turned a little to whoever watches.
+          const y = way.way, x = new T.Vector3(0, -1, .7).addScaledVector(y, y.y - .7 * y.z).normalize(), { group: body } = who.skipper;
+          const turn = who.hull.getWorldQuaternion(new T.Quaternion()).invert().multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y))));
+          const on = Math.min(1, f / .07, (1 - f) / .07);
+          body.position.lerp(who.hull.worldToLocal(way.at.addScaledVector(y, -.5 * who.size)), on);
+          body.quaternion.slerp(turn, on);
+          who.skipper.flippers[0]!.rotation.set(.3, 0, 0);
+          who.skipper.flippers[1]!.rotation.set(-2.95 * on, 0, 0);
+          if (who.cape) who.cape.mesh.rotation.z = -.25 + .16 * Math.sin(t * 23);
+        }
+      }
+      moor(obj, size);
+      const spot = (off ? at.clone() : home).project(camera);
+      lairs.set(v.key, { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2 });
+    }
   }
   // The place for a colour on whichever side of a boat can be seen.
   function patch(obj: ReturnType<typeof launch>, hue: number) {
@@ -567,6 +638,8 @@ export function harbour(canvas: HTMLCanvasElement) {
     const { tune, second } = view.choir, singing = second !== null && second >= 0 && second < tune.lasts;
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
+    // Everything of a rescue is made ahead as well.
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = rehearse(); }
     view.boats.forEach((v, i) => {
       const mine = i === 0;
       let obj = fleet.get(v.key);
@@ -599,7 +672,8 @@ export function harbour(canvas: HTMLCanvasElement) {
         hull.position.y += size * .32 * blow * Math.abs(Math.sin(t * 3.3 + i));
         hull.rotation.z += .2 * blow * Math.sin(t * 5.1 + i);
       }
-      const call = !v.cast && !v.pulling && !v.dive && duckTime(t * 1000, v, view.boats);
+      // Not whoever is flying a chick home: they would not be seen.
+      const call = !v.cast && !v.pulling && !v.dive && !view.boats.some(({ grab }) => grab?.by === whoOf(v.key) && !past(grab, t * 1000)) && duckTime(t * 1000, v, view.boats);
       hull.visible = !call;
       if (obj.duck) obj.duck.group.visible = !!call;
       if (call) {
@@ -641,6 +715,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.foam.rotation.y = mesh.rotation.y;
         obj.foam.scale.setScalar(size * (1 - height) * (1 + .1 * Math.sin(phase * 6)));
       }
+      obj.size = size;
       tow(obj, v, t, now, { x, z, size, dir: right ? -1 : 1, wide: w / h });
       if (mine && obj.chick && group.visible) {
         const at = obj.chick.model.group.position.clone();
@@ -830,6 +905,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     // other, weaving a little. With reduced motion it is simply there, under the boats, and then it is not. A boss
     // has the water to itself: its own shadow goes with every leap, and this one must not take its place then.
     lurking = 0;
+    rescue(view, t, now, w, h);
     paint(view, t, w, h);
     if (view.below !== null && !fights.some(Boolean)) {
       const f = view.below / PASSAGE, size = 4.2 * Math.max(.7, narrow);
@@ -933,11 +1009,16 @@ export function harbour(canvas: HTMLCanvasElement) {
   function sings() {
     return { heads: choir.heads(), air: choir.air() };
   }
+  // Whose chicks an octopus holds, how many whacks it has had here, and who wears a cape.
+  function heroes() {
+    const all = [...fleet].filter(([, o]) => o.group.visible);
+    return { held: all.filter(([, o]) => o.octopus?.model.group.visible).map(([key]) => key), capes: all.filter(([, o]) => o.cape).map(([key]) => key) };
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }
