@@ -1,3 +1,3 @@
-2x this week (4x in 30 days) resilience.spec.ts › a microphone that ends while the page is hidden and is refused there i: Bob hears Alice again (ticket 115)
+3x this week (5x in 30 days) resilience.spec.ts › a microphone that ends while the page is hidden and is refused there i: Bob hears Alice again (ticket 115)
 2x this week (2x in 30 days) topmenu.spec.ts › on a phone: the room is one row, its name, its call's faces and Join, : as tall with the button as without (no ticket)
 2x this week (2x in 30 days) text.spec.ts › ADR 0009: an answer from the server that stops short is asked on from : expect(locator).toHaveCount(expected) failed (ticket 55)
