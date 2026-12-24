@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-24T12:24 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-24T12:33 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 124, branch 140.
+Runs recorded: preview 124, branch 141.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -15,6 +15,7 @@ Runs recorded: preview 124, branch 140.
 | 3 | 3 | preview 3 | attachment.spec.ts › a video goes big over the page on its button and back, playing on, the same video, the chat where it was | expect(received).toBeGreaterThan(expected) | [12-05](https://github.com/fardolieri/dave/actions/runs/47541963456/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49923986694/attempts/1) | 82 |
 | 3 | 3 | preview 3 | themes.spec.ts › Pixel grove also answers three touches locally, except with reduced motion | expect(received).toBeGreaterThan(expected) | [12-15](https://github.com/fardolieri/dave/actions/runs/49670274238/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49772263089/attempts/2) | 116 |
 | 3 | 3 | preview 3 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | expect(received).toBe(expected) // Object.is equality | [11-27](https://github.com/fardolieri/dave/actions/runs/45966429580/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46737932213/attempts/1) | 98 |
+| 2 | 2 | branch 2 | topmenu.spec.ts › on a phone: the room is one row, its name, its call's faces and Join, then Mute and Leave; a tap unfolds the list and controls under it, which stay until another folds them | as tall with the button as without | [12-24](https://github.com/fardolieri/dave/actions/runs/51584616104/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51584616104/attempts/1) |  |
 | 2 | 2 | preview 2 | text.spec.ts › ADR 0009: an answer from the server that stops short is asked on from where it stopped, with nothing lost between | expect(locator).toHaveCount(expected) failed | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | 55 |
 | 2 | 2 | preview 2 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state. | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49923986694/attempts/1) | 95 |
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
