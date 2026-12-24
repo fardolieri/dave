@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-24T02:39 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-24T02:48 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: branch 128, preview 125.
+Runs recorded: preview 125, branch 128.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -20,6 +20,7 @@ Runs recorded: branch 128, preview 125.
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
 | 2 | 2 | preview 2 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-27](https://github.com/fardolieri/dave/actions/runs/45964640230/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
 | 2 | 2 | preview 2 | text.spec.ts › regression: a live text before the first sync is answered does not move where the next sync asks from | asked again from where the first asked, not from the live text | [11-27](https://github.com/fardolieri/dave/actions/runs/45960255147/attempts/1) | [11-27](https://github.com/fardolieri/dave/actions/runs/45960255147/attempts/2) | 77 |
+| 1 | 1 | branch 1 | haul.spec.ts › HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and friends dive together | expect(locator).toContainText(expected) failed | [12-24](https://github.com/fardolieri/dave/actions/runs/51493748986/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51493748986/attempts/1) |  |
 | 1 | 1 | preview 1 | haul.spec.ts › HAUL: a cat in a bathtub floats by for both friends, and every poke puts something on the poker’s head for both to see, until it all comes down | expect(locator).not.toHaveClass(expected) failed | [12-24](https://github.com/fardolieri/dave/actions/runs/51490136525/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51490136525/attempts/1) | 120 |
 | 1 | 1 | preview 1 | haul.spec.ts › HAUL: a beach ball is kept up on a phone, turns into something else, and pays when it falls: the best volley stays on it | expect(locator).toHaveCount(expected) failed | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) |  |
 | 1 | 1 | preview 1 | share.spec.ts › a share without sound keeps its volume slider disabled, not even enabled for a moment after one with sound | expect(locator).toHaveCount(expected) failed | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) |  |
