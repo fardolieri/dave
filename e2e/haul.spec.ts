@@ -9,6 +9,7 @@ import { HATCH, LOVE } from '../src/core/haulchick';
 import type { Crated } from '../src/core/haulcrate';
 import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
+import { ENOUGH, LEAD, TAIL, TUNES, voices } from '../src/core/haultune';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
 const button = (f: Friend, name: string | RegExp) => tile(f).getByRole('button', { name, exact: typeof name === 'string' });
@@ -1893,4 +1894,87 @@ test('HAUL: paint thrown at a friend sticks to their boat on both screens, and t
   for (const f of [a, b]) expect((await paint(f)).arched).toBe(true);
   await expect(button(a, 'Throw yellow paint at my boat')).toHaveCount(0);
   await Promise.all([shot(a, 'paint-friend'), shot(b, 'paint-friend-phone')]);
+});
+
+type Tune = { played: number; tones: number[]; name: string | null; second: number | null; heard: number; seen: { heads: number; air: number } | null };
+const tune = (f: Friend, played?: number) => f.page.evaluate(n =>
+  (window as unknown as { __daveHaulTune: (n?: number) => Tune }).__daveHaulTune(n), played);
+// Casts and pulls until there is one more fish in the crate, and tells what the pulls played.
+const reel = (f: Friend) => f.page.evaluate(() => new Promise<number[]>(resolve => {
+  const hooks = window as unknown as { __daveHaulCrate: () => { crate: unknown[] }; __daveHaulTune: () => Tune };
+  const aboard = () => hooks.__daveHaulCrate().crate.length, before = aboard(), tones: number[] = [];
+  const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+  (function turn() {
+    if (aboard() > before) { resolve(tones); return; }
+    if (action.textContent === 'Cast') action.click();
+    if (action.textContent === 'Reel' && document.querySelector('.haul-gauge.in-zone')) {
+      action.click();
+      // Once this pull is over the next one has a gauge of its own.
+      if (!document.querySelector('.haul-gauge.in-zone') || aboard() > before) tones.push(...hooks.__daveHaulTune().tones);
+    }
+    requestAnimationFrame(turn);
+  })();
+}));
+const ROW = TUNES[0]!, sings = (f: Friend) => tile(f).getByRole('status').filter({ hasText: `♪ ${ROW.name}` });
+
+test('HAUL: every good pull plays the next note of a tune, fish gather to listen, and in the end they sing it', async ({ crowd, browserName }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1000);
+  const tones = await reel(a);
+  expect(tones.length).toBeGreaterThan(2);
+  expect(tones).toEqual(ROW.notes.slice(0, tones.length).map(({ tone }) => tone));
+  expect(await tune(a)).toMatchObject({ played: tones.length, name: null, second: null, heard: 0 });
+  // All but one of them are there, only listening.
+  const all = voices(ROW).length, { seen } = await tune(a, ENOUGH - 1);
+  if (seen) await expect.poll(async () => (await tune(a)).seen!.heads).toBe(all - 1);
+  await shot(a, 'choir-listens');
+  await reel(a);
+  expect(await tune(a)).toMatchObject({ played: 0, name: ROW.name, second: null });
+  await expect(sings(a)).toHaveCount(0);
+  await clock(a, 1002.5 + LEAD + 3);
+  await expect(sings(a)).toHaveCount(1);
+  if (browserName === 'chromium') await expect.poll(async () => (await tune(a)).heard).toBeGreaterThan(0);
+  expect((await tune(a)).second).toBeCloseTo(3, 5);
+  if (seen) await expect.poll(async () => { const { heads, air } = (await tune(a)).seen!; return [heads, air > 2]; }).toEqual([all, true]);
+  await shot(a, 'choir-sings');
+  await clock(a, 1002.5 + LEAD + ROW.lasts + TAIL + .1);
+  await expect(sings(a)).toHaveCount(0);
+  expect(await tune(a)).toMatchObject({ played: 0, name: null });
+  if (seen) await expect.poll(async () => (await tune(a)).seen!.heads).toBe(0);
+});
+
+test('HAUL: the choir that one friend calls up sings on both screens, and everybody starts over', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  // Bob fishes another water, with a tune of its own.
+  await sail(a);
+  await sail(b, { hull: 1 });
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); }
+  await tune(b, 20);
+  await tune(a, ENOUGH);
+  await reel(a);
+  await expect.poll(async () => { const { played, name } = await tune(b); return [played, name]; }).toEqual([0, ROW.name]);
+  for (const f of [a, b]) await clock(f, 1002.5 + LEAD + 3);
+  for (const f of [a, b]) {
+    await expect(sings(f)).toHaveCount(1);
+    if ((await tune(f)).seen) await expect.poll(async () => (await tune(f)).seen!.heads).toBe(voices(ROW).length);
+  }
+  await Promise.all([shot(a, 'choir-friend'), shot(b, 'choir-friend-phone')]);
+  for (const f of [a, b]) await clock(f, 1002.5 + LEAD + ROW.lasts + TAIL + .1);
+  for (const f of [a, b]) await expect(sings(f)).toHaveCount(0);
 });

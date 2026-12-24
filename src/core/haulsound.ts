@@ -8,6 +8,7 @@ const lengths = {
   twister: 3.4, snatch: .26, moo: 1.3,
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
+  note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
@@ -175,10 +176,38 @@ export function makeHaulSound(sound: HaulSound) {
     case 'moo':
       call(0, 1.25, .085, f => 132 + 44 * Math.sin(Math.PI * Math.min(1, f * 1.3)) - 26 * f, f => 330 + 420 * Math.sin(Math.PI * Math.min(1, f * 1.5)));
       break;
+    // The band (core/haultune.ts), each on a C: every other note is the same sample, faster or slower.
+    case 'note':
+      // A steel pan: its octave and a fifth ring along, and die away first.
+      ring(0, 523.25, .85, .19);
+      ring(0, 1046.5, .5, .085, -.2);
+      ring(0, 1569.75, .3, .04, .2);
+      ring(0, 2616, .06, .05);
+      break;
+    case 'doo': {
+      // A fish that sings: round lips, a bubble before it, and a little shake once it holds the note.
+      drop(0, 300, .05, 0);
+      let phase = 0;
+      for (let i = 0; i < .6 * SAMPLE_RATE; i++) {
+        const t = i / SAMPLE_RATE;
+        phase += turn * 523.25 * (1 - .06 * Math.exp(-t * 45) + .007 * Math.sin(t * 36) * Math.min(1, t * 4));
+        const v = .14 * (Math.sin(phase) + .42 * Math.sin(2 * phase) + .16 * Math.sin(3 * phase)) * Math.min(1, t * 32) * Math.min(1, (.6 - t) * 7) * (.6 + .4 * Math.exp(-t * 5));
+        left[i]! += v;
+        right[i]! += v;
+      }
+      break;
+    }
+    case 'tuba':
+      // Enough over it to be heard on a phone's speaker.
+      [1, .75, .5, .3, .16].forEach((part, i) => ring(0, 130.81 * (i + 1), .44 - .05 * i, .12 * part));
+      break;
+    case 'shaker':
+      rush(0, .11, .95, .6, .3, .12);
+      break;
     case 'splat':
       // A wet slap, and what runs off it.
-      rush(0, .13, .6, .12, .9, .04);
-      ring(0, 210, .12, .3, 0, 90);
+      rush(0, .13, .6, .12, .55, .04);
+      ring(0, 210, .12, .19, 0, 90);
       drop(.09, 420, .09, -.2);
       drop(.17, 610, .06, .25);
       drop(.28, 880, .04, -.1);

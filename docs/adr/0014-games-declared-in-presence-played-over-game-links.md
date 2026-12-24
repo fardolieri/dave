@@ -190,3 +190,14 @@ from the sixth colour on, in which no paint can be thrown, then its owner's boat
 draft had golden fish bite more often under it, which nobody would have noticed and four friends could have kept up for good.
 A boat of an older app sends no coat, so nothing can be thrown at it. Nothing is kept: paint lasts as long as the game is
 open.
+
+**The tune (2026-12-24).** Every water has an old song everybody knows (`src/core/haultune.ts`), and at Christmas they all have
+the same one. A good pull on a fish plays its next note, a perfect pull the next two; bosses and the salvage line keep the
+sounds they had. For every few notes one more fish puts its head out of the water behind the boats, and with the next catch
+after fifty notes they stand up and sing the whole song, some ten seconds of it. The skipper sends which song and when it
+starts, two and a half seconds ahead, and every app sings and draws it from that and the Room's clock. Of two choirs called up
+at once the earlier one sings and the other never does, on every screen alike, and everybody's count starts over with it: so
+four friends hear one every few minutes, not four. Each app sets the notes less than half a second ahead on its own audio
+clock, softer than a cue since friends may be talking, and leaves them out under water and behind a page. Nothing is recorded or
+downloaded: the voices are two short samples made like the other sounds, played faster or slower. It earns nothing, and
+nothing of it is kept.

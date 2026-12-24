@@ -17,6 +17,7 @@ import { FLIGHT as TOSS, HUES, lacks, rainbow, splat, washed, type Coat, type Fl
 import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
+import { AHEAD, audience, calm, ENOUGH, ends, into, LEAD, onStage, pitch, sung, tuneOf, TUNES, voices, type Gig } from '../core/haultune';
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { harbour } from './haulview';
@@ -62,7 +63,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
   const sounds = new Map<HaulSound, AudioBuffer>();
   const playing = new Set<AudioBufferSourceNode>();
-  function play(sound: HaulSound, rate = 1, gain = 1) {
+  // `when`: on the clock of the cues' context, 0 for now.
+  function play(sound: HaulSound, rate = 1, gain = 1, when = 0) {
     let buffer = sounds.get(sound);
     if (!buffer) {
       const { left, right } = makeHaulSound(sound);
@@ -84,7 +86,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     source.onended = () => { playing.delete(source); };
     playing.add(source);
-    source.start();
+    source.start(when);
     return true;
   }
   // A phone lets the hand feel the line: the bite, each pull, a strain, the snap and the landing. Where there is
@@ -321,7 +323,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let line = fight(0, 0), painted = line.meter(0, s, false);
   let perfectPulls = 0;
   // The last pull, for the scene to feel (core/haulfeel.ts), and the perfect ones in a row, from one fish to the next.
-  let tug = { n: 0, at: -Infinity, power: 0 }, chain = 0;
+  let tug = { n: 0, at: -Infinity, power: 0, tones: [] as number[] }, chain = 0;
   // My entry in the derby that is on or was the last one, the standings as this screen knows them, a result still to be
   // told, who was ahead a moment ago and whose head the crown is over.
   let race: Entry | null = null, cups = local.read('haulCups'), second = 0, ahead: string | undefined, crowned: string | undefined;
@@ -375,11 +377,66 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   // Mine. A salute for a boat is not worth another while one of mine is still on.
   // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it.
-  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null) && pauses.cocoa(key, now) < 0;
+  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null) && pauses.cocoa(key, now) < 0;
   function fireworks(of: number, wait: number) {
     if (of === BOAT && shows.some(show => show.key === me)) return;
     celebrate(me, { at: Math.round(age() + wait), of });
     send();
+  }
+  // The tune (core/haultune.ts). `next`: the note of this water's (`tuning`) that the next good pull plays. `played`: how
+  // many there have been since a choir last sang. `called`: every choir of late, and whose. `singer`: the one that is on.
+  let next = 0, tuning = -1, played = 0, called: (Gig & { key: string })[] = [], singer: typeof called[number] | null = null;
+  // How much of its tune is set to be heard, in notes, roots and the beats before it, how many notes were heard here, and
+  // what the clock of the cues' context showed as the tune began.
+  let cues = [0, 0, 0], heardNotes = 0, zero = 0;
+  const melody = () => tuneOf(atlas.sea ? 4 + atlas.sea : fished(), s.day);
+  function call(key: string, { of, at }: Gig) {
+    // Not one by a clock that is not the room's, nor one that is over.
+    if (at > age() + 10000 || age() >= ends({ of, at }) || called.some(gig => gig.key === key && gig.at === at)) return;
+    called = [...called.filter(gig => age() < ends(gig) + 30000), { key, of, at }];
+    // Everybody starts over with it, whoever is not looking too.
+    played = 0;
+  }
+  // Whoever has played enough of the tune calls the choir up with the next fish, once nothing else has the harbour.
+  function encore() {
+    if (played < ENOUGH || singer || shows.length || !calm(tide().nado) || derbyAt(age() / 1000).left !== null && racers().size > 1) return;
+    call(me, { of: melody(), at: Math.round(age() + 1000 * AHEAD) });
+    chorus();
+    send();
+  }
+  // A good pull plays the next note, a perfect one two of them. While the choir sings, they are its own.
+  function strum(perfect: boolean) {
+    const second = singer ? into(singer, age()) : -1, of = melody(), audio = cueAudio(1);
+    if (of !== tuning) { tuning = of; next = 0; }
+    const tones = [0, .3].slice(0, perfect ? 2 : 1).map(later => second >= 0 ? sung(TUNES[singer!.of]!, second + later).tone : TUNES[of]!.notes[next++ % TUNES[of]!.notes.length]!.tone);
+    if (!singer) played += tones.length;
+    tones.forEach((tone, i) => play('note', pitch(tone), .8, i && audio ? audio.currentTime + .11 * i : 0));
+    play('reel', perfect ? 1.2 : 1, .4);
+    return tones;
+  }
+  // What of the choir is heard next. It is set a little ahead, on the context's own clock, so that a slow picture does not
+  // make it stumble. All of it together is softer than a cue, as friends may be talking, and it is silent under water and
+  // behind a page.
+  function chorus() {
+    const gig = onStage(called, age());
+    if (gig !== singer) {
+      singer = gig;
+      cues = [0, 0, 0];
+      next = 0;
+    }
+    if (!gig) return;
+    const tune = TUNES[gig.of]!, second = into(gig, age());
+    [tune.notes, tune.bass, [-2, -1].map(n => ({ tone: 0, at: n * tune.beat }))].forEach((part, i) => {
+      for (let note; (note = part[cues[i]!]) && note.at < second + .4; cues[i]!++) {
+        const audio = note.at < second - .05 || run || page ? null : cueAudio(1);
+        if (!audio) continue;
+        if (Math.abs(audio.currentTime - second - zero) > .05) zero = audio.currentTime - second;
+        const when = zero + note.at, rate = pitch(note.tone);
+        if (i === 0) { play('doo', rate, .32, when); play('note', rate, .2, when); heardNotes++; }
+        if (i === 1) play('tuba', rate, .3, when);
+        if (i) play('shaker', 1, .22, when + (i === 1 ? tune.beat / 2 : 0));
+      }
+    });
   }
   const known = (i: number) => !!s.best[i] || s.shared.includes(i);
   const mine = () => pulls.get(who) ?? 0;
@@ -397,6 +454,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       sail: { day: s.day, haul: s.haul, charms: s.charms },
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
+      gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -657,6 +715,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (before?.chick && isEgg(before.chick.fed) && f.chick && !isEgg(f.chick.fed)) hatched.set(key, performance.now());
     catches.report(key, f, performance.now());
     if (f.show) celebrate(key, f.show);
+    if (f.gig) call(key, f.gig);
     // Somebody has painted me.
     if (f.fling && f.fling.to === who && f.fling.at !== before?.fling?.at && Math.abs(age() - f.fling.at) < 3000) { stain(f.fling.hue, f.fling.at); send(); }
     // A friend cheers the fish I just landed: once each, however often the link repeats it.
@@ -929,6 +988,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     send();
     // Once the banner has had its moment.
     if (cleared || home) fireworks(!cleared ? VOYAGE : atlas.route === ROUTES ? WHOLE_ATLAS : CROSSING, 2400);
+    encore();
   }
 
   // The page of the day waits for the salvage line (`tied` below).
@@ -1189,8 +1249,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const perfect = n >= 2;
       if (perfect) perfectPulls++;
       stroke = n === 3 ? 'Counter +3' : perfect ? 'Perfect!' : 'Nice!';
+      if (cast && !bossFish(cast.prize.id)) tug.tones = strum(perfect);
       // Climb the same scale as the landing tune as the line comes in.
-      play(n === 3 ? 'counter' : perfect ? 'perfect' : 'reel', climb(done));
+      else play(n === 3 ? 'counter' : perfect ? 'perfect' : 'reel', climb(done));
       if (cast) {
         if (line.stars === 2 && before < 2) {
           cast.prize.gold = true;
@@ -1220,7 +1281,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Let a pull be seen: a mark where it was made, and the green, the button and the pips it filled jump. A miss shakes
   // the gauge. With reduced motion the words, the pips and the count tell it alone.
   function felt(n: number, where: number, pulled: number) {
-    tug = { n: tug.n + 1, at: performance.now(), power: n };
+    tug = { n: tug.n + 1, at: performance.now(), power: n, tones: [] };
     chain = n > 1 ? chain + 1 : 0;
     label(chained, chain > 1 ? `×${chain}` : '');
     chained.style.setProperty('--n', String(Math.min(chain, 10)));
@@ -1806,6 +1867,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     for (const key of [me, ...others.keys()]) if (now - (hatched.get(key) ?? -Infinity) < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Hatched!`);
     for (const [key, at] of bows) if (now - at < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Rainbow!`);
+    if (singer && into(singer, ms) > -LEAD) calls.push(`♪ ${TUNES[singer.of]!.name}`);
     label(friend, calls.join(' / '));
   }
 
@@ -1901,6 +1963,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (run) return;
     if (play(a.sound, a.rate, a.gain) && exposeHooks) ambience.push(a.sound);
   }
+  // For the scene: until it sings, the more of my own tune was played the more of it is there.
+  function choir() {
+    const tune = TUNES[singer?.of ?? melody()]!, all = voices(tune).length, second = singer ? into(singer, age()) : -Infinity;
+    return { tune, heads: singer ? all : audience(played, all), second: second > -LEAD ? second : null };
+  }
   let raf = 0, lastHud = 0;
   function loop(now: number) {
     if (now - lastHud >= 30) { hud(); lastHud = now; }
@@ -1918,6 +1985,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     storm();
     nestle();
     dabble(age());
+    chorus();
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     view?.draw({
@@ -1926,7 +1994,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
       fitting: fitting < 0 ? null : fitting, hue: weatherOf(s.day).hue, show: { flying, dark: nightfall(shows, age() / 1000) },
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
-      tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1 },
+      tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
+      choir: choir(),
       nado: t.nado, got, pot: flingable(),
     }, now);
     raf = requestAnimationFrame(loop);
@@ -1987,6 +2056,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (hue !== undefined) pot = hue;
       if (on) coat = on.map(hue => [hue, Math.round(age())]);
       return { pot, on: coat.map(([hue]) => hue), arched: arched() };
+    },
+    // How many notes I have played (or shall have) towards the next choir, the last pull's, the tune that is sung and how
+    // far it is, how many of its notes were heard here, and what the scene shows of it (null without one).
+    __daveHaulTune: (n?: number) => {
+      if (n !== undefined) played = n;
+      return { played, tones: tug.tones, name: singer && TUNES[singer.of]!.name, second: choir().second, heard: heardNotes, seen: view?.sings() ?? null };
     },
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
     // grabbed out of it, what it was worth, and where on the canvas the rest is (null without a scene).

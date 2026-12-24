@@ -174,6 +174,10 @@ _Avoid_: Hold, inventory, hand
 What every catch leaves a skipper, in one of six colours. Thrown at a boat that has not got that colour, their own or a friend's, it sticks there for everyone to see. All six are a **rainbow** over everyone's harbour for a while, and then the boat is clean again. It is only for fun: it earns nothing.
 _Avoid_: Splat, skin, dye
 
+**Tune** (in HAUL):
+The old song that belongs to a water. Every good pull plays its next note, a perfect one two, and the more of it is played the more fish come to listen. In the end they are the **choir**, and sing the whole of it on every screen. It is only for fun: it earns nothing.
+_Avoid_: Song, melody, concert
+
 **Round** (of a game):
 From the countdown to the winner: who was there at the countdown plays it, whoever comes in later watches until the next. Run by one player's app, the leader, whom the others follow; in Bonk it ends when one is left on the floe, in Clink (a match) after its tenth climb, the most chips winning.
 _Avoid_: Match, game (the whole of it), level

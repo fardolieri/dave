@@ -15,6 +15,7 @@ import { splash } from './haultug';
 import { fishnado, type Spot } from './haulnado';
 import { chick } from './haulchick';
 import { arch, blob, coat, place } from './haulpaint';
+import { band, type Choir } from './haulband';
 import { portraits } from './haulportrait';
 import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
@@ -39,8 +40,9 @@ export type Picture = {
   // Who is floating through (core/hauldrift.ts).
   drifter: ReturnType<typeof drifterAt>;
   // My own line (core/haulfeel.ts): the number of the last pull on it, how many seconds ago that was and what it was
-  // worth, whether something has bitten, and how much of the fish is in, from 0 to 1.
-  tug: { n: number; since: number; power: number; on: boolean; done: number };
+  // worth, whether something has bitten, how much of the fish is in, from 0 to 1, and the tones it played.
+  tug: { n: number; since: number; power: number; on: boolean; done: number; tones: number[] };
+  choir: Choir;
   // How long the fishnado has blown, or by how much it is still to come, and what of it I have grabbed.
   nado: number | null; got: ReadonlySet<number>;
   // The colour I can fling right now (core/haulpaint.ts).
@@ -313,10 +315,11 @@ export function harbour(canvas: HTMLCanvasElement) {
   coins.frustumCulled = false;
   const coin = new T.Object3D();
   const bolt = lightning();
-  const spat = splash();
+  const spat = splash(), choir = band(scene);
   scene.add(burst, coins, bolt.mesh, spat.group);
   // Ready before the first pull, which is no moment to wait for a shader.
   renderer.compile(spat.group, camera, scene);
+  renderer.compile(choir.group, camera, scene);
   const twister = fishnado(scene, renderer);
   const album = portraits(renderer);
   let airborne: Spot[] = [];
@@ -332,7 +335,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   let nest = null as { x: number; y: number; r: number } | null;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
-  let width = 0, height = 0, last = 0, slow = 0, lite = software;
+  let width = 0, height = 0, last = 0, slow = 0, busy = false, lite = software;
   // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
   function drift(view: Picture, w: number, h: number, scale: number) {
     const d = view.drifter, t = view.age;
@@ -483,7 +486,9 @@ export function harbour(canvas: HTMLCanvasElement) {
     // With no GPU the readback alone can stall input on both players' screens. Keep the meter in the DOM,
     // ticking independently of how often the scene can draw.
     if (dt < (software ? 480 : lite ? 31 : 15)) return;
-    if (!lite && dt > 32 && dt < 500 && ++slow > 35) { lite = true; width = 0; }
+    // One that was late because a singer was built says nothing about the machine.
+    if (!lite && !busy && dt > 32 && dt < 500 && ++slow > 35) { lite = true; width = 0; }
+    busy = false;
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -552,9 +557,16 @@ export function harbour(canvas: HTMLCanvasElement) {
     for (const wake of sea.wakes) wake.z = 0;
     nest = null;
     drift(view, w, h, scale);
+    // No moment to build something in, with a fish on the line or a catch on show.
+    const idle = !tug.on && !view.boats[0]!.pulling && view.prize < 0;
     airborne = twister.draw(view.tank ? null : view.nado, { camera, w, h, size: scale, still: reduced, got: view.got,
-      idle: !tug.on && !view.boats[0]!.pulling && view.prize < 0 });
+      idle });
     spat.show(reduced || view.tank ? -1 : tug.since, tug.power);
+    // Behind the last row of friends' boats, across the picture.
+    const back = -9.6 - 5.2 * Math.max(0, Math.ceil((view.boats.length - 1) / 3) - 1);
+    const { tune, second } = view.choir, singing = second !== null && second >= 0 && second < tune.lasts;
+    choir.group.visible = !view.tank;
+    busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     view.boats.forEach((v, i) => {
       const mine = i === 0;
       let obj = fleet.get(v.key);
@@ -576,6 +588,8 @@ export function harbour(canvas: HTMLCanvasElement) {
       const right = side === 1;
       hull.position.set(x + size * .1 * pull, Math.sin(2 * t + i) * (rough ? 0.17 : 0.074) - size * .05 * pull, z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (right ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068 - .1 * pull);
+      // They all rock to the choir.
+      if (singing && !reduced) hull.rotation.z += .07 * Math.sin(Math.PI * second / tune.beat);
       hull.scale.setScalar(size);
       // Whoever has no line out is taken for a spin by the twister, and comes to rest the way they were.
       const loose = blow > 0 && !reduced && !v.cast && !v.pulling && !v.dive;
@@ -731,10 +745,10 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       obj.cast += Math.sign(target - obj.cast) * Math.min(Math.abs(target - obj.cast), dt / 430);
       const landed = mine ? (view.prize >= 0 ? view.raised : Infinity) : lift ? (now - lift.at) / 1000 : Infinity;
-      // Whoever has both flippers free leaps and dances for as long as there are fireworks.
+      // Whoever has both flippers free leaps and dances for as long as there are fireworks, or the choir sings.
       // They start with a leap and finish the last one.
       const beat = (t + i * .8) % 3.4, free = landed === Infinity && !v.cast && !v.pulling && !v.dive && v.cocoa < 0;
-      const party = obj.party = free && (evening === 1 ? obj.party || beat < (software ? .5 : .1) : obj.party && beat < .9);
+      const party = obj.party = free && (evening === 1 || singing ? obj.party || beat < (software ? .5 : .1) : obj.party && beat < .9);
       const cheer = party ? beat : landed;
       const rest = v.cocoa >= 0 ? 1 : 0;
       obj.rest = reduced ? rest : T.MathUtils.clamp(obj.rest + (rest ? dt / 900 : -dt / 300), 0, 1);
@@ -762,6 +776,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         tugs = tug.n;
         spat.group.position.set(v.pulling ? whirl.x : floatX, .14, v.pulling ? whirl.z : z + .93);
         spat.group.scale.setScalar(size);
+        choir.pull(spat.group.position, tug.tones, now - 1000 * tug.since, size);
       }
       line.visible = bobber.visible = obj.cast > 0;
       if (line.visible) {
@@ -914,11 +929,15 @@ export function harbour(canvas: HTMLCanvasElement) {
   function show() {
     return rockets.shown;
   }
+  // How many of the choir are out of the water, and how many notes are in the air.
+  function sings() {
+    return { heads: choir.heads(), air: choir.air() };
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }
