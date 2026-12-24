@@ -711,7 +711,7 @@ export class Friend {
 const clean = (s: string) => s.replace(/\s*\(you\)\s*$/, '').trim();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-type Crowd = {
+export type Crowd = {
   /** Opens a friend in the given rooms (default: one room shared by the test) and waits until connected. */
   open(name: string, options?: Partial<FriendOptions> & { connect?: boolean }): Promise<Friend>;
   /** The room every friend lands in unless told otherwise. */

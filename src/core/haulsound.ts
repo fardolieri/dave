@@ -9,6 +9,7 @@ const lengths = {
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
   bonk: .34, hero: 2.3, fanfare: 4.4, blessing: 2.4,
+  lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
   boing: .42, plop: .7,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
@@ -184,6 +185,42 @@ export function makeHaulSound(sound: HaulSound) {
       ring(0, 330, .16, .2, 0, 105);
       ring(.012, 190, .3, .11, .1, 235);
       ring(.02, 1240, .07, .05, -.1);
+      break;
+    case 'lurk':
+      // Something is under the boat: two low strings, turn about, ever faster and louder. Then the water breaks.
+      [0, .42, .8, 1.12, 1.38, 1.58, 1.74, 1.88].forEach((at, i) => {
+        const hz = i % 2 ? 87.31 : 82.41;
+        [1, .7, .5, .34, .2].forEach((part, k) => ring(at, hz * (k + 1), .3, (.06 + .011 * i) * part, k % 2 ? .15 : -.15));
+      });
+      rush(1.95, .42, .5, .06, .3, .12);
+      break;
+    case 'creak': {
+      // A tooth that will not come: it sticks and slips, a little higher every time.
+      let phase = 0, stick = 0;
+      for (let i = 0; i < .6 * SAMPLE_RATE; i++) {
+        const f = i / (.6 * SAMPLE_RATE);
+        stick += (26 + 34 * f) / SAMPLE_RATE;
+        phase += turn * (430 + 420 * f + 60 * Math.sin(f * 31));
+        const v = .19 * Math.exp(-5 * (stick % 1)) * (Math.sin(phase) + .5 * Math.sin(2.7 * phase)) * Math.min(1, f * 14, (1 - f) * 14);
+        left[i]! += v * .9;
+        right[i]! += v * 1.1;
+      }
+      break;
+    }
+    case 'tooth':
+      // Out it comes, like a cork.
+      ring(0, 240, .09, .24, 0, 900);
+      rush(0, .05, .8, .3, .2, .1);
+      mallet(.07, 1046.5, .1, .15);
+      mallet(.14, 1568, .08, -.15);
+      break;
+    case 'chomp':
+      // Two rows of teeth, and all the water that was between them.
+      rush(0, .05, .95, .4, .34, .05);
+      ring(0, 150, .4, .17, 0, 38);
+      ring(0, 900, .05, .08, .2, 300);
+      ring(.02, 1450, .06, .05, -.2, 700);
+      water(.07, .75);
       break;
     case 'hero':
       // Up through the chord to a high note that is held, over a drum.

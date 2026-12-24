@@ -162,6 +162,10 @@ _Avoid_: Visitor, NPC, hat (that is part of an outfit)
 An emperor penguin with a crown who sails through everyone's harbour every ten minutes, in a golden barge pulled by two swans. Whoever **bows** to him has a golden fish on their next cast. Once two friends have bowed he bows back, and it rains coins for everyone who did.
 _Avoid_: King, boss
 
+**The shark** (in HAUL):
+A huge shark with a toothache that comes up in everyone's harbour every ten minutes and opens wide. Everybody may pull its **teeth**, each worth more than the one before. One of the eight is **sore**: whoever pulls that is bitten, loses all they pulled on this visit and wears a plaster for a while. With only the sore one left the shark is **cured**, and everything is worth double.
+_Avoid_: Boss, monster, dentist
+
 **Fishnado** (in HAUL):
 A twister that now and then carries fish, some of them golden, and one cow through everyone's harbour for twenty seconds. Whoever grabs them gets coins. Boats without a line out are spun around.
 _Avoid_: Storm (that is the weather of a wreck or a boss), tornado

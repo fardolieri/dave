@@ -10,6 +10,7 @@ import { cow } from '../src/client/haulnado';
 import { chick } from '../src/client/haulchick';
 import { cape, flight, octopus } from '../src/client/haulhero';
 import { bent, part, robe } from '../src/client/haulemperor';
+import { dentist, piece, sharpen, socket } from '../src/client/haulshark';
 import { inflate, look } from '../src/client/haulball';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
@@ -148,6 +149,35 @@ it('the Emperor can be drawn with all he comes with, and whoever bows gets up ag
   expect(robe()).toBe(false);
   expect([-1, 0, .85, 1.7, 9].map(s => bent(s, 1.7))).toEqual([0, 0, 1, 0, 0]);
   expect([-1, .01, .85, 1.69, 9].map(s => bent(s, 1.7, true))).toEqual([0, 1, 1, 1, 0]);
+}, 60000);
+
+it('the shark can be drawn with every tooth, and a tooth that was pulled is gone from its mouth', () => {
+  check('upper jaw', piece('upper'), 6000, 4);
+  check('lower jaw', piece('lower'), 6000, 5);
+  check('eyes', piece('eyes'), 3000, 1.6);
+  check('shut eyes', piece('shut'), 3000, 1.8);
+  // Both are smaller than anything `check` is for.
+  for (const name of ['tooth', 'plaster'] as const) expect(Array.from(piece(name).geometry.getAttribute('position').array).every(Number.isFinite), name).toBe(true);
+  expect(sharpen()).toBe(false);
+  const scene = new T.Scene(), it = dentist(scene), at = new T.Vector3(0, 1, 0);
+  const state = { since: 5, out: [], gone: -1, snap: false, t: 0, still: true };
+  const spots = it.draw(state, at, 1);
+  expect(spots).toHaveLength(8);
+  // The upper four hang over the lower four, each clear of the next.
+  for (let i = 0; i < 4; i++) {
+    expect(spots[i]!.at.y).toBeGreaterThan(spots[i + 4]!.at.y + .5);
+    if (i) expect(spots[i]!.at.distanceTo(spots[i - 1]!.at)).toBeGreaterThan(.45);
+    expect(socket(i)).toEqual(socket(i + 4));
+  }
+  const visible = () => { let n = 0; scene.traverse(o => { if (o instanceof T.Mesh && o.visible) n++; }); return n; };
+  const all = visible();
+  it.draw({ ...state, out: [{ tooth: 2, ago: 5, to: null }] }, at, 1);
+  expect(visible()).toBe(all - 1);
+  // It shuts its mouth on whoever pulled the wrong one.
+  const shut = it.draw({ ...state, gone: .3, snap: true }, at, 1);
+  expect(shut[0]!.at.y).toBeLessThan(spots[0]!.at.y - .3);
+  it.leave();
+  expect(scene.children).toHaveLength(0);
 }, 60000);
 
 it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {

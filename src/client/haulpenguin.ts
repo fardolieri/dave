@@ -10,7 +10,7 @@ const navy = 0x1f3556, gold = 0xffbe24;
 // One soft shape from the seat to the top of a big round head, a little narrower at the neck.
 const BASE = .03, TOP = 1.03;
 const girth = glide([.03, .2], [.08, .272], [.16, .325], [.27, .345], [.4, .318], [.52, .285], [.62, .296], [.74, .318], [.85, .294], [.93, .23], [.99, .13], [1.03, .06]);
-function shape(y: number, angle: number, lift = 0): Point {
+export function shape(y: number, angle: number, lift = 0): Point {
   const shut = Math.sqrt(Math.max(0, Math.min(1, (y - BASE) / .05, (TOP - y) / .05)));
   const r = girth(y) * shut + lift;
   return [r * Math.cos(angle) + .03 * Math.exp(-(((y - .25) / .16) ** 2)), y, r * Math.sin(angle)];

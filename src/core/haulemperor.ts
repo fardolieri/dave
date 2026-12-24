@@ -12,7 +12,7 @@ export type Bow = { at: number; last: number };
 
 export function emperorAt(age: number) {
   const visit = visitAt(age);
-  return visit?.emperor ? { n: visit.n, across: visit.across } : null;
+  return visit?.who === 'emperor' ? { n: visit.n, across: visit.across } : null;
 }
 // The visit a bow was for.
 export const bowedTo = ({ at }: Bow) => emperorAt(at / 1000)?.n;

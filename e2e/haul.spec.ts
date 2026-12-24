@@ -1,4 +1,4 @@
-import { expect, needHooks, pickTheme, test, themeNames, type Friend } from './fixtures';
+import { expect, needHooks, pickTheme, test, themeNames, type Crowd, type Friend } from './fixtures';
 import { course, FINISH, gateAt } from '../src/core/hauldive';
 import { chest, depthOf, heat, land, SPECIES, VENTURE_PAY } from '../src/core/haul';
 import { CHARMS, dayOf, weatherOf } from '../src/core/haulday';
@@ -13,6 +13,7 @@ import { ENOUGH, LEAD, TAIL, TUNES, voices } from '../src/core/haultune';
 import { COUNTS, LOOKS } from '../src/core/haulball';
 import { COW, loot } from '../src/core/haulnado';
 import { BOW, WAITS } from '../src/core/haulemperor';
+import { TEETH, TUG } from '../src/core/haulshark';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -1826,7 +1827,7 @@ test('HAUL: a catch goes into the crate, fish alike are worth more sold together
 type Paint = { pot: number | null; on: number[]; arched: boolean };
 const paint = (f: Friend, pot?: number | null, on?: number[]) => f.page.evaluate(([pot, on]) =>
   (window as unknown as { __daveHaulPaint: (pot?: number | null, on?: number[]) => Paint }).__daveHaulPaint(pot, on), [pot, on] as const);
-// Most of those below start at 1300 s: nothing is on then, and the Emperor is not on his way either.
+// Most of those below start at 1300 s: nothing is on then, and neither the Emperor nor the shark is on the way.
 const clock = (f: Friend, seconds: number) => f.page.evaluate(ms => (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), Math.round(seconds * 1000));
 
 type Court = { here: boolean; bows: string[]; answer: number | null; blest: boolean; paid: boolean; seen: boolean | null };
@@ -1894,6 +1895,119 @@ test('HAUL: whoever bows to the Emperor has a golden fish next, and once two fri
   }));
   expect(crate.map(({ gold }) => gold)).toEqual([true]);
   expect((await court(a)).blest).toBe(false);
+});
+
+type Patient = { here: boolean; sore: number; out: [tooth: number, mine: boolean][]; end: 'snap' | 'cured' | null; held: number; paid: boolean; plasters: string[]; seen: number | null };
+// Two friends, one of them on a phone, and what both tests of the shark do with them.
+async function dentists(crowd: Crowd) {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  // No fishnado either: whoever was in one is let go of a moment after it, and pulls nothing until then.
+  for (const f of [a, b]) await tide(f, 10000);
+  const shark = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulShark: () => Patient }).__daveHaulShark());
+  const says = (f: Friend, text: string) => expect(tile(f).getByRole('status').filter({ hasText: text })).toHaveCount(1);
+  const tooth = (f: Friend, i: number) => button(f, `Pull tooth ${i + 1}`), all = (f: Friend) => button(f, /^Pull tooth/);
+  const both = async (seconds: number) => { for (const f of [a, b]) await clock(f, seconds); };
+  const coins = () => Promise.all([a, b].map(async f => (await saved(f)).coins));
+  // Pulled by one, and nobody else's then.
+  const extract = async (f: Friend, i: number, now: number) => {
+    await both(now);
+    if (f === b) await tooth(f, i).tap(); else await tooth(f, i).click();
+    for (const f of [a, b]) await expect(tooth(f, i)).toBeHidden();
+  };
+  return { a, b, shark, says, tooth, all, both, coins, extract };
+}
+test('HAUL: friends pull the teeth of a shark, and whoever pulls the sore one is bitten and loses all of theirs', async ({ crowd }) => {
+  const { a, b, shark, says, tooth, all, both, coins, extract } = await dentists(crowd);
+  await both(595);
+  for (const f of [a, b]) await expect(all(f)).toHaveCount(0);
+  await both(605);
+  for (const f of [a, b]) await expect(all(f)).toHaveCount(TEETH, { timeout: 30000 });
+  for (const f of [a, b]) await expect(tooth(f, 0)).toHaveClass(/unknown/);
+  await Promise.all([shot(a, 'shark'), shot(b, 'shark-phone')]);
+  const { sore, seen } = await shark(a), safe = Array.from({ length: TEETH }, (_, i) => i).filter(i => i !== sore);
+  expect((await shark(b)).sore).toBe(sore);
+  await extract(a, safe[0]!, 605);
+  // Nothing is won until it is out.
+  expect((await shark(a)).held).toBe(0);
+  await expect(tooth(a, sore)).not.toHaveClass(/unknown/);
+  await both(605.3);
+  await Promise.all([shot(a, 'tug'), shot(b, 'tug-phone')]);
+  await both(605.9);
+  await says(b, `Alice · Tooth ${safe[0]! + 1}`);
+  await Promise.all([shot(a, 'tooth'), shot(b, 'tooth-phone')]);
+  await extract(b, safe[1]!, 607);
+  await both(608);
+  await expect.poll(async () => (await shark(b)).held).toBeGreaterThan((await shark(a)).held);
+  const { held } = await shark(a);
+  expect(held).toBeGreaterThan(0);
+  // A tap into its mouth that misses the teeth is not a cast.
+  if (seen !== null) {
+    const mouth = await b.page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.haul-tooth:not([hidden])')].map(node => node.getBoundingClientRect());
+      const middle = (of: number[]) => (Math.min(...of) + Math.max(...of)) / 2;
+      return { x: middle(boxes.map(({ x, width }) => x + width / 2)), y: middle(boxes.map(({ y, height }) => y + height / 2)) };
+    });
+    expect(await b.page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, mouth)).toBe('CANVAS');
+    await b.page.touchscreen.tap(mouth.x, mouth.y);
+    await expect(button(b, 'Cast')).toBeVisible();
+  }
+  const before = await coins();
+  await extract(b, sore, 609);
+  // Until it snaps the sore one is like any other.
+  for (const f of [a, b]) { expect((await shark(f)).end).toBeNull(); await expect(all(f)).toHaveCount(TEETH - 3); }
+  await both(609.75);
+  for (const f of [a, b]) await expect.poll(async () => (await shark(f)).end).toBe('snap');
+  await says(a, 'Bob · Snap!');
+  await says(b, 'You · Snap!');
+  await expect(all(a)).toHaveCount(0);
+  await Promise.all([shot(a, 'snap'), shot(b, 'snap-phone')]);
+  await both(610.4);
+  await Promise.all([shot(a, 'flung'), shot(b, 'flung-phone')]);
+  await both(611);
+  for (const f of [a, b]) await expect.poll(async () => (await shark(f)).paid).toBe(true);
+  expect(await coins()).toEqual([before[0]! + held, before[1]!]);
+  for (const f of [a, b]) await expect.poll(async () => (await shark(f)).plasters).toEqual(['Bob']);
+  await both(616);
+  for (const f of [a, b]) await expect.poll(async () => (await shark(f)).here).toBe(false);
+  await Promise.all([shot(a, 'plaster'), shot(b, 'plaster-phone')]);
+});
+test('HAUL: a shark with only its sore tooth left is cured, and all that was pulled is worth double', async ({ crowd }) => {
+  const { a, b, shark, says, tooth, all, both, coins, extract } = await dentists(crowd), before = await coins();
+  let now = 1205;
+  await both(now);
+  for (const f of [a, b]) await expect(all(f)).toHaveCount(TEETH, { timeout: 30000 });
+  const next = (await shark(a)).sore;
+  const [first, second, ...rest] = Array.from({ length: TEETH }, (_, i) => i).filter(i => i !== next);
+  // Alice has it from the keys: she is at another tooth then, and stays there while the first one gives way.
+  await tooth(a, first!).press('Enter');
+  for (const f of [a, b]) await expect(tooth(f, first!)).toBeHidden();
+  const at = await a.page.evaluate(() => document.activeElement!.getAttribute('aria-label'));
+  expect(at).toMatch(/^Pull tooth/);
+  await a.page.keyboard.press('Enter');
+  expect(await a.page.evaluate(() => document.activeElement!.getAttribute('aria-label'))).toBe(at);
+  expect((await shark(a)).out).toHaveLength(1);
+  await extract(b, second!, now += 1.5);
+  for (const [k, i] of rest.entries()) await extract(k % 2 ? b : a, i, now += 1.5);
+  await both(now + TUG - .1);
+  const mine = await Promise.all([a, b].map(async f => (await shark(f)).held));
+  await both(now += 1);
+  for (const f of [a, b]) await says(f, 'No more toothache!');
+  await Promise.all([shot(a, 'cured'), shot(b, 'cured-phone')]);
+  const doubled = await Promise.all([a, b].map(async f => (await shark(f)).held));
+  for (const i of [0, 1]) expect(doubled[i]).toBeGreaterThanOrEqual(2 * mine[i]! - 1);
+  await both(now += 1);
+  for (const f of [a, b]) await expect.poll(async () => (await shark(f)).paid).toBe(true);
+  expect(await coins()).toEqual(before.map((n, i) => n + doubled[i]!));
 });
 
 test('HAUL: a catch leaves paint for my boat, all six colours are a rainbow, and the sea washes it off', async ({ crowd }) => {

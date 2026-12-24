@@ -168,6 +168,16 @@ others from it. Nothing of it is saved but the coins: whoever reloads the page w
 more. An app from before him has a drifter pass at that time, and the drifters after it in another order, until it is
 reloaded.
 
+**The shark (2026-12-24).** Another visit in four is the shark's (`src/core/haulshark.ts`). Which of its eight teeth is sore comes
+out of the Room's start and the number of the visit, so every app knows it and nobody has to be asked. A boat sends every tooth it
+knows to be pulled on this visit, by whom and when, and not its own alone, so that whoever comes later has the same mouth before
+them after a friend has left. Every app puts them together in the order of the Room's clock: of two who pulled the same tooth
+the first has it, and nothing after the sore one counts. A tooth takes 0.6 s to come out, by when word of it has reached
+everybody, and only then does anybody see what it was. Coins are paid once, a second after it has ended or 25 s into the visit, so
+that a friend's late word still counts. Until then they are at stake, and whoever closes the game finds them again when they come
+back. Whoever reloads the page has lost them, as friends pass their pulls back to them but nothing says whether those were paid. They
+can pull what is left. Somebody who reads the code can work out the sore tooth. They would only cheat their friends.
+
 **The fishnado (2026-12-23).** Now and then a twister full of fish crosses the harbour (`src/core/haulnado.ts`), at the same
 moment and with the same fish in the same places for everyone, by the Room's clock: nothing about it is sent. Everybody
 grabs their own fish out of it, so a friend's quick hands take nothing away, and what they bring are coins and nothing else.
