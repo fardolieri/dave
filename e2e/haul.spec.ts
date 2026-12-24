@@ -15,6 +15,7 @@ import { ANTICS } from '../src/core/haulgnome';
 import { COW, loot } from '../src/core/haulnado';
 import { BOW, WAITS } from '../src/core/haulemperor';
 import { TEETH, TUG } from '../src/core/haulshark';
+import { GOLDEN, POSE, TUG as HEAVE } from '../src/core/haulstone';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -1637,14 +1638,14 @@ test('HAUL: a cat in a bathtub floats by for both friends, and every poke puts s
   await expect(button(a, 'Reel')).toBeVisible();
   await expect(button(a, 'Cat in a bathtub')).toBeHidden();
   // The next one is somebody else, and Bob keeps what he was given once it is gone.
-  const [places] = await Promise.all([comesBy(b, 315, 'Sheep on balloons'), age(315)]);
+  const [places] = await Promise.all([comesBy(b, 715, 'Sheep on balloons'), age(715)]);
   // From the first moment on where it is, not where the cat was until there is a picture of it: a tap would miss it.
   expect(places).toHaveLength(1);
   await expect(button(b, 'Sheep on balloons')).toHaveClass(/unknown/);
   await button(b, 'Sheep on balloons').tap();
   await expect(button(b, 'Sheep on balloons')).not.toHaveClass(/unknown/);
   await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Balloon dog' })).toHaveCount(1);
-  await age(345);
+  await age(745);
   await expect(tile(b).locator('.haul-poke')).toBeHidden();
   if (webgl) await expect.poll(async () => (await piles(a)).seen![1]).toEqual([1]);
   await Promise.all([shot(a, 'kept'), shot(b, 'kept-phone')]);
@@ -2646,4 +2647,116 @@ test('HAUL: friends throw a bomb to each other, and when it goes off one of them
   expect(after[1]).toBe(before[1]);
   if ((await bomb(a)).seen) await expect.poll(async () => (await bomb(a)).seen!.black).toEqual(['Bob']);
   await Promise.all([shot(a, 'bomb-friend-soot'), shot(b, 'bomb-friend-soot-phone')]);
+});
+
+type Legend = { here: boolean; loose: number; rod: string | null; golden: boolean; seen: { ready: boolean; out: boolean | null; on: string[]; gilt: string[] } | null };
+// The stone with the golden rod as this friend's app has it. It comes at 301 s of the room's clock.
+const stone = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulStone: () => Legend }).__daveHaulStone());
+const RISEN = 301;
+
+test('HAUL: a golden rod is stuck in a stone, nobody gets it out before its time, and whoever does fishes gold with it for a minute', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  const grip = tile(a).locator('.haul-grip'), says = (text: string) => expect(tile(a).getByRole('status').filter({ hasText: text })).toHaveCount(1);
+  await clock(a, RISEN + .5);
+  await says('A golden rod in a stone!');
+  await expect(grip).toBeHidden();
+  await expect.poll(async () => (await stone(a)).seen?.ready ?? true, { timeout: 60000 }).toBe(true);
+  await clock(a, RISEN + 4);
+  await expect(button(a, 'Pull the golden rod')).toHaveClass(/unknown/);
+  // Too early. She is over at the stone for it, and has cast no line.
+  await button(a, 'Pull the golden rod').tap();
+  await expect(grip).not.toHaveClass(/unknown/);
+  await clock(a, RISEN + 4.3);
+  if ((await stone(a)).seen) await expect.poll(async () => (await stone(a)).seen!.on).toEqual(['Alice']);
+  await shot(a, 'stone');
+  await clock(a, RISEN + 4 + HEAVE + .1);
+  await expect(grip).toBeVisible();
+  expect(await stone(a)).toMatchObject({ here: true, rod: null, golden: false });
+  await expect(button(a, 'Cast')).toBeVisible();
+  // Its time has come, which nobody can tell until it is out. Whoever goes on tapping then casts no line.
+  const { loose } = await stone(a), out = RISEN + loose + .2 + HEAVE;
+  await clock(a, RISEN + loose + .2);
+  await button(a, 'Pull the golden rod').tap();
+  await expect(grip).toBeVisible();
+  expect(await stone(a)).toMatchObject({ rod: null, golden: false });
+  await a.page.waitForTimeout(800);
+  const verb = await a.page.evaluate(ms => new Promise<string | null>(resolve => {
+    const grip = document.querySelector<HTMLButtonElement>('.haul-grip')!, action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms);
+    (function next() {
+      if (!grip.hidden) { requestAnimationFrame(next); return; }
+      action.click();
+      resolve(action.textContent);
+    })();
+  }), Math.round(1000 * (out + .3)));
+  expect(verb).toBe('Cast');
+  await says('You · Golden rod!');
+  await expect(grip).toBeHidden();
+  expect(await stone(a)).toMatchObject({ rod: 'You', golden: true });
+  await clock(a, out + 1.6);
+  if ((await stone(a)).seen) await expect.poll(async () => (await stone(a)).seen).toMatchObject({ out: true, on: ['Alice'], gilt: [] });
+  await shot(a, 'stone-out');
+  // Back on her boat every fish is a golden one, until the minute is over.
+  await clock(a, out + POSE + 1);
+  if ((await stone(a)).seen) await expect.poll(async () => (await stone(a)).seen).toMatchObject({ on: [], gilt: ['Alice'] });
+  await shot(a, 'stone-gilt');
+  for (let n = 1; n <= 2; n++) {
+    await expect(tile(a).locator('.haul-action')).toHaveClass(/gilded/);
+    await press(a);
+    await reel(a);
+    await expect(tile(a).locator('.haul-news')).toContainText('Golden');
+  }
+  await clock(a, out + GOLDEN + .1);
+  await expect.poll(() => stone(a)).toMatchObject({ here: false, rod: null, golden: false });
+  if ((await stone(a)).seen) await expect.poll(async () => (await stone(a)).seen!.gilt).toEqual([]);
+});
+
+test('HAUL: friends tug at the golden rod together, one of them gets it on both screens, and the other one bows', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const both = async (seconds: number) => { for (const f of [a, b]) await clock(f, seconds); };
+  for (const f of [a, b]) await tide(f, 10000);
+  await both(RISEN + .5);
+  for (const f of [a, b]) await expect.poll(async () => (await stone(f)).seen?.ready ?? true, { timeout: 60000 }).toBe(true);
+  await both(RISEN + 4);
+  await button(b, 'Pull the golden rod').tap();
+  await both(RISEN + 4.3);
+  for (const f of [a, b]) if ((await stone(f)).seen) await expect.poll(async () => (await stone(f)).seen!.on).toEqual(['Bob']);
+  // Both at the same moment: then it is still only one of them who has it, and both apps say the same one.
+  const { loose } = await stone(a), out = RISEN + loose + .2 + HEAVE;
+  expect((await stone(b)).loose).toBe(loose);
+  await both(RISEN + loose + .2);
+  await button(a, 'Pull the golden rod').click();
+  await button(b, 'Pull the golden rod').tap();
+  await both(RISEN + loose + .5);
+  for (const f of [a, b]) if ((await stone(f)).seen) await expect.poll(async () => (await stone(f)).seen!.on.sort()).toEqual(['Alice', 'Bob']);
+  await Promise.all([shot(a, 'stone-friends'), shot(b, 'stone-friends-phone')]);
+  await both(out + 1.6);
+  // (Until they have heard of each other's tug, both take it for theirs.)
+  await expect.poll(async () => [(await stone(a)).rod, (await stone(b)).rod].filter(rod => rod === 'You')).toHaveLength(1);
+  const [won, lost, name] = (await stone(a)).rod === 'You' ? [a, b, 'Alice'] as const : [b, a, 'Bob'] as const;
+  await expect.poll(() => stone(lost)).toMatchObject({ rod: name, golden: false });
+  await expect.poll(() => stone(won)).toMatchObject({ rod: 'You', golden: true });
+  await expect(tile(lost).getByRole('status').filter({ hasText: `${name} · Golden rod!` })).toHaveCount(1);
+  for (const f of [a, b]) if ((await stone(f)).seen) await expect.poll(async () => (await stone(f)).seen).toMatchObject({ out: true, on: [name] });
+  await Promise.all([shot(a, 'stone-bow'), shot(b, 'stone-bow-phone')]);
+  await both(out + POSE + 1);
+  for (const f of [a, b]) if ((await stone(f)).seen) await expect.poll(async () => (await stone(f)).seen!.gilt).toEqual([name]);
+  await Promise.all([shot(a, 'stone-theirs'), shot(b, 'stone-theirs-phone')]);
 });

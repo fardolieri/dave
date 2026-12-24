@@ -15,6 +15,7 @@ import { inflate, look } from '../src/client/haulball';
 import { pack, packed, part as doll, stowaway } from '../src/client/haulgnome';
 import { ANTICS } from '../src/core/haulgnome';
 import { arc, blacken, charge, powder, stock, stocked } from '../src/client/haulbomb';
+import { hew, hewn, quarried, quarry } from '../src/client/haulstone';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
@@ -240,6 +241,27 @@ it('whoever the bomb went off on is black all over but for the eyes, and clean a
   blacken(group, 0, eyes);
   expect(light()).toEqual(light().map(() => 1));
 });
+
+it('the stone and the golden rod can be drawn, from the way up to the way down, and leave nothing behind', () => {
+  for (const [name, most, wide] of [['rock', 3000, 3.6], ['rod', 2200, 2.5], ['glint', 500, 2.1]] as const) check(name, hewn(name), most, wide);
+  expect(hew()).toBe(false);
+  expect(quarried()).toBe(true);
+  const scene = new T.Scene(), light = () => new T.Mesh(new T.PlaneGeometry(), new T.ShaderMaterial({ uniforms: { t: { value: 0 }, fade: { value: 0 } } }));
+  const it = quarry(scene, light), at = new T.Vector3(1, 0, -2);
+  expect(it.here).toBe(false);
+  for (const still of [false, true]) for (let since = 0; since < 28; since += .25) {
+    const free = since - 14, gone = free - 3.6, up = it.rise(at, 1.2, { since, gone, t: since, still });
+    const handle = it.show(1.2, { pull: since % 1, free, lasts: 3.6, hand: since > 16 ? new T.Vector3(1, 3, -2) : null, up, t: since, still, night: .5 });
+    expect([handle.x, handle.y, handle.z, up].every(Number.isFinite)).toBe(true);
+    scene.traverse(o => { if (o instanceof T.Mesh && o.visible) expect([o.position.x, o.position.y, o.position.z, o.scale.x].every(Number.isFinite)).toBe(true); });
+    expect(it.out).toBe(free >= 0);
+    // The handle can be reached as long as the stone is up.
+    if (since > 2 && gone < 0) { expect(up).toBeCloseTo(1); expect(handle.y).toBeGreaterThan(1.5); }
+  }
+  expect(it.rise(at, 1.2, { since: 27.9, gone: 2, t: 1, still: false })).toBe(0);
+  it.leave();
+  expect([it.here, scene.children.length]).toEqual([false, 0]);
+}, 60000);
 
 it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {
   LOOKS.forEach(([name], i) => {

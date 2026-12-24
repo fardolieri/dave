@@ -18,9 +18,9 @@ it('a drifter comes by every couple of minutes, each in turn, never while a wrec
     expect(derby.left ?? derby.call, `a derby at ${age}`).toBeNull();
   }
   const all = [...visits.values()];
-  // Nobody in the first minute and a half, and then two in every five, but for two in four, which are the Emperor's and the shark's.
+  // Nobody in the first minute and a half, and then two in every five, but for the shark, the Emperor and the golden rod.
   expect(all[0]!.from).toBeGreaterThan(90);
-  expect(all).toHaveLength(10);
+  expect(all.map(v => v.from)).toEqual([101, 701, 901, 1301, 1901, 2101, 2501]);
   expect(all.map(v => v.kind).slice(0, 5)).toEqual([0, 1, 2, 3, 0]);
   for (const { from, to } of all) expect(to - from).toBeCloseTo(VISIT, 0);
   expect(drifterAt(-1)).toBeNull();

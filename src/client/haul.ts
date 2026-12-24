@@ -22,6 +22,7 @@ import { answers, bow, bowedTo, emperorAt, near, stately, type Bow } from '../co
 import { enough, hear as told, holding, LEAVES, OPENS, plastered, pull as tugAt, settled as through, sharkAt, SHUTS, soreTooth, TEETH, tell as passOn, treated, TUG, type Mouth, type Treated } from '../core/haulshark';
 import { caped, holds, past, release, whacked, type Grab, type Whacks } from '../core/haulhero';
 import { ANTICS, comes, follow as trail, HOP, hostOf, shoo, type Gnome } from '../core/haulgnome';
+import { follow as recall, freed, heave as strainAt, looseAt, OPENS as STANDS, SINKS, stoneAt, TUG as HEAVE, wields, worthy, type Claim } from '../core/haulstone';
 import { AIR, BANG, burns, ends as goesOut, follow as handOn, HUSH, light, over as burnt, since as banged, sooty, stake as loadOf, ticks, toss as hurl, victim as hitBy, type Bomb } from '../core/haulbomb';
 import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } from '../core/haulball';
 import { cueAudio } from './sound';
@@ -328,13 +329,17 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   });
   const purse = el('strong', 'haul-purse');
   purse.hidden = true;
+  // The handle of the golden rod, to tug at it.
+  const grip = button('haul-grip', view ? '' : '🎣', () => {});
+  grip.setAttribute('aria-label', 'Pull the golden rod');
+  grip.hidden = true;
   // The bomb, to throw it, and what is in it so far.
   const bombe = button('haul-bomb', view ? '' : '💣', () => {});
   bombe.setAttribute('aria-label', 'Throw the bomb');
   bombe.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
-  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, grip, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -420,8 +425,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   // Mine. A salute for a boat is not worth another while one of mine is still on.
   // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it, but not to hit a beach ball, nor to pull a tooth.
-  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight() || !!bomb || lurking()) && pauses.cocoa(key, now) < 0 || inPlay(ball, age()) && ball.by === whoOf(key)
-    || lurking() && shark!.out.some(({ by }) => by === whoOf(key));
+  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight() || !!bomb || !!stone || lurking()) && pauses.cocoa(key, now) < 0 || inPlay(ball, age()) && ball.by === whoOf(key)
+    || lurking() && shark!.out.some(({ by }) => by === whoOf(key)) || !!stone && tugged(key === me ? heaved : others.get(key)?.heave);
   function fireworks(of: number, wait: number) {
     if (of === BOAT && shows.some(show => show.key === me)) return;
     celebrate(me, { at: Math.round(age() + wait), of });
@@ -499,7 +504,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25);
+    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25) && !stone && !stoneAt(age() / 1000 + 25);
   };
   // It is quicker than the hook.
   function ambush(now: number) {
@@ -633,7 +638,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, bow: emperor ? favour.bow : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, heave: stone ? heaved : undefined, rod, bow: emperor ? favour.bow : undefined,
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -839,7 +844,65 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (held) label(purse, `+${coin(held)}`);
   }
   // Whoever misses a tooth casts no line by that, nor pulls at a fish that has only just bitten.
-  const probing = (x: number, y: number) => lurking() && !towing && !(cast && performance.now() >= cast.bite + 350) && teeth.some((_, i) => { const spot = socketAt(i); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 2.2 * Math.max(22, spot.r); });
+  const probing = (x: number, y: number) => !towing && !(cast && performance.now() >= cast.bite + 350) && (nearHandle(x, y) || lurking() && teeth.some((_, i) => { const spot = socketAt(i); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 2.2 * Math.max(22, spot.r); }));
+  const nearHandle = (x: number, y: number) => { const spot = stone && !plight() && view?.grip(); return !!spot && Math.hypot(spot.x - x, spot.y - y) < 1.5 * Math.max(40, spot.r); };
+  // The stone with the golden rod (core/haulstone.ts), while it is here, my last tug at it, whose the rod is as far as anybody knows, and what
+  // was heard of it here: which stone, everybody's last tug, and the tug that got it out.
+  let stone = stoneAt(age() / 1000), heaved: number | undefined, rod: Claim | undefined, tale = { n: -1, tugs: new Map<string, number>(), out: -1 };
+  const tugged = (last: number | undefined) => last !== undefined && stoneAt(last / 1000)?.n === stone?.n;
+  const wielding = () => wields(rod, who, age());
+  // Whoever is at it has nothing else about them to tap, from their first tug until it is out or gone.
+  const straining = () => !grip.hidden && tugged(heaved);
+  function strain(byKey: boolean) {
+    // Whoever is still at it as the rod comes out casts no line by that. Nor is one tap too many on a fish that is in or gone by now for the rod.
+    mashing = performance.now() + 700;
+    const when = performance.now() >= again ? strainAt(heaved, rod, age() / 1000) : null;
+    if (!byKey) host.focus({ preventScroll: true });
+    if (when === null) return;
+    heaved = when;
+    if (worthy(when, at)) rod = recall(rod, { at: when, by: who }, at, when);
+    buzz([15, 30, 15, 30, 40]);
+    recount();
+    send();
+    haft();
+  }
+  function recount() {
+    const now = age(), here = !run && !page && !document.hidden;
+    stone = stoneAt(now / 1000);
+    rod = recall(rod, undefined, at, now);
+    for (const f of others.values()) rod = recall(rod, f.rod, at, now);
+    if (stone && tale.n !== stone.n) {
+      tale = { n: stone.n, tugs: new Map(), out: tale.out };
+      if (here && stone.since < 1) play('grind');
+    }
+    if (stone) for (const [key, last] of [[me, heaved] as const, ...[...others].map(([key, f]) => [key, f.heave] as const)]) {
+      if (last === undefined || tale.tugs.get(key) === last) continue;
+      tale.tugs.set(key, last);
+      if (here && Math.abs(now - last) < 600) play('creak', .72 + .12 * Math.random(), key === me ? .9 : .5);
+    }
+    if (!rod || freed(rod, now) < 0 || tale.out === rod.at) return;
+    // Whoever comes later has missed it.
+    tale.out = rod.at;
+    if (freed(rod, now) > 1.5) return;
+    if (here) play('legend');
+    buzz(rod.by === who ? [60, 40, 60, 40, 60, 40, 400] : [40, 40, 120]);
+    hud();
+  }
+  // It can be tugged at until it is out, and while no tap is meant for something else. Nobody sees by it whether its time has come.
+  function haft() {
+    const now = age(), open = !!stone && stone.since >= STANDS && stone.since < SINKS - HEAVE && !(rod && freed(rod, now) >= 0) && !run && !page && !fighting() && !plight() && !batting();
+    const spot = !open ? null : view ? view.grip() : { x: canvas.clientWidth / 2, y: .5 * canvas.clientHeight, r: 0 };
+    if (!spot && document.activeElement === grip) host.focus({ preventScroll: true });
+    if (grip.hidden === !!spot) {
+      grip.hidden = !spot;
+      // As it comes out the next tap of whoever was still at it goes to the water, and casts no line either.
+      if (!spot && rod && freed(rod, now) >= 0 && heaved !== undefined && Math.abs(now - heaved) < 2000) mashing = performance.now() + 700;
+    }
+    if (!spot) return;
+    grip.classList.toggle('unknown', !tugged(heaved));
+    lay(grip, spot, 4, 80);
+  }
+  grip.onclick = e => strain(!e.detail);
   // Over whoever it is, wherever the scene has them. Not while a fish is on the line or friends are hauling: then every
   // tap is the reel's.
   function pass(second: number) {
@@ -945,7 +1008,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   };
   // Not while a tap is meant for something else.
   function perch() {
-    const spot = view?.perch() ?? null, shown = !!spot && hop.down && !run && !page && gale === null && !fighting() && !plight() && !lurking() && !batting() && performance.now() >= mashing;
+    const spot = view?.perch() ?? null, shown = !!spot && hop.down && !run && !page && gale === null && !fighting() && !plight() && !lurking() && !straining() && !batting() && performance.now() >= mashing;
     if (!shown && document.activeElement === imp) host.focus({ preventScroll: true });
     if (imp.hidden === shown) imp.hidden = !shown;
     if (!shown) return;
@@ -1054,7 +1117,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const stain = (hue: number, at: number) => { coat = splat(coat, hue, Math.round(at + TOSS * 1000)); };
   const arched = () => [coat, ...[...others.values()].map(f => f.coat)].some(c => rainbow(c, age()) !== null);
   // Not while a rainbow stands, so that it stays something special, nor while a tap is meant for something else.
-  const flingable = () => run || page || gale !== null || fighting() || arched() || plight() || batting() || lurking() || performance.now() < mashing ? null : pot;
+  const flingable = () => run || page || gale !== null || fighting() || arched() || plight() || batting() || lurking() || straining() || performance.now() < mashing ? null : pot;
   function daub(key: string) {
     if (pot === null) return;
     fling = { to: whoOf(key), hue: pot, at: Math.round(age()) };
@@ -1178,6 +1241,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     others.set(key, f);
     ball = follow(ball, f.ball, age());
     gnome = trail(gnome, f.gnome, age());
+    rod = recall(rod, f.rod, at, age());
     // What came of it here, before it is forgotten.
     sizzle();
     bomb = handOn(bomb, f.bomb, age());
@@ -1330,7 +1394,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   function showCrate(now: number) {
     // An octopus comes up right behind it, and whoever still taps at that one shall not mark a fish.
-    const shown = now < until || (crate.length > 0 && effortBar.hidden && !plight() && now >= mashing);
+    const shown = now < until || (crate.length > 0 && effortBar.hidden && !plight() && !straining() && now >= mashing);
     if (!shown && crateBox.contains(document.activeElement)) host.focus({ preventScroll: true });
     if (crateBox.hidden === shown) crateBox.hidden = !shown;
     if (sold.hidden !== (now >= soldUntil)) sold.hidden = now >= soldUntil;
@@ -1685,7 +1749,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     send();
     host.focus({ preventScroll: true });
   }
-  const golden = () => (owed > 0 || favour.blest) && !cast && !towing && !guardian && !titanReady();
+  const golden = () => (owed > 0 || favour.blest || wielding()) && !cast && !towing && !guardian && !titanReady();
   function act() {
     const now = performance.now();
     const wasTowing = towing;
@@ -1707,7 +1771,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const lucky = golden();
       const prize = guardian ?? (titanReady() ? { id: titan, weight: Math.round(SPECIES[titan]![3] * (1 + atlas.route % 10 / 6)), gold: atlas.route % 10 === 9 }
         : hook(atlas.sea ? 6 + atlas.sea : fished(), s.luck + odds.luck + (atlas.sea && rig === 1 ? 6 : 0), Math.random, odds.gold));
-      if (lucky) { prize.gold = true; if (favour.blest) favour.blest = false; else owed--; }
+      if (lucky) { prize.gold = true; if (!wielding()) { if (favour.blest) favour.blest = false; else owed--; } }
       perfectPulls = 0;
       guardian = null; rounds = stake = 0; gilded = false;
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null, odds);
@@ -2366,6 +2430,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (bomb && burns(bomb, ms)) calls.push(`${patient(bomb.on)} · Bomb!`);
     else if (bomb && banged(bomb, ms) >= 0) calls.push(hitBy(bomb) ? `${patient(bomb.on)} · Boom!` : 'Boom!');
     if (shark && shark.since < 4) calls.push('Shark!');
+    if (stone && stone.since < 4) calls.push('A golden rod in a stone!');
+    if (rod && freed(rod, ms) >= 0 && freed(rod, ms) < 5) calls.push(`${patient(rod.by)} · Golden rod!`);
     if (shark) for (const { by, at, tooth, worth } of shark.out) if (worth && ms >= at + 1000 * TUG && ms - at < 3500) calls.push(`${patient(by)} · Tooth ${tooth + 1}`);
     if (shark?.end && ms >= shark.end.at && ms - shark.end.at < 4000) calls.push(shark.end.snap ? `${patient(shark.end.by)} · Snap!` : 'No more toothache!');
     if (emperor && emperor.across < .15) calls.push('The Emperor!');
@@ -2496,6 +2562,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     attend();
     operate();
     chair();
+    recount();
+    haft();
     pass(age() / 1000);
     storm();
     nestle();
@@ -2518,7 +2586,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null,
+      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null, stone, rod,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2529,6 +2597,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     rally();
     attend();
     operate();
+    recount();
     stow();
     sizzle();
     if (washed(coat, age())) coat = [];
@@ -2610,6 +2679,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // and how many teeth the scene has (null without one).
     __daveHaulShark: () => ({ here: lurking(), sore: visit?.sore ?? -1, out: shark?.out.map(({ tooth, by }) => [tooth, by === who]) ?? [], end: shark?.end && age() >= shark.end.at ? shark.end.snap ? 'snap' : 'cured' : null,
       held: shark ? share(visit!, shark, age()) : 0, paid: !!visit?.paid, plasters: [[me, bitten] as const, ...[...others].map(([key, f]) => [key, f.bitten] as const)].flatMap(([key, at]) => plastered(at, age()) ? [faceOf(key).name] : []), seen: view?.teeth().length ?? null }),
+    // The stone, if it is there: when it lets go of the rod in seconds of its visit, whose that is by now, whether it is mine to fish with, and
+    // what the scene has of it (null without one).
+    __daveHaulStone: () => {
+      const seen = view?.lore(), names = (keys: string[]) => keys.map(key => faceOf(key).name);
+      return { here: !!stone, loose: stone ? looseAt(at, stone.n) : -1, rod: rod && freed(rod, age()) >= 0 ? patient(rod.by) : null, golden: golden(),
+        seen: seen ? { ready: seen.ready, out: seen.out, on: names(seen.on), gilt: names(seen.gilt) } : null };
+    },
     // The bomb: who has it, how often it was thrown, how long its fuse still burns and since when it has gone off, in seconds, who is black
     // by their boats, and what the scene has of it (null without one). With `now` the next cast brings one.
     __daveHaulBomb: (now?: boolean) => {

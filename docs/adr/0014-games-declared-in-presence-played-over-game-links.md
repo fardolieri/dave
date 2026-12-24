@@ -178,6 +178,17 @@ that a friend's late word still counts. Until then they are at stake, and whoeve
 back. Whoever reloads the page has lost them, as friends pass their pulls back to them but nothing says whether those were paid. They
 can pull what is left. Somebody who reads the code can work out the sore tooth. They would only cheat their friends.
 
+**The golden rod (2026-12-24).** One visit in eight, taken from the drifters again, brings a stone with a golden rod stuck in it
+(`src/core/haulstone.ts`): first in the sixth minute of a game and then every twenty. Everybody tugs at it through a button laid over its
+handle, and their skipper leaps over to the stone for that. When it comes loose, seven to sixteen seconds into the visit, is worked out by every app from the
+start of the game and the number of the visit, as the shark's sore tooth is. So nobody has to count tugs, which friends would never
+agree on, and a crowd does not get it out any sooner than one alone. The first tug that began after that moment has it. A
+boat sends its skipper's last tug, for the others to see, and the tug that got the rod out as far as its app knows, whoever's that
+was. Of two the earlier one counts, and of two at the same moment the one whose name sorts first. A tug takes 0.8 s before
+anybody is told, time enough for an earlier one to come in. From then on the rod is theirs for a minute by the room's clock: each of
+their casts is golden, on top of the golden casts they are owed, which are kept for later. Nothing is stored. A friend who
+comes later, and the chosen one after a reload, hear of it from the others. An app from before it has a drifter pass at that time.
+
 **The fishnado (2026-12-23).** Now and then a twister full of fish crosses the harbour (`src/core/haulnado.ts`), at the same
 moment and with the same fish in the same places for everyone, by the Room's clock: nothing about it is sent. Everybody
 grabs their own fish out of it, so a friend's quick hands take nothing away, and what they bring are coins and nothing else.

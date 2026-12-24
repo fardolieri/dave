@@ -194,7 +194,7 @@ export const bent = (since: number, lasts: number, still = false) => {
 };
 
 // The light he stands in. It always faces whoever looks, from a little behind the sun, and turns slowly.
-function glory() {
+export function glory() {
   return new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { light: { value: 0 }, t: { value: 0 } },
     vertexShader: `varying vec2 p;

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { matte, model } from './haulkit';
 import { boat, bowOf, rod as rodOf, roofOf } from './haulboats';
-import { lampOf } from './haullamps';
+import { glowing, lampOf } from './haullamps';
 import { pacer } from './haulpace';
 import { duckBoat, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { cocoa } from './haulcocoa';
@@ -34,6 +34,8 @@ import { enough, plastered, RISES, sharkAt, TUG, type Treated } from '../core/ha
 import { caped, CATCH, ENOUGH as WHACKS, HOME, past, scene as plot } from '../core/haulhero';
 import { inPlay, lands, lookOf, where, type Ball } from '../core/haulball';
 import { HOP } from '../core/haulgnome';
+import { hew, LEAP, quarried, quarry, STANDS, TOP } from './haulstone';
+import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
 import { AIR, BANG, burns, ends, since as bangAt, sooty, ticks, victim, type Bomb } from '../core/haulbomb';
 import { whoOf } from '../core/rounds';
 import { FLIGHT as TOSS, lacks, rainbow } from '../core/haulpaint';
@@ -72,6 +74,8 @@ export type Picture = {
   // The gnome (core/haulgnome.ts): whose boat he is at and whose he comes from, how many seconds ago he left that, what he
   // is up to, and what will be next.
   gnome: { host: string; from: string; since: number; antic: number; next: number };
+  // The stone with the golden rod, if it is there, and whose the rod is by now, if it is anybody's (core/haulstone.ts).
+  stone: ReturnType<typeof stoneAt>; rod: Claim | undefined;
   // The bomb that is about, or has just gone off (core/haulbomb.ts).
   bomb: Bomb | undefined;
 };
@@ -281,6 +285,9 @@ function launch(v: Vessel, mine: boolean) {
     octopus: undefined as { model: ReturnType<typeof octopus>; hits: number; hit: number } | undefined, cape: undefined as { mesh: T.Mesh; since: number } | undefined, size: 1,
     // The eyes in the soot after a bomb (haulbomb.ts).
     soot: undefined as ReturnType<typeof charge> | undefined,
+    // How far it has leapt over to the golden rod's stone (haulstone.ts), from 0 to 1, and where it stands there, and the shine of
+    // that rod while it is theirs.
+    leapt: 0, stand: -1, gilt: undefined as ReturnType<typeof glowing> | undefined,
     // Where the gnome would be, and how big.
     berth: new T.Vector4(),
     // The plaster after the shark's bite (haulshark.ts).
@@ -382,7 +389,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   renderer.compile(choir.group, camera, scene);
   // A catch has a shader of its own, being clear of the mist. This one is never let go, so it is not built again for each.
   renderer.compile(clear(new T.Mesh(new T.PlaneGeometry(), matte(true))), camera, scene);
-  const twister = fishnado(scene, renderer), beach = beachball(scene), imp = stowaway(), bombs = powder(scene), court = procession(scene, software), chair = dentist(scene);
+  const twister = fishnado(scene, renderer), beach = beachball(scene), imp = stowaway(), bombs = powder(scene), court = procession(scene, software), chair = dentist(scene), rock = quarry(scene, pillar);
   scene.add(imp.group);
   for (const mesh of court.shaders) renderer.compile(mesh, camera, scene);
   const album = portraits(renderer);
@@ -399,6 +406,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let toy: { x: number; y: number; r: number } | null = null;
   // And where the shark's teeth are, or were.
   let teeth: { tooth: number; x: number; y: number; r: number }[] = [];
+  // And where the handle of the golden rod is while it is in the stone.
+  let grip = null as { x: number; y: number; r: number } | null;
   // And where the bomb is while somebody has it.
   let hotspot = null as { x: number; y: number; r: number } | null;
   // And where the gnome is, unless he is in the air.
@@ -407,6 +416,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let nest = null as { x: number; y: number; r: number } | null;
   // And where the chicks are that an octopus has, by the key of their boat.
   const lairs = new Map<string, { x: number; y: number }>();
+  // How far up that stone was in the last picture, from 0 to 1.
+  let loom = 0;
   let rehearsed = 0, shine = 0;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
@@ -580,6 +591,15 @@ export function harbour(canvas: HTMLCanvasElement) {
       lairs.set(v.key, { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2 });
     }
   }
+  // A bow to whoever is at `at`, `low` of the way down from 0 to 1.
+  function stoop({ group, flippers }: ReturnType<typeof penguin>, hull: T.Object3D, at: T.Vector3, low: number) {
+    if (!low) return;
+    const to = hull.worldToLocal(at.clone()).sub(group.position), { x, y, z } = group.rotation;
+    group.rotation.set(x * (1 - low), T.MathUtils.lerp(y, .5 * Math.atan2(-to.z, to.x), low), z * (1 - low) - .95 * low);
+    // One flipper across the belly, the other out behind.
+    flippers[1]!.rotation.set(-.28 * (1 - low), .42 * low, 1.4 * low);
+    flippers[0]!.rotation.set(.28 + 1.1 * low, 0, -.8 * low);
+  }
   // The Emperor, once every boat is in its place. Whoever bows to him turns half towards him, so that the bow can be seen.
   function audience(view: Picture, t: number, dt: number, w: number, h: number, scale: number, night: number) {
     const he = view.emperor;
@@ -591,14 +611,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       return [{ v, skipper, hull, at: hull.localToWorld(skipper.group.position.clone()), first: (ms - v.bow.at) / 1000, last: (ms - v.bow.last) / 1000 }];
     });
     const at = court.draw(he, { t, dt, wide, size, night, bowers, answer: view.answers === null ? -1 : (ms - view.answers) / 1000, still: reduced });
-    for (const { skipper: { group, flippers }, hull, last } of bowers) {
-      const low = bent(last, BOW, reduced), to = hull.worldToLocal(at.clone()).sub(group.position), { x, y, z } = group.rotation;
-      if (!low) continue;
-      group.rotation.set(x * (1 - low), T.MathUtils.lerp(y, .5 * Math.atan2(-to.z, to.x), low), z * (1 - low) - .95 * low);
-      // One flipper across the belly, the other out behind.
-      flippers[1]!.rotation.set(-.28 * (1 - low), .42 * low, 1.4 * low);
-      flippers[0]!.rotation.set(.28 + 1.1 * low, 0, -.8 * low);
-    }
+    for (const { skipper, hull, last } of bowers) stoop(skipper, hull, at, bent(last, BOW, reduced));
     if (view.boats.length < sea.lamps.length) {
       sea.wakes[7]!.set(at.x, at.z, 1.9 * size);
       if (night > .2) sea.lamps[7]!.set(at.x, at.z + size, 1.5 * size, night);
@@ -675,12 +688,80 @@ export function harbour(canvas: HTMLCanvasElement) {
     group.rotation.z += 6 * Math.PI * f;
     flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (1.6 + Math.sin(t * 30 + i)), 0, 0); });
   }
+  // The stone with the golden rod, once every boat is in its place: where the shark comes up at other times. Whoever tugs at it leaps over to
+  // it, and whoever gets it out holds it up there while all the others bow. After that it is on their boat.
+  function legend(view: Picture, t: number, dt: number, w: number, h: number, night: number) {
+    const { stone: it, rod } = view, ms = t * 1000, free = rod ? freed(rod, ms) : -1;
+    grip = null;
+    loom = 0;
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, left = wields(rod, whoOf(v.key), ms) && free > POSE ? GOLDEN - free : 0, { emissive } = obj.rod.mesh.material;
+      if (!left) { if (obj.gilt) { dispose(obj.gilt); obj.gilt = undefined; emissive.set(0); } continue; }
+      if (!obj.gilt) obj.hull.add(obj.gilt = glowing(1.5));
+      // It comes and goes as its time runs out.
+      const on = reduced || left > 6 ? 1 : .6 + .4 * Math.cos(t * 7);
+      emissive.setRGB(on, .55 * on, .05 * on);
+      obj.gilt.position.copy(obj.rod.tip);
+      obj.gilt.material.uniforms.light!.value = on * (reduced ? .9 : .9 + .12 * Math.sin(t * 5.3));
+    }
+    if (!it || view.tank || !quarried()) {
+      rock.leave();
+      for (const obj of fleet.values()) { obj.leapt = 0; obj.stand = -1; }
+      return;
+    }
+    const slope = Math.tan(camera.fov * Math.PI / 360), z = -2.7, wide = slope * 13.7 * w / h, size = Math.min(1.35, .44 * wide), x = Math.max(0, Math.min(1.3, wide - 1.7 * size));
+    const up = loom = rock.rise(new T.Vector3(x, 0, z), size, { since: it.since, gone: free >= 0 ? free - POSE - LEAP : it.since - SINKS, t, still: reduced });
+    const middle = new T.Vector3(x, (TOP - .03 - 2.3 * (1 - up)) * size, z);
+    let pull = 0, hand: T.Vector3 | null = null;
+    // No name across it.
+    if (up) for (const { tag } of fleet.values()) if (Math.abs(tag.position.x - x) < 1.6 * size) tag.visible = false;
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, { skipper, hull } = obj, { group, flippers } = skipper, ago = v.heave === undefined ? Infinity : t - v.heave / 1000, chosen = free >= 0 && rod!.by === whoOf(v.key);
+      const there = hull.visible && (chosen ? free < POSE : free < 0 && ago > -.5 && ago < HEAVES + .9);
+      obj.leapt = reduced ? Number(there) : T.MathUtils.clamp(obj.leapt + (there ? dt : -dt) / (1000 * LEAP), 0, 1);
+      if (!obj.leapt) {
+        obj.stand = -1;
+        if (free >= 0 && !chosen) stoop(skipper, hull, middle, bent(free - .7, 2.4, reduced));
+        continue;
+      }
+      if (obj.stand < 0) obj.stand = Math.max(0, STANDS.findIndex((_, i) => ![...fleet.values()].some(({ stand }) => stand === i)));
+      const [sx, sz] = STANDS[obj.stand]!, k = obj.leapt, tug = chosen || ago < 0 || ago > HEAVES ? 0 : Math.sin(Math.PI * ago / HEAVES), centre = chosen ? Math.min(1, reduced ? 1 : free / .3) : 0;
+      pull = Math.max(pull, tug);
+      const to = middle.clone().add(new T.Vector3(sx * size, 0, sz * size).multiplyScalar(1 - centre));
+      // Half towards the rod and half towards whoever watches. Whoever tugs leans back with all they have.
+      const way = new T.Quaternion().setFromEuler(new T.Euler(0, chosen ? -1.35 : Math.atan2(-.55, -Math.sign(sx)), .5 * tug + (reduced ? 0 : .05 * tug * Math.sin(t * 47)), 'YXZ'));
+      group.position.lerp(hull.worldToLocal(to), k);
+      group.position.y += 5.2 * k * (1 - k);
+      group.quaternion.slerp(hull.getWorldQuaternion(new T.Quaternion()).invert().multiply(way), k);
+      if (chosen) {
+        flippers[0]!.rotation.set(.9 * k, 0, 0);
+        flippers[1]!.rotation.set(-2.9 * k, 0, 0);
+        hand = group.localToWorld(new T.Vector3(.12, .98, .42));
+        // And everybody can read whose it is.
+        if (v !== view.boats[0]) { obj.tag.visible = true; obj.tag.position.set(x, middle.y + 3.4 * size, z); obj.berth.set(x, obj.tag.position.y + .42 * obj.tag.scale.y, z, obj.size); }
+      } else if (there) flippers.forEach((flipper, i) => { flipper.rotation.set(i ? .22 : -.22, 0, 1.5 * k); });
+    }
+    const handle = rock.show(size, { pull, free, lasts: POSE + .7 * LEAP, hand, up, t, still: reduced, night });
+    if (view.boats.length < sea.lamps.length) {
+      sea.wakes[7]!.set(x, z, 1.5 * size * up);
+      if (night > .2) sea.lamps[7]!.set(x, z + size, 1.4 * size, night * up);
+    }
+    const glow = glows[2];
+    if (glow && night > 0) {
+      glow.position.set(x, 3 * size, z + 2.4 * size);
+      glow.distance = 16;
+      glow.intensity = 16 * night * up * size;
+    }
+    if (up < .97 || free >= 0) return;
+    const spot = handle.clone().project(camera);
+    grip = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: .66 * size * h / (2 * slope * away(handle)) };
+  }
   // The beach ball, behind my boat and in front of the others. However wide the picture is, all of its way is in it, and at
   // its highest it is right below the controls. Whoever hits it jumps up to it.
   function juggle(view: Picture, t: number, w: number, h: number, scale: number) {
     const ball = view.ball, ms = t * 1000, { x, y, wet } = where(ball, ms), on = inPlay(ball, ms), z = -2.1, size = .56 * scale;
     toy = null;
-    if (view.tank || view.shark && !on) { beach.hide(); return; }
+    if (view.tank || (view.shark || view.stone) && !on) { beach.hide(); return; }
     const wide = Math.tan(camera.fov * Math.PI / 360) * away(new T.Vector3(0, 0, z)) * Math.min(1.5, w / h);
     const up = new T.Vector3(0, .46, .5).unproject(camera).sub(camera.position), top = camera.position.y + up.y * (z - camera.position.z) / up.z, low = .55 * size;
     const at = new T.Vector3(.88 * x * wide, low + (top - low) * y, z), since = ball ? t - ball.at / 1000 : Infinity;
@@ -848,8 +929,9 @@ export function harbour(canvas: HTMLCanvasElement) {
     const { tug } = view, jolt = reduced || view.tank ? 0 : heave(tug.since, tug.power);
     camera.position.set(quake * .17 * Math.sin(t * 61) + swell * .05 * Math.sin(t * .53),
       4.65 + quake * .13 * Math.sin(t * 47) + swell * .045 * Math.sin(t * .9), 11 - (tug.power > 1 ? .4 * Math.max(0, jolt) : 0));
-    // For fireworks it looks up a little and takes in more, so that there is a sky to see them in. And for the shark, which is big.
-    const up = reduced || view.tank ? 0 : Math.max(evening, shark ? .7 * risen(shark.since, bite ? sated : sated - 1.3) : 0);
+    // For fireworks it looks up a little and takes in more, so that there is a sky to see them in. And for the shark, which is big, and the
+    // light on the golden rod.
+    const up = reduced || view.tank ? 0 : Math.max(evening, .6 * loom, shark ? .7 * risen(shark.since, bite ? sated : sated - 1.3) : 0);
     if (camera.fov !== 42 + 8 * up) { camera.fov = 42 + 8 * up; camera.updateProjectionMatrix(); }
     camera.lookAt(0, 2.12 + .98 * up, 0);
     camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
@@ -892,7 +974,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || pack(view.gnome.antic) || pack(view.gnome.next) || stock() || rehearse() || inflate() || robe() || sharpen(); }
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || pack(view.gnome.antic) || pack(view.gnome.next) || stock() || rehearse() || inflate() || robe() || sharpen() || hew(); }
     // And they dance for a shark that has no toothache any more.
     const healed = !!shark?.end && !bite && sated >= 0 && sated < 3;
     view.boats.forEach((v, i) => {
@@ -1179,6 +1261,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     rescue(view, t, now, w, h);
     audience(view, t, dt, w, h, scale, night);
     surgery(view, t, w, h, night);
+    legend(view, t, dt, w, h, night);
     stow(view, t, w, h);
     hotPotato(view, t, w, h);
     paint(view, t, w, h);
@@ -1294,6 +1377,11 @@ export function harbour(canvas: HTMLCanvasElement) {
   function toys() {
     return beach.shown;
   }
+  // Whether the scene has the stone's parts, whether the rod is out of it (null without the stone), who is on it, and whose rod is golden.
+  function lore() {
+    const whose = (is: (o: ReturnType<typeof launch>) => boolean) => [...fleet].flatMap(([key, o]) => o.group.visible && is(o) ? [key] : []);
+    return { ready: quarried(), out: rock.here ? rock.out : null, on: whose(o => o.leapt === 1), gilt: whose(o => !!o.gilt) };
+  }
   // Whether the scene has a bomb or its bang, and whose skippers are black.
   function soot() {
     return { ready: stocked(), bomb: bombs.here, black: [...fleet].flatMap(([key, o]) => o.group.visible && o.soot ? [key] : []) };
@@ -1312,5 +1400,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

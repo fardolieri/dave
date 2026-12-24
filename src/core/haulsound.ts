@@ -9,6 +9,7 @@ const lengths = {
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
   bonk: .34, tick: .16, toss: .5, kaboom: 3, hero: 2.3, fanfare: 4.4, blessing: 2.4,
+  grind: 1.9, legend: 4.2,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
   boing: .42, plop: .7, giggle: .8,
   note: .9, doo: .62, tuba: .5, shaker: .12,
@@ -213,6 +214,23 @@ export function makeHaulSound(sound: HaulSound) {
       rush(.03, .8, .55, .05, .32, .06, -.1);
       rush(.12, 2.4, .11, .012, .85, .08, .15);
       for (let i = 0; i < 9; i++) drop(1.1 + .13 * i + .04 * noise(), 420 + 90 * (i * 5 % 7), .05, .6 * noise());
+      break;
+    case 'grind':
+      // A rock comes up from the bottom of the sea, and the water runs off it.
+      for (let i = 0; i < 26; i++) { const f = i / 26, loud = Math.sin(Math.PI * Math.min(1, f + .2)); rush(1.5 * f, .13, .2 + .06 * noise(), .05, .42 * loud, .12, .4 * noise()); ring(1.5 * f, 74 + 9 * noise(), .16, .06 * loud, 0, 58); }
+      rush(.9, .95, .6, .08, .13, .3, .2);
+      for (let i = 0; i < 7; i++) drop(1.1 + .1 * i, 520 + 110 * (i * 3 % 5), .03, .5 * noise());
+      break;
+    case 'legend':
+      // Metal out of stone, a run up to where it can go no higher, and there the light: a chord that will not end, with bells all over it.
+      rush(0, .5, .98, .7, .2, .5);
+      [2637, 3520, 4186].forEach((hz, i) => ring(.12 + .03 * i, hz, .8, .03, i - 1));
+      [392, 440, 493.88, 523.25, 587.33, 659.25].forEach((hz, i) => bugle(.42 + .085 * i, hz, .09, .034, i % 2 ? .15 : -.15));
+      ([[.98, .12, [523.25, 659.25, 783.99]], [1.14, .12, [587.33, 739.99, 880]], [1.3, 2.1, [659.25, 783.99, 1046.5, 1318.51]]] as const).forEach(([at, long, chord]) =>
+        chord.forEach((hz, i) => bugle(at, hz, long, .084 / chord.length, .5 * (i / (chord.length - 1)) - .25)));
+      [1, .6, .4].forEach((part, i) => ring(1.3, 65.41 * (i + 1), 2.2, .08 * part));
+      rush(1.3, 2.2, .9, .5, .07, .01);
+      for (let i = 0; i < 16; i++) bell(1.42 + .11 * i, 1046.5 * 2 ** ([0, 7, 12, 16, 19, 24, 16, 12][i % 8]! / 12), .02 * (1 - i / 20));
       break;
     case 'lurk':
       // Something is under the boat: two low strings, turn about, ever faster and louder. Then the water breaks.

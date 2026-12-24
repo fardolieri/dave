@@ -14,20 +14,23 @@ export const DRIFTERS = [
   { name: 'Frog in a paper boat', icon: '🐸', gift: 'Paper hat' },
 ] as const;
 
+const TURNS = ['shark', 'drifter', 'stone', 'emperor', 'shark', 'drifter', 'drifter', 'emperor'] as const;
 // Whether somebody is passing at `age` (the room's seconds): which visit it is and how far across they are, from 0 to 1.
-// Two in four are no drifters: the Emperor (haulemperor.ts) and the shark (haulshark.ts).
+// Five in eight are no drifters: the shark (haulshark.ts) and the Emperor (haulemperor.ts) every ten minutes, and the golden rod in
+// the stone (haulstone.ts) every twenty.
 export function visitAt(age: number) {
   if (age < 0) return null;
   const into = age % ROUND, i = STARTS.findIndex(at => into >= at && into < at + VISIT);
   const n = Math.floor(age / ROUND) * STARTS.length + i;
-  return i < 0 || n === 0 ? null : { n, across: (into - STARTS[i]!) / VISIT, who: (['shark', 'drifter', 'drifter', 'emperor'] as const)[n % 4]! };
+  return i < 0 || n === 0 ? null : { n, across: (into - STARTS[i]!) / VISIT, who: TURNS[n % 8]! };
 }
 // And who, if it is a drifter.
 export function drifterAt(age: number) {
   const visit = visitAt(age);
   if (visit?.who !== 'drifter') return null;
   const { n, across } = visit;
-  return { n, kind: (n - 1 - 2 * Math.floor(n / 4)) % DRIFTERS.length, across };
+  const before = TURNS.slice(0, n % 8).filter(who => who === 'drifter').length;
+  return { n, kind: (3 * Math.floor(n / 8) + before) % DRIFTERS.length, across };
 }
 
 // Who comes by next, or is here already.
