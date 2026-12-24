@@ -8,7 +8,7 @@ const lengths = {
   twister: 3.4, snatch: .26, moo: 1.3,
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
-  bonk: .34, hero: 2.3, fanfare: 4.4, blessing: 2.4,
+  bonk: .34, tick: .16, toss: .5, kaboom: 3, hero: 2.3, fanfare: 4.4, blessing: 2.4,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
   boing: .42, plop: .7, giggle: .8,
   note: .9, doo: .62, tuba: .5, shaker: .12,
@@ -192,6 +192,27 @@ export function makeHaulSound(sound: HaulSound) {
       ring(0, 330, .16, .2, 0, 105);
       ring(.012, 190, .3, .11, .1, 235);
       ring(.02, 1240, .07, .05, -.1);
+      break;
+    case 'tick':
+      // A clock that has had too much coffee, and the hiss of the fuse behind it.
+      ring(0, 1560, .05, .17, 0, 1180);
+      ring(.004, 3100, .025, .07, .1);
+      rush(0, .15, .95, .8, .1, .1, .2);
+      break;
+    case 'toss':
+      // Off with it, through the air, and into somebody's flippers.
+      rush(0, .3, .2, .75, .4, .5);
+      ring(.02, 300, .3, .09, 0, 760);
+      ring(.36, 170, .12, .14, .1, 90);
+      break;
+    case 'kaboom':
+      // The bang, what it does to the harbour, and all that comes down again.
+      rush(0, .09, .95, .5, .24, .03);
+      ring(0, 96, .9, .18, 0, 26);
+      ring(.005, 210, .2, .06, 0, 60);
+      rush(.03, .8, .55, .05, .32, .06, -.1);
+      rush(.12, 2.4, .11, .012, .85, .08, .15);
+      for (let i = 0; i < 9; i++) drop(1.1 + .13 * i + .04 * noise(), 420 + 90 * (i * 5 % 7), .05, .6 * noise());
       break;
     case 'lurk':
       // Something is under the boat: two low strings, turn about, ever faster and louder. Then the water breaks.

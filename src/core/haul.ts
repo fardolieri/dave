@@ -12,6 +12,7 @@ import { isTeeth, type Teeth } from './haulshark';
 import { isCape, isGrab, isWhacks, type Grab, type Whacks } from './haulhero';
 import { isBall, type Ball } from './haulball';
 import { isGnome, type Gnome } from './haulgnome';
+import { isBomb, type Bomb } from './haulbomb';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -399,6 +400,8 @@ export type BoatFrame = {
   grab?: Grab; whacks?: Whacks; hero?: number;
   // The beach ball as its app knows it (core/haulball.ts), and the gnome (core/haulgnome.ts).
   ball?: Ball; gnome?: Gnome;
+  // The bomb that is about, as its app knows it, and when one last went off in its skipper's face, in the room's ms (core/haulbomb.ts).
+  bomb?: Bomb; soot?: number;
   // Its skipper's bow to the Emperor, while he is there (core/haulemperor.ts).
   bow?: Bow;
   // The teeth that were pulled, as far as its skipper knows, while the shark is there, and when it last bit them, in the room's ms (core/haulshark.ts).
@@ -461,6 +464,8 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!isCape(f.hero)) delete f.hero;
   if (!isBall(f.ball)) delete f.ball;
   if (!isGnome(f.gnome)) delete f.gnome;
+  if (!isBomb(f.bomb)) delete f.bomb;
+  if (!between(f.soot, 0, Number.MAX_SAFE_INTEGER)) delete f.soot;
   if (!isBow(f.bow)) delete f.bow;
   if (!isTeeth(f.teeth)) delete f.teeth;
   if (!between(f.bitten, 0, Number.MAX_SAFE_INTEGER)) delete f.bitten;

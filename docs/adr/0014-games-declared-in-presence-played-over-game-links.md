@@ -221,7 +221,7 @@ clock, softer than a cue since friends may be talking, and leaves them out under
 downloaded: the voices are two short samples made like the other sounds, played faster or slower. It earns nothing, and
 nothing of it is kept.
 
-**The rescue (2026-12-24).** Every four or five minutes a cast brings no fish but an octopus, which grabs the chick of whoever
+**The rescue (2026-12-24).** Every four or five minutes (since the bomb, below, turn about with that) a cast brings no fish but an octopus, which grabs the chick of whoever
 cast (`src/core/haulhero.ts`). While it holds on, sixteen seconds at most, the button and every tap of whoever has no line out
 are whacks, as they are grabs in a fishnado. Everybody sends their own number of whacks for that chick, so a frame that is lost or
 heard twice changes nothing, and the boat whose chick it is adds them up. At ten it says when the octopus lets go, a quarter of
@@ -249,6 +249,19 @@ somebody taps him, or once whoever had him has left, it is the first of those th
 each app alone and is never sent. It changes only while nobody looks (a fish on the line, a page, a dive, a hidden tab) and as he
 comes down from a flight (with motion reduced there is none, and he is there at once), so friends see him do different things and have that to argue about. What comes next is built ahead,
 part by part, and until it is he stays as he is. He earns nothing and nothing is kept. Without a scene he is not there.
+
+**The bomb (2026-12-24).** Every two or three minutes a cast now brings no fish but, turn about, an octopus or a bomb with its fuse
+lit (`src/core/haulbomb.ts`), so each comes about as often as the octopus did. It is hot potato: whoever has the bomb throws it to
+somebody who is not diving, and only straight back if there are two of them. The fuse burns for eight to fifteen seconds. Every app
+works that out from the moment it was lit, so all bombs go off everywhere at once, and nothing on the screen says how long is left;
+it ticks faster by how long it has burnt. The bomb is passed on like the ball: of two the one lit first is followed, and of that
+the latest throw. When the fuse is out nothing happens for half a second, so that a throw at the last moment has reached everybody
+before it goes off. Then everybody but whoever has it is paid three to fifteen common fish of their own water, by how long it
+burnt, and that one is black for three minutes, which they send as the moment it began. They lose nothing. With nobody to
+throw it to it goes overboard and off, and pays for as long as it was held: whoever holds it too long has the soot and no fish.
+It comes when an octopus could, a skipper with an egg included, and no choir, octopus or cocoa comes meanwhile. A press
+of the button when the fuse is already out does nothing, rather than cast a line. While a fish
+fights only a tap on the bomb itself throws it. Nothing is kept but the coins.
 
 **Lamps and mist (2026-12-24).** The harbour's day of 260 s already said when it is night (`sunAt`). From dusk to sunrise, and in
 a storm, every boat now has its lamp lit and light behind its windows (`src/client/haullamps.ts`: whatever is glass in the boat's

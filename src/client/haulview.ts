@@ -23,6 +23,7 @@ import { dentist, piece, risen, sharpen } from './haulshark';
 import { cape, flight, octopus, rehearse, toss as thrown } from './haulhero';
 import { beachball, inflate } from './haulball';
 import { pack, packed, stowaway } from './haulgnome';
+import { arc, blacken, charge, powder, stock, stocked } from './haulbomb';
 import { portraits } from './haulportrait';
 import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdown, SHOW_MS, skylight, sunAt, sweep, type BoatFrame, type Lift } from '../core/haul';
 import { TITANS } from '../core/haulatlas';
@@ -33,6 +34,7 @@ import { enough, plastered, RISES, sharkAt, TUG, type Treated } from '../core/ha
 import { caped, CATCH, ENOUGH as WHACKS, HOME, past, scene as plot } from '../core/haulhero';
 import { inPlay, lands, lookOf, where, type Ball } from '../core/haulball';
 import { HOP } from '../core/haulgnome';
+import { AIR, BANG, burns, ends, since as bangAt, sooty, ticks, victim, type Bomb } from '../core/haulbomb';
 import { whoOf } from '../core/rounds';
 import { FLIGHT as TOSS, lacks, rainbow } from '../core/haulpaint';
 import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
@@ -70,6 +72,8 @@ export type Picture = {
   // The gnome (core/haulgnome.ts): whose boat he is at and whose he comes from, how many seconds ago he left that, what he
   // is up to, and what will be next.
   gnome: { host: string; from: string; since: number; antic: number; next: number };
+  // The bomb that is about, or has just gone off (core/haulbomb.ts).
+  bomb: Bomb | undefined;
 };
 
 function dispose(root: T.Object3D) {
@@ -275,6 +279,8 @@ function launch(v: Vessel, mine: boolean) {
     chick: undefined as { model: ReturnType<typeof chick>; rope: T.Line; fed: number; ate: number } | undefined,
     // The octopus that has it (haulhero.ts), how many whacks that has had and when the last was, and a helper's cape.
     octopus: undefined as { model: ReturnType<typeof octopus>; hits: number; hit: number } | undefined, cape: undefined as { mesh: T.Mesh; since: number } | undefined, size: 1,
+    // The eyes in the soot after a bomb (haulbomb.ts).
+    soot: undefined as ReturnType<typeof charge> | undefined,
     // Where the gnome would be, and how big.
     berth: new T.Vector4(),
     // The plaster after the shark's bite (haulshark.ts).
@@ -376,7 +382,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   renderer.compile(choir.group, camera, scene);
   // A catch has a shader of its own, being clear of the mist. This one is never let go, so it is not built again for each.
   renderer.compile(clear(new T.Mesh(new T.PlaneGeometry(), matte(true))), camera, scene);
-  const twister = fishnado(scene, renderer), beach = beachball(scene), imp = stowaway(), court = procession(scene, software), chair = dentist(scene);
+  const twister = fishnado(scene, renderer), beach = beachball(scene), imp = stowaway(), bombs = powder(scene), court = procession(scene, software), chair = dentist(scene);
   scene.add(imp.group);
   for (const mesh of court.shaders) renderer.compile(mesh, camera, scene);
   const album = portraits(renderer);
@@ -393,6 +399,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   let toy: { x: number; y: number; r: number } | null = null;
   // And where the shark's teeth are, or were.
   let teeth: { tooth: number; x: number; y: number; r: number }[] = [];
+  // And where the bomb is while somebody has it.
+  let hotspot = null as { x: number; y: number; r: number } | null;
   // And where the gnome is, unless he is in the air.
   let perch = null as { x: number; y: number; r: number } | null;
   // And where my chick is.
@@ -685,6 +693,47 @@ export function harbour(canvas: HTMLCanvasElement) {
     group.position.y += .42 * jump;
     flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -2.7 : 2.7) * jump, 0, 0); });
   }
+  // The bomb, once every boat is in its place: over the head of whoever has it, or on its way there. Where it goes off the
+  // skipper goes up with it, and they are black for a while.
+  function hotPotato(view: Picture, t: number, w: number, h: number) {
+    const { bomb } = view, ms = t * 1000;
+    hotspot = null;
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, black = sooty(v.soot, ms);
+      if (!black && !obj.soot) continue;
+      if (!obj.soot) obj.skipper.group.add(obj.soot = charge('soot'));
+      obj.soot.visible = black > .5;
+      blacken(obj.skipper.group, black, obj.soot);
+      if (!black) { obj.soot.removeFromParent(); obj.soot.material.dispose(); obj.soot = undefined; }
+    }
+    if (!bomb || view.tank || !stocked()) { bombs.leave(); return; }
+    const boatOf = (who: string) => { const v = view.boats.find(({ key }) => whoOf(key) === who), obj = v && fleet.get(v.key); return obj?.hull.visible ? obj : undefined; };
+    const over = (obj: ReturnType<typeof launch>) => obj.skipper.group.localToWorld(new T.Vector3(0, obj.skipper.top + obj.high + .5, 0));
+    const has = victim(bomb), first = fleet.get(view.boats[0]!.key)!, thrower = boatOf(bomb.by), taker = has ? boatOf(has) : undefined, size = (taker ?? thrower ?? first).size;
+    // Beside a boat, for one that comes out of the water or goes back into it, and in the middle for whoever has left.
+    const beside = (obj: ReturnType<typeof launch> | undefined) => obj ? new T.Vector3(obj.hull.position.x + 1.9 * obj.size, -.1, obj.hull.position.z + 1.7 * obj.size) : new T.Vector3(0, .3, -1.6);
+    const from = bomb.n && thrower ? over(thrower) : beside(thrower), to = taker ? over(taker) : beside(has ? undefined : thrower);
+    const s = bangAt(bomb, ms), f = reduced ? 1 : T.MathUtils.clamp((ms - bomb.at) / 1000 / AIR, 0, 1), at = arc(from, to, f, 1.5 * size);
+    if (s >= 0) {
+      bombs.blow(at, size, s, { wet: !has, lasts: BANG, still: reduced, facing: camera.quaternion });
+      if (!taker || reduced || s > 1.7) return;
+      // Up and head over heels, and the boat hops.
+      const up = s / 1.7, { group, flippers } = taker.skipper;
+      taker.hull.position.y += .9 * taker.size * Math.max(0, Math.sin(Math.PI * Math.min(1, s / .8)));
+      taker.hull.rotation.z += .35 * Math.sin(s * 9) * Math.exp(-3 * s);
+      group.position.y += 4 * up * (1 - up) * 2.9;
+      group.rotation.z += 6 * Math.PI * up;
+      flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (1.6 + Math.sin(t * 30 + i)), 0, 0); });
+      return;
+    }
+    const count = (ms - bomb.lit) / 1000, rate = 1.5 + .2 * count, beat = count * rate - ticks(bomb, ms);
+    bombs.hold(at, .92 * size, { beat: T.MathUtils.clamp(beat, 0, 1), red: Math.min(1, count / 9), out: !burns(bomb, ms), spin: f < 1 ? (to.x < from.x ? 1 : -1) * 2 * Math.PI * f : 0, t, still: reduced });
+    if (f < 1 || !taker) return;
+    // Both flippers up, and it is held as far away as they go.
+    taker.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (2.75 + (reduced ? 0 : .12 * Math.sin(t * 27 + i))), 0, 0); });
+    const spot = at.clone().project(camera);
+    hotspot = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: .62 * size * h / (2 * Math.tan(camera.fov * Math.PI / 360) * away(at)) };
+  }
   // The gnome on his raft, once every boat is in its place: in the water in front of mine, and on top of a friend's name, as my
   // boat hides much of what is in the water by theirs. He goes from one to another head over heels.
   function stow(view: Picture, t: number, w: number, h: number) {
@@ -789,8 +838,8 @@ export function harbour(canvas: HTMLCanvasElement) {
     const { strike, flash } = light(fights, view.boats.map(v => v.challenge?.bite ?? 0), now / 1000, reduced || view.tank || evening > 0);
     const blow = view.nado !== null && view.nado >= 0 && view.nado < BLOWS && !view.tank ? eye(view.nado).strength : 0;
     // The shark, if it is here, for how long it has had enough, and whether by then it had bitten.
-    const { shark } = view, sated = shark ? enough(shark, t * 1000) : -1, bite = !!shark?.end?.snap, quake = reduced || view.tank ? 0
-      : Math.max(bite && sated >= 0 && sated < .6 ? .9 * (1 - sated / .6) : 0, .2 * blow, .35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
+    const { shark } = view, sated = shark ? enough(shark, t * 1000) : -1, bite = !!shark?.end?.snap, boom = view.bomb ? bangAt(view.bomb, t * 1000) : -1, quake = reduced || view.tank ? 0
+      : Math.max(boom >= 0 && boom < .7 ? .95 * (1 - boom / .7) : 0, bite && sated >= 0 && sated < .6 ? .9 * (1 - sated / .6) : 0, .2 * blow, .35 * flash * (strike ? .45 : 1), ...fights.map((f, i) => f ? f.thud * (i ? .45 : 1) : 0));
     const rough = view.storm || dark > 0 || blow > 0;
     weather = { dark, bolts: fights.reduce((n, f) => n + (f?.bolts ?? 0), 0) };
     // The deck is never quite still under whoever watches: the horizon rides the swell, more in rough weather.
@@ -843,7 +892,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || pack(view.gnome.antic) || pack(view.gnome.next) || rehearse() || inflate() || robe() || sharpen(); }
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || pack(view.gnome.antic) || pack(view.gnome.next) || stock() || rehearse() || inflate() || robe() || sharpen(); }
     // And they dance for a shark that has no toothache any more.
     const healed = !!shark?.end && !bite && sated >= 0 && sated < 3;
     view.boats.forEach((v, i) => {
@@ -878,8 +927,8 @@ export function harbour(canvas: HTMLCanvasElement) {
         hull.position.y += size * .32 * blow * Math.abs(Math.sin(t * 3.3 + i));
         hull.rotation.z += .2 * blow * Math.sin(t * 5.1 + i);
       }
-      // Not whoever is flying a chick home: they would not be seen.
-      const call = !v.cast && !v.pulling && !v.dive && !view.boats.some(({ grab }) => grab?.by === whoOf(v.key) && !past(grab, t * 1000)) && duckTime(t * 1000, v, view.boats);
+      // Not whoever is flying a chick home, nor with a bomb about: they would not be seen.
+      const call = !view.bomb && !v.cast && !v.pulling && !v.dive && !view.boats.some(({ grab }) => grab?.by === whoOf(v.key) && !past(grab, t * 1000)) && duckTime(t * 1000, v, view.boats);
       hull.visible = !call;
       if (obj.duck) obj.duck.group.visible = !!call;
       if (call) {
@@ -957,7 +1006,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.crown.mesh.rotation.y = reduced ? .4 : t * .9 + 9 * fall;
         obj.crown.mesh.scale.setScalar(1.35);
       }
-      const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (call ? 0 : size * ((obj.crown ? .5 : 0) + obj.high));
+      const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (call ? 0 : size * ((obj.crown ? .5 : 0) + obj.high + (view.bomb?.on === whoOf(v.key) && boom < 0 ? .95 : 0)));
       tag.visible = !mine && (view.prize < 0 || !!lift);
       // A run is worth showing off from its third catch.
       const run = !mine && (v.run ?? 0) >= 3 ? v.run! : 0;
@@ -1131,6 +1180,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     audience(view, t, dt, w, h, scale, night);
     surgery(view, t, w, h, night);
     stow(view, t, w, h);
+    hotPotato(view, t, w, h);
     paint(view, t, w, h);
     if (view.below !== null && !fights.some(Boolean)) {
       const f = view.below / PASSAGE, size = 4.2 * Math.max(.7, narrow);
@@ -1244,6 +1294,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   function toys() {
     return beach.shown;
   }
+  // Whether the scene has a bomb or its bang, and whose skippers are black.
+  function soot() {
+    return { ready: stocked(), bomb: bombs.here, black: [...fleet].flatMap(([key, o]) => o.group.visible && o.soot ? [key] : []) };
+  }
   // What the gnome is up to, a place in ANTICS (core/haulgnome.ts), or null.
   function antics() {
     return imp.antic;
@@ -1258,5 +1312,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

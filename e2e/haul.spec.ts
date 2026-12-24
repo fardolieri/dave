@@ -2523,3 +2523,127 @@ test('HAUL: friends have the gnome by the same boat but each see him do somethin
   expect((await gnome(a)).antic).toBe(next);
   await Promise.all([shot(a, 'gnome-moved'), shot(b, 'gnome-moved-phone')]);
 });
+
+type Fuse = { on: string | null; n: number; left: number; off: number | null; black: string[]; seen: { ready: boolean; bomb: 'bomb' | 'bang' | null; black: string[] } | null };
+// The bomb as this friend's app has it. With `now` their next cast brings one.
+const bomb = (f: Friend, now?: boolean) => f.page.evaluate(now => (window as unknown as { __daveHaulBomb: (now?: boolean) => Fuse }).__daveHaulBomb(now), now);
+const AWAY = .65, PAUSE = .55;
+
+test('HAUL: alone a bomb is thrown overboard, the later the better, but whoever waits too long is black with soot', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  let now = 1300;
+  await clock(a, now);
+  await expect.poll(async () => (await bomb(a)).seen?.ready ?? true, { timeout: 60000 }).toBe(true);
+  const says = (text: string) => expect(tile(a).getByRole('status').filter({ hasText: text })).toHaveCount(1);
+  const stake = async () => Number((await tile(a).locator('.haul-pot').textContent())!.replace(/\D/g, ''));
+  await bomb(a, true);
+  await button(a, 'Cast').tap();
+  await says('You · Bomb!');
+  const early = await stake();
+  // It is still on its way up, so a second tap neither throws it nor casts a line.
+  await button(a, 'Throw!').tap();
+  expect(await bomb(a)).toMatchObject({ on: 'You', n: 0 });
+  await clock(a, now += 5);
+  await expect.poll(stake).toBeGreaterThan(early);
+  await expect(button(a, 'Throw the bomb')).toBeVisible();
+  await shot(a, 'bomb');
+  const { coins } = await saved(a);
+  await button(a, 'Throw the bomb').tap();
+  await expect(tile(a).locator('.haul-bomb')).toBeHidden();
+  expect((await saved(a)).coins).toBe(coins);
+  await clock(a, now += AWAY + PAUSE + .4);
+  await says('Boom!');
+  await shot(a, 'bomb-overboard');
+  const { coins: paid } = await saved(a);
+  expect(paid).toBeGreaterThan(coins + early);
+  await clock(a, now += 4);
+  await expect.poll(() => bomb(a)).toMatchObject({ on: null, black: [] });
+  // The next one is held for too long.
+  await bomb(a, true);
+  await press(a);
+  await says('You · Bomb!');
+  const { left } = await bomb(a);
+  await clock(a, now += left + .2);
+  await expect(tile(a).locator('.haul-bomb')).toBeHidden();
+  // Too late to throw it, and that casts no line.
+  await button(a, 'Cast').tap();
+  expect(await tile(a).locator('.haul-action').textContent()).toBe('Cast');
+  expect((await bomb(a)).black).toEqual([]);
+  await clock(a, now += PAUSE);
+  await says('You · Boom!');
+  await shot(a, 'bomb-bang');
+  await clock(a, now += 4);
+  await expect.poll(() => bomb(a)).toMatchObject({ on: null, black: ['Alice'] });
+  if ((await bomb(a)).seen) await expect.poll(async () => (await bomb(a)).seen!.black).toEqual(['Alice']);
+  await expect(button(a, 'Cast')).toBeVisible();
+  await shot(a, 'bomb-soot');
+  expect((await saved(a)).coins).toBe(paid);
+});
+
+test('HAUL: friends throw a bomb to each other, and when it goes off one of them is black and the other has the fish', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  let now = 1300;
+  const both = async (seconds: number) => { for (const f of [a, b]) await clock(f, seconds); };
+  for (const f of [a, b]) await tide(f, 10000);
+  await both(now);
+  for (const f of [a, b]) await expect.poll(async () => (await bomb(f)).seen?.ready ?? true, { timeout: 60000 }).toBe(true);
+  const before = await Promise.all([a, b].map(async f => (await saved(f)).coins));
+  // Bob has a line out meanwhile.
+  await press(b);
+  await b.page.evaluate(() => (window as unknown as { __daveHaulBite: (ms: number) => void }).__daveHaulBite(600000));
+  await bomb(a, true);
+  await button(a, 'Cast').click();
+  await expect.poll(() => bomb(b)).toMatchObject({ on: 'Alice', n: 0 });
+  await expect(button(b, 'Casting…')).toBeVisible();
+  await both(now += AWAY);
+  await expect(button(a, 'Throw the bomb')).toBeVisible();
+  await button(a, 'Throw the bomb').click();
+  await expect.poll(() => bomb(b)).toMatchObject({ on: 'You', n: 1 });
+  await expect(tile(a).locator('.haul-bomb')).toBeHidden();
+  await both(now += AWAY);
+  await expect(button(b, 'Throw the bomb')).toBeVisible();
+  await Promise.all([shot(a, 'bomb-friend'), shot(b, 'bomb-friend-phone')]);
+  // The big button does it as well, even if his fish has just bitten, and with it the space bar.
+  await expect(button(b, 'Throw!')).toBeVisible();
+  await b.page.evaluate(() => {
+    const w = window as unknown as { __daveHaulBite: (ms: number) => void; __daveHaulFight: (ms?: number) => void };
+    w.__daveHaulBite(0);
+    document.querySelector<HTMLButtonElement>('.haul-action')!.click();
+    // That one is not for him.
+    w.__daveHaulFight(600000);
+  });
+  await expect.poll(() => bomb(a)).toMatchObject({ on: 'You', n: 2 });
+  await expect(button(b, 'Cast')).toBeVisible();
+  await b.page.evaluate(() => (window as unknown as { __daveHaulFight: (ms?: number) => void }).__daveHaulFight());
+  await both(now += AWAY);
+  await a.page.keyboard.press('Space');
+  await expect.poll(() => bomb(b)).toMatchObject({ on: 'You', n: 3 });
+  const { left } = await bomb(b);
+  await both(now += left + PAUSE + .25);
+  for (const [f, who] of [[a, 'Bob'], [b, 'You']] as const) await expect(tile(f).getByRole('status').filter({ hasText: `${who} · Boom!` })).toHaveCount(1);
+  await Promise.all([shot(a, 'bomb-friend-bang'), shot(b, 'bomb-friend-bang-phone')]);
+  await both(now += 5);
+  for (const f of [a, b]) await expect.poll(() => bomb(f)).toMatchObject({ on: null, black: ['Bob'] });
+  const after = await Promise.all([a, b].map(async f => (await saved(f)).coins));
+  expect(after[0]).toBeGreaterThan(before[0]!);
+  expect(after[1]).toBe(before[1]);
+  if ((await bomb(a)).seen) await expect.poll(async () => (await bomb(a)).seen!.black).toEqual(['Bob']);
+  await Promise.all([shot(a, 'bomb-friend-soot'), shot(b, 'bomb-friend-soot-phone')]);
+});

@@ -14,6 +14,7 @@ import { dentist, piece, sharpen, socket } from '../src/client/haulshark';
 import { inflate, look } from '../src/client/haulball';
 import { pack, packed, part as doll, stowaway } from '../src/client/haulgnome';
 import { ANTICS } from '../src/core/haulgnome';
+import { arc, blacken, charge, powder, stock, stocked } from '../src/client/haulbomb';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
@@ -202,6 +203,43 @@ it('the gnome can be drawn at everything he gets up to, and never has more about
     expect(box.max.y, ANTICS[antic]).toBeGreaterThan(.6);
   }
 }, 60000);
+
+it('the bomb can be drawn, and so can its bang, which leaves nothing behind', () => {
+  expect(stocked()).toBe(false);
+  check('bomb', charge('bomb'), 2000, 1.4);
+  check('star', charge('star'), 600, 3);
+  check('puff', charge('puff'), 400, 2.1);
+  // The smaller ones.
+  for (const name of ['spark', 'sprat', 'perch', 'dab', 'soot'] as const) check(name, charge(name), 700, 1.2, .3);
+  expect(stock()).toBe(false);
+  expect(stocked()).toBe(true);
+  const scene = new T.Scene(), it = powder(scene), at = new T.Vector3(0, 2, 0), facing = new T.Quaternion();
+  const meshes = () => { let n = 0; scene.traverse(o => { if (o instanceof T.Mesh) n++; }); return n; };
+  const held = { beat: .1, red: 1, out: false, spin: 0, t: 1, still: false };
+  it.hold(at, 1, held);
+  expect([it.here, meshes()]).toEqual(['bomb', 2]);
+  for (let s = 0; s < 3.2; s += .1) for (const still of [false, true]) for (const wet of [false, true]) it.blow(at, 1, s, { wet, still, lasts: 3.2, facing });
+  expect(it.here).toBe('bang');
+  scene.traverse(o => { if (o instanceof T.Mesh && o.visible) expect([o.position.x, o.position.y, o.position.z, o.scale.x].every(Number.isFinite)).toBe(true); });
+  // The next one, right after it.
+  it.hold(at, 1, held);
+  expect([it.here, meshes()]).toEqual(['bomb', 2]);
+  it.leave();
+  expect([it.here, meshes()]).toEqual([null, 0]);
+  const [from, to] = [new T.Vector3(0, 1, 0), new T.Vector3(4, 3, 0)];
+  expect([0, .5, 1].map(f => arc(from, to, f, 2).y)).toEqual([1, 4, 3]);
+}, 60000);
+
+it('whoever the bomb went off on is black all over but for the eyes, and clean again after', () => {
+  const { group } = penguin(2, 0x35b8ff), eyes = charge('soot');
+  group.add(eyes);
+  const light = () => group.children.map(o => ((o as T.Mesh).material as T.MeshLambertMaterial).color.r);
+  blacken(group, 1, eyes);
+  expect(Math.max(...light().slice(0, -1))).toBeLessThan(.05);
+  expect(light().at(-1)).toBe(1);
+  blacken(group, 0, eyes);
+  expect(light()).toEqual(light().map(() => 1));
+});
 
 it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {
   LOOKS.forEach(([name], i) => {

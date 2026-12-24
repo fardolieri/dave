@@ -22,6 +22,7 @@ import { answers, bow, bowedTo, emperorAt, near, stately, type Bow } from '../co
 import { enough, hear as told, holding, LEAVES, OPENS, plastered, pull as tugAt, settled as through, sharkAt, SHUTS, soreTooth, TEETH, tell as passOn, treated, TUG, type Mouth, type Treated } from '../core/haulshark';
 import { caped, holds, past, release, whacked, type Grab, type Whacks } from '../core/haulhero';
 import { ANTICS, comes, follow as trail, HOP, hostOf, shoo, type Gnome } from '../core/haulgnome';
+import { AIR, BANG, burns, ends as goesOut, follow as handOn, HUSH, light, over as burnt, since as banged, sooty, stake as loadOf, ticks, toss as hurl, victim as hitBy, type Bomb } from '../core/haulbomb';
 import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } from '../core/haulball';
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
@@ -327,7 +328,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   });
   const purse = el('strong', 'haul-purse');
   purse.hidden = true;
-  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  // The bomb, to throw it, and what is in it so far.
+  const bombe = button('haul-bomb', view ? '' : '💣', () => {});
+  bombe.setAttribute('aria-label', 'Throw the bomb');
+  bombe.hidden = true;
+  const loaded = el('strong', 'haul-pot');
+  loaded.hidden = true;
+  root.append(canvas, spoils, imp, poke, pet, drops, ...teeth, purse, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -413,7 +420,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   // Mine. A salute for a boat is not worth another while one of mine is still on.
   // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it, but not to hit a beach ball, nor to pull a tooth.
-  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight() || lurking()) && pauses.cocoa(key, now) < 0 || inPlay(ball, age()) && ball.by === whoOf(key)
+  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight() || !!bomb || lurking()) && pauses.cocoa(key, now) < 0 || inPlay(ball, age()) && ball.by === whoOf(key)
     || lurking() && shark!.out.some(({ by }) => by === whoOf(key));
   function fireworks(of: number, wait: number) {
     if (of === BOAT && shows.some(show => show.key === me)) return;
@@ -476,9 +483,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     });
   }
   // The rescue (core/haulhero.ts): the octopus that has my chick, my latest whacks, since when I wear a cape, and from when
-  // on the next octopus may come (`raid`). Everybody waits anew with each of them, so that more friends do not bring more of them.
-  // Tests ask for theirs.
-  let taken: Grab | undefined, whacks: Whacks | undefined, cape: number | undefined, raid = exposeHooks ? Infinity : performance.now() + 150000;
+  // on the next octopus or bomb may come (`raid`), turn about (`prank`: a bomb). Everybody waits anew with each of them, so that more
+  // friends do not bring more of them. Tests ask for theirs.
+  let taken: Grab | undefined, whacks: Whacks | undefined, cape: number | undefined, raid = exposeHooks ? Infinity : performance.now() + 150000, prank = true;
+  const later = () => { raid = exposeHooks ? Infinity : performance.now() + 120000 + 60000 * Math.random(); };
   // What of each was heard here: that it came, how many whacks it had, and that it let go.
   const plights = new Map<string, { hits: number; done: boolean }>();
   // Until when whoever whacked is taken to be still at it: that press shall not cast a line, nor take on a guardian, nor mark a fish in the crate.
@@ -491,12 +499,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25);
+    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25);
   };
   // It is quicker than the hook.
   function ambush(now: number) {
-    if (now < raid || isEgg(fed) || guardian || titanReady() || tide().active || !quiet()) return false;
-    taken = { at: Math.round(age()) };
+    if (now < raid || !prank && isEgg(fed) || guardian || titanReady() || tide().active || !quiet()) return false;
+    if (prank) bomb = light(who, age());
+    else taken = { at: Math.round(age()) };
     newsUntil = 0; trophy = null;
     return true;
   }
@@ -521,7 +530,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         if (plights.size > 20) plights.clear();
         // Whoever comes later hears only what is still to come.
         plights.set(name, known = { hits: n, done: g.freed !== undefined && ms > g.freed + 1000 });
-        raid = exposeHooks ? Infinity : now + 240000 + 60000 * Math.random();
+        later();
+        prank = true;
         if (here && ms - g.at < 1500) { play('gulp', 1.15, .8); play('peep', 1.25); play('peep', 1.4, .8, (cueAudio(1)?.currentTime ?? 0) + .4); buzz([30, 50, 30]); }
       }
       if (n > known.hits) {
@@ -542,6 +552,70 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       send();
     }
   }
+  // Hot potato (core/haulbomb.ts): the bomb that everybody follows, when one last went off in my face, and what of this one was heard
+  // here: how often it was thrown, its ticks, and that it went off.
+  let bomb: Bomb | undefined, soot: number | undefined, fizz = { lit: -1, n: -1, ticks: 0, off: false };
+  const mineToThrow = () => !!bomb && burns(bomb, age()) && bomb.on === who;
+  // Whoever wants to be rid of it does nothing else by that: not when its fuse is out, nor by pulling at a fish that has only just bitten.
+  const clutching = () => !!bomb && hitBy(bomb) === who && banged(bomb, age()) < .5 && !towing && !(cast && performance.now() >= cast.bite + 350);
+  function offload() {
+    mashing = performance.now() + 700;
+    const next = bomb && hurl(bomb, who, [...others].flatMap(([key, f]) => f.dive ? [] : [whoOf(key)]), Math.random(), age());
+    if (!next) return;
+    bomb = next;
+    buzz(20);
+    sizzle();
+    send();
+    hud();
+  }
+  bombe.onclick = e => { if (e.detail) host.focus({ preventScroll: true }); offload(); };
+  function sizzle() {
+    const now = age();
+    if (!bomb) return;
+    const here = !run && !page && !document.hidden, ago = banged(bomb, now), hot = bomb.on === who;
+    if (fizz.lit !== bomb.lit) {
+      // Whoever comes later hears only what is still to come, and has no part in one that has gone off.
+      fizz = { lit: bomb.lit, n: -1, ticks: ticks(bomb, now), off: ago > .5 };
+      later();
+      prank = false;
+    }
+    if (fizz.n !== bomb.n) {
+      fizz.n = bomb.n;
+      if (here && Math.abs(now - bomb.at) < 1000) play(bomb.n ? 'toss' : 'gulp', bomb.n ? .95 + .1 * Math.random() : 1.3, hot || bomb.by === who ? .9 : .6);
+    }
+    if (burns(bomb, now) && ticks(bomb, now) > fizz.ticks) {
+      fizz.ticks = ticks(bomb, now);
+      if (here) play('tick', 1 + .02 * fizz.ticks, hot ? .9 : .45);
+      if (here && hot) buzz(8);
+    }
+    if (ago >= 0 && !fizz.off) {
+      fizz.off = true;
+      const by = hitBy(bomb), x = canvas.clientWidth / 2, y = .45 * canvas.clientHeight;
+      if (here) play('kaboom', by ? 1 : 1.12);
+      buzz(by === who ? [300, 40, 200] : [120, 50, 40]);
+      if (by === who) soot = Math.round(goesOut(bomb) + 1000 * HUSH);
+      else {
+        const pay = Math.ceil(common(water()) * loadOf(bomb, now));
+        s.coins += pay;
+        save();
+        if (here) pop(`+${coin(pay)}`, 'cow gold', x, y, 2400);
+      }
+      send();
+      hud();
+    }
+    if (burnt(bomb, now)) bomb = undefined;
+  }
+  function handle() {
+    const now = age(), up = !run && !page, spot = !mineToThrow() || !up || now < bomb!.at + 1000 * AIR ? null : view ? view.hotspot() : { x: canvas.clientWidth / 2, y: .5 * canvas.clientHeight, r: 0 };
+    if (!spot && document.activeElement === bombe) host.focus({ preventScroll: true });
+    if (bombe.hidden === !!spot) bombe.hidden = !spot;
+    if (spot) lay(bombe, spot, 4, 72);
+    const rising = up && !!bomb && banged(bomb, now) < 0;
+    if (loaded.hidden === rising) loaded.hidden = !rising;
+    if (!rising) return;
+    label(loaded, `+${coin(Math.ceil(common(water()) * loadOf(bomb!, now)))}`);
+    loaded.classList.toggle('hot', bomb!.on === who);
+  }
   const known = (i: number) => !!s.best[i] || s.shared.includes(i);
   const mine = () => pulls.get(who) ?? 0;
   const frame = (): BoatFrame => {
@@ -559,7 +633,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bow: emperor ? favour.bow : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, bow: emperor ? favour.bow : undefined,
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -1104,6 +1178,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     others.set(key, f);
     ball = follow(ball, f.ball, age());
     gnome = trail(gnome, f.gnome, age());
+    // What came of it here, before it is forgotten.
+    sizzle();
+    bomb = handOn(bomb, f.bomb, age());
     if (volley && ball?.of === volley.of) volley.n = ball.n;
     pauses.note(key, { ...f, cast: f.cast || spellbound(key, performance.now()) }, performance.now());
     // The link repeats a boat every quarter second. Never replay a greeting on rejoin
@@ -1616,6 +1693,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (gale !== null && !cast && !towing && !run && !page) { grab(); return; }
     if (run || page || now < again || (wasTowing && !towing) || (towing && mine() >= LIMIT)) return;
     host.focus({ preventScroll: true });
+    if (clutching()) { again = now + 110; offload(); return; }
     if (cast && now < cast.bite) return;
     const victim = cast || towing ? undefined : plight();
     if (victim) { again = now + 110; mashing = now + 1000; whack(victim); return; }
@@ -1623,7 +1701,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (cast && fought(now) >= FIGHT * 1000) { escaped(); return; }
     again = now + 190;
     if (!cast && !towing) {
-      if (ambush(now)) { rally(); send(); hud(); return; }
+      if (ambush(now)) { rally(); sizzle(); send(); hud(); return; }
       ship();
       const titan = contract(atlas).id;
       const lucky = golden();
@@ -2221,9 +2299,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (beacon.getAttribute('aria-label') !== name) beacon.setAttribute('aria-label', name);
     }
     const victim = cast || towing || gale !== null ? undefined : plight();
-    action.disabled = waiting || maxed;
-    label(verb, waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : gale !== null ? 'Grab!' : victim ? 'Save!' : guardian || titanReady() ? 'Challenge' : 'Cast');
-    action.classList.toggle('challenge', !!victim || !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
+    const hot = !fighting() && mineToThrow();
+    action.disabled = !hot && (waiting || maxed);
+    label(verb, hot ? 'Throw!' : waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : gale !== null ? 'Grab!' : victim ? 'Save!' : guardian || titanReady() ? 'Challenge' : 'Cast');
+    action.classList.toggle('challenge', hot || !!victim || !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
     action.classList.toggle('reeling', !!cast || towing);
     if (boost.hidden === catches.boosted) {
       boost.hidden = !catches.boosted;
@@ -2284,6 +2363,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
     }
+    if (bomb && burns(bomb, ms)) calls.push(`${patient(bomb.on)} · Bomb!`);
+    else if (bomb && banged(bomb, ms) >= 0) calls.push(hitBy(bomb) ? `${patient(bomb.on)} · Boom!` : 'Boom!');
     if (shark && shark.since < 4) calls.push('Shark!');
     if (shark) for (const { by, at, tooth, worth } of shark.out) if (worth && ms >= at + 1000 * TUG && ms - at < 3500) calls.push(`${patient(by)} · Tooth ${tooth + 1}`);
     if (shark?.end && ms >= shark.end.at && ms - shark.end.at < 4000) calls.push(shark.end.snap ? `${patient(shark.end.by)} · Snap!` : 'No more toothache!');
@@ -2420,6 +2501,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     nestle();
     stow();
     perch();
+    sizzle();
+    handle();
     bounce();
     juggle();
     dabble(age());
@@ -2435,7 +2518,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null,
+      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2447,6 +2530,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     attend();
     operate();
     stow();
+    sizzle();
     if (washed(coat, age())) coat = [];
     if (collect(s, Date.now(), odds.nets) || unsaved) { save(); unsaved = false; }
     send();
@@ -2462,6 +2546,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulRun: (n: number) => { streak = n; owed = Number(gilds(n)); },
     __daveHaulLanded: (n: number) => { s.landed = n; },
     __daveHaulFight: (ms?: number) => { heldFight = ms; },
+    // The fish bites in so many ms.
+    __daveHaulBite: (ms: number) => { if (cast) cast.bite = performance.now() + ms; },
     __daveHaulDread: () => ({ level: fear, beats: cast?.beats ?? 0 }),
     __daveHaulHearts: () => thumps,
     // The last pull, the perfect ones in a row, and how far out the float is in the scene (null without one).
@@ -2511,7 +2597,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // Whose chick an octopus has, how often it was whacked and how often by me, who wears a cape by their boats, and what the scene shows of it
     // (null without one). With `now` the next cast brings one.
     __daveHaulHero: (now?: boolean) => {
-      if (now) raid = 0;
+      if (now) { raid = 0; prank = false; }
       const [first] = captives(), name = (key: string) => faceOf(key).name, seen = view?.heroes();
       return { of: first ? name(first.key) : null, grab: first?.grab ?? null, hits: first ? hitsOn(first.key, first.grab) : 0, mine: first && whacks?.to === first.to && whacks.at === first.grab.at ? whacks.n : 0,
         capes: [[me, cape] as const, ...[...others].map(([key, f]) => [key, f.hero] as const)].filter(([, at]) => caped(at, age())).map(([key]) => name(key)),
@@ -2524,6 +2610,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     // and how many teeth the scene has (null without one).
     __daveHaulShark: () => ({ here: lurking(), sore: visit?.sore ?? -1, out: shark?.out.map(({ tooth, by }) => [tooth, by === who]) ?? [], end: shark?.end && age() >= shark.end.at ? shark.end.snap ? 'snap' : 'cured' : null,
       held: shark ? share(visit!, shark, age()) : 0, paid: !!visit?.paid, plasters: [[me, bitten] as const, ...[...others].map(([key, f]) => [key, f.bitten] as const)].flatMap(([key, at]) => plastered(at, age()) ? [faceOf(key).name] : []), seen: view?.teeth().length ?? null }),
+    // The bomb: who has it, how often it was thrown, how long its fuse still burns and since when it has gone off, in seconds, who is black
+    // by their boats, and what the scene has of it (null without one). With `now` the next cast brings one.
+    __daveHaulBomb: (now?: boolean) => {
+      if (now) { raid = 0; prank = true; }
+      const ms = age(), seen = view?.soot();
+      return { on: bomb ? patient(bomb.on) : null, n: bomb?.n ?? 0, left: bomb ? (goesOut(bomb) - ms) / 1000 : 0, off: bomb ? banged(bomb, ms) : null,
+        black: [[me, soot] as const, ...[...others].map(([key, f]) => [key, f.soot] as const)].flatMap(([key, at]) => sooty(at, ms) ? [faceOf(key).name] : []),
+        seen: seen ? { ready: seen.ready, bomb: seen.bomb, black: seen.black.map(key => faceOf(key).name) } : null };
+    },
     // By whose boat the gnome is, what he is up to here, or shall be, whether what comes next is built, and what the scene has of him
     // (null without one, or while he is in the air).
     __daveHaulGnome: (n?: number) => {

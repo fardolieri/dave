@@ -16,7 +16,7 @@ export function shape(y: number, angle: number, lift = 0): Point {
   return [r * Math.cos(angle) + .03 * Math.exp(-(((y - .25) / .16) ** 2)), y, r * Math.sin(angle)];
 }
 // Straight out of the body at that spot, for whatever is stuck on it.
-function outward(y: number, angle: number): Point {
+export function outward(y: number, angle: number): Point {
   const e = .01, slope = (girth(y + e) - girth(y - e)) / (2 * e), k = Math.hypot(1, slope);
   return [Math.cos(angle) / k, -slope / k, Math.sin(angle) / k];
 }
