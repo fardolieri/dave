@@ -307,3 +307,12 @@ light what is around them (one without a GPU), since every such light makes ever
 the harbour, and two pictures a second were asked of it: with two such windows on one machine, as in our tests, nothing was left
 for a tap. There the scene now has no smooth edges, which was half of that, and rests after each picture half as long again as the
 picture took, a second and a half at most (`src/client/haulpace.ts`). With a GPU nothing is different.
+
+**The nap (2026-12-24).** A skipper who has not touched the game for 45 seconds, and by then has had their cocoa for a while, falls asleep on
+a flamingo (`src/core/haulnap.ts`), unless something is going on in the harbour, a wreck or a lit Christmas tree included. Time
+behind a page of the game or on another tab does not count. Their boat sends since when, and nothing else: where everybody floats
+and when a fish jumps aboard follows from that. A cover over the whole game takes the first tap, so that nobody hits a control they
+cannot see, and stays for another 0.7 seconds, so that one tap too many does nothing either. The bored fish are worth one common
+fish of the water every 18 seconds, a good deal less than fishing for them, and only while the game is in sight. Nobody can push a
+napping skipper into the sea, the stranger neither, or throw them the bomb. An app from before this can, and that wakes
+them. The music box plays the tune of the water once and then leaves the sea alone, as friends may be talking.

@@ -20,6 +20,12 @@
 /* Whoever drifts by is in the scene. This is only where to poke them. */
 .haul :is(.haul-poke, .haul-pet, .haul-imp, .haul-toy) { position: absolute; left: 0; top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; font-size: 34px; }
 :is(.haul-poke, .haul-pet).unknown::after { content: ''; position: absolute; inset: 0; border: 3px solid #fffc; border-radius: 50%; opacity: .55; }
+/* Asleep on the flamingo: only the sea is left, and whatever is touched, I am up. The cover stays a moment longer, unseen. */
+.haul .haul-nap { position: absolute; inset: 0; width: 100%; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; font-size: 64px; cursor: pointer; }
+.haul .haul-nap:enabled:active { transform: none; }
+.haul .haul-nap:focus-visible { outline: none; }
+.haul:not(.napping) > .haul-nap { opacity: 0; }
+.haul.napping > :not(.haul-world, .haul-nap, .haul-snatch) { opacity: 0; visibility: hidden; transition: opacity 1.8s, visibility 0s 1.8s; }
 /* The beach ball. A ring closes in on it as it comes down, and turns gold once it can be hit. */
 .haul .haul-toy { touch-action: none; }
 .haul .haul-toy:enabled:active { transform: none; }

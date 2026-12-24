@@ -12,7 +12,7 @@ const lengths = {
   grind: 1.9, legend: 4.2,
   jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7, giggle: .8, sneak: 1.9,
+  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -325,6 +325,21 @@ export function makeHaulSound(sound: HaulSound) {
       water(0, 1.1);
       drop(.13, 300, .09, -.2);
       drop(.24, 440, .06, .25);
+      break;
+    case 'puff':
+      // Somebody blows up something of rubber in three breaths, and it squeaks.
+      [0, .42, .84].forEach((at, i) => {
+        rush(at, .34, .16 + .05 * i, .5 + .1 * i, .3, .16, i % 2 ? .1 : -.1);
+        ring(at + .2, 610 + 130 * i, .13, .035, .1, 820 + 170 * i);
+      });
+      water(1.12, .5);
+      break;
+    case 'chime':
+      // A music box, on a C like the rest of the band: a tooth of steel, plucked, that nobody damps.
+      ring(0, 1046.5, 2.3, .11);
+      ring(0, 2093, 1.3, .035, .2);
+      ring(0, 5620, .22, .02, -.2);
+      ring(0, 523.25, 1.6, .03);
       break;
     // The band (core/haultune.ts), each on a C: every other note is the same sample, faster or slower.
     case 'note':

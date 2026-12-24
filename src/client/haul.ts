@@ -29,6 +29,7 @@ import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { packed } from './haulgnome';
 import { acting, home as aboardAgain, lands, noticeable, RESTS, SPARED, starred, told as spared, type Shove, type Spotted } from '../core/haulshove';
+import { BORED, DOZES, hopping, lullaby } from '../core/haulnap';
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
@@ -349,13 +350,17 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   scheme.append(icon('goggles'));
   scheme.setAttribute('aria-label', 'Push a friend into the sea');
   snorkel.setAttribute('aria-label', 'Somebody is behind you');
+  // Over everything while I am asleep (core/haulnap.ts): whatever is touched, I am up.
+  const cover = button('haul-nap', view ? '' : '🦩💤', () => wake());
+  cover.setAttribute('aria-label', 'Get up');
+  cover.hidden = true;
   scheme.hidden = snorkel.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
   root.append(canvas, spoils, scheme, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
-  root.append(cheers);
+  root.append(cheers, cover);
   host.classList.add('haul-host');
   host.tabIndex = 0;
   host.append(root);
@@ -578,7 +583,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const clutching = () => !!bomb && hitBy(bomb) === who && banged(bomb, age()) < .5 && !towing && !(cast && performance.now() >= cast.bite + 350);
   function offload() {
     mashing = performance.now() + 700;
-    const next = bomb && hurl(bomb, who, [...others].flatMap(([key, f]) => f.dive ? [] : [whoOf(key)]), Math.random(), age());
+    const next = bomb && hurl(bomb, who, [...others].flatMap(([key, f]) => f.dive || f.nap !== undefined ? [] : [whoOf(key)]), Math.random(), age());
     if (!next) return;
     bomb = next;
     buzz(20);
@@ -655,7 +660,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
-      tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
+      nap, tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
     };
   };
   let sequence = 0;
@@ -1011,7 +1016,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const prey = () => {
     const now = age(), all = raids();
     return shove && now < shove.at + 1000 * RESTS || all.some(({ on, at, seen }) => on === me && acting(at, seen, now)) ? []
-      : [...others].filter(([key, f]) => !f.dive && !all.some(({ by, on, at }) => (on === key || by === key) && now < at + 1000 * SPARED)).map(([key]) => key);
+      : [...others].filter(([key, f]) => !f.dive && f.nap === undefined && !all.some(({ by, on, at }) => (on === key || by === key) && now < at + 1000 * SPARED)).map(([key]) => key);
   };
   scheme.onclick = e => {
     if (e.detail) host.focus({ preventScroll: true });
@@ -1040,11 +1045,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     send();
   };
   // As much as `n` common fish of my water.
-  function earn(n: number, at?: { x: number; y: number } | null) {
+  function earn(n: number, at?: { x: number; y: number } | null, looks = 'cow gold') {
     const pay = Math.ceil(n * common(water()));
     s.coins += pay;
     save();
-    if (!run && !page && !document.hidden) pop(`+${coin(pay)}`, 'cow gold', at?.x ?? canvas.clientWidth / 2, at?.y ?? .45 * canvas.clientHeight, 1500);
+    if (!run && !page && !document.hidden) pop(`+${coin(pay)}`, looks, at?.x ?? canvas.clientWidth / 2, at?.y ?? .45 * canvas.clientHeight, 1500);
     hud();
   }
   function prowl() {
@@ -1054,7 +1059,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (spotted.some(({ at }) => now >= at + 1000 * SPARED)) spotted = spotted.filter(({ at }) => now < at + 1000 * SPARED);
     if (performance.now() >= prowls) {
       prowls = idle();
-      if (here && !others.size && performance.now() < again + 45000 && quiet() && !fighting()) rogue = Math.round(now);
+      if (here && !others.size && nap === undefined && performance.now() < again + 45000 && quiet() && !fighting()) rogue = Math.round(now);
     }
     for (const { by, on, at, seen } of raids()) {
       const name = `${by} ${at}`, close = by === me || on === me;
@@ -1076,7 +1081,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (now < lands(at)) continue;
       if (!known.landed) {
         known.landed = true;
-        if (on === me && now - lands(at) < 3000) { dunked = lands(at); send(); }
+        // An older app may still push somebody who is asleep: nobody sleeps through that.
+        if (on === me && now - lands(at) < 3000) { dunked = lands(at); wake(); send(); }
         if (here && now - lands(at) < 1200) { play('boing', .8, close ? .8 : .45); play('plop', .8, close ? 1 : .5); }
         if (close && now - lands(at) < 1200) buzz(on === me ? [40, 30, 160] : [20, 60, 20]);
       }
@@ -1090,6 +1096,64 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (now < lands(at) + 5000) earn(2);
     }
   }
+  // The flamingo (core/haulnap.ts): since when I am asleep on it, in the room's ms, and when I last touched anything. `snack`: the last fish that
+  // jumped aboard by itself. `box`: what the music box plays, and `tooth` how many notes of it there were. The cover stays for a moment once I am up,
+  // so that one tap too many does nothing either.
+  let nap: number | undefined, stirred = performance.now(), risen = -Infinity, snack = -1, box: ReturnType<typeof lullaby> = [], tooth = 0;
+  let patience = exposeHooks ? Infinity : 1000 * DOZES;
+  function stir() { if (!document.hidden) stirred = performance.now(); }
+  function wake() {
+    stir();
+    if (nap === undefined) return;
+    nap = undefined;
+    risen = performance.now();
+    root.classList.remove('napping');
+    if (!run && !page) play('plop', 1.15, .7);
+    buzz(15);
+    send();
+    hud();
+  }
+  function lieDown() {
+    nap = Math.round(age());
+    snack = -1;
+    box = lullaby(TUNES[melody()]!);
+    tooth = 0;
+    // What is about to fade away no longer has the keys.
+    if (root.contains(document.activeElement)) host.focus({ preventScroll: true });
+    cover.hidden = false;
+    root.classList.add('napping');
+    play('puff', 1, .6);
+    send();
+  }
+  function doze() {
+    const now = performance.now(), here = !run && !page && !document.hidden;
+    if (!here) stir();
+    if (nap === undefined) {
+      if (!cover.hidden && now >= risen + 700) {
+        if (document.activeElement === cover) host.focus({ preventScroll: true });
+        cover.hidden = true;
+      }
+      // Not while anything goes on, a wreck or a lit tree included, and nobody falls asleep with a snorkel behind them.
+      if (now < stirred + patience || !here || pauses.cocoa(me, now) < 0 || !quiet() || tide().active && others.size || yule(s.day) && shining(fir, age()) !== null || raids().some(({ by, on, at }) => (by === me || on === me) && age() < aboardAgain(at))) return;
+      lieDown();
+    }
+    // Nothing else can be done in one's sleep.
+    if (run || page || cast || towing) { wake(); return; }
+    const second = (age() - nap!) / 1000, hop = hopping(nap!, age());
+    for (let note; (note = box[tooth]) && note.at < second + .4; tooth++) {
+      const audio = note.at < second - .05 || singer || !here ? null : cueAudio(1);
+      if (audio) play('chime', pitch(note.tone), .3, audio.currentTime + Math.max(0, note.at - second));
+    }
+    // Only those that somebody sees.
+    if (!hop || hop.n === snack || hop.since < BORED) return;
+    snack = hop.n;
+    if (!here || hop.since > BORED + 2) return;
+    play('plop', 1.3, .3);
+    earn(1, { x: .34 * canvas.clientWidth, y: .5 * canvas.clientHeight }, '');
+  }
+  // A click may come without a pointer. And whoever comes back to the page has only just come.
+  for (const what of ['pointerdown', 'click', 'wheel']) root.addEventListener(what, stir, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', stir);
   // Not while a tap is meant for something else. Whoever comes for me can be tapped even with a fish on the line.
   function plot() {
     const up = !run && !page, still = up && !fighting() && gale === null && !plight() && !lurking() && !straining() && !batting() && !mineToThrow() && gift.hidden && performance.now() >= Math.max(mashing, again);
@@ -2639,6 +2703,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const jolly = yule(s.day) ? shining(fir, ms) : null;
     if (jolly !== null && jolly < 5) calls.push('The Christmas tree is lit!');
     for (const [key, at] of [[me, santa] as const, ...[...others].map(([key, f]) => [key, f.santa] as const)]) if (suited(at, ms) && ms - at! < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Ho ho ho!`);
+    for (const [key, { nap }] of others) if (nap !== undefined && ms - nap < 4000) calls.push(`${faceOf(key).name} · Zzz`);
     for (const { on, at, seen } of raids()) {
       const name = on === me ? 'You' : faceOf(on).name;
       if (seen === undefined ? ms >= lands(at) && ms < lands(at) + 4000 : ms < seen + 4000) calls.push(`${name} · ${seen === undefined ? 'Splash!' : 'Caught you!'}`);
@@ -2661,6 +2726,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
 
   function keydown(e: KeyboardEvent) {
+    stir();
+    if (!cover.hidden) {
+      if (['Space', 'Enter', 'Escape'].includes(e.code)) e.preventDefault();
+      wake();
+      return;
+    }
     if (run) {
       if (e.key === 'Escape') surface(false);
       const keys = [['ArrowLeft','KeyA','Digit1'], ['ArrowUp','ArrowDown','KeyS','KeyW','Digit2'], ['ArrowRight','KeyD','Digit3']];
@@ -2779,6 +2850,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     wrapped();
     prowl();
     plot();
+    doze();
     pass(age() / 1000);
     storm();
     nestle();
@@ -2922,6 +2994,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       return { raids: raids().map(({ by, on, seen }) => ({ by: name(by), on: name(on), seen: seen !== undefined })), wet: starred(dunked, age()), prey: prey().map(name),
         seen: seen ? { out: seen.out.map(name).sort(), wet: seen.wet.map(name).sort(), stranger: seen.stranger } : null };
     },
+    // Who is asleep on a flamingo, for how many seconds I am, for how many I have touched nothing, whether my line is out, how many fish have jumped aboard meanwhile, how much of its tune the music box has
+    // played, and what the scene has of it (null without one). `ms`: for how long I have to leave it all alone from now on, 0 to lie down at once.
+    __daveHaulNap: (ms?: number) => {
+      if (ms) patience = ms;
+      else if (ms === 0 && nap === undefined) lieDown();
+      const seen = view?.dozers();
+      return { on: [[me, nap] as const, ...[...others].map(([key, f]) => [key, f.nap] as const)].flatMap(([key, at]) => at === undefined ? [] : [faceOf(key).name]), since: nap === undefined ? null : (age() - nap) / 1000,
+        idle: (performance.now() - stirred) / 1000, cast: !!cast, fish: snack + 1, notes: tooth, seen: seen?.map(key => faceOf(key).name) ?? null };
+    },
     __daveHaulBomb: (now?: boolean) => {
       if (now) { raid = 0; prank = true; }
       const ms = age(), seen = view?.soot();
@@ -2958,6 +3039,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     unlisten(); unwatch();
     for (const source of playing) source.stop();
     host.removeEventListener('keydown', keydown);
+    document.removeEventListener('visibilitychange', stir);
     host.classList.remove('haul-host');
     root.remove(); view?.close();
     if (exposeHooks) {

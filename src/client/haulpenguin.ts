@@ -57,7 +57,7 @@ function collar({ ball }: Brush, n: number, size: number, paint: (i: number) => 
 function wrap({ skin }: Brush, paint: number, low: number, high: number, thick: number, rows = 5) {
   skin((u, v) => shape(low + (high - low) * u, 2 * Math.PI * v, -.01 + thick * Math.sqrt(Math.sin(Math.PI * u))), paint, rows, 24);
 }
-function shades({ box, limb, dome }: Brush, frame: number, lens: number) {
+export function shades({ box, limb, dome }: Brush, frame: number, lens: number) {
   for (const side of [-1, 1]) {
     const a = .42 * side;
     dome(frame, shape(.775, a, .02), outward(.775, a), .098, .078, .02);

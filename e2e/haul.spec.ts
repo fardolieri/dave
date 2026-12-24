@@ -17,6 +17,7 @@ import { BOW, WAITS } from '../src/core/haulemperor';
 import { TEETH, TUG } from '../src/core/haulshark';
 import { GOLDEN, POSE, TUG as HEAVE } from '../src/core/haulstone';
 import { RESTS, SNEAKS, SPARED, STARFISH } from '../src/core/haulshove';
+import { BORED, FIRST } from '../src/core/haulnap';
 import { DROPPED, FLY, FULL as LADEN, HOPS, LATE, LIT, SHOWN, SUIT } from '../src/core/haultree';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
@@ -3010,4 +3011,102 @@ test('HAUL: whoever plays alone has a stranger to look out for, who can be tappe
   await expect.poll(async () => (await mischief(a)).raids).toEqual([]);
   await clock(a, 1340 + STARFISH);
   await expect.poll(async () => (await mischief(a)).wet).toBe(false);
+});
+
+type Nap = { on: string[]; since: number | null; idle: number; cast: boolean; fish: number; notes: number; seen: string[] | null };
+const nap = (f: Friend, ms?: number) => f.page.evaluate(ms => (window as unknown as { __daveHaulNap: (ms?: number) => Nap }).__daveHaulNap(ms), ms);
+// Asleep, with all the rest gone.
+const asleep = async (f: Friend) => {
+  await expect(button(f, 'Get up')).toBeVisible();
+  await expect(tile(f).locator('.haul-bottom')).toBeHidden();
+  await expect(tile(f).locator('.haul-top')).toBeHidden();
+};
+
+test('HAUL: whoever leaves it all alone falls asleep on a flamingo, a fish jumps aboard, and one tap gets them up and does nothing else', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1300);
+  const { coins } = await saved(a), at = (await button(a, 'Cast').boundingBox())!, middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  await nap(a, 500);
+  // Not before the cocoa.
+  expect((await nap(a)).on).toEqual([]);
+  await expect.poll(async () => (await nap(a)).on, { timeout: 40000 }).toEqual(['Alice']);
+  await nap(a, 1e9);
+  await asleep(a);
+  if ((await nap(a)).seen) await expect.poll(async () => (await nap(a)).seen, { timeout: 20000 }).toEqual(['Alice']);
+  await shot(a, 'nap');
+  await clock(a, 1300 + FIRST + BORED / 2);
+  expect((await saved(a)).coins).toBe(coins);
+  await shot(a, 'nap-fish');
+  await clock(a, 1300 + FIRST + BORED + .2);
+  await expect.poll(async () => (await saved(a)).coins - coins).toBe(common(0));
+  expect(await nap(a)).toMatchObject({ fish: 1 });
+  // Right where the big button is, twice, on whatever is on top there. All within the page, as the second is only one too many for a moment.
+  await a.page.evaluate(({ x, y }) => { for (let i = 0; i < 2; i++) (document.elementFromPoint(x, y) as HTMLElement).click(); }, middle);
+  await expect(button(a, 'Get up')).toBeHidden();
+  // A line would be out for longer than this.
+  expect(await nap(a)).toMatchObject({ on: [], since: null, cast: false });
+  await expect(button(a, 'Cast')).toBeVisible();
+  // Whoever comes back to the page has only just touched something.
+  await expect.poll(async () => (await nap(a)).idle).toBeGreaterThan(.7);
+  expect(await a.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return (window as unknown as { __daveHaulNap: () => Nap }).__daveHaulNap().idle; })).toBeLessThan(.3);
+  // A key does as well.
+  await nap(a, 0);
+  await asleep(a);
+  await a.page.evaluate(() => { for (let i = 0; i < 2; i++) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true })); });
+  await expect(button(a, 'Get up')).toBeHidden();
+  expect((await nap(a)).cast).toBe(false);
+  await button(a, 'Cast').tap();
+  await expect(button(a, 'Cast')).toBeHidden();
+  expect(await nap(a)).toMatchObject({ on: [], cast: true });
+});
+
+test('HAUL: friends who doze float side by side, and nobody pushes them into the sea meanwhile', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  for (const f of [a, b]) await tide(f, 41000);
+  for (const f of [a, b]) await clock(f, 1300);
+  // Nobody falls asleep while there is a wreck to raise, however long they have had their cocoa.
+  await nap(b, 500);
+  await expect(button(b, /Join salvage/)).toBeVisible();
+  await expect.poll(() => b.page.evaluate(() => (window as unknown as { __daveHaulCocoa: () => { settled: boolean } }).__daveHaulCocoa().settled), { timeout: 40000 }).toBe(true);
+  await b.page.waitForTimeout(1000);
+  expect((await nap(b)).on).toEqual([]);
+  await expect(button(a, 'Push a friend into the sea')).toBeVisible();
+  for (const f of [a, b]) await tide(f, 10000);
+  await expect.poll(async () => (await nap(b)).on, { timeout: 20000 }).toEqual(['Bob']);
+  await nap(b, 1e9);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Zzz' })).toHaveCount(1);
+  await expect(tile(a).locator('.haul-plot')).toBeHidden();
+  await expect(button(a, 'Cast')).toBeVisible();
+  if ((await nap(a)).seen) await expect.poll(async () => (await nap(a)).seen, { timeout: 20000 }).toEqual(['Bob']);
+  await shot(a, 'nap-friend');
+  await nap(a, 0);
+  for (const f of [a, b]) {
+    await expect.poll(async () => (await nap(f)).on.sort()).toEqual(['Alice', 'Bob']);
+    await asleep(f);
+    if ((await nap(f)).seen) await expect.poll(async () => (await nap(f)).seen!.sort(), { timeout: 20000 }).toEqual(['Alice', 'Bob']);
+  }
+  await shot(a, 'nap-raft');
+  await shot(b, 'nap-raft-phone');
+  await button(b, 'Get up').tap();
+  await expect.poll(async () => (await nap(a)).on).toEqual(['Alice']);
+  await button(a, 'Get up').click();
+  await expect.poll(async () => (await nap(b)).on).toEqual([]);
+  await expect(button(a, 'Push a friend into the sea')).toBeVisible();
 });

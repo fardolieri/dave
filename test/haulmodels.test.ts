@@ -20,6 +20,7 @@ import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
 import { pocket, prop } from '../src/client/haulshove';
+import { cosy, plump } from '../src/client/haulnap';
 import { change, deckhand, penguin, SANTA, tailor } from '../src/client/haulpenguin';
 import { eve, EVE, flurry, forest, grow, grown, parcel, ripe, type Helper } from '../src/client/haultree';
 import { FLY, FULL as LADEN, HOPS, LIT, type Tree } from '../src/core/haultree';
@@ -256,6 +257,12 @@ it('a skipper puts on another suit and has their own back after, and keeps what 
   change(skipper, suit);
   expect([skipper.look, skipper.top, suit.look]).toEqual([2, own.top, SANTA]);
   worn().forEach((cut, i) => expect(cut).toBe(own.cut[i]));
+});
+
+it('the flamingo and all that goes with it can be drawn, and are made once', () => {
+  for (const [name, most, wide] of [['flamingo', 6000, 2.6], ['drink', 3600, 1.2], ['zed', 100, .5], ['sprat', 1600, .8]] as const) check(name, cosy(name), most, wide, wide / 3);
+  expect(cosy('flamingo').geometry).toBe(cosy('flamingo').geometry);
+  expect(plump()).toBe(false);
 });
 
 it('the snorkel, the starfish and the water that flies can be drawn, and are made once', () => {

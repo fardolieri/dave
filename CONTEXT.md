@@ -202,6 +202,10 @@ _Avoid_: Mine, dynamite, grenade
 What a skipper plots in the thought bubble over their head: one tap, and they swim over to a friend with only a **snorkel** to be seen, and push them into the sea. Whoever taps the snorkel in time stays dry and is paid instead. Whoever went in wears a starfish for a while. A skipper who is alone has a **stranger** to look out for. Nobody loses anything.
 _Avoid_: Prank, attack, thief
 
+**Nap** (in HAUL):
+What a skipper takes who leaves the game alone for a while: asleep on a **flamingo** in front of the boat, with the controls gone, a music box playing the water's tune once, and a **bored fish** jumping aboard now and then. Whatever they touch, they are up again. Friends who nap at the same time float side by side.
+_Avoid_: AFK, idle mode, screensaver
+
 **Beach ball** (in HAUL):
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy
