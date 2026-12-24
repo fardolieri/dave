@@ -9,6 +9,7 @@ import { DRIFTERS } from '../src/core/hauldrift';
 import { cow } from '../src/client/haulnado';
 import { chick } from '../src/client/haulchick';
 import { cape, flight, octopus } from '../src/client/haulhero';
+import { bent, part, robe } from '../src/client/haulemperor';
 import { inflate, look } from '../src/client/haulball';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
@@ -138,6 +139,16 @@ it('the octopus and the cape can be drawn, and the hero has the chick from where
   expect(way(HOME).at.distanceTo(home)).toBeCloseTo(.95);
   expect(way(1).at.distanceTo(from)).toBeCloseTo(0);
 });
+
+it('the Emperor can be drawn with all he comes with, and whoever bows gets up again', () => {
+  check('barge', part('barge'), 8000, 6.5);
+  check('swans', part('swans'), 6000, 4.5);
+  check('Emperor', part('emperor'), 10000, 3);
+  check('sceptre', part('arm'), 1000, 2.2);
+  expect(robe()).toBe(false);
+  expect([-1, 0, .85, 1.7, 9].map(s => bent(s, 1.7))).toEqual([0, 0, 1, 0, 0]);
+  expect([-1, .01, .85, 1.69, 9].map(s => bent(s, 1.7, true))).toEqual([0, 1, 1, 1, 0]);
+}, 60000);
 
 it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {
   LOOKS.forEach(([name], i) => {

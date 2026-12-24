@@ -158,6 +158,10 @@ _Avoid_: Tournament, race
 Somebody silly who floats through everyone's harbour twice in five minutes: a cat in a bathtub, a sheep on balloons, a snail with a teapot, a frog in a paper boat. Poked, they toss a **gift** onto the poker's penguin, which everyone sees. Gifts pile up until one too many brings the **pile** down. It is only for fun: nothing is won or kept.
 _Avoid_: Visitor, NPC, hat (that is part of an outfit)
 
+**The Emperor** (in HAUL):
+An emperor penguin with a crown who sails through everyone's harbour every ten minutes, in a golden barge pulled by two swans. Whoever **bows** to him has a golden fish on their next cast. Once two friends have bowed he bows back, and it rains coins for everyone who did.
+_Avoid_: King, boss
+
 **Fishnado** (in HAUL):
 A twister that now and then carries fish, some of them golden, and one cow through everyone's harbour for twenty seconds. Whoever grabs them gets coins. Boats without a line out are spun around.
 _Avoid_: Storm (that is the weather of a wreck or a boss), tornado

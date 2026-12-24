@@ -8,7 +8,7 @@ const lengths = {
   twister: 3.4, snatch: .26, moo: 1.3,
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
-  bonk: .34, hero: 2.3,
+  bonk: .34, hero: 2.3, fanfare: 4.4, blessing: 2.4,
   boing: .42, plop: .7,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
@@ -248,6 +248,22 @@ export function makeHaulSound(sound: HaulSound) {
       drop(.09, 420, .09, -.2);
       drop(.17, 610, .06, .25);
       drop(.28, 880, .04, -.1);
+      break;
+    case 'fanfare':
+      // Four trumpets over kettledrums: a call, its answer higher up, and a chord that stands.
+      ([[0, .3, [392, 523.25]], [.36, .1, [392, 523.25]], [.48, .1, [392, 523.25]], [.6, .62, [523.25, 659.25, 783.99]], [1.3, .1, [493.88, 587.33, 783.99]], [1.42, .1, [523.25, 659.25, 783.99]],
+        [1.54, .5, [587.33, 698.46, 880]], [2.1, .12, [587.33, 783.99, 987.77]], [2.26, 1.1, [523.25, 659.25, 783.99, 1046.5]]] as const).forEach(([at, long, chord]) =>
+        chord.forEach((hz, i) => bugle(at, hz, long, .078 / chord.length, .45 * (i / (chord.length - 1)) - .22)));
+      for (const [at, hz] of [[.6, 130.81], [1.54, 87.31], [2.1, 98], [2.26, 65.41]] as const) [1, .6, .5, .3].forEach((part, i) => ring(at, hz * (i + 1), 1.5, .07 * part));
+      for (const [at, gain] of [[0, .14], [.6, .16], [1.54, .13], [2.1, .1], [2.26, .2]] as const) { ring(at, 98, .5, gain, 0, 66); rush(at, .09, .3, .08, .12, .05); }
+      for (let i = 0; i < 9; i++) ring(1.76 + .055 * i, 98, .16, .02 + .009 * i, 0, 74);
+      rush(2.26, 2, .9, .5, .1, .012);
+      break;
+    case 'blessing':
+      // Bells from high up come down on you, and a warm chord to stand in.
+      for (let i = 0; i < 14; i++) bell(.07 * i, 3135.96 * 2 ** (-[0, 3, 5, 8, 12, 15, 17, 20, 24, 27, 29, 32, 36, 36][i]! / 12), .05 - .0012 * i);
+      [261.63, 392, 523.25, 659.25, 783.99].forEach((hz, i) => ring(.55 + .03 * i, hz, 1.7, .085, -.4 + .2 * i));
+      ring(.55, 130.81, 1.6, .1);
       break;
     case 'rainbow':
       // A harp up through six strings, one for every colour, and the chord of them.

@@ -11,6 +11,8 @@ import { reach } from '../src/core/haulfeel';
 import { aloft, BOAT, CROSSING, lasts } from '../src/core/haulshow';
 import { ENOUGH, LEAD, TAIL, TUNES, voices } from '../src/core/haultune';
 import { COUNTS, LOOKS } from '../src/core/haulball';
+import { COW, loot } from '../src/core/haulnado';
+import { BOW, WAITS } from '../src/core/haulemperor';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
 const tile = (f: Friend) => f.page.locator('.shares [data-game="haul"]');
@@ -1824,7 +1826,75 @@ test('HAUL: a catch goes into the crate, fish alike are worth more sold together
 type Paint = { pot: number | null; on: number[]; arched: boolean };
 const paint = (f: Friend, pot?: number | null, on?: number[]) => f.page.evaluate(([pot, on]) =>
   (window as unknown as { __daveHaulPaint: (pot?: number | null, on?: number[]) => Paint }).__daveHaulPaint(pot, on), [pot, on] as const);
+// Most of those below start at 1300 s: nothing is on then, and the Emperor is not on his way either.
 const clock = (f: Friend, seconds: number) => f.page.evaluate(ms => (window as unknown as { __daveHaulAge: (ms: number) => void }).__daveHaulAge(ms), Math.round(seconds * 1000));
+
+type Court = { here: boolean; bows: string[]; answer: number | null; blest: boolean; paid: boolean; seen: boolean | null };
+test('HAUL: whoever bows to the Emperor has a golden fish next, and once two friends have bowed he bows back and it rains gold for both', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  const court = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulEmperor: () => Court }).__daveHaulEmperor());
+  const says = (f: Friend, text: string) => expect(tile(f).getByRole('status').filter({ hasText: text })).toHaveCount(1);
+  const bowTo = (f: Friend) => button(f, 'Bow to the Emperor');
+  for (const f of [a, b]) await clock(f, 395);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-poke')).toBeHidden();
+  let now = 411;
+  for (const f of [a, b]) await clock(f, now);
+  for (const f of [a, b]) await expect(bowTo(f)).toHaveClass(/unknown/, { timeout: 30000 });
+  await Promise.all([shot(a, 'emperor'), shot(b, 'emperor-phone')]);
+  const webgl = (await court(a)).seen !== null;
+  if (webgl) for (const f of [a, b]) expect((await court(f)).seen).toBe(true);
+  // Alice bows, and her next fish is a golden one. To one alone he does not bow back.
+  await bowTo(a).click();
+  await says(b, 'Alice · Bow');
+  await expect(bowTo(a)).not.toHaveClass(/unknown/);
+  await expect(bowTo(b)).toHaveClass(/unknown/);
+  await expect(button(a, 'Cast')).toHaveClass(/gilded/);
+  await expect(button(b, 'Cast')).not.toHaveClass(/gilded/);
+  for (const f of [a, b]) await clock(f, now += BOW / 2);
+  await Promise.all([shot(a, 'bow'), shot(b, 'bow-phone')]);
+  expect(await court(b)).toMatchObject({ bows: ['Alice'], answer: null, blest: false });
+  const before = await Promise.all([a, b].map(async f => (await saved(f)).coins));
+  await bowTo(b).tap();
+  const answer = Math.round(1000 * now) + 1000 * WAITS;
+  for (const f of [a, b]) await expect.poll(async () => (await court(f)).answer).toBe(answer);
+  expect(await court(b)).toMatchObject({ blest: true, paid: false });
+  for (const f of [a, b]) await clock(f, answer / 1000 + 1.4);
+  for (const f of [a, b]) await says(f, 'The Emperor bows back!');
+  await Promise.all([shot(a, 'emperor-bows'), shot(b, 'emperor-bows-phone')]);
+  // Once, and the same for both.
+  for (const [i, f] of [a, b].entries()) await expect.poll(async () => (await saved(f)).coins).toBe(before[i]! + 2 * loot(COW, 0));
+  for (const f of [a, b]) await clock(f, 440);
+  for (const f of [a, b]) await expect(tile(f).locator('.haul-poke')).toBeHidden();
+  if (webgl) for (const f of [a, b]) await expect.poll(async () => (await court(f)).seen).toBe(false);
+  expect((await court(a)).blest).toBe(true);
+  // What Alice was promised.
+  const crate = await a.page.evaluate(() => new Promise<Crated[]>(resolve => {
+    const w = window as unknown as { __daveHaulCrate: () => { crate: Crated[] }; __daveHaulFight: (ms: number) => void };
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    (function turn() {
+      const { crate } = w.__daveHaulCrate();
+      if (crate.length) { resolve(crate); return; }
+      if (action.textContent === 'Cast') action.click();
+      if (action.textContent === 'Reel') {
+        w.__daveHaulFight(2000);
+        if (document.querySelector('.haul-gauge.in-zone')) action.click();
+      }
+      requestAnimationFrame(turn);
+    })();
+  }));
+  expect(crate.map(({ gold }) => gold)).toEqual([true]);
+  expect((await court(a)).blest).toBe(false);
+});
 
 test('HAUL: a catch leaves paint for my boat, all six colours are a rainbow, and the sea washes it off', async ({ crowd }) => {
   const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -1835,7 +1905,7 @@ test('HAUL: a catch leaves paint for my boat, all six colours are a rainbow, and
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
   await tide(a, 10000);
-  await clock(a, 1000);
+  await clock(a, 1300);
   expect(await paint(a)).toEqual({ pot: null, on: [], arched: false });
   const drop = tile(a).getByRole('button', { name: /^Throw \w+ paint at my boat$/ });
   // The last colour is replaced by that of the next catch. With a fish on the line there is no drop to hit by mistake.
@@ -1864,19 +1934,19 @@ test('HAUL: a catch leaves paint for my boat, all six colours are a rainbow, and
   expect(await paint(a)).toEqual({ pot: null, on: [pot], arched: false });
   // A colour that is on the boat already is no use to it.
   await paint(a, pot);
-  await clock(a, 1002);
+  await clock(a, 1302);
   await expect(drop).toHaveCount(0);
   await paint(a, 5, [0, 1, 2, 3, 4]);
-  await clock(a, 1004);
+  await clock(a, 1304);
   await shot(a, 'paint-five');
   await tile(a).getByRole('button', { name: 'Throw violet paint at my boat' }).tap();
   await expect.poll(async () => (await paint(a)).on).toHaveLength(6);
-  await clock(a, 1005.5);
+  await clock(a, 1305.5);
   await expect(tile(a).getByRole('status').filter({ hasText: 'You · Rainbow!' })).toHaveCount(1);
   expect((await paint(a)).arched).toBe(true);
   await paint(a, 1);
   await shot(a, 'paint-rainbow');
-  await clock(a, 1066);
+  await clock(a, 1366);
   await expect.poll(() => paint(a)).toEqual({ pot: 1, on: [], arched: false });
   await expect(tile(a).getByRole('button', { name: 'Throw orange paint at my boat' })).toBeVisible();
 });
@@ -1893,7 +1963,7 @@ test('HAUL: paint thrown at a friend sticks to their boat on both screens, and t
   await expect(button(a, 'Cast')).toBeVisible();
   await tile(b).tap();
   for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
-  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); }
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); }
   await paint(b, null, [1, 2, 3, 4, 5]);
   await expect.poll(() => tile(a).getByRole('button', { name: /paint/ }).count()).toBe(0);
   // Bob has every colour but red, and Alice none.
@@ -1908,7 +1978,7 @@ test('HAUL: paint thrown at a friend sticks to their boat on both screens, and t
   // The red is still in the air. Once it has landed there is no more to throw as long as the rainbow stands.
   await paint(a, 2);
   await expect(button(a, 'Throw yellow paint at my boat')).toBeVisible();
-  for (const f of [a, b]) await clock(f, 1001.5);
+  for (const f of [a, b]) await clock(f, 1301.5);
   await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Rainbow!' })).toHaveCount(1);
   await expect(tile(b).getByRole('status').filter({ hasText: 'You · Rainbow!' })).toHaveCount(1);
   for (const f of [a, b]) expect((await paint(f)).arched).toBe(true);
@@ -1946,7 +2016,7 @@ test('HAUL: every good pull plays the next note of a tune, fish gather to listen
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
   await tide(a, 10000);
-  await clock(a, 1000);
+  await clock(a, 1300);
   const tones = await reel(a);
   expect(tones.length).toBeGreaterThan(2);
   expect(tones).toEqual(ROW.notes.slice(0, tones.length).map(({ tone }) => tone));
@@ -1958,13 +2028,13 @@ test('HAUL: every good pull plays the next note of a tune, fish gather to listen
   await reel(a);
   expect(await tune(a)).toMatchObject({ played: 0, name: ROW.name, second: null });
   await expect(sings(a)).toHaveCount(0);
-  await clock(a, 1002.5 + LEAD + 3);
+  await clock(a, 1302.5 + LEAD + 3);
   await expect(sings(a)).toHaveCount(1);
   if (browserName === 'chromium') await expect.poll(async () => (await tune(a)).heard).toBeGreaterThan(0);
   expect((await tune(a)).second).toBeCloseTo(3, 5);
   if (seen) await expect.poll(async () => { const { heads, air } = (await tune(a)).seen!; return [heads, air > 2]; }).toEqual([all, true]);
   await shot(a, 'choir-sings');
-  await clock(a, 1002.5 + LEAD + ROW.lasts + TAIL + .1);
+  await clock(a, 1302.5 + LEAD + ROW.lasts + TAIL + .1);
   await expect(sings(a)).toHaveCount(0);
   expect(await tune(a)).toMatchObject({ played: 0, name: null });
   if (seen) await expect.poll(async () => (await tune(a)).seen!.heads).toBe(0);
@@ -1984,18 +2054,18 @@ test('HAUL: the choir that one friend calls up sings on both screens, and everyb
   await expect(button(a, 'Cast')).toBeVisible();
   await tile(b).tap();
   for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
-  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); }
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); }
   await tune(b, 20);
   await tune(a, ENOUGH);
   await reel(a);
   await expect.poll(async () => { const { played, name } = await tune(b); return [played, name]; }).toEqual([0, ROW.name]);
-  for (const f of [a, b]) await clock(f, 1002.5 + LEAD + 3);
+  for (const f of [a, b]) await clock(f, 1302.5 + LEAD + 3);
   for (const f of [a, b]) {
     await expect(sings(f)).toHaveCount(1);
     if ((await tune(f)).seen) await expect.poll(async () => (await tune(f)).seen!.heads).toBe(voices(ROW).length);
   }
   await Promise.all([shot(a, 'choir-friend'), shot(b, 'choir-friend-phone')]);
-  for (const f of [a, b]) await clock(f, 1002.5 + LEAD + ROW.lasts + TAIL + .1);
+  for (const f of [a, b]) await clock(f, 1302.5 + LEAD + ROW.lasts + TAIL + .1);
   for (const f of [a, b]) await expect(sings(f)).toHaveCount(0);
 });
 
@@ -2031,7 +2101,7 @@ test('HAUL: an octopus grabs the chick instead of a cast, gives it back when it 
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
   await tide(a, 10000);
-  await clock(a, 1000);
+  await clock(a, 1300);
   // None comes for an egg.
   await rescue(a, true);
   await press(a);
@@ -2043,28 +2113,28 @@ test('HAUL: an octopus grabs the chick instead of a cast, gives it back when it 
   await expect(button(a, 'Save!')).toBeVisible();
   await expect(tile(a).getByRole('status').filter({ hasText: 'You · Save the chick!' })).toHaveCount(1);
   await expect(button(a, 'Pet the chick')).toHaveCount(0);
-  await clock(a, 1002);
+  await clock(a, 1302);
   const { seen } = await rescue(a);
   if (seen) await expect.poll(async () => (await rescue(a)).seen!.held).toEqual(['Alice']);
   await whack(a, 3);
   expect(await rescue(a)).toMatchObject({ of: 'Alice', hits: 3, capes: [] });
   await shot(a, 'octopus');
-  await clock(a, 1000 + HOLD + FLYING + 1);
+  await clock(a, 1300 + HOLD + FLYING + 1);
   await expect(button(a, 'Cast')).toBeVisible();
   await expect.poll(() => rescue(a)).toMatchObject({ grab: null, capes: [] });
   // The next one is whacked until it lets go.
-  await clock(a, 1100);
+  await clock(a, 1400);
   await rescue(a, true);
   await press(a);
   await expect(button(a, 'Save!')).toBeVisible();
-  await clock(a, 1102);
+  await clock(a, 1402);
   const { coins } = await saved(a);
   await whack(a, WHACKS - 1);
   // The last of them, and one more press right after it has let go. That casts no line.
   const pressed = await a.page.evaluate(() => {
     const action = document.querySelector<HTMLButtonElement>('.haul-action')!, texts: (string | null)[] = [];
     const hooks = window as unknown as { __daveHaulAge: (ms: number) => void };
-    for (const ms of [1102000, 1102300]) {
+    for (const ms of [1402000, 1402300]) {
       for (const from = performance.now(); performance.now() < from + 150;);
       hooks.__daveHaulAge(ms);
       action.click();
@@ -2075,18 +2145,18 @@ test('HAUL: an octopus grabs the chick instead of a cast, gives it back when it 
   expect(pressed).not.toContain('Casting…');
   expect(await rescue(a)).toMatchObject({ mine: WHACKS });
   await expect(button(a, 'Cast')).toBeVisible();
-  expect((await rescue(a)).grab).toMatchObject({ at: 1100000, freed: 1102250 });
-  await clock(a, 1102.25 + .5 * FLYING);
+  expect((await rescue(a)).grab).toMatchObject({ at: 1400000, freed: 1402250 });
+  await clock(a, 1402.25 + .5 * FLYING);
   await expect(tile(a).getByRole('status').filter({ hasText: 'You · Hero!' })).toHaveCount(1);
   expect((await rescue(a)).capes).toEqual(['Alice']);
   expect((await saved(a)).coins).toBeGreaterThan(coins);
   if (seen) await expect.poll(async () => (await rescue(a)).seen!.capes).toEqual(['Alice']);
   await shot(a, 'hero');
-  await clock(a, 1102.25 + FLYING + 1);
+  await clock(a, 1402.25 + FLYING + 1);
   await expect.poll(() => rescue(a)).toMatchObject({ grab: null, capes: ['Alice'] });
   await expect(button(a, 'Cast')).toBeVisible();
   await shot(a, 'cape');
-  await clock(a, 1103 + CAPE);
+  await clock(a, 1403 + CAPE);
   await expect.poll(async () => (await rescue(a)).capes).toEqual([]);
 });
 
@@ -2102,19 +2172,19 @@ test('HAUL: friends whack an octopus together, the one who hit it most flies the
   await expect(button(a, 'Cast')).toBeVisible();
   await tile(b).tap();
   for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
-  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); await grown(f); }
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); await grown(f); }
   await rescue(b, true);
   await press(b);
   for (const f of [a, b]) await expect(button(f, 'Save!')).toBeVisible();
   await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Save the chick!' })).toHaveCount(1);
-  for (const f of [a, b]) await clock(f, 1002);
+  for (const f of [a, b]) await clock(f, 1302);
   await whack(b, 3);
   await whack(a, WHACKS - 4);
   for (const f of [a, b]) await expect.poll(async () => (await rescue(f)).hits).toBe(WHACKS - 1);
   await Promise.all([shot(a, 'octopus-friend'), shot(b, 'octopus-friend-phone')]);
   await whack(a, 1);
-  for (const f of [a, b]) await expect.poll(async () => (await rescue(f)).grab?.freed).toBe(1002250);
-  for (const f of [a, b]) await clock(f, 1002.25 + .5 * FLYING);
+  for (const f of [a, b]) await expect.poll(async () => (await rescue(f)).grab?.freed).toBe(1302250);
+  for (const f of [a, b]) await clock(f, 1302.25 + .5 * FLYING);
   await expect(tile(a).getByRole('status').filter({ hasText: 'You · Hero!' })).toHaveCount(1);
   await expect(tile(b).getByRole('status').filter({ hasText: 'Alice · Hero!' })).toHaveCount(1);
   for (const f of [a, b]) {
@@ -2122,7 +2192,7 @@ test('HAUL: friends whack an octopus together, the one who hit it most flies the
     if ((await rescue(f)).seen) await expect.poll(async () => (await rescue(f)).seen!.capes.sort()).toEqual(['Alice', 'Bob']);
   }
   await Promise.all([shot(a, 'hero-friend'), shot(b, 'hero-friend-phone')]);
-  for (const f of [a, b]) await clock(f, 1002.25 + FLYING + 1);
+  for (const f of [a, b]) await clock(f, 1302.25 + FLYING + 1);
   for (const f of [a, b]) await expect(button(f, 'Cast')).toBeVisible();
 });
 
@@ -2154,12 +2224,12 @@ test('HAUL: a beach ball is kept up on a phone, turns into something else, and p
   await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
   await expect(button(a, 'Cast')).toBeVisible();
   await tide(a, 10000);
-  await clock(a, 1000);
+  await clock(a, 1300);
   await shot(a, 'ball');
   await button(a, 'Beach ball').tap();
-  expect((await toy(a)).ball).toMatchObject({ of: 1000000, n: 1 });
+  expect((await toy(a)).ball).toMatchObject({ of: 1300000, n: 1 });
   // On its way up it cannot be hit, and a tap that misses it is not a cast.
-  await clock(a, 1000.8);
+  await clock(a, 1300.8);
   await button(a, 'Beach ball').tap();
   // The click of that touch would be let go by anyway.
   await a.page.waitForTimeout(750);
@@ -2167,7 +2237,7 @@ test('HAUL: a beach ball is kept up on a phone, turns into something else, and p
   // Asked once: a line that was cast is in again after a while.
   expect(await tile(a).locator('.haul-action').textContent()).toBe('Cast');
   expect(await hits(a)).toBe(1);
-  let now = await volley(a, 2, 1000.8);
+  let now = await volley(a, 2, 1300.8);
   await clock(a, now += 1.35);
   await expect(tile(a).locator('.haul-toy')).toHaveClass(/ripe/);
   await shot(a, 'ball-ripe');
@@ -2204,10 +2274,10 @@ test('HAUL: friends keep one beach ball up between them, see each other hit it, 
   await expect(button(a, 'Cast')).toBeVisible();
   await tile(b).tap();
   for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
-  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1000); }
+  for (const f of [a, b]) { await tide(f, 10000); await clock(f, 1300); }
   const before = await Promise.all([a, b].map(async f => (await saved(f)).coins));
   // In turns: whoever has not hit it last hits it next.
-  let now = 1000;
+  let now = 1300;
   for (let n = 1; n <= COUNTS; n++) {
     const [f, other] = n % 2 ? [a, b] : [b, a];
     await clock(f, now);

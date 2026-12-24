@@ -7,6 +7,7 @@ import { isPile, type Pile } from './hauldrift';
 import { isChick, type Chick } from './haulchick';
 import { isCoat, isFling, type Coat, type Fling } from './haulpaint';
 import { isGig, type Gig } from './haultune';
+import { isBow, type Bow } from './haulemperor';
 import { isCape, isGrab, isWhacks, type Grab, type Whacks } from './haulhero';
 import { isBall, type Ball } from './haulball';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
@@ -396,6 +397,8 @@ export type BoatFrame = {
   grab?: Grab; whacks?: Whacks; hero?: number;
   // The beach ball as its app knows it (core/haulball.ts).
   ball?: Ball;
+  // Its skipper's bow to the Emperor, while he is there (core/haulemperor.ts).
+  bow?: Bow;
   // The day this boat sails, what the home waters paid on it so far and the charms picked (core/haulday.ts).
   sail?: { day: number; haul: number; charms: number[] };
   beta?: boolean; dive?: Diver; sequence?: number; guardian?: number; display?: number;
@@ -453,6 +456,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!isWhacks(f.whacks)) delete f.whacks;
   if (!isCape(f.hero)) delete f.hero;
   if (!isBall(f.ball)) delete f.ball;
+  if (!isBow(f.bow)) delete f.bow;
   if (f.sail !== undefined && !(f.sail && between(f.sail.day, 1, 9999999) && between(f.sail.haul, 0, Number.MAX_SAFE_INTEGER)
     && Array.isArray(f.sail.charms) && f.sail.charms.length <= 9 && f.sail.charms.every(c => between(c, 0, 99)))) delete f.sail;
   // Nor a cheer: the boat stays, and nobody is applauded.

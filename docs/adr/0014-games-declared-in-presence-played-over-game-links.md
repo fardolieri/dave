@@ -159,6 +159,15 @@ last of it was tossed, and every app draws the flight, the pile and its fall fro
 gone when the game is closed. The drifter can be poked through a button the page lays over it, so a key or a screen reader
 finds it too, and it is away while a fish is on the line, as a tap anywhere is the reel's then.
 
+**The Emperor (2026-12-24).** Every fourth visit is no drifter but the Emperor (`src/core/haulemperor.ts`): the time is taken
+from the drifters, so nothing else had to move, and he too is bowed to through the button the page lays over him. A bow is a
+golden cast owed, as for a run, but one that a lost fish does not take away. A boat sends when its skipper first bowed on this
+visit and when last. Every app finds the second friend's first bow in those and has him bow back 1.3 s after it, by when it has
+reached everybody, and holds on to that whoever leaves. Two are enough, not all: whoever is diving or away would keep the
+others from it. Nothing of it is saved but the coins: whoever reloads the page while he is there can be blessed and paid once
+more. An app from before him has a drifter pass at that time, and the drifters after it in another order, until it is
+reloaded.
+
 **The fishnado (2026-12-23).** Now and then a twister full of fish crosses the harbour (`src/core/haulnado.ts`), at the same
 moment and with the same fish in the same places for everyone, by the Room's clock: nothing about it is sent. Everybody
 grabs their own fish out of it, so a friend's quick hands take nothing away, and what they bring are coins and nothing else.

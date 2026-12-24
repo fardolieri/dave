@@ -18,6 +18,7 @@ import { fishnado, type Spot } from './haulnado';
 import { chick } from './haulchick';
 import { arch, blob, coat, place } from './haulpaint';
 import { band, type Choir } from './haulband';
+import { bent, FAR, procession, robe } from './haulemperor';
 import { cape, flight, octopus, rehearse, toss as thrown } from './haulhero';
 import { beachball, inflate } from './haulball';
 import { portraits } from './haulportrait';
@@ -25,6 +26,7 @@ import { BLOWS, bossFish, duckTime, gulping, jackpot, outfitOf, PASSAGE, showdow
 import { TITANS } from '../core/haulatlas';
 import { heave, reach } from '../core/haulfeel';
 import { eye } from '../core/haulnado';
+import { BOW, bowedTo, emperorAt, near } from '../core/haulemperor';
 import { caped, CATCH, ENOUGH as WHACKS, HOME, past, scene as plot } from '../core/haulhero';
 import { inPlay, lands, lookOf, where, type Ball } from '../core/haulball';
 import { whoOf } from '../core/rounds';
@@ -47,6 +49,8 @@ export type Picture = {
   show: { flying: Aloft; dark: number };
   // Who is floating through (core/hauldrift.ts).
   drifter: ReturnType<typeof drifterAt>;
+  // The Emperor, if he is here (core/haulemperor.ts), and since when he bows back, in the room's ms.
+  emperor: ReturnType<typeof emperorAt>; answers: number | null;
   // My own line (core/haulfeel.ts): the number of the last pull on it, how many seconds ago that was and what it was
   // worth, whether something has bitten, how much of the fish is in, from 0 to 1, and the tones it played.
   tug: { n: number; since: number; power: number; on: boolean; done: number; tones: number[] };
@@ -356,7 +360,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   renderer.compile(choir.group, camera, scene);
   // A catch has a shader of its own, being clear of the mist. This one is never let go, so it is not built again for each.
   renderer.compile(clear(new T.Mesh(new T.PlaneGeometry(), matte(true))), camera, scene);
-  const twister = fishnado(scene, renderer), beach = beachball(scene);
+  const twister = fishnado(scene, renderer), beach = beachball(scene), court = procession(scene, software);
+  for (const mesh of court.shaders) renderer.compile(mesh, camera, scene);
   const album = portraits(renderer);
   let airborne: Spot[] = [];
   let weather = { dark: 0, bolts: 0 }, lurking = 0, tugs = 0;
@@ -546,6 +551,40 @@ export function harbour(canvas: HTMLCanvasElement) {
       lairs.set(v.key, { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2 });
     }
   }
+  // The Emperor, once every boat is in its place. Whoever bows to him turns half towards him, so that the bow can be seen.
+  function audience(view: Picture, t: number, dt: number, w: number, h: number, scale: number, night: number) {
+    const he = view.emperor;
+    if (!he || view.tank || !court.ready()) { court.leave(); return; }
+    const size = Math.min(1.5, 2 * scale), wide = Math.tan(camera.fov * Math.PI / 360) * (11 - FAR) * w / h, ms = t * 1000;
+    const bowers = view.boats.flatMap(v => {
+      const { skipper, hull } = fleet.get(v.key)!;
+      if (!v.bow || !hull.visible || bowedTo(v.bow) !== he.n) return [];
+      return [{ v, skipper, hull, at: hull.localToWorld(skipper.group.position.clone()), first: (ms - v.bow.at) / 1000, last: (ms - v.bow.last) / 1000 }];
+    });
+    const at = court.draw(he, { t, dt, wide, size, night, bowers, answer: view.answers === null ? -1 : (ms - view.answers) / 1000, still: reduced });
+    for (const { skipper: { group, flippers }, hull, last } of bowers) {
+      const low = bent(last, BOW, reduced), to = hull.worldToLocal(at.clone()).sub(group.position), { x, y, z } = group.rotation;
+      if (!low) continue;
+      group.rotation.set(x * (1 - low), T.MathUtils.lerp(y, .5 * Math.atan2(-to.z, to.x), low), z * (1 - low) - .95 * low);
+      // One flipper across the belly, the other out behind.
+      flippers[1]!.rotation.set(-.28 * (1 - low), .42 * low, 1.4 * low);
+      flippers[0]!.rotation.set(.28 + 1.1 * low, 0, -.8 * low);
+    }
+    if (view.boats.length < sea.lamps.length) {
+      sea.wakes[7]!.set(at.x, at.z, 1.9 * size);
+      if (night > .2) sea.lamps[7]!.set(at.x, at.z + size, 1.5 * size, night);
+    }
+    // By night a lamp of the harbour's is lent to him, that of a boat far off. With only one it stays where it is.
+    const glow = glows[2];
+    if (glow && night > 0) {
+      glow.position.set(at.x, 2.6 * size, at.z + 2.6 * size);
+      glow.distance = 16;
+      glow.intensity = 17 * night * size;
+    }
+    if (!near(he.across)) return;
+    const middle = new T.Vector3(at.x, 2 * size, at.z).project(camera);
+    spot = { n: he.n, x: (middle.x + 1) * w / 2, y: (1 - middle.y) * h / 2, r: 1.3 * size * h / (2 * Math.tan(camera.fov * Math.PI / 360) * away(at)) };
+  }
   // The beach ball, behind my boat and in front of the others. However wide the picture is, all of its way is in it, and at
   // its highest it is right below the controls. Whoever hits it jumps up to it.
   function juggle(view: Picture, t: number, w: number, h: number, scale: number) {
@@ -678,7 +717,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       dispose(obj.group); fleet.delete(key);
     }
     for (const wake of sea.wakes) wake.z = 0;
-    for (const glow of glows) glow.intensity = 0;
+    for (const glow of glows) { glow.intensity = 0; glow.distance = 6; }
     for (const lamp of sea.lamps) lamp.w = 0;
     nest = null;
     drift(view, w, h, scale);
@@ -693,7 +732,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = rehearse() || inflate(); }
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || rehearse() || inflate() || robe(); }
     view.boats.forEach((v, i) => {
       const mine = i === 0;
       let obj = fleet.get(v.key);
@@ -973,6 +1012,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     lurking = 0;
     juggle(view, t, w, h, scale);
     rescue(view, t, now, w, h);
+    audience(view, t, dt, w, h, scale, night);
     paint(view, t, w, h);
     if (view.below !== null && !fights.some(Boolean)) {
       const f = view.below / PASSAGE, size = 4.2 * Math.max(.7, narrow);
@@ -1096,5 +1136,5 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, toy: () => toy, toys, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, toy: () => toy, toys, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

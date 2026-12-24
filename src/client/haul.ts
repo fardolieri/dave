@@ -18,6 +18,7 @@ import { whoOf } from '../core/rounds';
 import type { GameHandle } from './game';
 import type { Face } from './gamekit';
 import { AHEAD, audience, calm, ENOUGH, ends, into, LEAD, onStage, pitch, sung, tuneOf, TUNES, voices, type Gig } from '../core/haultune';
+import { answers, bow, bowedTo, emperorAt, near, stately, type Bow } from '../core/haulemperor';
 import { caped, holds, past, release, whacked, type Grab, type Whacks } from '../core/haulhero';
 import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } from '../core/haulball';
 import { cueAudio } from './sound';
@@ -62,6 +63,9 @@ const plunder = { storm: '', got: new Set<number>() };
 // Up to which hit I was paid for a volley of the beach ball. A friend's late hit can still save it, and whoever leaves is
 // paid at once and may come back to it.
 const wages = { volley: '', n: 0 };
+// My bow to the Emperor on his latest visit, since when he bows back, whether he has paid for it, and whether my next fish is
+// to be a golden one.
+const favour = { visit: '', bow: undefined as Bow | undefined, answer: null as number | null, paid: false, blest: false };
 
 export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandle; faceOf: (key: string) => Face }) {
   const { me, links } = game;
@@ -301,7 +305,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // What the fishnado has brought so far, big enough to be seen past the fish.
   const spoils = el('strong', 'haul-spoils');
   spoils.hidden = true;
-  root.append(canvas, spoils, pet, drops, poke, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, poke, pet, drops, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -464,7 +468,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !inPlay(ball, age());
+    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25);
   };
   // It is quicker than the hook.
   function ambush(now: number) {
@@ -532,7 +536,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, bow: emperor ? favour.bow : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -564,6 +568,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const ago = pilewatch(), tossed = new Map<string, number>();
   const VOICES = ['meow', 'baa', 'toot', 'ribbit'] as const;
   function prod() {
+    if (emperor) { kneel(); return; }
     const now = age() / 1000, next = drifter && toss(pile, ago(me, pile, now), drifter.kind, now);
     if (!next) return;
     pile = next;
@@ -592,19 +597,53 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     if (pile && toppled(pile.on, ago(me, pile, second))) pile = null;
   }
+  // The Emperor (core/haulemperor.ts), while he is here, which visit of his was heard, and since when he bows back.
+  let emperor = emperorAt(age() / 1000), hailed = 0, thanked = 0;
+  const bowing = () => [[me, favour.bow] as const, ...[...others].map(([key, f]) => [key, f.bow] as const)]
+    .flatMap(([key, b]) => b && emperor && bowedTo(b) === emperor.n ? [{ key, bow: b }] : []);
+  function kneel() {
+    const next = bow(favour.bow, age() / 1000);
+    if (!next) return;
+    const first = !favour.bow;
+    if (first) favour.blest = true;
+    play(first ? 'blessing' : 'hook', 1, first ? .9 : .4);
+    favour.bow = next;
+    buzz([20, 60, 20]);
+    send();
+    hud();
+  }
+  function attend() {
+    const now = age();
+    emperor = emperorAt(now / 1000);
+    if (!emperor) return;
+    const { n, across } = emperor, name = `${id} ${n}`, here = !run && !page && !document.hidden;
+    if (favour.visit !== name) Object.assign(favour, { visit: name, bow: undefined, answer: null, paid: false });
+    if (hailed !== n && across > .02) { hailed = n; if (here && across < .15) play('fanfare'); }
+    const answer = favour.answer = answers(bowing().map(b => b.bow), n, favour.answer);
+    if (answer === null || now < answer) return;
+    if (thanked !== n) { thanked = n; if (here && now - answer < 1500) { play('jackpot', .85, .8); buzz([40, 60, 40, 60, 200]); } }
+    if (!favour.bow || favour.paid) return;
+    favour.paid = true;
+    const pay = 2 * loot(COW, atlas.sea ? 6 + atlas.sea : depth), at = view?.spot();
+    s.coins += pay;
+    save();
+    if (here) pop(`+${coin(pay)}`, 'cow gold', at?.x ?? canvas.clientWidth / 2, at?.y ?? canvas.clientHeight / 2, 2200);
+    hud();
+  }
   // Over whoever it is, wherever the scene has them. Not while a fish is on the line or friends are hauling: then every
   // tap is the reel's.
   function pass(second: number) {
     drifter = drifterAt(second);
+    const guest = drifter ?? (emperor && near(emperor.across) ? emperor : null);
     // The next one is not poked where the last one was, before a picture has them.
-    const drawn = view?.spot(), spot = drawn && drawn.n === drifter?.n ? drawn : null;
-    const shown = !!drifter && !run && !page && !towing && !(cast && performance.now() >= cast.bite) && (!view || !!spot);
+    const drawn = view?.spot(), spot = drawn && drawn.n === guest?.n ? drawn : null;
+    const shown = !!guest && !run && !page && !towing && !(cast && performance.now() >= cast.bite) && (!view || !!spot);
     if (!shown && document.activeElement === poke) host.focus({ preventScroll: true });
     if (poke.hidden === shown) poke.hidden = !shown;
     if (!shown) return;
-    // Until I have poked one, a ring says that this can be done.
-    poke.classList.toggle('unknown', !pile);
-    const { kind, across, n } = drifter!, { name, icon } = DRIFTERS[kind]!;
+    // Until I have poked one, or have bowed on this visit, a ring says that this can be done.
+    poke.classList.toggle('unknown', drifter ? !pile : !favour.bow);
+    const { n } = guest!, across = drifter ? drifter.across : (stately(guest!.across) + 1) / 2, { name, icon } = drifter ? DRIFTERS[drifter.kind]! : { name: 'Bow to the Emperor', icon: '👑' };
     if (poke.getAttribute('aria-label') !== name) { poke.setAttribute('aria-label', name); label(poke, view ? '' : icon); }
     lay(poke, spot ?? { x: (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y: .55 * canvas.clientHeight, r: 0 });
   }
@@ -1373,7 +1412,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     send();
     host.focus({ preventScroll: true });
   }
-  const golden = () => owed > 0 && !cast && !towing && !guardian && !titanReady();
+  const golden = () => (owed > 0 || favour.blest) && !cast && !towing && !guardian && !titanReady();
   function act() {
     const now = performance.now();
     const wasTowing = towing;
@@ -1394,7 +1433,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       const lucky = golden();
       const prize = guardian ?? (titanReady() ? { id: titan, weight: Math.round(SPECIES[titan]![3] * (1 + atlas.route % 10 / 6)), gold: atlas.route % 10 === 9 }
         : hook(atlas.sea ? 6 + atlas.sea : fished(), s.luck + odds.luck + (atlas.sea && rig === 1 ? 6 : 0), Math.random, odds.gold));
-      if (lucky) { prize.gold = true; owed--; }
+      if (lucky) { prize.gold = true; if (favour.blest) favour.blest = false; else owed--; }
       perfectPulls = 0;
       guardian = null; rounds = stake = 0; gilded = false;
       line = fight(prize.id, Math.random() * 6.28, t.starfall !== null, odds);
@@ -2049,6 +2088,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
     }
+    if (emperor && emperor.across < .15) calls.push('The Emperor!');
+    for (const { key, bow: b } of bowing()) if (ms - b.last < 3000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Bow`);
+    if (emperor && favour.answer !== null && ms >= favour.answer && ms < favour.answer + 4000) calls.push('The Emperor bows back!');
     for (const key of [me, ...others.keys()]) if (now - (hatched.get(key) ?? -Infinity) < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Hatched!`);
     for (const [key, at] of bows) if (now - at < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Rainbow!`);
     for (const { key, grab: g } of captives()) {
@@ -2171,6 +2213,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const flying = sky(shows, age() / 1000, testAge === undefined ? performance.now() / 1000 : undefined);
     crackle(flying);
     giggles(age() / 1000);
+    attend();
     pass(age() / 1000);
     storm();
     nestle();
@@ -2189,7 +2232,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball,
+      nado: t.nado, got, pot: flingable(), ball, emperor, answers: emperor && favour.answer,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2198,6 +2241,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     judge();
     // My chick can be saved while I look at something else.
     rally();
+    attend();
     if (washed(coat, age())) coat = [];
     if (collect(s, Date.now(), odds.nets) || unsaved) { save(); unsaved = false; }
     send();
@@ -2268,6 +2312,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         capes: [[me, cape] as const, ...[...others].map(([key, f]) => [key, f.hero] as const)].filter(([, at]) => caped(at, age())).map(([key]) => name(key)),
         seen: seen ? { held: seen.held.map(name), capes: seen.capes.map(name) } : null };
     },
+    // Whether the Emperor is here, who bowed to him, since when he bows back, whether my next fish is golden, and whether the scene has him
+    // (null without one).
+    __daveHaulEmperor: () => ({ here: !!emperor, bows: bowing().map(({ key }) => faceOf(key).name), answer: favour.answer, blest: favour.blest, paid: favour.paid, seen: view?.courtly() ?? null }),
     // The beach ball as everybody has it, whether it can be hit, my longest volley and what the scene has it as (null without one).
     __daveHaulBall: () => ({ ball: ball ?? null, ...where(ball, age()), longest, seen: view?.toys() ?? null }),
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
