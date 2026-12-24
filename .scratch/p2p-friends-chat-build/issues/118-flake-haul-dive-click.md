@@ -1,6 +1,6 @@
 # 118 · A click on a dive's lane sometimes never reaches HAUL in Firefox
 
-Status: open, cause unknown
+Status: fixed in the test (2026-12-24)
 Type: flake
 
 On 2026-12-19 UTC in the preview gate of #284 at b388bf7, run 50426391997 attempt 1, Firefox shard 2
@@ -30,7 +30,23 @@ The test holds the room clock, so nothing here depends on time.
   vibrates nothing, Firefox on the runners has no 3D view to sway, and no mic test was on.
 - **The friends' link.** Both wires were up, no socket closed, and a steer needs no friend.
 
-## Not known
+## Cause (2026-12-24)
+
+Not HAUL. Playwright's Firefox loses a click now and then when another window of the same browser is pressed at the same
+moment, and the test clicked in Alice's window and tapped in Bob's together (`Promise.all`). It was seen again in the gate of
+#315 at 5d18875f, run 51493748986 attempt 1, Firefox shard 5: both presses began within 1 ms, and nothing on Alice's page
+followed hers. On a page with nothing but a button, in two windows of Firefox 1555 on the dev box:
+
+| | tries | clicks lost |
+|---|---|---|
+| click and tap at once | 170 | 7 |
+| one after the other, or alone | 226 | 0 |
+
+Mostly the button got its `mousedown` and never a `mouseup`. No friend can meet this: they have one window each. The test now
+presses one after the other. No other test clicks in two windows of Firefox at once. `text.spec.ts:34` has two friends press
+Enter at once, since the order of their texts is what it asks about: whether Firefox can lose a key that way was not measured.
+
+## Not known on 2026-12-19
 
 Why the click did not reach the lane's `onclick`. Not tried: the same click many times over in Firefox (e2e.yml with
 `grep` and `repeat`), and whether Bob's tap landing at the same moment, which sends Alice a frame, has a part in it

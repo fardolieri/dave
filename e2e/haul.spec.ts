@@ -427,10 +427,9 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
   for (const [i, fork] of [3, 7, 11].entries()) {
     await age(1000 + gateAt(fork - 1));
     for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toBeVisible();
-    await Promise.all([
-      tile(a).locator('.haul-lane.target:not(.fork)').click(),
-      tile(b).locator('.haul-lane.fork').tap(),
-    ]);
+    // One after the other: Firefox loses a click now and then while another window is pressed (ticket 118).
+    await tile(a).locator('.haul-lane.target:not(.fork)').click();
+    await tile(b).locator('.haul-lane.fork').tap();
     await age(1000 + gateAt(fork));
     for (const f of [a, b]) {
       await expect(tile(f).locator('.haul-score')).toContainText(`✦ ${i + 1}`);
@@ -442,7 +441,7 @@ test('HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and
   await Promise.all([shot(a, 'rescue'), shot(b, 'rescue-phone')]);
   await age(1000 + gateAt(16));
   for (const f of [a, b]) await expect(tile(f).locator('.haul-lane.fork')).toHaveCount(0);
-  await Promise.all([a, b].map(f => tile(f).locator('.haul-lane.target').click()));
+  for (const f of [a, b]) await tile(f).locator('.haul-lane.target').click();
   await age(1000 + gateAt(17));
   await expect(tile(b).locator('.haul-finish')).toBeVisible();
   await b.page.keyboard.press('Escape');
