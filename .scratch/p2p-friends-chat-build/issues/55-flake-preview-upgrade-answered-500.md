@@ -1,7 +1,8 @@
 # 55 · Flake: the preview Worker answered a socket upgrade with 500, five times in a row
 
-Status: open, cause is Cloudflare's; the Room is asked twice since 54ad1a5 (shipped 2026-10-16 to prod), which saved
-6 of the 7 failed asks seen since; one upgrade failed both asks and was answered 500
+Status: open, cause is Cloudflare's: single Rooms that cannot be reached for up to 14 minutes, on the live site too, not
+tied to a deploy (2026-12-24, at the end). The Room is asked twice since 54ad1a5 (shipped 2026-10-16 to prod), which saved
+6 of the 7 failed asks seen until then; it does nothing for these
 A 500 the app gets over no longer fails a test on its console line alone (ticket 60, 2026-10-26).
 Seen 2026-10-15: the preview run of PR #64 (38777674741, head 986231c, against `dave-pr-64`), Chromium, shard 3, passed on
 the retry: `resilience.spec.ts:237` "a socket the server never answers is given up and tried again, and the room
@@ -83,3 +84,37 @@ The Worker's logs from 13:13:57 to 13:15:37 UTC, and none after:
 - 12 more ended as `canceled` after 10 to 12 s: the Room did not answer in that time, and the app gave them up.
 No other gate was running. The gates of #280 and #293 the same day, the same suite, had not one refused. The live site had
 one that day, at 12:34:43, `overloaded` too.
+
+## 2026-12-24: what the live bursts were
+The morning brief counted 89 refusals on live on 12-23, in four bursts that each began about 5 minutes after a deploy, and
+asked whether deploys cause them. Read from the Worker's logs (each upgrade with its room), Cloudflare's analytics (each
+room's data centre, `durableObjectsInvocationsAdaptiveGroups` by `objectId`, `coloCode`, `status`) and all 345 refusals on
+live since 11-17 against every deploy:
+- **Single rooms were dead, not the site.** From 18:24:16 to 18:39:47 UTC two rooms could not be reached, one of each of
+  two people's; their other rooms, 23 each, opened in 0.1 s or so meanwhile. Both came back within 4 s of each other.
+  The 31 refusals of that burst are the app asking again for the one room. The other bursts: the same, 2 to 5 rooms.
+- **A dead room answers after 12.05 s**, nearly to the millisecond, with "internal error; reference = …" and `overloaded`,
+  or within 0.1 s soon after such an answer. The Room's code never runs. No load of ours: these rooms hold a few sockets.
+- **It can go in the middle of use.** One of the two had handled its last socket's close 2 s before, on the new version;
+  at 17:27 two rooms with open sockets went, more than two minutes after they were opened.
+- **All ten rooms that could be named live in Amsterdam**, as do 79 of the 120 rooms seen on live since 12-20 (none
+  moved). On the previews, the gate of 12-24 01:49 (run 51485822176) had 76 `internalError`, all in Dallas, and none in
+  the five other data centres its rooms were in: "Durable Object storage operation exceeded timeout which caused object to
+  be reset."
+- **Not the deploy.** 11-25 had 244 refusals in 14 bursts, 4 to 11 hours after that day's one deploy. 12-22 and 12-23
+  12:33 had a burst each, with no deploy for 3 and 4 days. 11-22 had ten deploys and no refusal. Of 46 deploys since
+  11-17 after which somebody entered a room within 10 minutes, 42 had none. The five minutes are the app's own: it looks
+  for a new version every 5 minutes (`CHECK_MS`, client/update.ts), the reload opens every room again, and only an
+  opening finds a dead one.
+  Not ruled out: that a deploy raises the odds. Ten-minute spans with somebody entering had a refusal in 4 of 71 near a
+  deploy and 2 of 373 otherwise, three of the four on 12-23.
+
+What fits, not shown: a room's storage needs a majority of a group of machines, and Cloudflare wrote on 2026-11-19 that a
+machine's restart could leave a room without one "for up to a few minutes" (since improved, they say).
+
+## Next (2026-12-24)
+- Cloudflare can look up the reference ids, but the Free plan has no technical support cases, only their community and
+  Discord: a post there, by the owner.
+- Nothing to change in how often we deploy because of this.
+- In the app, only a second Room to fall back to would help, with friends split over two as the first comes back. Not for
+  two bad days (11-25, 12-23) in five weeks. A call goes on without the Room; its texts wait.
