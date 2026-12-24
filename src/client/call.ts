@@ -224,6 +224,8 @@ const VOICE_SEND_EVERY_MS = 30_000;
 
 const SPEAK_THRESHOLD = 0.02;
 const SPEAK_HOLD_MS = 300;
+/** How much sound the ring looks at ten times a second, in samples: 85 ms at 48 kHz, as good as all of it. A short sound falls between two looks at less (ticket 115). */
+const SPEAK_WINDOW = 4096;
 /** How often the element that plays the call is checked for having stopped or failed (playbackTimer). */
 const PLAYBACK_CHECK_MS = 1_000;
 /**
@@ -1040,7 +1042,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const src = ctx.createMediaStreamSource(stream);
     sources.set(key, src);
     const an = ctx.createAnalyser();
-    an.fftSize = 512;
+    an.fftSize = SPEAK_WINDOW;
     src.connect(an);
     return an;
   }
@@ -1249,7 +1251,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       if (voiceElements) { peer.keepAlive.volume = Math.min(1, gain.gain.value); peer.keepAlive.muted = false; }
       else gain.connect(mixIn(ctx));
       const an = ctx.createAnalyser();
-      an.fftSize = 512;
+      an.fftSize = SPEAK_WINDOW;
       source.connect(an); // speaking detection measures the friend's real level, before your local gain
       peer.analyser = an;
       peer.audioNodes.push(an);
