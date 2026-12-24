@@ -462,5 +462,9 @@
  {
   "match": "^party\\.spec\\.ts › a watch party's queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now \\| expect\\(received\\)\\.toBe\\(expected\\)",
   "ticket": "119"
+ },
+ {
+  "match": "^haul\\.spec\\.ts › HAUL: a cat in a bathtub floats by for both friends, .* \\| expect\\(locator\\)\\.not\\.toHaveClass\\(expected\\) failed",
+  "ticket": "120"
  }
 ]
