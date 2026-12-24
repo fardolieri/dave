@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { isSoftware, nameTag, threeColourOf } from './gamekit';
-import { model } from './haulkit';
+import { matte, model } from './haulkit';
 import { boat, bowOf, rod as rodOf, roofOf } from './haulboats';
+import { lampOf } from './haullamps';
 import { duckBoat, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { cocoa } from './haulcocoa';
 import { deckhand, penguin, pose, prizeCrown, type Penguin } from './haulpenguin';
@@ -72,9 +73,15 @@ function dispose(root: T.Object3D) {
 }
 
 // One burst of spray and a few glints per landing, all in the same space as the rod and float.
+// What everybody is to see however thick the mist is: a name, and a catch held up.
+function clear<O extends T.Object3D>(root: O) {
+  root.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Sprite) o.material.fog = false; });
+  return root;
+}
+
 function landing(lift: Lift) {
   const group = new T.Group();
-  const fish = specimen(lift.id, lift.gold);
+  const fish = clear(specimen(lift.id, lift.gold));
   const drops = model(), glints = model();
   for (let i = 0; i < 17; i++) {
     const a = i * 2.4, r = 0.53 + 0.43 * Math.sin(i * 42);
@@ -204,8 +211,9 @@ function launch(v: Vessel, mine: boolean) {
   const group = new T.Group();
   const color = threeColourOf(v.key).getHex();
   const hull = boat(color, v.hull), rod = rodOf();
+  const lamp = lampOf(hull, v.hull);
   hull.add(rod.mesh);
-  const tag = nameTag(v.name, mine);
+  const tag = clear(nameTag(v.name, mine));
   // The crew ride on the hull and turn, roll and hide with it.
   const skipper = penguin(outfitOf(v.key, v.look), color);
   hull.add(skipper.group);
@@ -229,7 +237,9 @@ function launch(v: Vessel, mine: boolean) {
   line.geometry.setFromPoints(points);
   line.frustumCulled = false;
   group.add(hull, tag, bobber, line);
-  return { group, hull, rod, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
+  // When it is dark enough for this skipper, from 0 to 1, the same on every screen.
+  const dusk = [...v.key].reduce((n, c) => (31 * n + c.charCodeAt(0)) % 97, 0) / 96;
+  return { group, hull, rod, lamp, dusk, tag, bobber, line, points, v, skipper, hands, cast: 0, run: 0, rest: 0, party: false,
     // How hard its line drags, and how far out the float is (core/haulfeel.ts).
     drag: 0, out: 1,
     // How far the fishnado has turned it round.
@@ -260,8 +270,11 @@ export function harbour(canvas: HTMLCanvasElement) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 160);
-  const sea = seascape(scene, software);
+  const sea = seascape(scene, software, reduced);
   const rockets = fireworks(scene, software);
+  // The lamps of the first boats light whatever is near them.
+  const glows = Array.from({ length: software ? 1 : 3 }, () => new T.PointLight(0xffa64d, 0, 6, 1.6));
+  scene.add(...glows);
   const bow = arch(scene);
   const fleet = new Map<string, ReturnType<typeof launch>>();
   const { ball, finish } = model();
@@ -330,6 +343,8 @@ export function harbour(canvas: HTMLCanvasElement) {
   // Ready before the first pull, which is no moment to wait for a shader.
   renderer.compile(spat.group, camera, scene);
   renderer.compile(choir.group, camera, scene);
+  // A catch has a shader of its own, being clear of the mist. This one is never let go, so it is not built again for each.
+  renderer.compile(clear(new T.Mesh(new T.PlaneGeometry(), matte(true))), camera, scene);
   const twister = fishnado(scene, renderer), beach = beachball(scene);
   const album = portraits(renderer);
   let airborne: Spot[] = [];
@@ -347,7 +362,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   let nest = null as { x: number; y: number; r: number } | null;
   // And where the chicks are that an octopus has, by the key of their boat.
   const lairs = new Map<string, { x: number; y: number }>();
-  let rehearsed = 0;
+  let rehearsed = 0, shine = 0;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
   let width = 0, height = 0, last = 0, slow = 0, busy = false, lite = software;
@@ -628,7 +643,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
-    sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash, evening);
+    const night = sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash, evening, shine = view.tank ? 1 : view.prize >= 0 ? Math.min(1, view.raised / .25) : Math.max(0, shine - dt / 400), view.tank);
     // The slopes at which the settled picture ends, from the camera's angles above.
     rockets.draw(view.tank ? [] : flying, camera, { rise: reduced ? .14 : .306, reach: (reduced ? .384 : .466) * Math.min(1.9, w / h),
       pixels: renderer.domElement.height, lite, still: reduced }, sea.lights);
@@ -650,6 +665,8 @@ export function harbour(canvas: HTMLCanvasElement) {
       dispose(obj.group); fleet.delete(key);
     }
     for (const wake of sea.wakes) wake.z = 0;
+    for (const glow of glows) glow.intensity = 0;
+    for (const lamp of sea.lamps) lamp.w = 0;
     nest = null;
     drift(view, w, h, scale);
     // No moment to build something in, with a fish on the line or a catch on show.
@@ -784,6 +801,18 @@ export function harbour(canvas: HTMLCanvasElement) {
       tag.scale.set(5.2, 0.975, 1).multiplyScalar(Math.min(1.2, narrow * 1.38));
       const wake = sea.wakes[i];
       if (wake) wake.set(x, z, size);
+      // Nobody lights theirs at the same moment, and none of them burns quite steadily.
+      const light = T.MathUtils.smoothstep(night, .22 + .28 * obj.dusk, .4 + .28 * obj.dusk)
+        * (reduced ? 1 : .93 + .05 * Math.sin(t * 6.1 + i * 2) + .04 * Math.sin(t * 13.7 + i));
+      obj.lamp.show(light);
+      if (light > .01 && group.visible && hull.visible) {
+        const foot = obj.lamp.at.getWorldPosition(new T.Vector3());
+        sea.lamps[i]?.set(foot.x, foot.z, size, light);
+        if (i < glows.length) {
+          glows[i]!.position.copy(foot).add(new T.Vector3(.1, .1, .55).multiplyScalar(size));
+          glows[i]!.intensity = 3.4 * light * size;
+        }
+      }
       const challenge = v.challenge, elapsed = challenge ? t - challenge.bite / 1000 : -1;
       const leap = challenge && elapsed >= 0 && elapsed < 15 ? sweep(challenge.id, elapsed).leap : null;
       // Only I know how my fight goes: a friend's float stays where it is.
@@ -944,7 +973,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       if (trophy) dispose(trophy);
       shown = wanted; gilded = view.gold;
       fitted = shown < -1 ? penguin(-2 - shown, threeColourOf(view.boats[0]!.key).getHex()) : undefined;
-      trophy = fitted?.group ?? (shown < 0 ? undefined : specimen(shown, gilded));
+      trophy = fitted?.group ?? (shown < 0 ? undefined : clear(specimen(shown, gilded)));
       if (trophy) scene.add(trophy);
     }
     const bigPay = !view.tank && view.jackpot;
@@ -1043,11 +1072,15 @@ export function harbour(canvas: HTMLCanvasElement) {
   function toys() {
     return beach.shown;
   }
+  // How many boats have their lamp lit.
+  function lamps() {
+    return [...fleet.values()].filter(o => o.lamp.at.visible).length;
+  }
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, toy: () => toy, toys, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, toy: () => toy, toys, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); renderer.dispose(); } };
 }

@@ -1,6 +1,6 @@
 import {
   addPull, beyond, BOATS, bossFish, breaks, buy, chart as progressOf, chest, claim, closeCall, collect, companion, creature, crewCatches, depthOf, dread, fight, FIGHT, GEAR, gulping, hook, income, jackpot, land, lanternTime, LIMIT, packBoat, parseBoat, PASSAGE, price,
-  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, sunAt, swallower, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
+  duckTime, gilds, heat, HORN_MS, OUTFITS, outfitOf, rankName, RARITY, showdown, SHOW_MS, SPECIES, standing, mistAt, sunAt, swallower, TARGET, tideAt, total, wardrobe, WATERS, type BoatFrame, type Gear, type Prize, type Pulls,
 } from '../core/haul';
 import { ATLAS, credits, dive, joinable, LEGS, needed, pearlRate, RESCUE, ROUTES, type Dive, type Diver } from '../core/hauldive';
 import { atlasTrack, bounty, contract, FIRST, forgeCost, frontier, logCatch, onRoute, SEAS, TITANS } from '../core/haulatlas';
@@ -2148,7 +2148,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (now < ambientAt) return;
     const weather = tide().storm && others.size > 0 && wreckAt === undefined
       || !!cast?.challenge || [...others.values()].some(f => f.challenge);
-    const a = ambient(weather, sunAt(age() / 1000) < -.2, Math.random(), Math.random());
+    const at = age() / 1000, a = ambient(weather, mistAt(at) > .4 ? 'mist' : sunAt(at) < -.2 ? 'night' : 'day', Math.random(), Math.random());
     ambientAt = now + a.next;
     if (run) return;
     if (play(a.sound, a.rate, a.gain) && exposeHooks) ambience.push(a.sound);
@@ -2209,6 +2209,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     __daveHaulBuddies: () => view?.buddies() ?? null,
     __daveHaulOutfits: () => view?.outfits() ?? null,
     __daveHaulStorm: () => view?.storm() ?? null,
+    __daveHaulLamps: () => view?.lamps() ?? null,
     __daveHaulRun: (n: number) => { streak = n; owed = Number(gilds(n)); },
     __daveHaulLanded: (n: number) => { s.landed = n; },
     __daveHaulFight: (ms?: number) => { heldFight = ms; },

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import * as T from 'three';
 import { SPECIES } from '../src/core/haul';
-import { boat, rod } from '../src/client/haulboats';
+import { boat, LAMPS, rod } from '../src/client/haulboats';
+import { lampOf } from '../src/client/haullamps';
 import { duckBoat, skywhale, specimen } from '../src/client/haulmodels';
 import { drifter, gift } from '../src/client/hauldrift';
 import { DRIFTERS } from '../src/core/hauldrift';
@@ -52,6 +53,26 @@ it('every boat, skipper and deckhand can be drawn, and so can the duck and the s
   check('duck', duckBoat(0x35b8ff).group, 4500, 4);
   check('sky whale', skywhale().mesh, 5000, 12);
 }, 60000);
+
+it('after dark every boat has light behind its windows and in its lamp, and none of it is there by day', () => {
+  const panes = LAMPS.map((at, hull) => {
+    const mesh = boat(0x35b8ff, hull), lamp = lampOf(mesh, hull), lit = mesh.children[0] as T.Mesh;
+    lamp.show(0);
+    expect(mesh.children.map(o => o.visible)).toEqual([false, false]);
+    lamp.show(.5);
+    expect(mesh.children.map(o => o.visible)).toEqual([true, true]);
+    const pos = lit.geometry.getAttribute('position'), spot = new T.Vector3(), near = new T.Vector3(...at);
+    expect(pos.array.every(Number.isFinite)).toBe(true);
+    // The lamp's own glass is among it, all the way round.
+    let own = 0;
+    for (let i = 0; i < pos.count; i++) if (spot.fromBufferAttribute(pos, i).distanceTo(near) < .16) own++;
+    expect(own, `lamp of boat ${hull}`).toBeGreaterThan(30);
+    return pos.count - own;
+  });
+  // The smallest has no window. All others do.
+  expect(panes[0]).toBe(0);
+  for (const n of panes.slice(1)) expect(n).toBeGreaterThan(60);
+});
 
 it('a rod bends down to whatever pulls on it and springs back, with the end of the line on its tip all the while', () => {
   const { mesh, tip, bend } = rod(), at = mesh.geometry.getAttribute('position');

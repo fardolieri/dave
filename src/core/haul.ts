@@ -322,6 +322,11 @@ export function claim(s: Skipper, key: string): boolean {
 export const STARFALL = 12;
 // The sun over the harbour by the room's clock, from 1 at noon to -1 at midnight: a day lasts 260 s.
 export const sunAt = (seconds: number) => Math.cos(seconds * Math.PI / 130);
+// How thick the mist lies on the water, from 0 to 1: it comes up late in the night, and the morning sun burns it off.
+export const mistAt = (seconds: number) => {
+  const at = (seconds % 260 + 260) % 260, ease = (f: number) => { const x = Math.max(0, Math.min(1, f)); return x * x * (3 - 2 * x); };
+  return ease((at - 150) / 32) * (1 - ease((at - 204) / 26));
+};
 // About one tide in four, something vast passes beneath the boats for this many seconds. Nobody knows what it is.
 export const PASSAGE = 14;
 // And now and then a twister full of fish tears through all of it for this many seconds (core/haulnado.ts).

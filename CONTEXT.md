@@ -182,6 +182,10 @@ _Avoid_: Kraken, monster, boss (that is a guardian or a Titan on the line)
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy
 
+**Lamp** (in HAUL):
+What every boat has out from dusk to sunrise, and in a storm. Its windows are lit then too, and the lighthouse of the first waters shines.
+_Avoid_: Lantern (those are the glowing jellyfish that rise out of the sea)
+
 **Tune** (in HAUL):
 The old song that belongs to a water. Every good pull plays its next note, a perfect one two, and the more of it is played the more fish come to listen. In the end they are the **choir**, and sing the whole of it on every screen. It is only for fun: it earns nothing.
 _Avoid_: Song, melody, concert

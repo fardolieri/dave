@@ -678,7 +678,7 @@ test('HAUL: a run of catches pays more, its fifth cast is golden and makes a ran
   const cues = async () => ['running', 'asleep'].includes((await a.hook<{ cues: string | null }>('playback')).cues ?? '');
   if (browserName === 'chromium') await expect.poll(cues, { message: 'the cues can sound' }).toBe(true);
   if (browserName === 'chromium' || await cues()) await expect.poll(heard, { timeout: 20000 }).not.toEqual([]);
-  expect((await heard()).filter(sound => !['wash', 'gull', 'bell', 'gust'].includes(sound))).toEqual([]);
+  expect((await heard()).filter(sound => !['wash', 'gull', 'bell', 'gust', 'foghorn'].includes(sound))).toEqual([]);
   expect(await felt()).toEqual([]);
   // Nine fish landed so far: the next one makes her an Angler.
   await a.page.evaluate(() => (window as unknown as { __daveHaulLanded: (n: number) => void }).__daveHaulLanded(9));
@@ -2231,4 +2231,24 @@ test('HAUL: friends keep one beach ball up between them, see each other hit it, 
   // Anybody can serve the next one.
   await button(b, 'Beach ball').tap();
   await expect.poll(async () => (await toy(a)).ball).toMatchObject({ of: Math.round(1000 * (now + 5)), n: 1 });
+});
+
+test('HAUL: a boat has its lamp lit from dusk until the sun comes up in the mist', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  const lit = () => a.page.evaluate(() => (window as unknown as { __daveHaulLamps: () => number | null }).__daveHaulLamps());
+  // A day of the harbour lasts 260 s: noon at 1040, then dusk, midnight, dawn and noon again.
+  await clock(a, 1040);
+  test.skip(await lit() === null, 'no WebGL here, so nothing to light');
+  for (const [name, at, lamps] of [['noon', 1040, 0], ['midnight', 1170, 1], ['dawn', 1235, 0], ['noon', 1300, 0]] as const) {
+    await clock(a, at);
+    await expect.poll(lit, { message: `lamps at ${name}` }).toBe(lamps);
+    await shot(a, `lamps-${name}`);
+  }
 });

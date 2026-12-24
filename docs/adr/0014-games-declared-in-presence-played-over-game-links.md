@@ -222,3 +222,10 @@ comes back faster with every hit and turns into something else a few times on th
 falls, everybody who had a part in it: a common fish of their own water for every ten hits, far less than fishing does. While somebody is at it a tap
 that misses the ball casts no line, and no choir and no octopus comes. The longest volley is kept in the browser under a key of
 its own, `haulVolley`, which starts at none for everybody.
+
+**Lamps and mist (2026-12-24).** The harbour's day of 260 s already said when it is night (`sunAt`). From dusk to sunrise, and in
+a storm, every boat now has its lamp lit and light behind its windows (`src/client/haullamps.ts`: whatever is glass in the boat's
+model, drawn once more in front of itself), the lamps lie on the water in the sea's own shader, and the lighthouse of the first
+waters shines. Late in the night a mist comes up and the morning sun burns it off (`mistAt`). All of it comes from the Room's
+clock and the boats everybody sees anyway, so no frame says anything about it and nothing is kept. Only the first three boats
+light what is around them (one without a GPU), since every such light makes every model in the picture dearer to draw.

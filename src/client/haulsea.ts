@@ -3,7 +3,8 @@ import * as T from 'three';
 import { model } from './haulkit';
 import { skywhale } from './haulmodels';
 import { SEAS } from '../core/haulatlas';
-import { STARFALL, sunAt } from '../core/haul';
+import { mistAt, STARFALL, sunAt } from '../core/haul';
+import { glowing } from './haullamps';
 import { lanterns } from './haullanterns';
 
 // One combined mesh per visited sea. The silhouettes remain readable behind a small phone fleet.
@@ -100,7 +101,7 @@ function meteors(scene: T.Scene) {
 }
 
 const noise = `
-  uniform float t, night, storm, dusk, glow, flash;
+  uniform float t, night, storm, dusk, glow, flash, mist;
   // How far the evening of a show of fireworks has come down: the aurora and the glitter stand back for them.
   uniform float show;
   // The colour of the day's weather, by daylight.
@@ -115,9 +116,11 @@ const noise = `
     f = f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
   }
+  // The colour of the mist: blue by night, and the sun comes up in it.
+  vec3 haze() { return mix(mix(vec3(.87,.93,.93),vec3(1.,.77,.62),dusk),vec3(.31,.36,.62),night); }
 `;
 
-export function seascape(scene: T.Scene, software: boolean) {
+export function seascape(scene: T.Scene, software: boolean, still: boolean) {
   const streaks = meteors(scene);
   const procession = lanterns(scene, software);
   const u = { t: { value: 0 }, night: { value: 0 }, storm: { value: 0 }, dusk: { value: 0 }, glow: { value: 0 },
@@ -125,7 +128,11 @@ export function seascape(scene: T.Scene, software: boolean) {
     tint: { value: new T.Color() }, sun: { value: new T.Vector3() },
     // Fireworks on the water (haulfireworks.ts): which way each is, and in z how bright.
     ways: { value: Array.from({ length: 4 }, () => new T.Vector3()) }, shines: { value: Array.from({ length: 4 }, () => new T.Color()) },
-    wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) } };
+    wakes: { value: Array.from({ length: 8 }, () => new T.Vector3()) }, mist: { value: 0 },
+    // The lamps of the boats (haullamps.ts): over where on the water, how big the boat is, and how bright.
+    lamps: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
+    // Which way the lighthouse shines, and how brightly.
+    beam: { value: new T.Vector3() } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: u,
     vertexShader: `varying vec3 dir;
@@ -161,6 +168,7 @@ export function seascape(scene: T.Scene, software: boolean) {
       // Lightning inside the cloud deck, brightest low over the water.
       col += flash*vec3(.5,.58,.78)*(.3+.7*cloud)*(1.-smoothstep(.0,.5,y));
       col=mix(col,col*vec3(.85,.55,1.)+vec3(.09,.01,.15),glow);
+      if(mist>0.) col=mix(col,haze(),mist*.86*(1.-smoothstep(-.01,.13+.05*(noise2(ray.xy*vec2(9.,3.)+vec2(t*.05,0.))-.5),y)));
       gl_FragColor=vec4(col,1.);
     }`,
   }));
@@ -177,8 +185,8 @@ export function seascape(scene: T.Scene, software: boolean) {
       }`,
     fragmentShader: noise + `
       varying vec3 v;
-      uniform vec3 tint,sun,wakes[8],ways[4],shines[4];
-      uniform vec4 beast;
+      uniform vec3 tint,sun,beam,wakes[8],ways[4],shines[4];
+      uniform vec4 beast,lamps[8];
       void main(){
         vec2 p=v.xz;
         float dist=length(cameraPosition-v);
@@ -211,6 +219,17 @@ export function seascape(scene: T.Scene, software: boolean) {
             col+=vec3(.59,1.,1.)*(1.-smoothstep(.01,.1,abs(r-1.-.1*sin(t*2.+r*3.))))*smoothstep(.29,.64,b);
           }
         }
+        // A lamp lights the water under it, and lays a broken road of light from there towards whoever looks.
+        for(int i=0;i<8;i++) if(lamps[i].w>0.) {
+          vec2 d=(p-lamps[i].xy)/lamps[i].z, to=normalize(cameraPosition.xz-lamps[i].xy);
+          float along=dot(d,to), off=abs(dot(d,vec2(-to.y,to.x))+(a-.5)*.9+(b-.5)*.5);
+          col+=lamps[i].w*vec3(1.,.55,.17)*(.5*exp(-dot(d,d)*.3)
+            +(.2+smoothstep(.4,.62,c))*1.1*exp(-off*2.3)*smoothstep(-.3,.6,along)*exp(-max(along,0.)*.3));
+        }
+        if(beam.z>0.) {
+          float off=dot(p-vec2(-12.66,-18.64),vec2(-beam.y,beam.x));
+          col+=beam.z*vec3(1.,.86,.55)*(.07+.55*smoothstep(.42,.6,c))*exp(-off*off*.22);
+        }
         // Something long and dark below the surface, with a tail that sways.
         if(beast.z>0.) {
           vec2 d=p-beast.xy;
@@ -226,6 +245,7 @@ export function seascape(scene: T.Scene, software: boolean) {
         col+=glow*vec3(.33,.09,.63)*smoothstep(.48,.72,crest);
         col*=mix(hue,vec3(1.),night*.6);
         col=mix(col,mix(vec3(.67,.86,.92),vec3(.14,.23,.38),max(night,storm)),smoothstep(27.,93.,dist));
+        if(mist>0.) col=mix(col,haze(),mist*.86*smoothstep(8.,38.,dist+9.*(noise2(p*vec2(.16,.3)+vec2(t*.09,0.))-.5)));
         gl_FragColor=vec4(col,1.);
       }`,
   }));
@@ -282,6 +302,24 @@ export function seascape(scene: T.Scene, software: boolean) {
   const lamp = new T.Mesh(new T.SphereGeometry(0.48), new T.MeshBasicMaterial({ color: 0xfffabc }));
   lamp.position.set(-12.66, 6.42, -18.64);
   scene.add(lamp);
+  // The lighthouse shines two ways at once, and a beam of it comes by every seven seconds.
+  const beams = new T.Mesh(new T.CylinderGeometry(2.1, .34, 27, 22, 1, true).rotateZ(-Math.PI / 2).translate(13.6, 0, 0), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { light: { value: 0 } },
+    vertexShader: `varying float far, rim;
+      void main(){
+        far=uv.y;
+        vec4 at=modelViewMatrix*vec4(position,1.);
+        rim=dot(normalize(normalMatrix*normal),normalize(at.xyz));
+        gl_Position=projectionMatrix*at;
+      }`,
+    fragmentShader: `varying float far, rim; uniform float light;
+      void main(){ gl_FragColor=vec4(1.,.9,.62,light*.34*pow(max(0.,1.-far),1.5)*rim*rim); }`,
+  }));
+  const back = beams.clone(), flare = glowing(7, 1);
+  back.rotation.y = Math.PI;
+  const lighthouse = new T.Group().add(beams, back, flare);
+  lighthouse.position.copy(lamp.position);
+  scene.add(lighthouse);
   const hemi = new T.HemisphereLight(0xfff8ef, 0x86bfd6, 1.9);
   const key = new T.DirectionalLight(0xffe6bc, 2);
   key.position.set(6, 10, 4);
@@ -307,13 +345,14 @@ export function seascape(scene: T.Scene, software: boolean) {
   }
   const splash = foam.finish();
   scene.add(whale.mesh, splash);
-  const blue = new T.Color(0x22355a);
+  const blue = new T.Color(0x22355a), haze = new T.Color(), murk = new T.Color().setRGB(.31, .36, .62, T.SRGBColorSpace);
   return {
     wakes: u.wakes.value,
     // Where the boss circles: x, z, its size and its heading. No size, no shadow.
     beast: u.beast.value,
     lights: { way: u.ways.value, colour: u.shines.value },
-    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0, show = 0) {
+    lamps: u.lamps.value,
+    draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0, show = 0, shine = 0, indoors = false) {
       const glow = u.glow.value = procession(lights, aspect);
       streaks(starfall, aspect);
       const leap = t % 48;
@@ -347,14 +386,29 @@ export function seascape(scene: T.Scene, software: boolean) {
       if (glow || show) u.storm.value = Math.min(u.storm.value, 1 - Math.max(glow, show));
       u.sun.value.set(Math.min(0.34, aspect * 0.19), 0.045 + 0.082 * Math.abs(sun), -1).normalize();
       u.tint.value.setHex(colors[depth]!, T.LinearSRGBColorSpace);
-      const dark = Math.max(night, u.storm.value * 0.83);
+      const dark = Math.max(night, u.storm.value * 0.83), mist = u.mist.value = mistAt(t) * (1 - show) * Number(!indoors);
       fog.color.setHex(0xb0deee).lerp(blue, dark);
-      hemi.intensity = 1.92 - dark * 0.81;
-      key.intensity = 2.04 - dark * 0.7;
-      key.color.setHex(night > 0.45 ? 0xa2caff : 0xffe4bd);
+      fog.density = .017;
+      if (mist) {
+        haze.setRGB(.87 + .13 * dusk, .93 - .16 * dusk, .93 - .31 * dusk, T.SRGBColorSpace);
+        fog.color.lerp(haze.lerp(murk, night), mist);
+        fog.density += .03 * mist;
+      }
+      // What I hold up gleams as by day (`shine`).
+      hemi.intensity = 1.92 - Math.max(night * 1.12, u.storm.value * .67) * (1 - shine);
+      key.intensity = 2.04 - Math.max(night * 1.1, u.storm.value * .58) * (1 - shine);
+      key.color.setHex(night > 0.45 && shine < .5 ? 0xa2caff : 0xffe4bd);
       shower.visible = storm && show < .5;
       shower.position.y = -(t * 13 % 10);
       lamp.scale.setScalar(0.86 + 0.33 * Math.sin(t * 2));
+      const turn = still ? -.9 : -t * Math.PI / 7, light = lamp.visible ? T.MathUtils.smoothstep(dark, .3, .75) * (1 - show) : 0;
+      lighthouse.visible = light > 0;
+      lighthouse.rotation.y = turn;
+      beams.material.uniforms.light!.value = light;
+      // It flares up as a beam comes past whoever looks.
+      flare.material.uniforms.light!.value = light * (.3 + .7 * Math.abs(Math.cos(turn + Math.atan2(29.6, 12.66))) ** 24);
+      u.beam.value.set(Math.cos(turn), -Math.sin(turn), light);
+      return dark;
     },
   };
 }

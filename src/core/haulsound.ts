@@ -11,19 +11,19 @@ const lengths = {
   bonk: .34, hero: 2.3,
   boing: .42, plop: .7,
   note: .9, doo: .62, tuba: .5, shaker: .12,
-  wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
+  wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
   catch: 0.81, discovery: 1.09, treasure: 1.38, crew: 1.55, upgrade: 0.72, gift: 0.59, rescue: 1.84,
 };
 export type HaulSound = keyof typeof lengths;
 
 // What the harbour sounds like between casts, and how long until the next of it. Mostly the sea against the hull,
-// with gulls by day, a bell buoy at night and the wind when the weather turns. Each is a sound of its own that ends:
+// with gulls by day, a bell buoy at night, a foghorn in the mist and the wind when the weather turns. Each is a sound of its own that ends:
 // nothing loops and nothing runs on a hidden page, and all of it is far quieter than a cue. The cues' context stays
 // awake 5 s past every sound, so with HAUL open it sleeps a quarter of calm weather and hardly at all in a storm.
-export function ambient(storm: boolean, night: boolean, roll: number, wait: number): { sound: HaulSound; gain: number; rate: number; next: number } {
+export function ambient(storm: boolean, light: 'day' | 'night' | 'mist', roll: number, wait: number): { sound: HaulSound; gain: number; rate: number; next: number } {
   const [sound, gain] = storm ? roll < .6 ? ['gust', .5] as const : ['wash', .55] as const
-    : roll < .22 ? night ? ['bell', .3] as const : ['gull', .28] as const : ['wash', .42] as const;
+    : roll >= .22 ? ['wash', .42] as const : ({ day: ['gull', .28], night: ['bell', .3], mist: ['foghorn', .3] } as const)[light];
   return { sound, gain, rate: .9 + .2 * wait, next: storm ? 4000 + 4500 * wait : 6000 + 8000 * wait };
 }
 
@@ -367,6 +367,20 @@ export function makeHaulSound(sound: HaulSound) {
         ring(at, 1873, .6, .035 * gain, .25);
       }
       break;
+    case 'foghorn': {
+      // Two notes from somewhere out there, the second one lower. What is left of them comes back off the islands.
+      let phase = 0;
+      const n = 2.6 * SAMPLE_RATE, back = Math.round(.42 * SAMPLE_RATE);
+      for (let i = 0; i < n; i++) {
+        const t = i / n, low = 1 / (1 + Math.exp(-(t - .52) * 90)), swell = Math.min(1, t / .12) ** 2 * Math.min(1, (1 - t) / .3) ** 2;
+        phase += turn * (156 - 39 * low);
+        const v = .2 * swell * (1 - .4 * Math.exp(-(((t - .52) / .03) ** 2)))
+          * (Math.sin(phase) + .55 * Math.sin(2 * phase) + .3 * Math.sin(3 * phase) + .12 * Math.sin(5 * phase));
+        left[i]! += v; right[i]! += .8 * v;
+        left[i + back]! += .1 * v; right[i + back]! += .22 * v;
+      }
+      break;
+    }
     case 'gust':
       // Wind over open water: it leans in, whistles in the rigging and drops.
       rush(0, 3, .015, .09, 2.6, .5, -.2);

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { ambient, makeHaulSound, type HaulSound, SAMPLE_RATE } from '../src/core/haulsound';
-import { sunAt } from '../src/core/haul';
+import { mistAt, sunAt } from '../src/core/haul';
 
 it('HAUL sounds start and finish quietly and leave room for the reel and the catch to play together', () => {
-  const cues: HaulSound[] = ['boing', 'plop', 'jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'gulp', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'deep', 'thunder', 'warhorn', 'drum', 'wash', 'gull', 'bell', 'gust', 'heart', 'cocoa', 'lanterns', 'quack', 'chorus', 'rocket', 'firework', 'willow', 'derby', 'cup', 'meow', 'baa', 'toot', 'ribbit', 'clatter', 'twister', 'snatch', 'moo', 'peep', 'hatch', 'splat', 'rainbow', 'note', 'doo', 'tuba', 'shaker', 'bonk', 'hero'];
+  const cues: HaulSound[] = ['boing', 'plop', 'jackpot', 'dive', 'pearl', 'strain', 'cast', 'bite', 'reel', 'perfect', 'hook', 'lost', 'gulp', 'catch', 'discovery', 'treasure', 'crew', 'upgrade', 'gift', 'rescue', 'starfall', 'surge', 'counter', 'deep', 'thunder', 'warhorn', 'drum', 'wash', 'gull', 'bell', 'gust', 'foghorn', 'heart', 'cocoa', 'lanterns', 'quack', 'chorus', 'rocket', 'firework', 'willow', 'derby', 'cup', 'meow', 'baa', 'toot', 'ribbit', 'clatter', 'twister', 'snatch', 'moo', 'peep', 'hatch', 'splat', 'rainbow', 'note', 'doo', 'tuba', 'shaker', 'bonk', 'hero'];
   for (const cue of cues) {
     const { left, right } = makeHaulSound(cue);
     expect(left.length).toBe(right.length);
@@ -21,14 +21,14 @@ it('HAUL sounds start and finish quietly and leave room for the reel and the cat
   }
 });
 
-it('the harbour is heard between casts: the sea, gulls by day, a bell at night, the wind in a storm, all of it quiet', () => {
+it('the harbour is heard between casts: the sea, gulls by day, a bell at night, a foghorn in the mist, the wind in a storm, all of it quiet', () => {
   const lasts = new Map<HaulSound, number>();
   const length = (sound: HaulSound) => lasts.get(sound)
     ?? lasts.set(sound, 1000 * makeHaulSound(sound).left.length / SAMPLE_RATE).get(sound)!;
-  const heard = (storm: boolean, night: boolean) => {
+  const heard = (storm: boolean, light: Parameters<typeof ambient>[1]) => {
     const sounds = new Set<HaulSound>();
     for (let roll = 0; roll < 1; roll += .01) for (const wait of [0, .5, .999]) {
-      const a = ambient(storm, night, roll, wait);
+      const a = ambient(storm, light, roll, wait);
       sounds.add(a.sound);
       // Far quieter than a cue, never twice the same pitch, and over before the next one starts.
       expect(a.gain).toBeLessThan(.6);
@@ -39,14 +39,17 @@ it('the harbour is heard between casts: the sea, gulls by day, a bell at night, 
     }
     return [...sounds].sort();
   };
-  expect(heard(false, false)).toEqual(['gull', 'wash']);
-  expect(heard(false, true)).toEqual(['bell', 'wash']);
-  expect(heard(true, false)).toEqual(['gust', 'wash']);
-  expect(heard(true, true)).toEqual(['gust', 'wash']);
+  expect(heard(false, 'day')).toEqual(['gull', 'wash']);
+  expect(heard(false, 'night')).toEqual(['bell', 'wash']);
+  expect(heard(false, 'mist')).toEqual(['foghorn', 'wash']);
+  for (const light of ['day', 'night', 'mist'] as const) expect(heard(true, light)).toEqual(['gust', 'wash']);
   // Mostly the sea.
-  expect(ambient(false, false, .5, 0).sound).toBe('wash');
+  expect(ambient(false, 'day', .5, 0).sound).toBe('wash');
   // Noon when the room opens, midnight 130 s on, noon again at 260 s.
   expect([0, 65, 130, 260].map(s => Math.round(sunAt(s) * 1000) / 1000)).toEqual([1, 0, -1, 1]);
+  // The mist comes up after midnight, is at its thickest as the sun rises at 195 s, and is gone well before noon.
+  expect([0, 65, 130, 150, 182, 195, 204, 230, 260, 455].map(mistAt)).toEqual([0, 0, 0, 0, 1, 1, 1, 0, 0, 1]);
+  for (let s = 0; s < 260; s += .5) expect(Math.abs(mistAt(s + .5) - mistAt(s))).toBeLessThan(.04);
 });
 
 it('even in mono the splash stands out when the bobber lands', () => {

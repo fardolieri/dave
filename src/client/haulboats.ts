@@ -4,7 +4,9 @@ import * as T from 'three';
 import { cuts, glide, hoop, model, pole, put, round, square, stack, type Brush, type Paint, type Point } from './haulkit';
 
 const ink = 0x14283d, cream = 0xfff1ca, white = 0xfffaf0, brass = 0xffb42e, red = 0xed493b, teak = 0xb86737, plank = 0xe7a962;
-const glass = 0x1b5267, shine = 0x7fd4e0, steel = 0x9fb3c1, slate = 0x5d7183, rubber = 0x22303f, gold = 0xffc02e, pale = 0xffe08a;
+// Lit from within after dark (haullamps.ts).
+export const glass = 0x1b5267;
+const shine = 0x7fd4e0, steel = 0x9fb3c1, slate = 0x5d7183, rubber = 0x22303f, gold = 0xffc02e, pale = 0xffe08a;
 
 // Where a skipper's feet are. The deck bulges up a little in the middle.
 const DECK = .505;
@@ -360,6 +362,17 @@ function beast(m: Brush, color: number) {
     put(-1.89, 1.64, 0, 0, 0, .05), [0, .08], 2);
 }
 
+// Where each boat has its lamp: the smallest on its mast, the others under the front of the roof, over the skipper.
+export const LAMPS: Point[] = [[-.7, 1.62, -.2], [.27, 1.24, .4], [.3, 1.34, .46], [.36, 1.52, .5], [.3, 1.62, .4]];
+function lamp(m: Brush, hull: number) {
+  const [x, y, z] = LAMPS[hull]!;
+  if (hull) pole(m, brass, [x - .24, y + .2, z], [x + .01, y + .2, z], .018);
+  else pole(m, teak, [-.98, 1.72, z], [x + .02, y + .23, z], .022, .018);
+  hoop(m, brass, put(x, y + .16, z), .045, .012, 10, 4);
+  stack(m, put(x, y, z), [[.075, -.13, brass], [.09, -.1, brass], [.07, -.085, glass], [.095, 0, glass], [.065, .08, brass], [.1, .085, brass],
+    [.03, .14, brass], [0, .145]], round, 10);
+}
+
 const TRIMS: Trim[] = [
   { rail: teak, line: white, foot: ink },
   { rail: teak, line: white, foot: ink },
@@ -373,5 +386,6 @@ export function boat(color: number, hull: number) {
   if (hull < 4) tyres(m, lines);
   if (hull === 0) dinghy(m, lines, color);
   else [cutter, trawler, icebreaker, leviathan][hull - 1]!(m, color, lines);
+  lamp(m, hull);
   return m.finish();
 }
