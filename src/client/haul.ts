@@ -32,6 +32,7 @@ import { acting, home as aboardAgain, lands, noticeable, RESTS, SPARED, starred,
 import { BORED, DOZES, hopping, lullaby } from '../core/haulnap';
 import { director, opening, POSES, RUNS, posing, staring, type Shot } from '../core/haulfilm';
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
+import { AIRS, COMES, DAZED, FAIR, graded, HEARD, OPENS as SWELLS, SHUTS as SPENT, SPOT_ON, told as leapt, waveAt, worth as leapWorth, type Leap } from '../core/haulwave';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -89,8 +90,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
   const sounds = new Map<HaulSound, AudioBuffer>();
   const playing = new Set<AudioBufferSourceNode>();
-  // `when`: on the clock of the cues' context, 0 for now. Gives back what fades it out before its end, and nothing if there is no sound.
-  function play(sound: HaulSound, rate = 1, gain = 1, when = 0) {
+  // Made once, which takes a tenth of a second for a long one.
+  function mix(sound: HaulSound) {
     let buffer = sounds.get(sound);
     if (!buffer) {
       const { left, right } = makeHaulSound(sound);
@@ -99,6 +100,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       buffer.copyToChannel(right, 1);
       sounds.set(sound, buffer);
     }
+    return buffer;
+  }
+  // `when`: on the clock of the cues' context, 0 for now. Gives back what fades it out before its end, and nothing if there is no sound.
+  function play(sound: HaulSound, rate = 1, gain = 1, when = 0) {
+    const buffer = mix(sound);
     const audio = cueAudio(buffer.duration / rate);
     if (!audio) return null;
     const source = audio.createBufferSource(), volume = audio.createGain();
@@ -254,7 +260,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const stars = el('span', 'haul-stars');
   stars.setAttribute('aria-hidden', 'true');
   stars.append(icon('star'), icon('star'));
-  action.append(icon('hook'), icon('fish'), verb, boost, stars);
+  const closing = el('span', 'haul-closing');
+  closing.setAttribute('aria-hidden', 'true');
+  action.append(icon('hook'), icon('fish'), verb, boost, stars, closing);
   const yard = markedButton('yard', 'Shipyard', () => open('Shipyard'));
   const log = markedButton('book', 'Logbook', () => open('Logbook'));
   controls.append(yard, action, log);
@@ -521,7 +529,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25) && !stone && !stoneAt(age() / 1000 + 25);
+    return !wave() && !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !bomb && !inPlay(ball, age()) && !emperor && !emperorAt(age() / 1000 + 25) && !shark && !sharkAt(age() / 1000 + 25) && !stone && !stoneAt(age() / 1000 + 25);
   };
   // It is quicker than the hook.
   function ambush(now: number) {
@@ -659,7 +667,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
-      nap, tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
+      nap, leap: leap && leapt(leap, age()) ? leap : undefined, tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
     };
   };
   let sequence = 0;
@@ -1202,7 +1210,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   document.addEventListener('visibilitychange', stir);
   // Not while a tap is meant for something else. Whoever comes for me can be tapped even with a fish on the line.
   function plot() {
-    const up = !run && !page, still = up && !fighting() && gale === null && !plight() && !lurking() && !straining() && !batting() && !mineToThrow() && gift.hidden && performance.now() >= Math.max(mashing, again);
+    const up = !run && !page, still = up && !fighting() && gale === null && !plight() && !lurking() && !straining() && !batting() && !mineToThrow() && !wave() && gift.hidden && performance.now() >= Math.max(mashing, again);
     const w = canvas.clientWidth, h = canvas.clientHeight, free = still && prey().length > 0, coming = up && !!threat();
     const thought = view?.thought(), guest = view?.spot();
     // Nor in front of a drop of paint, or of whoever drifts by.
@@ -1480,6 +1488,61 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   let gale: number | null = null, roared = 0, grabs = 0, earned = 0, unsaved = false, blewAt = 0;
   const { got } = plunder;
   const fighting = () => towing || !!cast && performance.now() >= cast.bite;
+  // The big wave (core/haulwave.ts). In the tests there is one only where one asks for it.
+  let rollers = !exposeHooks;
+  const wave = () => rollers ? waveAt((testTide ?? age()) / 1000, at) : null;
+  // My last leap off one, until when I am in the air (Infinity: I am not) and until when I am good for nothing but a bomb, which wave I have heard coming
+  // and what ends that sound, and since when the button is there for a leap (Infinity: it is not).
+  let leap: Leap | undefined, airborne = Infinity, dazed = -Infinity, rolled = -1, roar: (() => void) | null = null, nears = Infinity;
+  // The wave the button is for: once each, from when it is close until it is past, unless there is something I would rather do. A tap counts from
+  // `readyAt` on, and where that is too late for a good leap none is offered.
+  const readyAt = (now: number) => Math.max(Math.min(now, nears) + 400, again, mashing);
+  const surf = (now = performance.now()) => {
+    const w = wave();
+    return w && w.since >= COMES - SWELLS && w.since < COMES + SPENT && leap?.n !== w.n && (nears < Infinity || readyAt(now) < now + 1000 * (COMES + FAIR - w.since))
+      && !run && !page && nap === undefined && premiere === undefined && gale === null && !cast?.challenge && !fighting() && !clutching() && !mineToThrow() && !plight() ? w : null;
+  };
+  function roll() {
+    const now = performance.now(), w = wave(), here = !run && !page && !document.hidden;
+    const heard = w ? w.since - (COMES - HEARD) : -1;
+    // Its sound is made ahead, and never with a fish on the line: it would stop the marker for a moment. Then there is none.
+    if (w && heard < 0 && here && !fighting()) mix('roller');
+    if (w && heard >= 0 && rolled !== w.n) {
+      rolled = w.n;
+      // It breaks when the wave does, so whoever comes too late for its beginning does without.
+      if (here && heard < .3 && (sounds.has('roller') || !fighting())) roar = play('roller', 1, nap === undefined ? .9 : .4);
+    }
+    if (roar && !here) { roar(); roar = null; }
+    const mine = surf();
+    if (mine && nears === Infinity) {
+      nears = now;
+      // Ever harder, and hardest at the top, 2.2 seconds on.
+      if (mine.since < COMES - SWELLS + .2) buzz([15, 680, 25, 560, 40, 430, 60, 340, 100]);
+    } else if (!mine && nears < Infinity) {
+      nears = Infinity;
+      // Whoever is late shall not cast a line by it.
+      if (leap?.n !== rolled) again = Math.max(again, now + 700);
+    }
+    // Whatever is about to bite waits until it is past.
+    if (mine && cast) cast.bite = Math.max(cast.bite, now + 1000 * (COMES + 2.2 - mine.since));
+    if (now < airborne) return;
+    airborne = Infinity;
+    const { n, good } = leap!, along = [...others.values()].filter(f => f.leap?.n === n && f.leap.good).length;
+    if (here) play(good ? 'plop' : 'splat', good ? .8 : 1);
+    if (good) earn(leapWorth(good, along), null, good === 2 || along ? 'cow gold' : 'gold');
+    else if (here) buzz(70);
+  }
+  function jump({ n, since }: { n: number; since: number }) {
+    const now = performance.now(), good = graded(since - COMES);
+    leap = { n, at: Math.round(age()), good };
+    airborne = now + 1000 * AIRS[good];
+    dazed = airborne + (good ? 100 : 1000 * DAZED);
+    play('boing', good === 2 ? 1.2 : good ? 1 : .7);
+    if (good === 2) play('perfect');
+    buzz(good ? 35 : 12);
+    send();
+    hud();
+  }
   function storm() {
     const { tide: n, nado } = tide(), now = performance.now(), here = !run && !page;
     if (nado !== null && nado > -2 && here && now >= roared) { roared = now + 2700; play('twister', 1, nado < 0 ? .4 : .8); }
@@ -2070,7 +2133,14 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const wasTowing = towing;
     const t = settle();
     if (gale !== null && !cast && !towing && !run && !page) { grab(); return; }
-    if (run || page || now < again || (wasTowing && !towing) || (towing && mine() >= LIMIT)) return;
+    // A tap that was meant for what the button said before is not a leap.
+    const swell = surf();
+    if (swell) {
+      host.focus({ preventScroll: true });
+      if (nears < Infinity && now > readyAt(now)) jump(swell);
+      return;
+    }
+    if (run || page || now < again || now < dazed && !clutching() || (wasTowing && !towing) || (towing && mine() >= LIMIT)) return;
     host.focus({ preventScroll: true });
     if (clutching()) { again = now + 110; offload(); return; }
     if (cast && now < cast.bite) return;
@@ -2679,8 +2749,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     const victim = cast || towing || gale !== null ? undefined : plight();
     const hot = !fighting() && mineToThrow();
-    action.disabled = !hot && (waiting || maxed);
-    label(verb, hot ? 'Throw!' : waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : gale !== null ? 'Grab!' : victim ? 'Save!' : guardian || titanReady() ? 'Challenge' : 'Cast');
+    const swell = surf(), off = swell ? swell.since - COMES : 0;
+    // A ring closes in on the button and is on it as the wave is under the boat.
+    if (swell) closing.style.setProperty('--off', Math.abs(off).toFixed(2));
+    action.classList.toggle('surf', !!swell);
+    action.classList.toggle('now', !!swell && Math.abs(off) <= SPOT_ON);
+    action.disabled = !hot && !swell && (waiting || maxed);
+    label(verb, swell ? 'Jump!' : hot ? 'Throw!' : now < dazed ? leap!.good ? 'Whee!' : 'Ouch!' : waiting ? cast!.inside.length ? '…' : 'Casting…' : cast ? 'Reel' : towing ? maxed ? 'Holding' : 'Haul!' : gale !== null ? 'Grab!' : victim ? 'Save!' : guardian || titanReady() ? 'Challenge' : 'Cast');
     action.classList.toggle('challenge', hot || !!victim || !!guardian || titanReady() || !!cast && bossFish(cast.prize.id));
     action.classList.toggle('reeling', !!cast || towing);
     if (boost.hidden === catches.boosted) {
@@ -2738,6 +2813,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     }
     // Who comes by, and who got what, for whoever hears the game or has no scene.
     if (gale !== null && gale < 3) calls.push('Fishnado!');
+    if ((wave()?.since ?? Infinity) < 4) calls.push('Big wave!');
+    for (const [key, l] of [[me, leap] as const, ...[...others].map(([key, f]) => [key, f.leap] as const)]) if (l && ms >= l.at && ms < l.at + 3000) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${l.good ? 'Whee!' : 'Splat!'}`);
     if (drifter && drifter.across < .15) calls.push(`${DRIFTERS[drifter.kind]!.name}!`);
     for (const [key, p] of [[me, pile] as const, ...[...others].map(([key, f]) => [key, f.pile] as const)]) {
       if (p && ago(key, p, ms / 1000) < 3) calls.push(`${key === me ? 'You' : faceOf(key).name} · ${p.on.length > FULL ? 'Splash!' : DRIFTERS[p.on.at(-1)!]!.gift}`);
@@ -2900,6 +2977,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     doze();
     pass(age() / 1000);
     storm();
+    roll();
     nestle();
     stow();
     perch();
@@ -2914,7 +2992,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
     shoot(performance.now());
     view?.draw({
-      film,
+      film, wave: wave()?.since ?? null,
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned, tossed: ago(key, f.pile, age() / 1000), aim: f.fling && [me, ...others.keys()].find(k => whoOf(k) === f.fling!.to), hits: hitsOn(key, f.grab) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
@@ -3057,6 +3135,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (opens !== undefined) filmed = !!view && !still;
       if (opens && filmed) raiseCurtain();
       return { scene: scene.split(' ')[0]!, on: film?.on ?? 0, lens: view?.lens() ?? null };
+    },
+    // The big wave, which comes by the room's clock from the first time this is asked: for how long it has been on its way, how my last leap off one went, by whose boats
+    // somebody leaps, and what the scene has of it (null without one).
+    __daveHaulWave: () => {
+      rollers = true;
+      const seen = view?.surf();
+      return { since: wave()?.since ?? null, good: leap?.good ?? null, seen: seen ? { high: seen.high, up: seen.up.map(key => faceOf(key).name) } : null };
     },
     __daveHaulBomb: (now?: boolean) => {
       if (now) { raid = 0; prank = true; }

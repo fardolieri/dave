@@ -16,6 +16,7 @@ import { isBomb, type Bomb } from './haulbomb';
 import { isClaim, type Claim } from './haulstone';
 import { isTree, type Tree } from './haultree';
 import { areSpotted, isShove, type Shove, type Spotted } from './haulshove';
+import { isLeap, type Leap } from './haulwave';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -415,6 +416,8 @@ export type BoatFrame = {
   shove?: Shove; spotted?: Spotted[]; dunked?: number;
   // Since when they have been asleep on their flamingo, in the room's ms (core/haulnap.ts).
   nap?: number;
+  // Its skipper's last leap off the big wave, while it is told (core/haulwave.ts).
+  leap?: Leap;
   // Its skipper's bow to the Emperor, while he is there (core/haulemperor.ts).
   bow?: Bow;
   // The teeth that were pulled, as far as its skipper knows, while the shark is there, and when it last bit them, in the room's ms (core/haulshark.ts).
@@ -487,6 +490,7 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!areSpotted(f.spotted)) delete f.spotted;
   if (!between(f.dunked, 0, Number.MAX_SAFE_INTEGER)) delete f.dunked;
   if (!between(f.nap, 0, Number.MAX_SAFE_INTEGER)) delete f.nap;
+  if (!isLeap(f.leap)) delete f.leap;
   if (!isBow(f.bow)) delete f.bow;
   if (!isTeeth(f.teeth)) delete f.teeth;
   if (!between(f.bitten, 0, Number.MAX_SAFE_INTEGER)) delete f.bitten;

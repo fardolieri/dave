@@ -1,5 +1,7 @@
 // HAUL's little percussion section: the reel's teeth, water drops, wood and a buoy bell. Mix each sound once,
 // then play it as a single short stereo sample. No audio device needed to make one.
+import { HEARD } from './haulwave';
+
 export const SAMPLE_RATE = 24000;
 const lengths = {
   jackpot: 1.9, surge: 1.4, counter: .72, lanterns: 4.8, quack: .54, chorus: 1.05, thunder: 2.5, warhorn: 1.9, drum: .36, heart: .46, deep: 3.8, cocoa: 2.3,
@@ -12,7 +14,7 @@ const lengths = {
   grind: 1.9, legend: 4.2,
   jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4, overture: 5,
+  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4, overture: 5, roller: 6,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -512,6 +514,25 @@ export function makeHaulSound(sound: HaulSound) {
       rush(0, 2.7, .03, .16, 2.2, .45, -.15);
       rush(.95, 1.9, .34, .08, .5, .3, .2);
       break;
+    case 'roller': {
+      // The big wave (haulwave.ts): a rumble that comes nearer, bursts as it is under the boat, and runs off behind. It is long and deep, so
+      // only every other sample is made, and the one between is halfway.
+      let low = 0, deep = 0, hiss = 0;
+      for (let i = 2; i < size; i += 2) {
+        const t = i / SAMPLE_RATE - HEARD, near = t < 0 ? Math.exp(t * .45) * Math.min(1, i / SAMPLE_RATE) : Math.exp(-t * 1.5) * Math.min(1, (size - i) / SAMPLE_RATE);
+        const x = noise();
+        low += (x - low) * (.024 + .1 * near);
+        deep += (low - deep) * .04;
+        hiss += (x - hiss) * .7;
+        const v = near * (.75 * (low - deep) + .05 * near * (x - hiss)), pan = .35 * Math.sin(t * 1.3);
+        left[i] = v * (1 - pan);
+        right[i] = v * (1 + pan);
+        left[i - 1] = (left[i - 2]! + left[i]!) / 2;
+        right[i - 1] = (right[i - 2]! + right[i]!) / 2;
+      }
+      rush(HEARD - .12, 2.4, .5, .06, .34, .06, .15);
+      break;
+    }
     case 'gull':
       // Two birds, one nearer than the other: each cry climbs and then falls away.
       for (const [at, gain, pan] of [[0, .12, -.3], [.52, .1, -.3], [.98, .07, .3]] as const) {

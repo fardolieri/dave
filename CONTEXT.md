@@ -210,6 +210,10 @@ _Avoid_: AFK, idle mode, screensaver
 The camera leaves its place for a **shot**, with a black bar over and under it: the first one, from the lighthouse over the harbour to my boat, one from down at the water while a guardian or Titan is on my line, and one half around a catch that is golden, legendary or a boss, or that brings a new rank. Everybody has their own.
 _Avoid_: Cutscene, cinematic, intro
 
+**Big wave** (in HAUL):
+A wave that rolls in from the horizon now and then, at the same moment for everybody, under every boat and the camera. While it is close the big button is for a **leap**: at its top the skipper turns over in the air, twice if it was right on top, for coins, and half as much again for every friend who leaps off the same one. Too early or too late is a belly flop.
+_Avoid_: tsunami, surf
+
 **Beach ball** (in HAUL):
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy

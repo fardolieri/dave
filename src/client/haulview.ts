@@ -40,6 +40,7 @@ import { share, shining, suited, type Tree } from '../core/haultree';
 import { pocket, prop } from './haulshove';
 import { cosy, LEAN, plump } from './haulnap';
 import type { Shot } from '../core/haulfilm';
+import { crestAt, leaping, rise } from '../core/haulwave';
 import { berth, BORED, hopping, LIES, WAKES } from '../core/haulnap';
 import { acting, BACK, SNEAKS, soaking, SOAKS, starred, STARTLED } from '../core/haulshove';
 import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
@@ -92,6 +93,8 @@ export type Picture = {
   raids: { by: string | null; on: string; at: number; seen: number | undefined }[];
   // The shot that is on (core/haulfilm.ts).
   film: Shot | null;
+  // For how long the big wave has been on its way, if there is one (core/haulwave.ts).
+  wave: number | null;
 };
 
 function dispose(root: T.Object3D) {
@@ -416,7 +419,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   const coin = new T.Object3D();
   const bolt = lightning();
   const spat = splash(), choir = band(scene);
-  scene.add(burst, coins, bolt.mesh, spat.group);
+  scene.add(burst, coins, bolt.mesh);
+  // Whatever comes into the scene from here on floats, and rides the big wave.
+  const land = new Set(scene.children);
+  scene.add(spat.group);
   // Ready before the first pull, which is no moment to wait for a shader.
   renderer.compile(spat.group, camera, scene);
   renderer.compile(choir.group, camera, scene);
@@ -428,6 +434,14 @@ export function harbour(canvas: HTMLCanvasElement) {
   const album = portraits(renderer);
   let airborne: Spot[] = [];
   let weather = { dark: 0, bolts: 0 }, lurking = 0, tugs = 0;
+  // What the wave has lifted in the last picture, and by how much.
+  let lifted: [T.Object3D, number][] = [];
+  // The wave as this picture has it, where something is that floats at `p`, or is on what floats at `on`, and how much higher the water is there.
+  let crest: ReturnType<typeof crestAt> | null = null;
+  // Whose skippers are in the air off it, or flat on their bellies.
+  let leapers: string[] = [];
+  const borne = (p: T.Vector3, on = p) => { if (crest) p.y += rise(on.x, on.z, crest); return p; };
+  const above = (p: T.Vector3, on: T.Vector3) => crest ? rise(p.x, p.z, crest) - rise(on.x, on.z, crest) : 0;
   const light = skylight();
   let trophy: T.Object3D | undefined, shown = -1, gilded = false;
   let fitted: Penguin | undefined;
@@ -614,6 +628,8 @@ export function harbour(canvas: HTMLCanvasElement) {
         if (f < CATCH) at.copy(high).setY(high.y + 1.3 * size * thrown(f));
         else if (f < HOME) at.copy(way.at).setY(way.at.y - .75 * size);
         if (who) {
+          // From the water of their boat to that of the chick's, and back.
+          way.at.y += Math.min(1, f / CATCH, (1 - f) / (1 - HOME)) * above(obj.hull.position, who.hull.position);
           // Head first and belly down, one flipper ahead, turned a little to whoever watches.
           const y = way.way, x = new T.Vector3(0, -1, .7).addScaledVector(y, y.y - .7 * y.z).normalize(), { group: body } = who.skipper;
           const turn = who.hull.getWorldQuaternion(new T.Quaternion()).invert().multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y))));
@@ -626,7 +642,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         }
       }
       moor(obj, size);
-      const spot = (off ? at.clone() : home).project(camera);
+      const spot = borne(off ? at.clone() : home, obj.hull.position).project(camera);
       lairs.set(v.key, { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2 });
     }
   }
@@ -829,7 +845,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       if (lit > .02) sea.lamps[6]!.set(x, z + 1.4 * size, 2.2 * size, lit);
     }
     if (!spot || !helpers[0]!.mine) return;
-    spot.project(camera);
+    borne(spot).project(camera);
     present = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: .6 * px };
   }
   // Whoever swims over to a friend to push them into the sea, with only the goggles over the water, and whoever goes in. Mine
@@ -908,13 +924,14 @@ export function harbour(canvas: HTMLCanvasElement) {
         }
         at.y = deep * size;
         if (off < 1) at.y += 3.6 * size * off * (1 - off);
-        lodge(obj, at, yaw, lean, roll, off * off * (3 - 2 * off));
+        // Their boat is lifted by the water where it is, and they are in that beside mine.
+        lodge(obj, at.clone().setY(at.y + above(at, obj.hull.position)), yaw, lean, roll, off * off * (3 - 2 * off));
         obj.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * arms * off, 0, act.doing === 'shoving' ? 1.45 : 0); });
         ring.visible = off === 1 && deep < 0;
         ring.position.set(at.x, .03, at.z);
         ring.scale.setScalar(size * (1 + (reduced ? 0 : .12 * Math.sin(t * 5))));
         if (mine && act.doing === 'sneaking') {
-          const p = new T.Vector3(at.x, at.y + .85 * size, at.z).project(camera);
+          const p = borne(new T.Vector3(at.x, at.y + .85 * size, at.z)).project(camera);
           if (Math.abs(p.x) < 1) peeper = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .62 * size * h / (2 * slope * away(at)) };
         }
       }
@@ -925,6 +942,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const at = sea.clone();
         at.y = wet < falls ? -.9 * f * size : wet < rises ? -1.7 * size : -.9 * (1 - g) * size;
         if (!reduced) at.y += (wet < falls ? 3.4 * f * (1 - f) : wet < rises ? 0 : 5.2 * g * (1 - g)) * size;
+        at.y += above(at, seat);
         lodge(target, at, mine ? -1.2 : -1.9, 0, reduced ? 0 : wet < falls ? -front * 2.4 * f : 2 * Math.PI * g, reduced ? 1 : k);
         target.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (2.5 + (reduced ? 0 : .5 * Math.sin(t * 31 + i))) * (wet < rises ? 1 : 1 - g), 0, 0); });
         throwUp(splashes[0]!, sea.x, sea.z, wet - falls + .06, 1.25);
@@ -934,7 +952,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     const me = fleet.get(view.boats[0]!.key)!;
     if (view.tank || !me.hull.visible) return;
     const p = me.skipper.group.localToWorld(new T.Vector3(.1, me.skipper.top + me.high + (me.crown ? .55 : 0) + .5, 0)), px = h / (2 * slope * away(p));
-    p.project(camera);
+    borne(p, me.hull.position).project(camera);
     thought = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .42 * me.size * px };
   }
   // Whoever dozes on a flamingo (haulnap.ts): friends side by side, right in front of me if I am one of them, and out between the
@@ -958,7 +976,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       const { parts: { float, drink, a, b, c, fish }, at } = obj.nap!, on = T.MathUtils.smoothstep(obj.doze, .35, 1), full = Math.min(1, obj.doze / .3);
       const rock = reduced ? 0 : 1, yaw = -.42 + rock * .14 * Math.sin(t * .37 + 2 * i), y = rock * .035 * Math.sin(t * 1.3 + i), roll = rock * .05 * Math.sin(t * 1.1 + 1 + i);
-      float.position.set(at.x, y * size, at.z);
+      float.position.set(at.x, y * size + above(at, obj.hull.position), at.z);
       float.rotation.set(roll, yaw, .6 * roll, 'YXZ');
       // It swells in puffs.
       float.scale.setScalar(size * Math.max(.01, full + (full < 1 ? .1 * Math.sin(full * 19) : 0)));
@@ -997,7 +1015,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     const up = new T.Vector3(0, .46, .5).unproject(camera).sub(camera.position), top = camera.position.y + up.y * (z - camera.position.z) / up.z, low = .55 * size;
     const at = new T.Vector3(.88 * x * wide, low + (top - low) * y, z), since = ball ? t - ball.at / 1000 : Infinity;
     beach.draw(at, size, on ? lookOf(ball.n) : 0, { high: y, since, wet, fell: ball ? .88 * lands(ball) * wide : 0, t, still: reduced });
-    const spot = at.clone().project(camera);
+    const spot = borne(at.clone()).project(camera);
     toy = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: size * h / (2 * Math.tan(camera.fov * Math.PI / 360) * away(at)) };
     const hitter = !ball || reduced || since < 0 || since > .45 ? undefined : view.boats.find(({ key }) => whoOf(key) === ball.by);
     if (!hitter) return;
@@ -1043,7 +1061,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     if (f < 1 || !taker) return;
     // Both flippers up, and it is held as far away as they go.
     taker.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (2.75 + (reduced ? 0 : .12 * Math.sin(t * 27 + i))), 0, 0); });
-    const spot = at.clone().project(camera);
+    const spot = borne(at.clone()).project(camera);
     hotspot = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: .62 * size * h / (2 * Math.tan(camera.fov * Math.PI / 360) * away(at)) };
   }
   // The gnome on his raft, once every boat is in its place: in the water in front of mine, and on top of a friend's name, as my
@@ -1071,7 +1089,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     const at = group.position.clone();
     at.y += .62 * size;
     const far = away(at);
-    at.project(camera);
+    borne(at).project(camera);
     perch = { x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: .72 * size * h / (2 * Math.tan(camera.fov * Math.PI / 360) * far) };
   }
   // The place for a colour on whichever side of a boat can be seen.
@@ -1093,6 +1111,8 @@ export function harbour(canvas: HTMLCanvasElement) {
         const { hue } = v.fling!;
         if (!obj.blob) obj.group.add((obj.blob = { hue, ...blob(hue) }).group);
         const { group, drop, spray } = obj.blob, from = obj.hull.localToWorld(new T.Vector3(.54, 1.3, 0)), to = patch(target, hue);
+        // It goes from the water of one boat to that of the other.
+        to.y += above(target.hull.position, obj.hull.position);
         const size = obj.hull.scale.x, high = size * (target === obj ? 2 : 1.4), on = Math.min(1, f), off = Math.max(0, f - 1) / .7;
         drop.visible = f < 1;
         spray.visible = f >= 1;
@@ -1103,7 +1123,8 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
       if (view.pot === null || view.tank || !obj.hull.visible || !lacks(v.coat, view.pot)) continue;
       // Over the stern, clear of the skipper, the chick and the crate. Mine hangs lower, below that of the boat behind it.
-      const at = obj.hull.localToWorld(v === view.boats[0] ? new T.Vector3(-.4, 1.2, 0) : new T.Vector3(-1, 1.62, 0)).project(camera);
+      const at = obj.hull.localToWorld(v === view.boats[0] ? new T.Vector3(-.4, 1.2, 0) : new T.Vector3(-1, 1.62, 0));
+      borne(at, obj.hull.position).project(camera);
       if (Math.abs(at.x) >= 1 || Math.abs(at.y) >= 1) continue;
       const dock = { key: v.key, x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2 };
       // One that is in the way of a nearer boat's goes over it.
@@ -1139,6 +1160,13 @@ export function harbour(canvas: HTMLCanvasElement) {
     }
     if (underwater) { dispose(underwater.scene); underwater = undefined; }
     const t = view.age;
+    for (const [o, by] of lifted) o.position.y -= by;
+    lifted = [];
+    leapers = [];
+    crest = view.wave === null || view.tank ? null : crestAt(view.wave);
+    // Whoever wants less motion has it no higher than a swell.
+    if (crest && reduced) crest.high *= .25;
+    sea.wave.set(crest?.z ?? 0, crest?.high ?? 0);
     const narrow = Math.min(1, w / h);
     const space = Math.min(1.7, w / h);
     const scale = Math.min(1.21, narrow * 1.37);
@@ -1173,6 +1201,12 @@ export function harbour(canvas: HTMLCanvasElement) {
     if (view.film && !view.tank && !reduced) {
       camera.position.lerp(new T.Vector3(...view.film.at), view.film.on);
       look.lerp(new T.Vector3(...view.film.look), view.film.on);
+    }
+    // The wave lifts whoever watches as well, wherever they are, and before that they look up at it.
+    if (crest && !reduced) {
+      const high = Math.max(0, rise(camera.position.x, camera.position.z, crest));
+      camera.position.y += .95 * high;
+      look.y += .3 * Math.max(0, rise(0, -.5, crest)) + .5 * high;
     }
     camera.position.add(shaken);
     camera.lookAt(look);
@@ -1242,6 +1276,9 @@ export function harbour(canvas: HTMLCanvasElement) {
       const right = side === 1;
       hull.position.set(x + size * .1 * pull, Math.sin(2 * t + i) * (rough ? 0.17 : 0.074) - size * .05 * pull, z);
       hull.rotation.set(Math.sin(t * 1.8 + i) * 0.049, (right ? Math.PI : 0) - 0.19 + Math.sin(t * 0.62) * 0.078, Math.cos(t * 2 + i) * 0.068 - .1 * pull);
+      // Up its face, over it and down its back.
+      const heave = crest ? rise(x, z, crest) : 0;
+      if (crest) hull.rotation.x += .85 * Math.atan((rise(x, z - .5, crest) - rise(x, z + .5, crest)));
       // They all rock to the choir.
       if (singing && !reduced) hull.rotation.z += .07 * Math.sin(Math.PI * second / tune.beat);
       hull.scale.setScalar(size);
@@ -1302,7 +1339,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         const at = obj.chick.model.group.position.clone();
         at.y += .5 * size;
         const far = away(at);
-        at.project(camera);
+        borne(at, hull.position).project(camera);
         nest = { x: (at.x + 1) * w / 2, y: (1 - at.y) * h / 2, r: size * .7 * h / (2 * Math.tan(camera.fov * Math.PI / 360) * far) };
       }
       if (obj.catch?.lift !== lift) {
@@ -1429,6 +1466,9 @@ export function harbour(canvas: HTMLCanvasElement) {
       pose(obj.skipper, { x: .54, y: .5, z: 0, size: 1, turn }, t + i, obj.cast, cheer,
         party || (mine ? view.jackpot : !!lift && jackpot(lift)), reduced, obj.rest);
       obj.skipper.group.rotation.z += .26 * pull;
+      if (heave > .5) obj.skipper.flippers.forEach((flipper, j) => { flipper.rotation.x += (j ? -1 : 1) * Math.min(1, heave - .5) * (2.3 + .25 * Math.sin(t * 21 + 2 * j)); });
+      const flight = v.leap && !view.tank ? leaping(v.leap, t * 1000) : null;
+      if (flight) { soar(obj.skipper, flight); leapers.push(v.key); }
       if (loose && v.cocoa < 0) obj.skipper.flippers.forEach((flipper, j) => { flipper.rotation.set((j ? -1 : 1) * (2.4 + .5 * Math.sin(t * 24 + 2 * j)), 0, 0); });
       heap(obj, v, t, dt);
       if (obj.rest && !obj.cocoa) obj.skipper.group.add((obj.cocoa = cocoa()).group);
@@ -1569,8 +1609,34 @@ export function harbour(canvas: HTMLCanvasElement) {
         burst.scale.setScalar(trophy.scale.x * (4.4 + Math.sin(f * Math.PI) * 1.6) * f);
       }
     }
+    if (crest) float(view, back);
     renderer.render(scene, camera);
     pace?.drawn(began);
+  }
+  // Everything that floats, by as much as the water is higher where it is.
+  function float(view: Picture, back: number) {
+    const boats = new Map(view.boats.map(v => { const { group, hull } = fleet.get(v.key)!; return [group as T.Object3D, hull.position] as const; }));
+    for (const o of scene.children) {
+      if (o !== choir.group && land.has(o) || o === trophy || !o.visible) continue;
+      const { x, z } = boats.get(o) ?? (o === choir.group ? { x: 0, z: back } : o.position.z || o.position.x ? o.position : o.children.find(c => c.visible)?.position ?? o.position);
+      if (!x && !z) continue;
+      const by = rise(x, z, crest!);
+      o.position.y += by;
+      lifted.push([o, by]);
+    }
+  }
+  // Off the crest and over in the air, about the middle of the body, or flat on the belly.
+  function soar({ group, flippers }: Penguin, { good, air, down }: NonNullable<ReturnType<typeof leaping>>) {
+    const up = 4 * air * (1 - air), high = [.5, 1.5, 2.3][good]!;
+    if (reduced) { group.position.y += .3 * up; return; }
+    const flat = Math.min(1, 1.6 * air) * (1 - T.MathUtils.smoothstep(down, .55, 1));
+    const turn = good ? -2 * Math.PI * good * T.MathUtils.smootherstep(air, 0, 1) : -1.45 * flat;
+    const middle = new T.Vector3(0, .62, 0), swung = middle.clone().sub(middle.clone().applyAxisAngle(new T.Vector3(0, 0, 1), turn));
+    group.position.add(swung.multiply(group.scale).applyEuler(new T.Euler(group.rotation.x, group.rotation.y, 0)));
+    group.position.y += high * up - (good ? 0 : .3 * flat);
+    group.rotation.z += turn;
+    // Tucked in for a turn, and all four of them away from it in a fall.
+    flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (good ? 2.9 - 2.2 * Math.sin(Math.PI * air) : 1.7 * flat), 0, 0); });
   }
   function catches() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.catch ? [o.catch.lift.id] : []);
@@ -1659,5 +1725,5 @@ export function harbour(canvas: HTMLCanvasElement) {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
   // Without a GPU there are too few pictures in a second for a camera that moves.
-  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
+  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, surf: () => ({ high: crest?.high ?? 0, up: leapers }), lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
 }

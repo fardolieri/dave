@@ -325,3 +325,13 @@ lasts 4.6 seconds and has the harbour to itself, without names, so there is a co
 does a friend who comes to push me into the sea. What the nets brought and the page of a new day wait for its end. In the other two
 every control stays where it is, over the bars. There is no film for whoever wants less motion, and none without a GPU, where two
 pictures a second would make a slide show of it.
+
+**The big wave (2026-12-24).** The water lay flat whatever happened on it. Now a wave comes in from the horizon in most hundreds of seconds, after
+the wreck and before the next visitor (`src/core/haulwave.ts`). When follows from the Room's clock, as with everything the harbour does by
+itself, so nobody sends it; there is none with a derby or a fishnado. How high the water stands is one formula, once in the sea's shader and once
+for whatever floats: the scene is drawn up flat as before, and right before the picture everything that is not land is lifted by as much as the
+water is higher where it is. Whatever is tapped in the picture is asked for its place with the wave under it. For three seconds the big button is
+for a leap, a line that is out waits with its fish, and a ring that closes in on the button says when, as does the picture and a sound that
+breaks with the wave. A leap is judged on the leaper's own screen and told to the others with when and how it went, for six seconds. A good one
+is worth 1 or 2.5 common fish of the water, and half as much again for every friend off the same wave: less than a cast brings in that time.
+For whoever wants less motion it is a low swell that leaves the camera where it is.

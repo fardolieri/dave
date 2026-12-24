@@ -132,7 +132,9 @@ export function seascape(scene: T.Scene, software: boolean, still: boolean) {
     // The lamps of the boats (haullamps.ts): over where on the water, how big the boat is, and how bright.
     lamps: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
     // Which way the lighthouse shines, and how brightly.
-    beam: { value: new T.Vector3() } };
+    beam: { value: new T.Vector3() },
+    // The big wave (core/haulwave.ts): where its crest is and how high, 0 without one.
+    wave: { value: new T.Vector2() } };
   const sky = new T.Mesh(new T.SphereGeometry(110, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: u,
     vertexShader: `varying vec3 dir;
@@ -176,15 +178,25 @@ export function seascape(scene: T.Scene, software: boolean, still: boolean) {
   scene.add(sky);
   const sea = new T.Mesh(new T.PlaneGeometry(160, 110, software ? 52 : 156, software ? 48 : 142).rotateX(-Math.PI / 2), new T.ShaderMaterial({
     uniforms: u,
+    // WAVE: as `rise` has it. `up` is how much of the wave there is, from 0 to 1 at its crest, and `ahead` how far in front of that.
     vertexShader: `uniform float t,storm;
+      uniform vec2 wave;
       varying vec3 v;
+      varying float up,ahead;
+      // Not with pow, which may be anything for a number below 0.
+      float bell(float f){ return exp(-f*f); }
       void main(){
         v=(modelMatrix*vec4(position,1.)).xyz;
         v.y=(sin(v.x*1.6+t*1.9+v.z*.43)*.052+sin(v.z*2.4+t*1.6)*.055+sin(v.z*5.+v.x*3.-t)*.017)*(1.+storm*1.3);
+        ahead=v.z-wave.x+.006*v.x*v.x;
+        up=bell(ahead/(ahead>0.?1.7:3.4));
+        v.y+=wave.y*(up-.14*bell((ahead-4.4)/1.6));
         gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
       }`,
     fragmentShader: noise + `
       varying vec3 v;
+      varying float up,ahead;
+      uniform vec2 wave;
       uniform vec3 tint,sun,beam,wakes[8],ways[4],shines[4];
       uniform vec4 beast,lamps[8];
       void main(){
@@ -197,7 +209,8 @@ export function seascape(scene: T.Scene, software: boolean, still: boolean) {
         float crest = a*.35+b*.4+c*.25;
         float depth = smoothstep(7.,30.,dist);
         vec3 col=mix(tint,vec3(.04,.31,.54),depth);
-        col+=vec3(.12,.28,.25)*(crest-.43+v.y*1.4);
+        float tall=wave.y*up;
+        col+=vec3(.12,.28,.25)*(crest-.43+(v.y-tall)*1.4);
         col=mix(col,vec3(.064,.12,.25)+crest*.09,dusk*.35+night*.78+storm*.43);
         col+=vec3(.16,.76,.8)*smoothstep(.67,.85,crest)*(.5+night-.7*show);
         float shine = abs(normalize(v-cameraPosition).x-sun.x+(a-.5)*.24+(b-.5)*.12);
@@ -210,6 +223,15 @@ export function seascape(scene: T.Scene, software: boolean, still: boolean) {
           col+=shines[i]*ways[i].z*(.34*exp(-off*6.)+1.1*smoothstep(.4,.6,c)*exp(-off*10.))*(.4+.6*depth);
         }
         col+=vec3(.85,1.,1.)*smoothstep(.78,.89,crest)*(1.-.5*show);
+        // The light falls through the top of the wave, its face is dark at the foot, and foam runs along the crest and down behind it.
+        if(wave.y>0.) {
+          float full=clamp(wave.y*.5,0.,1.), face=smoothstep(-.4,.5,ahead)*up*full;
+          col=mix(col,col*.62,face*(1.-smoothstep(.35,.8,up)));
+          col=mix(col,mix(vec3(.13,.78,.74),vec3(.1,.34,.52),night),.62*face*smoothstep(.4,.95,up));
+          float foam=smoothstep(.5,.62,up*(ahead>0.?1.:.93)+.5*(b-.5)+.28*(c-.5)-.12)*smoothstep(-3.4,-.6,ahead)*smoothstep(.75,.95,up+.3*(b-.5));
+          foam=max(foam,.55*smoothstep(.6,.72,c)*smoothstep(-7.,-1.,ahead)*step(ahead,0.));
+          col=mix(col,mix(vec3(.93,1.,1.),vec3(.55,.72,.86),max(night,storm)*.8),foam*full);
+        }
         for(int i=0;i<8;i++){
           vec3 w=wakes[i];
           if(w.z>0.) {
@@ -352,6 +374,7 @@ export function seascape(scene: T.Scene, software: boolean, still: boolean) {
     beast: u.beast.value,
     lights: { way: u.ways.value, colour: u.shines.value },
     lamps: u.lamps.value,
+    wave: u.wave.value,
     draw(t: number, storm: boolean, depth: number, aspect: number, starfall: number | null, lights: number | null, hue: readonly [number, number, number], flash = 0, show = 0, shine = 0, indoors = false) {
       const glow = u.glow.value = procession(lights, aspect);
       streaks(starfall, aspect);

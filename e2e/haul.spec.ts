@@ -3216,3 +3216,109 @@ test('HAUL: the camera goes around a golden catch and back again', async ({ crow
   await expect.poll(() => film(a)).toMatchObject({ scene: '', on: 0 });
   await expect(button(a, 'Cast')).toBeVisible();
 });
+
+type Surf = { since: number | null; good: number | null; seen: { high: number; up: string[] } | null };
+const surf = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveHaulWave: () => Surf }).__daveHaulWave());
+// The wave held `since` seconds after it set out, in the hundred seconds `n` of the tide.
+const swell = (f: Friend, n: number, since: number) => tide(f, 1000 * (100 * n + 80 + since));
+// The first hundreds that have one: two in three, but for those with a fishnado.
+async function swells(f: Friend) {
+  const waves: number[] = [];
+  for (let n = 0; waves.length < 2; n++) {
+    await swell(f, n, 1);
+    if ((await surf(f)).since !== null) waves.push(n);
+  }
+  return waves as [number, number];
+}
+
+// What the big button says right after a press: that stands for little more than a second, and without a GPU a look can take as long.
+const answer = (f: Friend) => f.page.evaluate(() => {
+  const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+  action.click();
+  return action.textContent;
+});
+test('HAUL: the big button is for a leap while the big wave is close: too early is a belly flop, once for every wave, and a fish waits until it is past', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await clock(a, 1300);
+  const [first, second] = await swells(a);
+  // It is only just coming, and one can still cast.
+  await expect(button(a, 'Cast')).toBeVisible();
+  // A tap that was meant for a cast is no leap, one in time for nothing is.
+  await swell(a, first, 5.6);
+  await expect(button(a, 'Jump!')).toBeEnabled();
+  await a.page.waitForTimeout(1200);
+  expect(await answer(a)).toBe('Ouch!');
+  expect((await surf(a)).good).toBe(0);
+  // That was the one try, and nothing was cast by it.
+  await swell(a, first, 7);
+  await expect(button(a, 'Cast')).toBeVisible();
+  expect((await saved(a)).coins).toBe(0);
+  // Whoever has their hands free only now is too late for a good one, so there is none.
+  await swell(a, second, 7.2);
+  await a.page.waitForTimeout(1200);
+  await expect(button(a, 'Cast')).toBeVisible();
+  await swell(a, second, 1);
+  await expect.poll(async () => (await surf(a)).since).toBe(1);
+  // In one go: without a GPU it can take the test longer to look than the fish to bite.
+  expect(await a.page.evaluate(ms => {
+    const hooks = window as unknown as { __daveHaulBite: (ms: number) => void; __daveHaulTime: (ms: number) => void };
+    const action = document.querySelector<HTMLButtonElement>('.haul-action')!;
+    action.click();
+    const said = action.textContent;
+    hooks.__daveHaulBite(2500);
+    hooks.__daveHaulTime(ms);
+    return said;
+  }, 1000 * (100 * second + 86.8))).toBe('Casting…');
+  await a.page.waitForTimeout(4000);
+  expect(await answer(a)).toBe('Whee!');
+  expect((await surf(a)).good).toBe(1);
+  await expect(button(a, 'Reel')).toBeVisible();
+  expect((await saved(a)).coins).toBeGreaterThan(0);
+});
+
+test('HAUL: a leap off the top of the big wave is seen by a friend, and is worth more to whoever leaps off the same one', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  await sail(a);
+  await sail(b);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tile(b).tap();
+  await expect(button(b, 'Cast')).toBeVisible();
+  for (const f of [a, b]) await clock(f, 1300);
+  const [n] = await swells(a);
+  await surf(b);
+  for (const f of [a, b]) { await swell(f, n, 6.3); await expect(button(f, 'Jump!')).toBeVisible(); }
+  await shot(b, 'wave-ring');
+  for (const f of [a, b]) await swell(f, n, 7.05);
+  await expect(button(b, 'Jump!')).toHaveClass(/now/);
+  await b.page.waitForTimeout(1200);
+  await button(b, 'Jump!').tap();
+  await expect.poll(async () => (await surf(b)).good).toBe(2);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Whee!' })).toHaveCount(1);
+  const { seen } = await surf(a);
+  if (seen) {
+    await expect.poll(async () => (await surf(a)).seen!.up).toEqual(['Bob']);
+    await expect.poll(async () => (await surf(a)).seen!.high).toBeGreaterThan(2);
+  }
+  await expect.poll(async () => (await saved(b)).coins).toBeGreaterThan(0);
+  expect(await answer(a)).toBe('Whee!');
+  await expect.poll(async () => (await saved(a)).coins).toBeGreaterThan(0);
+  // Half as much again.
+  const together = (await saved(a)).coins / (await saved(b)).coins;
+  expect(together).toBeGreaterThan(1.3);
+  expect(together).toBeLessThan(1.7);
+  for (const f of [a, b]) { await clock(f, 1300.6); await swell(f, n, 7.6); }
+  await shot(a, 'wave');
+  await shot(b, 'wave-phone');
+});
