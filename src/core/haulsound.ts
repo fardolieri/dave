@@ -9,6 +9,7 @@ const lengths = {
   peep: .42, hatch: 2,
   splat: .5, rainbow: 2.6,
   bonk: .34, hero: 2.3,
+  boing: .42, plop: .7,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -192,6 +193,25 @@ export function makeHaulSound(sound: HaulSound) {
       bugle(.83, 783.99, .75, .032, .25);
       for (const at of [0, .39, .83]) { ring(at, 98, .4, .2, 0, 70); rush(at, .09, .3, .1, .16, .06); }
       for (let i = 0; i < 6; i++) bell(.95 + .11 * i, 2093 * 2 ** ([0, 4, 7, 12, 7, 12][i]! / 12), .018);
+      break;
+    case 'boing': {
+      // A flipper on a ball full of air: a slap, a C, and the skin of it that goes on wobbling.
+      rush(0, .035, .6, .25, .34, .08);
+      ring(0, 130.81, .12, .15, 0, 95);
+      let phase = 0;
+      for (let i = 0; i < .4 * SAMPLE_RATE; i++) {
+        const t = i / SAMPLE_RATE;
+        phase += turn * 261.63 * (1 + .5 * Math.exp(-t * 38) + .05 * Math.sin(t * 115) * Math.exp(-t * 6));
+        const v = .2 * (Math.sin(phase) + .35 * Math.sin(2 * phase)) * Math.min(1, t * 220) * Math.min(1, (.4 - t) * 20) * Math.exp(-t * 9);
+        left[i]! += v;
+        right[i]! += v;
+      }
+      break;
+    }
+    case 'plop':
+      water(0, 1.1);
+      drop(.13, 300, .09, -.2);
+      drop(.24, 440, .06, .25);
       break;
     // The band (core/haultune.ts), each on a C: every other note is the same sample, faster or slower.
     case 'note':

@@ -211,3 +211,14 @@ and nobody loses anything: a bored octopus puts the chick back. All who helped a
 wear a cape for four minutes, which each of them sends as the moment it began. Everybody waits anew after each octopus, so
 four friends do not see four times as many. An egg is left alone, and none comes while a choir, fireworks, a derby, a wreck or a
 fishnado has the harbour, nor with a guardian or a Titan at stake. Whoever is still whacking as it lets go casts no line by it. Nothing is kept but the coins.
+
+**The beach ball (2026-12-24).** A beach ball floats in the harbour, and whoever taps it serves it; from then on anybody may hit
+it on its way down, but not on its way up (`src/core/haulball.ts`). A hit says all there is to know: when it was, how many there
+were in this volley, and from where across the picture and how high up. Every app works out the same flight from that by the
+Room's clock, and each fits it into its own picture, so it can be reached on a phone and on a wide screen alike. Nobody is in
+charge of it: every boat sends the ball its app knows of, and of two balls everybody follows the one in the longer volley, or
+that was hit first. So a volley outlives whoever began it, and somebody who has only just come and serves does not end one. It
+comes back faster with every hit and turns into something else a few times on the way. From five hits on it pays, once it
+falls, everybody who had a part in it: a common fish of their own water for every ten hits, far less than fishing does. While somebody is at it a tap
+that misses the ball casts no line, and no choir and no octopus comes. The longest volley is kept in the browser under a key of
+its own, `haulVolley`, which starts at none for everybody.

@@ -19,6 +19,7 @@ import type { GameHandle } from './game';
 import type { Face } from './gamekit';
 import { AHEAD, audience, calm, ENOUGH, ends, into, LEAD, onStage, pitch, sung, tuneOf, TUNES, voices, type Gig } from '../core/haultune';
 import { caped, holds, past, release, whacked, type Grab, type Whacks } from '../core/haulhero';
+import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } from '../core/haulball';
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { harbour } from './haulview';
@@ -58,6 +59,9 @@ function markedButton(mark: 'yard' | 'book', name: string, press: () => void) {
 type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart' | 'Voyage';
 // What I have grabbed out of the latest fishnado. Whoever leaves the game and comes back does not find it all up there again.
 const plunder = { storm: '', got: new Set<number>() };
+// Up to which hit I was paid for a volley of the beach ball. A friend's late hit can still save it, and whoever leaves is
+// paid at once and may come back to it.
+const wages = { volley: '', n: 0 };
 
 export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandle; faceOf: (key: string) => Face }) {
   const { me, links } = game;
@@ -191,6 +195,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // The same over my chick, to stroke it. It is there with a scene only.
   const pet = button('haul-pet', '', () => {});
   pet.hidden = true;
+  // And over the beach ball, with the longest volley I had a flipper in. It is hit the moment it is touched: by the time
+  // the finger is up again it is somewhere else.
+  const toy = button('haul-toy', '', () => {}), toyIcon = el('span', ''), toyBest = el('b', '');
+  toy.append(toyIcon, toyBest);
+  toy.hidden = true;
   const shade = el('div', 'haul-shade');
   const edge = el('div', 'haul-dread');
   const omen = el('div', 'haul-omen');
@@ -292,7 +301,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // What the fishnado has brought so far, big enough to be seen past the fish.
   const spoils = el('strong', 'haul-spoils');
   spoils.hidden = true;
-  root.append(canvas, spoils, pet, drops, poke, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, pet, drops, poke, toy, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -377,8 +386,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     shows.push({ key, at, of, name: faceOf(key).name, from: now });
   }
   // Mine. A salute for a boat is not worth another while one of mine is still on.
-  // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it.
-  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight()) && pauses.cocoa(key, now) < 0;
+  // Nobody settles down for a cocoa in the middle of it. Whoever has one already keeps it, but not to hit a beach ball.
+  const spellbound = (key: string, now: number) => (shows.length > 0 || gale !== null || singer !== null || !!plight()) && pauses.cocoa(key, now) < 0 || inPlay(ball, age()) && ball.by === whoOf(key);
   function fireworks(of: number, wait: number) {
     if (of === BOAT && shows.some(show => show.key === me)) return;
     celebrate(me, { at: Math.round(age() + wait), of });
@@ -455,7 +464,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Nothing that is there for everybody is on, or about to be.
   const quiet = () => {
     const { call, left } = derbyAt(age() / 1000);
-    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length;
+    return !singer && !shows.length && calm(tide().nado) && (call === null && left === null || racers().size < 2) && !captives().length && !inPlay(ball, age());
   };
   // It is quicker than the hook.
   function ambush(now: number) {
@@ -523,7 +532,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
       tide: current, pulls: [...pulls], pulling: towing, raised: wreckAt,
@@ -599,8 +608,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     lay(poke, spot ?? { x: (still ? .5 : n % 2 ? across : 1 - across) * canvas.clientWidth, y: .55 * canvas.clientHeight, r: 0 });
   }
   // In steps, so that it is laid out a few times a second and not in every picture.
-  function lay(node: HTMLElement, { x, y, r }: { x: number; y: number; r: number }) {
-    const step = (px: number) => 4 * Math.round(px / 4), size = step(Math.max(56, 2 * r));
+  function lay(node: HTMLElement, { x, y, r }: { x: number; y: number; r: number }, fine = 4) {
+    const step = (px: number) => fine * Math.round(px / fine), size = step(Math.max(56, 2 * r));
     node.style.width = node.style.height = `${size}px`;
     node.style.translate = `${step(x - size / 2)}px ${step(y - size / 2)}px`;
   }
@@ -636,6 +645,99 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pet.classList.toggle('unknown', fed === HATCH && stroked === undefined);
     lay(pet, spot);
   }
+  // The beach ball (core/haulball.ts): the one that everybody follows, and what of it was seen and heard here. `volley`:
+  // the one I have a flipper in and how far it got, `at` when I last hit the ball, in the room's ms. `ended`: how that went.
+  let ball: Ball | undefined, seen = { of: 0, n: 0, fell: true }, volley: { of: number; n: number; at: number } | null = null, ended: { n: number; at: number } | null = null;
+  let longest = local.read('haulVolley'), touched = -Infinity;
+  function bat() {
+    // What came of the one before, if that is not known yet.
+    bounce();
+    const next = hit(ball, age(), who);
+    if (!next) return;
+    ball = next;
+    volley = { of: next.of, n: next.n, at: next.at };
+    buzz(14);
+    bounce();
+    send();
+  }
+  toy.onpointerdown = e => {
+    if (e.button) return;
+    // The keys stay the reel's.
+    e.preventDefault();
+    host.focus({ preventScroll: true });
+    touched = performance.now();
+    bat();
+  };
+  // For a key, and for whatever else clicks without a finger. A key that is held down does not play by itself.
+  toy.onclick = () => { if (!grazed()) bat(); };
+  toy.onkeydown = e => { if (e.repeat) e.preventDefault(); };
+  // The click of a touch on the ball. It can go to the water, where the ball was.
+  const grazed = () => performance.now() - touched < 700;
+  // Whoever is at it and misses the ball casts no line by that.
+  const batting = () => !!volley && inPlay(ball, age()) && ball.of === volley.of && age() - volley.at < 5000
+    && !towing && gale === null && !plight() && !(cast && performance.now() >= cast.bite + 350);
+  function bounce() {
+    const ms = age(), here = !run && !page;
+    if (!ball) return;
+    const { x, y } = view?.toy() ?? toyAt();
+    if (ball.of !== seen.of || ball.n !== seen.n) {
+      seen = { of: ball.of, n: ball.n, fell: false };
+      const { n } = ball, kind = lookOf(n), from = LOOKS[kind]![2];
+      // Whoever comes later hears only what is still to come. It goes up a scale, and starts over as something new.
+      if (here && ms - ball.at < 1000) {
+        const step = Math.max(0, n - Math.max(1, from));
+        play('boing', pitch([0, 2, 4, 7, 9][step % 5]! + 12 * Math.min(2, Math.floor(step / 5)) - 5), ball.by === who ? .9 : .55);
+        if (n > 1) pop(`${volley && n > longest && n >= COUNTS ? '👑 ' : ''}${n}`, 'gold', x, y, 800);
+        if (kind && n === from) play('gift', 1.15, .6);
+      }
+    }
+    const { wet } = where(ball, ms);
+    if (wet !== null && wet >= GRACE && !seen.fell) {
+      seen.fell = true;
+      if (here && wet < 1) play('plop', 1, .7);
+    }
+    if (!volley || ball.of === volley.of && inPlay(ball, ms)) return;
+    const pay = settleVolley();
+    if (!pay) return;
+    if (here) { play('counter', 1.1, .7); pop(`+${coin(pay)}`, 'cow gold', x, y - 20, 1500); }
+    hud();
+  }
+  // A common fish of my water for every ten hits in it, whoever's they were.
+  function settleVolley() {
+    if (!volley) return 0;
+    const { n } = volley, name = `${id} ${volley.of}`, before = wages.volley === name ? wages.n : 0;
+    volley = null;
+    if (n < COUNTS || n <= before) return 0;
+    const pay = Math.ceil((n - before) * loot(GOLD, atlas.sea ? 6 + atlas.sea : depth) / 10);
+    Object.assign(wages, { volley: name, n });
+    s.coins += pay;
+    save();
+    ended = { n, at: performance.now() };
+    if (n > longest) local.set('haulVolley', String(longest = n));
+    return pay;
+  }
+  // Without a scene it is an icon that goes the same way.
+  function toyAt() {
+    const { x, y } = where(ball, age());
+    return { x: canvas.clientWidth * (.5 + .36 * x), y: canvas.clientHeight * (.68 - .4 * y), r: 0 };
+  }
+  // Not while a tap is meant for something else.
+  function juggle() {
+    const ms = age(), spot = view ? view.toy() : toyAt(), { near, ripe, wet } = where(ball, ms), on = inPlay(ball, ms), up = wet === null;
+    const shown = !!spot && !run && !page && gale === null && !fighting() && !plight() && performance.now() >= mashing;
+    if (!shown && document.activeElement === toy) host.focus({ preventScroll: true });
+    if (toy.hidden === shown) toy.hidden = !shown;
+    if (!shown) return;
+    const [name, picture] = LOOKS[on ? lookOf(ball!.n) : 0]!;
+    if (toy.getAttribute('aria-label') !== name) { toy.setAttribute('aria-label', name); label(toyIcon, view ? '' : picture); }
+    label(toyBest, !on && longest ? `👑 ${longest}` : '');
+    // In the air a ring closes in on it until it can be hit. None as it floats: without a GPU one that moves all the time has
+    // the whole page drawn anew for every step of it. There the ball hops by itself, in the scene.
+    toy.classList.toggle('up', up && near > 0);
+    toy.classList.toggle('ripe', ripe);
+    toy.style.setProperty('--near', near.toFixed(2));
+    lay(toy, { ...spot, r: on ? Math.max(1.5 * spot.r, 44) : spot.r }, on ? 1 : 4);
+  }
   // Paint (core/haulpaint.ts): the colour the last catch left me, what is on my boat, what I flung last, whose splat I
   // heard last, and since when whose rainbow stands.
   let pot: number | null = null, coat: Coat = [], fling: Fling | undefined;
@@ -643,7 +745,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const stain = (hue: number, at: number) => { coat = splat(coat, hue, Math.round(at + TOSS * 1000)); };
   const arched = () => [coat, ...[...others.values()].map(f => f.coat)].some(c => rainbow(c, age()) !== null);
   // Not while a rainbow stands, so that it stays something special, nor while a tap is meant for something else.
-  const flingable = () => run || page || gale !== null || fighting() || arched() || plight() || performance.now() < mashing ? null : pot;
+  const flingable = () => run || page || gale !== null || fighting() || arched() || plight() || batting() || performance.now() < mashing ? null : pot;
   function daub(key: string) {
     if (pot === null) return;
     fling = { to: whoOf(key), hue: pot, at: Math.round(age()) };
@@ -765,6 +867,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const f = parseBoat(raw, before);
     if (!f) return;
     others.set(key, f);
+    ball = follow(ball, f.ball, age());
+    if (volley && ball?.of === volley.of) volley.n = ball.n;
     pauses.note(key, { ...f, cast: f.cast || spellbound(key, performance.now()) }, performance.now());
     // The link repeats a boat every quarter second. Never replay a greeting on rejoin
     // or let a whole flock drown out a bite.
@@ -1951,6 +2055,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       if (holds(g, ms)) calls.push(`${name} · Save the chick!`);
       else if (hero !== undefined && ms >= g.freed!) calls.push(`${hero === me ? 'You' : faceOf(hero).name} · Hero!`);
     }
+    if (ended && now - ended.at < 4000) calls.push(`Beach ball · ${ended.n}!`);
     if (singer && into(singer, ms) > -LEAD) calls.push(`♪ ${TUNES[singer.of]!.name}`);
     label(friend, calls.join(' / '));
   }
@@ -1974,7 +2079,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (run) steer(Math.min(2, Math.floor(3 * e.offsetX / canvas.clientWidth)) - 1);
     // A fish on the line has every tap, but a finger on its way through the fishnado is not one. Without one the
     // finger has already done what it came for, or missed.
-    else if (!page && !swept && (gale === null || !view || fighting())) act();
+    else if (!page && !swept && !batting() && !grazed() && (gale === null || !view || fighting())) act();
   };
   let drag = 0, swept = false;
   const fingers = new Map<number, { x: number; y: number; far: number }>();
@@ -2068,6 +2173,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     pass(age() / 1000);
     storm();
     nestle();
+    bounce();
+    juggle();
     dabble(age());
     chorus();
     rally();
@@ -2081,7 +2188,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(),
+      nado: t.nado, got, pot: flingable(), ball,
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2159,6 +2266,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
         capes: [[me, cape] as const, ...[...others].map(([key, f]) => [key, f.hero] as const)].filter(([, at]) => caped(at, age())).map(([key]) => name(key)),
         seen: seen ? { held: seen.held.map(name), capes: seen.capes.map(name) } : null };
     },
+    // The beach ball as everybody has it, whether it can be hit, my longest volley and what the scene has it as (null without one).
+    __daveHaulBall: () => ({ ball: ball ?? null, ...where(ball, age()), longest, seen: view?.toys() ?? null }),
     // The room's clock held at `ms`, as `__daveHaulTime` does it, for the fishnado: how long it has blown, what I have
     // grabbed out of it, what it was worth, and where on the canvas the rest is (null without a scene).
     __daveHaulNado: (ms?: number) => {
@@ -2173,7 +2282,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   raf = requestAnimationFrame(loop);
   return () => {
     clearInterval(timer); cancelAnimationFrame(raf);
-    // Whoever leaves has the crate sold for them.
+    // Whoever leaves has the crate sold for them, and is paid for the ball they were at.
+    settleVolley();
     if (unsaved || crate.length) { bank(); send(); }
     unlisten(); unwatch();
     for (const source of playing) source.stop();

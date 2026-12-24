@@ -8,6 +8,9 @@ import { DRIFTERS } from '../src/core/hauldrift';
 import { cow } from '../src/client/haulnado';
 import { chick } from '../src/client/haulchick';
 import { cape, flight, octopus } from '../src/client/haulhero';
+import { inflate, look } from '../src/client/haulball';
+import { matte } from '../src/client/haulkit';
+import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
 import { deckhand, penguin } from '../src/client/haulpenguin';
 
@@ -114,6 +117,17 @@ it('the octopus and the cape can be drawn, and the hero has the chick from where
   expect(way(HOME).at.distanceTo(home)).toBeCloseTo(.95);
   expect(way(1).at.distanceTo(from)).toBeCloseTo(0);
 });
+
+it('the beach ball can be drawn, and all it turns into, each as big as the ball', () => {
+  LOOKS.forEach(([name], i) => {
+    const mesh = new T.Mesh(look(i), matte(true));
+    check(name, mesh, 6000, 3.1);
+    expect(look(i), name).toBe(mesh.geometry);
+    mesh.geometry.computeBoundingBox();
+    expect(mesh.geometry.boundingBox!.max.x, name).toBeGreaterThan(.95);
+  });
+  expect(inflate()).toBe(false);
+}, 60000);
 
 it('a catch that comes up again is not built again, and each has a body of its own to paint and bend', () => {
   const first = specimen(1), again = specimen(1);
