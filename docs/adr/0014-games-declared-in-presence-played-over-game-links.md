@@ -229,3 +229,8 @@ model, drawn once more in front of itself), the lamps lie on the water in the se
 waters shines. Late in the night a mist comes up and the morning sun burns it off (`mistAt`). All of it comes from the Room's
 clock and the boats everybody sees anyway, so no frame says anything about it and nothing is kept. Only the first three boats
 light what is around them (one without a GPU), since every such light makes every model in the picture dearer to draw.
+
+**Without a GPU (2026-12-24).** A browser that draws WebGL on the processor needed about a second of its time for one picture of
+the harbour, and two pictures a second were asked of it: with two such windows on one machine, as in our tests, nothing was left
+for a tap. There the scene now has no smooth edges, which was half of that, and rests after each picture half as long again as the
+picture took, a second and a half at most (`src/client/haulpace.ts`). With a GPU nothing is different.

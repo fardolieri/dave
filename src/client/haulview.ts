@@ -3,6 +3,7 @@ import { isSoftware, nameTag, threeColourOf } from './gamekit';
 import { matte, model } from './haulkit';
 import { boat, bowOf, rod as rodOf, roofOf } from './haulboats';
 import { lampOf } from './haullamps';
+import { pacer } from './haulpace';
 import { duckBoat, specimen, updateBuddy, type Buddy } from './haulmodels';
 import { cocoa } from './haulcocoa';
 import { deckhand, penguin, pose, prizeCrown, type Penguin } from './haulpenguin';
@@ -72,13 +73,13 @@ function dispose(root: T.Object3D) {
   });
 }
 
-// One burst of spray and a few glints per landing, all in the same space as the rod and float.
 // What everybody is to see however thick the mist is: a name, and a catch held up.
 function clear<O extends T.Object3D>(root: O) {
   root.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Sprite) o.material.fog = false; });
   return root;
 }
 
+// One burst of spray and a few glints per landing, all in the same space as the rod and float.
 function landing(lift: Lift) {
   const group = new T.Group();
   const fish = clear(specimen(lift.id, lift.gold));
@@ -261,12 +262,22 @@ function launch(v: Vessel, mine: boolean) {
     catch: undefined as ReturnType<typeof landing> | undefined };
 }
 
+// The context for the scene. Without a GPU smooth edges cost as much as all the rest of the picture, and whether there is one
+// has to be known before a context is made: so another canvas is asked first.
+function contextOf(canvas: HTMLCanvasElement) {
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) return null;
+  const antialias = !isSoftware(probe);
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  return canvas.getContext('webgl2', { antialias });
+}
+
 export function harbour(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext('webgl2', { antialias: true });
+  const context = contextOf(canvas);
   if (!context) return null;
   let renderer: T.WebGLRenderer;
-  try { renderer = new T.WebGLRenderer({ canvas, context, antialias: true }); } catch { return null; }
-  const software = isSoftware(context);
+  try { renderer = new T.WebGLRenderer({ canvas, context }); } catch { return null; }
+  const software = isSoftware(context), pace = software ? pacer(context) : null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 160);
@@ -595,7 +606,8 @@ export function harbour(canvas: HTMLCanvasElement) {
     const dt = now - last;
     // With no GPU the readback alone can stall input on both players' screens. Keep the meter in the DOM,
     // ticking independently of how often the scene can draw.
-    if (dt < (software ? 480 : lite ? 31 : 15)) return;
+    if (pace ? !pace.ready(performance.now()) : dt < (lite ? 31 : 15)) return;
+    const began = performance.now();
     // One that was late because a singer was built says nothing about the machine.
     if (!lite && !busy && dt > 32 && dt < 500 && ++slow > 35) { lite = true; width = 0; }
     busy = false;
@@ -612,6 +624,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     if (view.run) {
       underwater ??= reef(lite);
       underwater.show(view, w / h, renderer);
+      pace?.drawn(began);
       return;
     }
     if (underwater) { dispose(underwater.scene); underwater = undefined; }
@@ -876,7 +889,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       // Whoever has both flippers free leaps and dances for as long as there are fireworks, or the choir sings.
       // They start with a leap and finish the last one.
       const beat = (t + i * .8) % 3.4, free = landed === Infinity && !v.cast && !v.pulling && !v.dive && v.cocoa < 0;
-      const party = obj.party = free && (evening === 1 || singing ? obj.party || beat < (software ? .5 : .1) : obj.party && beat < .9);
+      const party = obj.party = free && (evening === 1 || singing ? obj.party || beat < Math.max(.1, dt / 1000) : obj.party && beat < .9);
       const cheer = party ? beat : landed;
       const rest = v.cocoa >= 0 ? 1 : 0;
       obj.rest = reduced ? rest : T.MathUtils.clamp(obj.rest + (rest ? dt / 900 : -dt / 300), 0, 1);
@@ -1018,6 +1031,7 @@ export function harbour(canvas: HTMLCanvasElement) {
       }
     }
     renderer.render(scene, camera);
+    pace?.drawn(began);
   }
   function catches() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.catch ? [o.catch.lift.id] : []);
