@@ -16,6 +16,7 @@ import { COW, loot } from '../src/core/haulnado';
 import { BOW, WAITS } from '../src/core/haulemperor';
 import { TEETH, TUG } from '../src/core/haulshark';
 import { GOLDEN, POSE, TUG as HEAVE } from '../src/core/haulstone';
+import { RESTS, SNEAKS, SPARED, STARFISH } from '../src/core/haulshove';
 import { DROPPED, FLY, FULL as LADEN, HOPS, LATE, LIT, SHOWN, SUIT } from '../src/core/haultree';
 import { CAPE, FLIGHT as FLYING, HOLD, ENOUGH as WHACKS } from '../src/core/haulhero';
 
@@ -2910,4 +2911,103 @@ test('HAUL: whoever comes back to a Christmas tree that is lit has had their pre
   await clock(b, 1300 + DROPPED + 3);
   await expect.poll(() => fir(b)).toMatchObject({ hung: LADEN, mine: LADEN, waits: false, santas: ['Bob'] });
   expect(await lights()).toBe(before);
+});
+
+type Raids = { raids: { by: string | null; on: string; seen: boolean }[]; wet: boolean; prey: string[]; seen: { out: string[]; wet: string[]; stranger: boolean } | null };
+// Who is out to push whom into the sea, as this friend's app has it. `now`: a stranger sets off for them.
+const mischief = (f: Friend, now?: boolean) => f.page.evaluate(now => (window as unknown as { __daveHaulShove: (now?: boolean) => Raids }).__daveHaulShove(now), now);
+test('HAUL: a friend who does not look out is pushed into the sea, and one who taps the snorkel in time is not', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  const b = await crowd.open('Bob', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  warnings(a); warnings(b);
+  await a.join();
+  await b.join();
+  for (const f of [a, b]) await sail(f);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  // Nobody to push yet.
+  await expect(button(a, 'Push a friend into the sea')).toBeHidden();
+  await tile(b).tap();
+  for (const f of [a, b]) await expect(button(f, 'Crew 2')).toBeVisible();
+  let now = 1300;
+  const both = async (seconds: number) => { for (const f of [a, b]) await clock(f, seconds); };
+  for (const f of [a, b]) await tide(f, 10000);
+  await both(now);
+  const { coins } = await saved(b);
+  await button(a, 'Push a friend into the sea').click();
+  await expect(tile(a).locator('.haul-plot')).toBeHidden();
+  for (const f of [a, b]) await expect.poll(async () => (await mischief(f)).raids).toEqual([{ by: 'Alice', on: 'Bob', seen: false }]);
+  await both(now += 2.4);
+  await expect(button(b, 'Somebody is behind you')).toBeVisible();
+  if ((await mischief(b)).seen) await expect.poll(async () => (await mischief(b)).seen!.out).toEqual(['Alice']);
+  await Promise.all([shot(a, 'shove-sneak'), shot(b, 'shove-sneak-phone')]);
+  // Sooner or later a scene that is drawn once a second puts the button where it is by now.
+  await button(b, 'Somebody is behind you').tap();
+  await expect(tile(b).locator('.haul-peeper')).toBeHidden();
+  await expect.poll(async () => (await mischief(a)).raids).toEqual([{ by: 'Alice', on: 'Bob', seen: true }]);
+  expect((await saved(b)).coins - coins).toBe(Math.ceil(3 * common(0)));
+  await both(now += .4);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Caught you!' })).toHaveCount(1);
+  await Promise.all([shot(a, 'shove-caught'), shot(b, 'shove-caught-phone')]);
+  await both(now += SNEAKS);
+  for (const f of [a, b]) expect((await mischief(f)).wet).toBe(false);
+  // Bob has peace for a while, and Alice has to wait for longer than that. She has nothing for being seen, then or later.
+  await expect(tile(a).locator('.haul-plot')).toBeHidden();
+  const before = (await saved(a)).coins;
+  await both(now = 1300 + SPARED + 2);
+  for (const f of [a, b]) await expect.poll(async () => (await mischief(f)).raids).toEqual([]);
+  await expect(tile(a).locator('.haul-plot')).toBeHidden();
+  await both(now = 1300 + RESTS + 1);
+  await expect(button(a, 'Push a friend into the sea')).toBeVisible();
+  await shot(a, 'shove-plot');
+  expect((await saved(a)).coins).toBe(before);
+  await button(a, 'Push a friend into the sea').click();
+  await expect.poll(async () => (await mischief(b)).raids).toEqual([{ by: 'Alice', on: 'Bob', seen: false }]);
+  await both(now += SNEAKS + .4);
+  await expect.poll(async () => (await mischief(b)).wet).toBe(true);
+  await expect(tile(a).getByRole('status').filter({ hasText: 'Bob · Splash!' })).toHaveCount(1);
+  await Promise.all([shot(a, 'shove-splash'), shot(b, 'shove-splash-phone')]);
+  await both(now += 1);
+  await expect.poll(async () => (await saved(a)).coins - before).toBe(Math.ceil(2 * common(0)));
+  await both(now += 4);
+  for (const f of [a, b]) if ((await mischief(f)).seen) await expect.poll(async () => (await mischief(f)).seen).toEqual({ out: [], wet: ['Bob'], stranger: false });
+  await Promise.all([shot(a, 'shove-wet'), shot(b, 'shove-wet-phone')]);
+  expect((await saved(a)).coins - before).toBe(Math.ceil(2 * common(0)));
+});
+
+test('HAUL: whoever plays alone has a stranger to look out for, who can be tapped with a fish on the line', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1300);
+  const { coins } = await saved(a);
+  expect((await mischief(a, true)).raids).toEqual([{ by: null, on: 'Alice', seen: false }]);
+  await clock(a, 1302.4);
+  await button(a, 'Cast').tap();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulBite: (ms: number) => void }).__daveHaulBite(0));
+  await expect(button(a, 'Reel')).toBeVisible();
+  await expect(button(a, 'Somebody is behind you')).toBeVisible();
+  if ((await mischief(a)).seen) await expect.poll(async () => (await mischief(a)).seen!.stranger).toBe(true);
+  await shot(a, 'shove-stranger');
+  await button(a, 'Somebody is behind you').tap();
+  expect((await mischief(a)).raids).toEqual([{ by: null, on: 'Alice', seen: true }]);
+  expect((await saved(a)).coins - coins).toBe(Math.ceil(3 * common(0)));
+  await clock(a, 1320);
+  await expect.poll(async () => (await mischief(a)).raids).toEqual([]);
+  expect((await mischief(a)).wet).toBe(false);
+  // The next one is quicker.
+  await mischief(a, true);
+  await clock(a, 1320 + SNEAKS + .7);
+  await expect.poll(async () => (await mischief(a)).wet).toBe(true);
+  await shot(a, 'shove-stranger-splash');
+  await clock(a, 1340);
+  await expect.poll(async () => (await mischief(a)).raids).toEqual([]);
+  await clock(a, 1340 + STARFISH);
+  await expect.poll(async () => (await mischief(a)).wet).toBe(false);
 });

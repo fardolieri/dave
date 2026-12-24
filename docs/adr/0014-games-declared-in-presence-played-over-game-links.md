@@ -286,6 +286,16 @@ It comes when an octopus could, a skipper with an egg included, and no choir, oc
 of the button when the fuse is already out does nothing, rather than cast a line. While a fish
 fights only a tap on the bomb itself throws it. Nothing is kept but the coins.
 
+**The shove (2026-12-24).** A skipper can swim over to a friend and push them into the sea (`src/core/haulshove.ts`). Whom is up to chance,
+one tap has to do. Their boat sends whom they went for and when, and everything that is seen of it follows from that: a good four
+seconds on the way, the shove, the way back. The friend's boat sends whom they spotted, and when that was. That only counts until a third of a
+second before the shove, so that it has reached everybody by then, and whoever set off is paid (two common fish of their water) only
+once it would have. Spotting somebody pays three. Whoever goes in keeps their line, their fish and their crate: this
+is seen and heard and nothing else. The same skipper can do it again after 50 seconds, and nobody is picked twice
+within 20. The snorkel can be tapped with a fish on the line, unlike everything else in the harbour. For whoever is alone and fishing there is a
+stranger who comes every two or three minutes, which is never sent. Nothing is kept but the coins. An app from before it neither shows
+nor spots anybody, so friends push it in unseen.
+
 **Lamps and mist (2026-12-24).** The harbour's day of 260 s already said when it is night (`sunAt`). From dusk to sunrise, and in
 a storm, every boat now has its lamp lit and light behind its windows (`src/client/haullamps.ts`: whatever is glass in the boat's
 model, drawn once more in front of itself), the lamps lie on the water in the sea's own shader, and the lighthouse of the first

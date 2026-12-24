@@ -15,6 +15,7 @@ import { isGnome, type Gnome } from './haulgnome';
 import { isBomb, type Bomb } from './haulbomb';
 import { isClaim, type Claim } from './haulstone';
 import { isTree, type Tree } from './haultree';
+import { areSpotted, isShove, type Shove, type Spotted } from './haulshove';
 import { BOAT, WHOLE_ATLAS, type Show } from './haulshow';
 import { isWho } from './rounds';
 
@@ -409,6 +410,9 @@ export type BoatFrame = {
   heave?: number; rod?: Claim;
   // The Christmas tree as its app knows it, and when its skipper's last present from under it was with them, or will be, in the room's ms (core/haultree.ts).
   tree?: Tree; santa?: number;
+  // Whom its skipper last went to push into the sea, whom they noticed coming for them of late, and when they last went in
+  // themselves, in the room's ms (core/haulshove.ts).
+  shove?: Shove; spotted?: Spotted[]; dunked?: number;
   // Its skipper's bow to the Emperor, while he is there (core/haulemperor.ts).
   bow?: Bow;
   // The teeth that were pulled, as far as its skipper knows, while the shark is there, and when it last bit them, in the room's ms (core/haulshark.ts).
@@ -477,6 +481,9 @@ export function parseBoat(raw: unknown, previous?: BoatFrame): BoatFrame | null 
   if (!isClaim(f.rod)) delete f.rod;
   if (!isTree(f.tree)) delete f.tree;
   if (!between(f.santa, 0, Number.MAX_SAFE_INTEGER)) delete f.santa;
+  if (!isShove(f.shove)) delete f.shove;
+  if (!areSpotted(f.spotted)) delete f.spotted;
+  if (!between(f.dunked, 0, Number.MAX_SAFE_INTEGER)) delete f.dunked;
   if (!isBow(f.bow)) delete f.bow;
   if (!isTeeth(f.teeth)) delete f.teeth;
   if (!between(f.bitten, 0, Number.MAX_SAFE_INTEGER)) delete f.bitten;

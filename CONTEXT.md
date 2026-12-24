@@ -198,6 +198,10 @@ _Avoid_: Advent calendar, event, Santa (that is a skipper in the suit)
 What a cast brings up every few minutes instead of a fish, with its fuse lit. Whoever has it throws it to a friend, and nobody knows how long the fuse is. The longer it burns the more fish it is worth. When it goes off whoever has it is black with **soot** for some minutes, and everybody else is paid. A skipper who is alone throws it overboard, and is paid if that was in time.
 _Avoid_: Mine, dynamite, grenade
 
+**Shove** (in HAUL):
+What a skipper plots in the thought bubble over their head: one tap, and they swim over to a friend with only a **snorkel** to be seen, and push them into the sea. Whoever taps the snorkel in time stays dry and is paid instead. Whoever went in wears a starfish for a while. A skipper who is alone has a **stranger** to look out for. Nobody loses anything.
+_Avoid_: Prank, attack, thief
+
 **Beach ball** (in HAUL):
 What floats in everyone's harbour for whoever taps it. Then all friends keep the same one out of the water, as long as they can: that is a **volley**. The longer it goes on the faster and sillier it gets, and once the ball falls everybody who hit it is paid. The longest volley a skipper had a flipper in is kept.
 _Avoid_: Rally, match, toy

@@ -28,6 +28,7 @@ import { COUNTS, follow, GRACE, hit, inPlay, LOOKS, lookOf, where, type Ball } f
 import { cueAudio } from './sound';
 import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/haulsound';
 import { packed } from './haulgnome';
+import { acting, home as aboardAgain, lands, noticeable, RESTS, SPARED, starred, told as spared, type Shove, type Spotted } from '../core/haulshove';
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
@@ -343,9 +344,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const bombe = button('haul-bomb', view ? '' : '💣', () => {});
   bombe.setAttribute('aria-label', 'Throw the bomb');
   bombe.hidden = true;
+  // What my skipper is thinking of (core/haulshove.ts), and whoever comes up behind them.
+  const scheme = button('haul-plot', '', () => {}), snorkel = button('haul-peeper', view ? '' : '🤿', () => {});
+  scheme.append(icon('goggles'));
+  scheme.setAttribute('aria-label', 'Push a friend into the sea');
+  snorkel.setAttribute('aria-label', 'Somebody is behind you');
+  scheme.hidden = snorkel.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
-  root.append(canvas, spoils, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, spoils, scheme, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers);
@@ -644,7 +651,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       cheer: sent && performance.now() - sent.at < 4000 ? { to: sent.to, landing: sent.landing } : undefined,
       coat, fling: fling && age() - fling.at < 3000 ? fling : undefined,
       gig: singer?.key === me ? { of: singer.of, at: singer.at } : undefined,
-      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, heave: stone ? heaved : undefined, rod, tree: yule(s.day) && (fir.from || fir.hung.length) ? fir : undefined, santa: santa !== undefined && age() < santa + 1000 * SUIT ? santa : undefined, bow: emperor ? favour.bow : undefined,
+      grab: taken, whacks, hero: caped(cape, age()) ? cape : undefined, ball, gnome, bomb, soot: sooty(soot, age()) ? soot : undefined, heave: stone ? heaved : undefined, rod, tree: yule(s.day) && (fir.from || fir.hung.length) ? fir : undefined, santa: santa !== undefined && age() < santa + 1000 * SUIT ? santa : undefined, shove: shove && spared(shove, age()) ? shove : undefined, spotted: spotted.length ? spotted : undefined, dunked: starred(dunked, age()) ? dunked : undefined, bow: emperor ? favour.bow : undefined,
       teeth: shark && visit?.mouth.size ? passOn(visit.mouth, shark.n) : undefined, bitten: plastered(bitten, age()) ? bitten : undefined,
       caught,
       landing, gold: !!trophy?.gold, beta: s.beta, dive: run?.me,
@@ -985,6 +992,118 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (gift.hidden === !!spot) gift.hidden = !spot;
     if (spot) lay(gift, spot, 4, 76);
   }
+  // Mischief (core/haulshove.ts): whom I last went to push into the sea, whom I noticed coming for me of late, and when I last went in. `rogue`: when
+  // a stranger set off for me, which only whoever is alone has to fear. `robbed`: my last one that was settled. `spat`: when I last spotted somebody. `hushed`: what was heard here of each.
+  let shove: Shove | undefined, spotted: Spotted[] = [], dunked: number | undefined, rogue: number | undefined, robbed = -1, spat = -Infinity;
+  const idle = () => performance.now() + 110000 + 90000 * Math.random(), hushed = new Map<string, { noticed: boolean; landed: boolean; laughed: boolean }>();
+  let prowls = exposeHooks ? Infinity : idle();
+  // Everybody who is out, by whom and for whom, and since when they are noticed.
+  const raids = () => {
+    const noticed = (on: string, by: string, at: number) => (on === me ? spotted : others.get(on)?.spotted)?.find(n => n.by === by && n.at === at)?.seen;
+    const now = age(), all = [[me, shove] as const, ...[...others].map(([key, f]) => [key, f.shove] as const)].flatMap(([key, it]) => {
+      // Nobody knows any more how one went that is long over.
+      const on = it && spared(it, now) ? aboard().find(k => whoOf(k) === it.to) : undefined;
+      return it && on !== undefined && on !== key ? [{ by: key as string | null, on, at: it.at, seen: noticed(on, whoOf(key), it.at) }] : [];
+    });
+    return rogue === undefined ? all : [...all, { by: null, on: me, at: rogue, seen: noticed(me, who, rogue) }];
+  };
+  // Whom I could push now: not somebody who is away or has just been in.
+  const prey = () => {
+    const now = age(), all = raids();
+    return shove && now < shove.at + 1000 * RESTS || all.some(({ on, at, seen }) => on === me && acting(at, seen, now)) ? []
+      : [...others].filter(([key, f]) => !f.dive && !all.some(({ by, on, at }) => (on === key || by === key) && now < at + 1000 * SPARED)).map(([key]) => key);
+  };
+  scheme.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    // One tap too many goes to the water, and casts no line.
+    touched = performance.now();
+    mashing = touched + 700;
+    const them = prey(), other = them.filter(key => whoOf(key) !== shove?.to), from = other.length ? other : them, next = from[Math.floor(Math.random() * from.length)];
+    if (next === undefined) return;
+    shove = { to: whoOf(next), at: Math.round(age()) };
+    buzz(15);
+    prowl();
+    plot();
+    send();
+  };
+  const threat = () => raids().find(({ on, at, seen }) => on === me && seen === undefined && noticeable(at, age()));
+  snorkel.onclick = e => {
+    if (e.detail) host.focus({ preventScroll: true });
+    touched = performance.now();
+    const it = threat();
+    if (!it) return;
+    spat = touched;
+    spotted = [...spotted.slice(-3), { by: it.by === null ? who : whoOf(it.by), at: it.at, seen: Math.round(age()) }];
+    earn(3, view?.peeper());
+    prowl();
+    plot();
+    send();
+  };
+  // As much as `n` common fish of my water.
+  function earn(n: number, at?: { x: number; y: number } | null) {
+    const pay = Math.ceil(n * common(water()));
+    s.coins += pay;
+    save();
+    if (!run && !page && !document.hidden) pop(`+${coin(pay)}`, 'cow gold', at?.x ?? canvas.clientWidth / 2, at?.y ?? .45 * canvas.clientHeight, 1500);
+    hud();
+  }
+  function prowl() {
+    const now = age(), here = !run && !page && !document.hidden;
+    // The stranger comes when nothing else does, and only for whoever is alone and has been fishing just now.
+    if (rogue !== undefined && (others.size || now >= aboardAgain(rogue, spotted.find(({ at }) => at === rogue)?.seen))) rogue = undefined;
+    if (spotted.some(({ at }) => now >= at + 1000 * SPARED)) spotted = spotted.filter(({ at }) => now < at + 1000 * SPARED);
+    if (performance.now() >= prowls) {
+      prowls = idle();
+      if (here && !others.size && performance.now() < again + 45000 && quiet() && !fighting()) rogue = Math.round(now);
+    }
+    for (const { by, on, at, seen } of raids()) {
+      const name = `${by} ${at}`, close = by === me || on === me;
+      let known = hushed.get(name);
+      if (!known) {
+        if (hushed.size > 40) hushed.clear();
+        hushed.set(name, known = { noticed: false, landed: false, laughed: false });
+        // Whoever is meant hears it too, if they listen.
+        if (here && now - at < 1200) play('sneak', 1, by === me ? .8 : .3);
+      }
+      if (seen !== undefined) {
+        if (known.noticed || now < seen) continue;
+        known.noticed = true;
+        if (by === me) robbed = at;
+        if (here && now - seen < 1200) { play('bonk', 1.25, close ? .8 : .4); play('quack', 1.5, close ? .8 : .4); }
+        if (close) buzz([15, 30, 15]);
+        continue;
+      }
+      if (now < lands(at)) continue;
+      if (!known.landed) {
+        known.landed = true;
+        if (on === me && now - lands(at) < 3000) { dunked = lands(at); send(); }
+        if (here && now - lands(at) < 1200) { play('boing', .8, close ? .8 : .45); play('plop', .8, close ? 1 : .5); }
+        if (close && now - lands(at) < 1200) buzz(on === me ? [40, 30, 160] : [20, 60, 20]);
+      }
+      // By now it would be known if they had been noticed.
+      if (known.laughed || now < lands(at) + 900) continue;
+      known.laughed = true;
+      if (here && now < lands(at) + 2400) play('giggle', by === null ? .8 : 1.15, close ? .8 : .4);
+      if (by !== me || robbed === at) continue;
+      robbed = at;
+      // Not for somebody who had left, and is back only now.
+      if (now < lands(at) + 5000) earn(2);
+    }
+  }
+  // Not while a tap is meant for something else. Whoever comes for me can be tapped even with a fish on the line.
+  function plot() {
+    const up = !run && !page, still = up && !fighting() && gale === null && !plight() && !lurking() && !straining() && !batting() && !mineToThrow() && gift.hidden && performance.now() >= Math.max(mashing, again);
+    const w = canvas.clientWidth, h = canvas.clientHeight, free = still && prey().length > 0, coming = up && !!threat();
+    const thought = view?.thought(), guest = view?.spot();
+    // Nor in front of a drop of paint, or of whoever drifts by.
+    const covers = thought && (view!.docks().some(({ x, y }) => Math.hypot(x - thought.x, y - thought.y) < 52) || !!guest && Math.hypot(guest.x - thought.x, guest.y - thought.y) < 26 + Math.max(28, guest.r));
+    const spots = [[scheme, !free || covers ? null : view ? thought! : { x: .5 * w, y: .32 * h, r: 0 }, 48], [snorkel, !coming ? null : view ? view.peeper() : { x: .3 * w, y: .5 * h, r: 0 }, 64]] as const;
+    for (const [node, spot, least] of spots) {
+      if (!spot && document.activeElement === node) host.focus({ preventScroll: true });
+      if (node.hidden === !!spot) node.hidden = !spot;
+      if (spot) lay(node, spot, 4, least);
+    }
+  }
   // Over whoever it is, wherever the scene has them. Not while a fish is on the line or friends are hauling: then every
   // tap is the reel's.
   function pass(second: number) {
@@ -1199,7 +1318,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   const stain = (hue: number, at: number) => { coat = splat(coat, hue, Math.round(at + TOSS * 1000)); };
   const arched = () => [coat, ...[...others.values()].map(f => f.coat)].some(c => rainbow(c, age()) !== null);
   // Not while a rainbow stands, so that it stays something special, nor while a tap is meant for something else.
-  const flingable = () => run || page || gale !== null || !gift.hidden || fighting() || arched() || plight() || batting() || lurking() || straining() || performance.now() < mashing ? null : pot;
+  const flingable = () => run || page || gale !== null || !gift.hidden || !snorkel.hidden || fighting() || arched() || plight() || batting() || lurking() || straining() || performance.now() < mashing ? null : pot;
   function daub(key: string) {
     if (pot === null) return;
     fling = { to: whoOf(key), hue: pot, at: Math.round(age()) };
@@ -2520,6 +2639,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const jolly = yule(s.day) ? shining(fir, ms) : null;
     if (jolly !== null && jolly < 5) calls.push('The Christmas tree is lit!');
     for (const [key, at] of [[me, santa] as const, ...[...others].map(([key, f]) => [key, f.santa] as const)]) if (suited(at, ms) && ms - at! < 4000) calls.push(`${key === me ? 'You' : faceOf(key).name} · Ho ho ho!`);
+    for (const { on, at, seen } of raids()) {
+      const name = on === me ? 'You' : faceOf(on).name;
+      if (seen === undefined ? ms >= lands(at) && ms < lands(at) + 4000 : ms < seen + 4000) calls.push(`${name} · ${seen === undefined ? 'Splash!' : 'Caught you!'}`);
+    }
     if (shark) for (const { by, at, tooth, worth } of shark.out) if (worth && ms >= at + 1000 * TUG && ms - at < 3500) calls.push(`${patient(by)} · Tooth ${tooth + 1}`);
     if (shark?.end && ms >= shark.end.at && ms - shark.end.at < 4000) calls.push(shark.end.snap ? `${patient(shark.end.by)} · Snap!` : 'No more toothache!');
     if (emperor && emperor.across < .15) calls.push('The Emperor!');
@@ -2556,7 +2679,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (run) steer(Math.min(2, Math.floor(3 * e.offsetX / canvas.clientWidth)) - 1);
     // A fish on the line has every tap, but a finger on its way through the fishnado is not one. Without one the
     // finger has already done what it came for, or missed.
-    else if (!page && !swept && !batting() && !stray() && !probing(e.offsetX, e.offsetY) && (gale === null || !view || fighting())) act();
+    else if (!page && !swept && !batting() && performance.now() > spat + 400 && !stray() && !probing(e.offsetX, e.offsetY) && (gale === null || !view || fighting())) act();
   };
   let drag = 0, swept = false;
   const fingers = new Map<number, { x: number; y: number; far: number }>();
@@ -2654,6 +2777,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     haft();
     trim();
     wrapped();
+    prowl();
+    plot();
     pass(age() / 1000);
     storm();
     nestle();
@@ -2676,7 +2801,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       fresh: tank < 0 && freshCatch, raised: Math.max(0, now - raisedAt) / 1000, salvage: t.active && others.size > 0 && total(pulls) < TARGET, standings: !derbyBar.hidden, drifter,
       tug: { n: tug.n, since: (now - tug.at) / 1000, power: tug.power, on: !!cast && now >= cast.bite, done: cast ? 1 - cast.left / line.max : 1, tones: tug.tones },
       choir: choir(),
-      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null, stone, rod, tree: yule(s.day) ? fir : null,
+      nado: t.nado, got, pot: flingable(), ball, gnome: { host: hop.to, from: hop.from, since: hop.down ? HOP : (age() - hop.at) / 1000, antic, next: comes(antic, step) }, bomb, emperor, answers: emperor && favour.answer, shark: lurking() ? shark : null, stone, rod, tree: yule(s.day) ? fir : null, raids: raids(),
     }, now);
     raf = requestAnimationFrame(loop);
   }
@@ -2689,6 +2814,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     operate();
     recount();
     trim();
+    prowl();
     stow();
     sizzle();
     if (washed(coat, age())) coat = [];
@@ -2789,6 +2915,13 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     },
     // The bomb: who has it, how often it was thrown, how long its fuse still burns and since when it has gone off, in seconds, who is black
     // by their boats, and what the scene has of it (null without one). With `now` the next cast brings one.
+    // Who is out to push whom, and whether they were noticed. `now`: the stranger sets off for me.
+    __daveHaulShove: (now?: boolean) => {
+      if (now) rogue = Math.round(age());
+      const name = (key: string | null) => key === null ? null : faceOf(key).name, seen = view?.shoved();
+      return { raids: raids().map(({ by, on, seen }) => ({ by: name(by), on: name(on), seen: seen !== undefined })), wet: starred(dunked, age()), prey: prey().map(name),
+        seen: seen ? { out: seen.out.map(name).sort(), wet: seen.wet.map(name).sort(), stranger: seen.stranger } : null };
+    },
     __daveHaulBomb: (now?: boolean) => {
       if (now) { raid = 0; prank = true; }
       const ms = age(), seen = view?.soot();

@@ -19,6 +19,7 @@ import { hew, hewn, quarried, quarry } from '../src/client/haulstone';
 import { matte } from '../src/client/haulkit';
 import { LOOKS } from '../src/core/haulball';
 import { CATCH, HOME } from '../src/core/haulhero';
+import { pocket, prop } from '../src/client/haulshove';
 import { change, deckhand, penguin, SANTA, tailor } from '../src/client/haulpenguin';
 import { eve, EVE, flurry, forest, grow, grown, parcel, ripe, type Helper } from '../src/client/haultree';
 import { FLY, FULL as LADEN, HOPS, LIT, type Tree } from '../src/core/haultree';
@@ -255,6 +256,12 @@ it('a skipper puts on another suit and has their own back after, and keeps what 
   change(skipper, suit);
   expect([skipper.look, skipper.top, suit.look]).toEqual([2, own.top, SANTA]);
   worn().forEach((cut, i) => expect(cut).toBe(own.cut[i]));
+});
+
+it('the snorkel, the starfish and the water that flies can be drawn, and are made once', () => {
+  for (const [name, most, wide] of [['snorkel', 2600, 1.6], ['starfish', 1400, 1.2], ['splash', 3200, 2.6], ['ring', 400, 1.1]] as const) check(name, prop(name), most, wide, .5);
+  expect(pocket()).toBe(false);
+  expect(prop('ring').geometry).toBe(prop('ring').geometry);
 });
 
 it('the stone and the golden rod can be drawn, from the way up to the way down, and leave nothing behind', () => {

@@ -37,6 +37,8 @@ import { HOP } from '../core/haulgnome';
 import { hew, LEAP, quarried, quarry, STANDS, TOP } from './haulstone';
 import { eve, flurry, forest, grow, ripe } from './haultree';
 import { share, shining, suited, type Tree } from '../core/haultree';
+import { pocket, prop } from './haulshove';
+import { acting, BACK, SNEAKS, soaking, SOAKS, starred, STARTLED } from '../core/haulshove';
 import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
 import { AIR, BANG, burns, ends, since as bangAt, sooty, ticks, victim, type Bomb } from '../core/haulbomb';
 import { whoOf } from '../core/rounds';
@@ -82,6 +84,9 @@ export type Picture = {
   bomb: Bomb | undefined;
   // The Christmas tree, while it is the time for one (core/haultree.ts).
   tree: Tree | null;
+  // Who is out to push whom into the sea (core/haulshove.ts), when they set off, and when they were noticed, if they were. By
+  // nobody (null) is a stranger.
+  raids: { by: string | null; on: string; at: number; seen: number | undefined }[];
 };
 
 function dispose(root: T.Object3D) {
@@ -298,6 +303,8 @@ function launch(v: Vessel, mine: boolean, look: number) {
     leapt: 0, stand: -1, gilt: undefined as ReturnType<typeof glowing> | undefined,
     // Where the gnome would be, and how big.
     berth: new T.Vector4(),
+    // The snorkel of whoever is out for mischief, and the starfish of whoever has been in the sea (haulshove.ts).
+    snorkel: undefined as T.Mesh | undefined, starfish: undefined as T.Mesh | undefined,
     // What its skipper puts on next, or had on before.
     suit: undefined as Suit | undefined,
     // The plaster after the shark's bite (haulshark.ts).
@@ -422,6 +429,10 @@ export function harbour(canvas: HTMLCanvasElement) {
   let hotspot = null as { x: number; y: number; r: number } | null;
   // And where my present is while it is under the Christmas tree.
   let present = null as { x: number; y: number; r: number } | null;
+  // The water about whoever is out for mischief and whoever went in for it, the stranger, where the one is who comes for
+  // me, and where there is room over my skipper for a thought.
+  const waters = new Map<string, { ring: T.Mesh; splashes: T.Mesh[] }>();
+  let stranger: { hull: T.Group; skipper: Penguin } | undefined, peeper = null as { x: number; y: number; r: number } | null, thought = null as { x: number; y: number; r: number } | null;
   // And where the gnome is, unless he is in the air.
   let perch = null as { x: number; y: number; r: number } | null;
   // And where my chick is.
@@ -805,6 +816,117 @@ export function harbour(canvas: HTMLCanvasElement) {
     spot.project(camera);
     present = { x: (spot.x + 1) * w / 2, y: (1 - spot.y) * h / 2, r: .6 * px };
   }
+  // Whoever swims over to a friend to push them into the sea, with only the goggles over the water, and whoever goes in. Mine
+  // comes up behind me, where I can see it coming, and I in front of my friends.
+  function mischief(view: Picture, t: number, w: number, h: number) {
+    const ms = t * 1000, slope = Math.tan(camera.fov * Math.PI / 360);
+    peeper = thought = null;
+    const raids = view.tank ? [] : view.raids.flatMap(raid => {
+      const target = fleet.get(raid.on), act = acting(raid.at, raid.seen, ms), wet = soaking(raid.at, raid.seen, ms);
+      return target && (act || wet !== null) ? [{ ...raid, target, act, wet }] : [];
+    });
+    if (stranger && !raids.some(({ by }) => by === null)) { dispose(stranger.hull); stranger = undefined; }
+    for (const [key, { ring, splashes }] of waters) if (!raids.some(({ by, at }) => `${by} ${at}` === key)) { for (const mesh of [ring, ...splashes]) dispose(mesh); waters.delete(key); }
+    for (const v of view.boats) {
+      const obj = fleet.get(v.key)!, out = raids.some(({ by, act }) => by === v.key && act), wet = starred(v.dunked, ms);
+      if (out && !obj.snorkel) obj.skipper.group.add(obj.snorkel = prop('snorkel'));
+      if (!out && obj.snorkel) { dispose(obj.snorkel); obj.snorkel = undefined; }
+      if (wet && !obj.starfish) obj.skipper.group.add(obj.starfish = prop('starfish'));
+      if (!wet && obj.starfish) { dispose(obj.starfish); obj.starfish = undefined; }
+    }
+    for (const { by, at, on, target, act, wet } of raids) {
+      const key = `${by} ${at}`, mine = on === view.boats[0]!.key, size = target.size, seat = target.hull.position, front = mine ? -1 : 1;
+      if (by === null && !stranger) {
+        stranger = { hull: new T.Group(), skipper: penguin(0, 0x7b4fd0) };
+        stranger.skipper.group.add(prop('snorkel'));
+        stranger.hull.add(stranger.skipper.group);
+        scene.add(stranger.hull);
+      }
+      const obj = by === null ? { ...stranger!, size } : fleet.get(by);
+      if (!obj) continue;
+      if (!waters.has(key)) {
+        const it = { ring: prop('ring'), splashes: [prop('splash'), prop('splash')] };
+        scene.add(it.ring, ...it.splashes);
+        waters.set(key, it);
+      }
+      const { ring, splashes } = waters.get(key)!;
+      ring.visible = splashes[0]!.visible = splashes[1]!.visible = false;
+      // Water that has been flying for `since` seconds.
+      const throwUp = (mesh: T.Mesh, x: number, z: number, since: number, high: number) => {
+        const f = since / .75;
+        mesh.visible = f >= 0 && f < 1 && !reduced;
+        mesh.position.set(x, 4.4 * high * size * f * (1 - f) - .5 * size * f, z);
+        mesh.scale.setScalar(size * high * (.35 + 1.3 * f));
+      };
+      // Into its own boat's space, and turned to where they look.
+      const place = ({ hull, skipper: { group } }: { hull: T.Object3D; skipper: Penguin }, at: T.Vector3, yaw: number, lean: number, roll: number, on: number) => {
+        const way = new T.Quaternion().setFromEuler(new T.Euler(roll, yaw, lean, 'YXZ'));
+        group.position.lerp(hull.worldToLocal(at.clone()), on);
+        group.quaternion.slerp(hull.getWorldQuaternion(new T.Quaternion()).invert().multiply(way), on);
+      };
+      // Where the water is that they come up from.
+      const sits = target.hull.localToWorld(new T.Vector3(.54, .5, 0)), spot = new T.Vector3(sits.x + (mine ? .95 : .7) * size, 0, seat.z + front * 1.2 * size);
+      if (act) {
+        if (by === null) { obj.hull.position.set(slope * away(new T.Vector3(0, 0, spot.z)) * w / h + size, 0, spot.z - .8); obj.hull.scale.setScalar(size); }
+        const from = obj.hull.position, start = new T.Vector3(from.x + (by === null ? 0 : .35 * size), 0, from.z + (by === null ? 0 : 1.15 * size));
+        const at = start.clone().lerp(spot, act.way), along = spot.clone().sub(start), there = Math.atan2(-along.z, along.x), towards = Math.atan2(-(seat.z - spot.z), sits.x - spot.x);
+        at.x += .35 * size * Math.sin(act.way * 9) * (1 - act.way);
+        // From 0 in the boat to 1 in the water.
+        const off = by === null || reduced ? 1 : act.doing === 'sneaking' ? Math.min(1, act.since / .5) : act.doing === 'leaving' ? Math.min(1, (BACK - act.since) / .45) : 1;
+        const paddle = reduced ? 0 : Math.sin(t * 9);
+        // The nearer they come the more they look over my gunwale.
+        let deep = -.62 + (mine ? .36 * act.way ** 3 : 0) + (reduced ? 0 : .035 * Math.sin(t * 3.1)), yaw = there, lean = -.12, roll = 0, arms = .35 + .15 * paddle;
+        if (act.doing === 'sneaking') {
+          // They look about whenever they stop.
+          if (!reduced) yaw += .75 * Math.sin(act.since * 4.3) * (1 - Math.min(1, Math.abs((3 * act.since / SNEAKS) % 1 - .86) / .14));
+          // And in the end they look at me over it, and at whoever watches.
+          if (mine) yaw = T.MathUtils.lerp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), yaw < 0 ? -1.3 : 2 * Math.PI - 1.3, T.MathUtils.smoothstep(act.way, .55, .85));
+          throwUp(splashes[0]!, start.x, start.z, act.since - .45, by === null ? 0 : .5);
+        } else if (act.doing === 'shoving') {
+          const f = act.since / .5, up = Math.sin(Math.PI * Math.min(1, f));
+          deep += (reduced ? .4 : 1.05) * up;
+          at.addScaledVector(new T.Vector3(sits.x - spot.x, 0, seat.z - spot.z), .5 * up);
+          yaw = towards; lean = -.5 * up; arms = 1.5;
+        } else if (act.doing === 'startled') {
+          const f = act.since / STARTLED, up = f < .45 ? Math.sin(Math.PI * f / .45) : 0;
+          deep += (reduced ? .2 : 1.05) * up;
+          yaw = towards + (reduced ? 0 : .25 * Math.sin(act.since * 40) * (1 - f)); arms = 2.6;
+          throwUp(splashes[0]!, at.x, at.z, act.since - .42, .7);
+        } else {
+          yaw = there + Math.PI;
+          throwUp(splashes[0]!, start.x, start.z, act.since - (BACK - .45), .4);
+        }
+        at.y = deep * size;
+        if (off < 1) at.y += 3.6 * size * off * (1 - off);
+        place(obj, at, yaw, lean, roll, off * off * (3 - 2 * off));
+        obj.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * arms * off, 0, act.doing === 'shoving' ? 1.45 : 0); });
+        ring.visible = off === 1 && deep < 0;
+        ring.position.set(at.x, .03, at.z);
+        ring.scale.setScalar(size * (1 + (reduced ? 0 : .12 * Math.sin(t * 5))));
+        if (mine && act.doing === 'sneaking') {
+          const p = new T.Vector3(at.x, at.y + .85 * size, at.z).project(camera);
+          if (Math.abs(p.x) < 1) peeper = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .62 * size * h / (2 * slope * away(at)) };
+        }
+      }
+      if (wet !== null) {
+        // Head over heels to the side where they can be seen, under, and with one leap back aboard.
+        const falls = .5, rises = SOAKS - .65, sea = new T.Vector3(sits.x - .3 * size, 0, seat.z - front * 1.35 * size);
+        const f = Math.min(1, wet / falls), g = Math.max(0, (wet - rises) / (SOAKS - rises)), k = wet < rises ? f : 1 - g;
+        const at = sea.clone();
+        at.y = wet < falls ? -.9 * f * size : wet < rises ? -1.7 * size : -.9 * (1 - g) * size;
+        if (!reduced) at.y += (wet < falls ? 3.4 * f * (1 - f) : wet < rises ? 0 : 5.2 * g * (1 - g)) * size;
+        place(target, at, mine ? -1.2 : -1.9, 0, reduced ? 0 : wet < falls ? -front * 2.4 * f : 2 * Math.PI * g, reduced ? 1 : k);
+        target.skipper.flippers.forEach((flipper, i) => { flipper.rotation.set((i ? -1 : 1) * (2.5 + (reduced ? 0 : .5 * Math.sin(t * 31 + i))) * (wet < rises ? 1 : 1 - g), 0, 0); });
+        throwUp(splashes[0]!, sea.x, sea.z, wet - falls + .06, 1.25);
+        throwUp(splashes[1]!, sea.x, sea.z, wet - rises, .7);
+      }
+    }
+    const me = fleet.get(view.boats[0]!.key)!;
+    if (view.tank || !me.hull.visible) return;
+    const p = me.skipper.group.localToWorld(new T.Vector3(.1, me.skipper.top + me.high + (me.crown ? .55 : 0) + .5, 0)), px = h / (2 * slope * away(p));
+    p.project(camera);
+    thought = { x: (p.x + 1) * w / 2, y: (1 - p.y) * h / 2, r: .42 * me.size * px };
+  }
   // The beach ball, behind my boat and in front of the others. However wide the picture is, all of its way is in it, and at
   // its highest it is right below the controls. Whoever hits it jumps up to it.
   function juggle(view: Picture, t: number, w: number, h: number, scale: number) {
@@ -1025,7 +1147,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     choir.group.visible = !view.tank;
     busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew(); }
+    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || !!view.raids.length && pocket() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew() || pocket(); }
     // And they dance for a shark that has no toothache any more.
     const healed = !!shark?.end && !bite && sated >= 0 && sated < 3;
     view.boats.forEach((v, i) => {
@@ -1063,7 +1185,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         hull.rotation.z += .2 * blow * Math.sin(t * 5.1 + i);
       }
       // Not whoever is flying a chick home, nor with a bomb about: they would not be seen.
-      const call = !view.bomb && !v.cast && !v.pulling && !v.dive && !view.boats.some(({ grab }) => grab?.by === whoOf(v.key) && !past(grab, t * 1000)) && duckTime(t * 1000, v, view.boats);
+      const call = !view.bomb && !view.raids.some(({ by, on }) => by === v.key || on === v.key) && !v.cast && !v.pulling && !v.dive && !view.boats.some(({ grab }) => grab?.by === whoOf(v.key) && !past(grab, t * 1000)) && duckTime(t * 1000, v, view.boats);
       hull.visible = !call;
       if (obj.duck) obj.duck.group.visible = !!call;
       if (call) {
@@ -1316,6 +1438,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     surgery(view, t, w, h, night);
     legend(view, t, dt, w, h, night);
     yule(view, t, w, h, back, night);
+    mischief(view, t, w, h);
     stow(view, t, w, h);
     hotPotato(view, t, w, h);
     paint(view, t, w, h);
@@ -1455,8 +1578,13 @@ export function harbour(canvas: HTMLCanvasElement) {
   function outfits() {
     return [...fleet.values()].map(o => o.skipper.look);
   }
+  // Who has a snorkel on and who a starfish, and whether the stranger is there.
+  function shoved() {
+    const names = (part: 'snorkel' | 'starfish') => [...fleet].flatMap(([key, o]) => o[part] && o.hull.visible ? [key] : []);
+    return { out: names('snorkel'), wet: names('starfish'), stranger: !!stranger };
+  }
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
+  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
 }

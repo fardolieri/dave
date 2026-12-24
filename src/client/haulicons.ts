@@ -21,6 +21,7 @@ const shapes = {
   shell: '<path fill="#ffb3a3" stroke="#fff1e6" d="M12 3C6 3 2 8 2 13q4 2 7 7h6q3-5 7-7c0-5-4-10-10-10z"/><path stroke="#c4604f" stroke-width="1.5" d="M12 5v14M7.5 6.5 10 19M16.5 6.5 14 19M4.5 11l5 8M19.5 11l-5 8"/>',
   charm: '<path stroke="#ffe7a0" d="M12 1v5"/><path fill="#c77dff" stroke="#f5e1ff" d="M12 6l6 6-6 11-6-11z"/><path stroke="#f5e1ff" stroke-width="1.2" d="M6 12h12M12 6l-2.5 6L12 23l2.5-11z"/>',
   crown: '<path fill="#ffd23e" stroke="#fff3b0" d="M3 19 1.5 7l5.5 4.5L12 4l5 7.5L22.5 7 21 19z"/><path stroke="#c9761b" d="M5 15.5h14"/>',
+  goggles: '<path stroke="#ff7a2e" stroke-width="2.6" d="M14 17.5h3q4 0 4-4V3"/><rect fill="#8fe9ff" stroke="#24324a" stroke-width="2.2" x="1.5" y="7" width="16" height="9.5" rx="4.5"/><circle fill="#173c49" stroke="none" cx="7" cy="12" r="1.9"/><circle fill="#173c49" stroke="none" cx="12.6" cy="12" r="1.9"/>',
   star: '<path fill="#ffda55" d="m12 1 3.1 7 7.5.8-5.6 5.3 1.5 7.5-6.5-3.8-6.5 3.8L7 14.1 1.4 8.8 9 8z"/>',
 };
 export function icon(shape: keyof typeof shapes) {

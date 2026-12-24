@@ -12,7 +12,7 @@ const lengths = {
   grind: 1.9, legend: 4.2,
   jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7, giggle: .8,
+  boing: .42, plop: .7, giggle: .8, sneak: 1.9,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -313,6 +313,14 @@ export function makeHaulSound(sound: HaulSound) {
       }
       break;
     }
+    case 'sneak':
+      // On tiptoe: plucked strings, two steps up and a look around, three times.
+      ([[0, 146.83], [.17, 174.61], [.6, 164.81], [.77, 196], [1.2, 174.61], [1.37, 207.65]] as const).forEach(([at, hz], i) => {
+        ring(at, hz, .26, .2, i % 2 ? .3 : -.3);
+        ring(at, 2 * hz, .13, .09, i % 2 ? .3 : -.3);
+        rush(at, .012, .7, .4, .12, .2);
+      });
+      break;
     case 'plop':
       water(0, 1.1);
       drop(.13, 300, .09, -.2);
