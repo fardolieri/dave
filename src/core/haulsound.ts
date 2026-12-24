@@ -12,7 +12,7 @@ const lengths = {
   grind: 1.9, legend: 4.2,
   jingle: .8, noel: 4.7,
   lurk: 2.4, creak: .62, tooth: .5, chomp: 1.1,
-  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4,
+  boing: .42, plop: .7, giggle: .8, sneak: 1.9, puff: 1.6, chime: 2.4, overture: 5,
   note: .9, doo: .62, tuba: .5, shaker: .12,
   wash: 3, gull: 1.6, bell: 2.6, gust: 3.2, foghorn: 3.4,
   starfall: 1.65, strain: 0.42, dive: 1.55, pearl: 0.42, cast: 0.96, bite: 0.72, reel: 0.29, perfect: 0.4, hook: 0.45, lost: 0.62, gulp: 1.1,
@@ -334,6 +334,22 @@ export function makeHaulSound(sound: HaulSound) {
       });
       water(1.12, .5);
       break;
+    case 'overture': {
+      // The lights go down: a deep note that grows, a chord that opens over it bit by bit, and a cymbal as all of it is there.
+      const rise = (at: number, hz: number, seconds: number, gain: number, pan = 0) => {
+        const start = Math.round(at * SAMPLE_RATE), n = seconds * SAMPLE_RATE;
+        for (let i = 0; i < n && start + i < size; i++) {
+          const f = i / n, v = gain * Math.min(1, f * 1.6) ** 2 * Math.min(1, (1 - f) * 5) * (Math.sin(turn * hz * i) + .4 * Math.sin(turn * hz * 1.004 * i) + .2 * Math.sin(turn * hz * 2 * i));
+          left[start + i]! += v * (1 - pan);
+          right[start + i]! += v * (1 + pan);
+        }
+      };
+      [1, 2, 3].forEach(part => rise(0, 65.41 * part, 4.9, .1 / part));
+      ([[.5, 196], [1.1, 261.63], [1.7, 329.63], [2.3, 392], [2.9, 523.25]] as const).forEach(([at, hz], i) => rise(at, hz, 4.8 - at, .05, .3 * (i % 2 ? 1 : -1)));
+      rush(2.2, 2.7, .9, .97, .09, 1.1);
+      [1046.5, 1318.51, 1567.98].forEach((hz, i) => bell(3.3 + .12 * i, hz, .03));
+      break;
+    }
     case 'chime':
       // A music box, on a C like the rest of the band: a tooth of steel, plucked, that nobody damps.
       ring(0, 1046.5, 2.3, .11);

@@ -316,3 +316,12 @@ cannot see, and stays for another 0.7 seconds, so that one tap too many does not
 fish of the water every 18 seconds, a good deal less than fishing for them, and only while the game is in sight. Nobody can push a
 napping skipper into the sea, the stranger neither, or throw them the bomb. An app from before this can, and that wakes
 them. The music box plays the tune of the water once and then leaves the sea alone, as friends may be talking.
+
+**The film (2026-12-24).** The camera has always stood in one place. Now it leaves that for three shots (`src/core/haulfilm.ts`): the first
+time that HAUL is opened after the page was loaded, while a boss is on my line, and as a catch comes in that is golden, legendary or a
+boss, or that brings a new rank. A shot is a place, what it looks at and how much that counts, and whatever ends when, the
+camera goes over to the next one within half a second and never jumps. Nothing of it is sent: every screen has its own. The first shot
+lasts 4.6 seconds and has the harbour to itself, without names, so there is a cover over it as over a nap. One tap or key ends it, and so
+does a friend who comes to push me into the sea. What the nets brought and the page of a new day wait for its end. In the other two
+every control stays where it is, over the bars. There is no film for whoever wants less motion, and none without a GPU, where two
+pictures a second would make a slide show of it.

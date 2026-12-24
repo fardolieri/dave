@@ -3110,3 +3110,109 @@ test('HAUL: friends who doze float side by side, and nobody pushes them into the
   await expect.poll(async () => (await nap(b)).on).toEqual([]);
   await expect(button(a, 'Push a friend into the sea')).toBeVisible();
 });
+
+type Film = { scene: string; on: number; lens: [number, number, number] | null };
+const film = (f: Friend, opens?: boolean) => f.page.evaluate(opens => (window as unknown as { __daveHaulFilm: (opens?: boolean) => Film }).__daveHaulFilm(opens), opens);
+const filming = async (f: Friend) => (await film(f)).scene;
+const bars = (f: Friend) => tile(f).locator('.haul');
+
+test('HAUL: the first shot goes over the harbour to the boat, once and before the news of the day, one tap skips it, and a Titan is filmed from down at the water', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  // A boat that has not been out since yesterday.
+  await sail(a, { day: FAIR - 1 });
+  await a.page.evaluate(day => Object.assign(window, { __daveHaulPremiere: true, __daveHaulDay: day }), FAIR);
+  const play = async () => (await a.callControls()).getByRole('button', { name: 'Play HAUL' }).click();
+  await play();
+  await expect(tile(a).locator('.haul')).toBeVisible();
+  // Without a scene there is nothing to film, and the game is there at once.
+  const { lens } = await film(a);
+  if (!lens) {
+    await expect(tile(a).locator('.haul-weather')).toBeVisible();
+    expect(await film(a)).toEqual({ scene: '', on: 0, lens: null });
+    return;
+  }
+  await expect.poll(() => filming(a)).toBe('opening');
+  await expect(tile(a).locator('.haul-bottom')).toBeHidden();
+  await expect(bars(a)).toHaveClass(/film/);
+  await shot(a, 'film-opening');
+  // It ends by itself, where the camera always is, and takes the keys from nobody.
+  await a.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(tile(a).locator('.haul-weather')).toBeVisible({ timeout: 20000 });
+  await expect(button(a, 'Skip')).toBeHidden();
+  await expect.poll(() => film(a)).toMatchObject({ scene: '', on: 0 });
+  expect(await a.page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await expect(bars(a)).not.toHaveClass(/film/);
+  await expect.poll(async () => (await film(a)).lens![2]).toBeGreaterThan(10.5);
+  // The next time there is none.
+  await button(a, 'Leave game').tap();
+  await sail(a, { hull: 4, top: 4, best: [...Array(34).fill(0), 25000], net: 5, paid: Date.now() - 600000 });
+  await a.page.evaluate(() => localStorage.setItem('dave.haulAtlas', JSON.stringify({ route: 0, leg: 3, fish: 8, sea: 1 })));
+  await play();
+  await expect(bars(a)).toBeVisible();
+  expect(await bars(a).evaluate(node => node.classList.contains('opening'))).toBe(false);
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await expect(tile(a).locator('.haul-weather')).toBeHidden();
+  // Or it ends with a tap, which is good for nothing else. What the nets brought is told after it, whatever was told before.
+  const news = tile(a).locator('.haul-news');
+  await expect(news).toContainText('Nets');
+  await expect(news).toBeHidden();
+  await film(a, true);
+  await button(a, 'Skip').tap();
+  await expect(news).toBeVisible();
+  await expect(news).toContainText('Nets');
+  await expect(button(a, 'Challenge')).toBeVisible();
+  await expect(button(a, 'Skip')).toBeHidden();
+  expect(await filming(a)).toBe('');
+  await button(a, 'Challenge').tap();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulBite: (ms: number) => void }).__daveHaulBite(0));
+  await expect.poll(async () => (await film(a)).on, { timeout: 12000 }).toBeGreaterThan(.95);
+  expect(await filming(a)).toBe('boss');
+  // The camera is there with the next picture, which takes its time without a GPU.
+  await expect.poll(async () => (await film(a)).lens![1]).toBeLessThan(2.4);
+  await expect(bars(a)).toHaveClass(/film/);
+  // All that a fight needs is still there to be seen.
+  await expect(tile(a).locator('.haul-gauge')).toBeVisible();
+  await expect(tile(a).locator('.haul-boss')).toBeVisible();
+  await shot(a, 'film-boss');
+  // Nobody pulls, so it gets away, and the film is over.
+  await expect.poll(() => film(a), { timeout: 25000 }).toMatchObject({ scene: '', on: 0 });
+  await expect(bars(a)).not.toHaveClass(/film/);
+});
+
+test('HAUL: the camera goes around a golden catch and back again', async ({ crowd }) => {
+  const a = await crowd.open('Alice');
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  await a.page.getByRole('button', { name: 'Play HAUL' }).click();
+  await expect(button(a, 'Cast')).toBeVisible();
+  await tide(a, 10000);
+  await clock(a, 1300);
+  const { lens } = await film(a, false);
+  if (!lens) return;
+  await a.page.evaluate(() => (window as unknown as { __daveHaulRun: (n: number) => void }).__daveHaulRun(4));
+  await button(a, 'Cast').click();
+  await a.page.evaluate(() => (window as unknown as { __daveHaulBite: (ms: number) => void }).__daveHaulBite(0));
+  await expect(button(a, 'Reel')).toBeVisible();
+  // The page watches by itself: the shot is over in a few seconds.
+  const [seen] = await Promise.all([
+    a.page.evaluate(() => new Promise<{ on: number; x: number[] }>(done => {
+      const read = (window as unknown as { __daveHaulFilm: () => Film }).__daveHaulFilm, seen = { on: 0, x: [] as number[] };
+      const timer = setInterval(() => {
+        const { scene, on, lens } = read();
+        if (scene === 'catch') { seen.on = Math.max(seen.on, on); seen.x.push(lens![0]); } else if (seen.x.length) { clearInterval(timer); done(seen); }
+      }, 50);
+    })),
+    aim(a, 'Reel'),
+    expect(tile(a).locator('.haul-news')).toHaveClass(/jackpot/).then(() => shot(a, 'film-catch')),
+  ]);
+  expect(seen.on).toBeGreaterThan(.95);
+  // Without a GPU there are only a few pictures of it.
+  expect(Math.max(...seen.x) - Math.min(...seen.x)).toBeGreaterThan(1);
+  await expect.poll(() => film(a)).toMatchObject({ scene: '', on: 0 });
+  await expect(button(a, 'Cast')).toBeVisible();
+});

@@ -30,6 +30,7 @@ import { ambient, makeHaulSound, SAMPLE_RATE, type HaulSound } from '../core/hau
 import { packed } from './haulgnome';
 import { acting, home as aboardAgain, lands, noticeable, RESTS, SPARED, starred, told as spared, type Shove, type Spotted } from '../core/haulshove';
 import { BORED, DOZES, hopping, lullaby } from '../core/haulnap';
+import { director, opening, POSES, RUNS, posing, staring, type Shot } from '../core/haulfilm';
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
@@ -43,6 +44,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
   node.textContent = text;
   return node;
 }
+// Whether the first shot (core/haulfilm.ts) was shown since the page was loaded, and whether a new day is still to be told of: whoever leaves in
+// the middle of the shot is told the next time.
+let premiered = false, dawned = false;
 function button(cls: string, text: string, press: () => void) {
   const b = el('button', cls, text);
   b.onclick = press;
@@ -85,7 +89,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   // Share the call's cue context and its sleep timer. Only keep samples while the game is open.
   const sounds = new Map<HaulSound, AudioBuffer>();
   const playing = new Set<AudioBufferSourceNode>();
-  // `when`: on the clock of the cues' context, 0 for now.
+  // `when`: on the clock of the cues' context, 0 for now. Gives back what fades it out before its end, and nothing if there is no sound.
   function play(sound: HaulSound, rate = 1, gain = 1, when = 0) {
     let buffer = sounds.get(sound);
     if (!buffer) {
@@ -96,20 +100,16 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       sounds.set(sound, buffer);
     }
     const audio = cueAudio(buffer.duration / rate);
-    if (!audio) return false;
-    const source = audio.createBufferSource();
+    if (!audio) return null;
+    const source = audio.createBufferSource(), volume = audio.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate;
-    if (gain === 1) source.connect(audio.destination);
-    else {
-      const volume = audio.createGain();
-      volume.gain.value = gain;
-      source.connect(volume).connect(audio.destination);
-    }
+    volume.gain.value = gain;
+    source.connect(volume).connect(audio.destination);
     source.onended = () => { playing.delete(source); };
     playing.add(source);
     source.start(when);
-    return true;
+    return () => { volume.gain.setTargetAtTime(0, audio.currentTime, .1); source.stop(audio.currentTime + .5); };
   }
   // A phone lets the hand feel the line: the bite, each pull, a strain, the snap and the landing. Where there is
   // no motor, or the browser will not have it, nothing happens.
@@ -351,13 +351,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   scheme.setAttribute('aria-label', 'Push a friend into the sea');
   snorkel.setAttribute('aria-label', 'Somebody is behind you');
   // Over everything while I am asleep (core/haulnap.ts): whatever is touched, I am up.
-  const cover = button('haul-nap', view ? '' : '🦩💤', () => wake());
-  cover.setAttribute('aria-label', 'Get up');
+  const cover = button('haul-nap', view ? '' : '🦩💤', () => uncover());
   cover.hidden = true;
   scheme.hidden = snorkel.hidden = true;
   const loaded = el('strong', 'haul-pot');
   loaded.hidden = true;
-  root.append(canvas, spoils, scheme, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
+  root.append(canvas, el('div', 'haul-bars'), spoils, scheme, imp, poke, pet, drops, gift, ...teeth, purse, grip, toy, snorkel, bombe, loaded, shade, edge, omen, top, beacon, foe, derbyBar, message, friend, bottom, sold, panel, plunge, reef);
   if (!view) root.append(el('div', 'haul-blind', 'Text mode · 3D needs WebGL 2'));
   // Last, so it is over the catch's banner on a short tile and over the text mode's label.
   root.append(cheers, cover);
@@ -1120,6 +1119,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     tooth = 0;
     // What is about to fade away no longer has the keys.
     if (root.contains(document.activeElement)) host.focus({ preventScroll: true });
+    cover.setAttribute('aria-label', 'Get up');
     cover.hidden = false;
     root.classList.add('napping');
     play('puff', 1, .6);
@@ -1127,7 +1127,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   }
   function doze() {
     const now = performance.now(), here = !run && !page && !document.hidden;
-    if (!here) stir();
+    if (!here || premiere !== undefined) stir();
     if (nap === undefined) {
       if (!cover.hidden && now >= risen + 700) {
         if (document.activeElement === cover) host.focus({ preventScroll: true });
@@ -1150,6 +1150,52 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     if (!here || hop.since > BORED + 2) return;
     play('plop', 1.3, .3);
     earn(1, { x: .34 * canvas.clientWidth, y: .5 * canvas.clientHeight }, '');
+  }
+  // The film (core/haulfilm.ts): whether there is one here, the first shot since `premiere` with a cover over it as over a nap, whether its first picture is
+  // out yet, and what is on now.
+  let filmed = false, premiere: number | undefined, rolling = false, overture: (() => void) | null = null, scene = '', film: Shot | null = null;
+  const direct = director();
+  function raiseCurtain() {
+    premiere = performance.now();
+    rolling = false;
+    risen = Infinity;
+    cover.setAttribute('aria-label', 'Skip');
+    cover.hidden = false;
+    root.classList.add('opening');
+  }
+  function cut() {
+    premiere = undefined;
+    // One tap too many is let go here as well, but the game is there at once.
+    risen = performance.now() - 400;
+    root.classList.remove('opening');
+    for (const node of [top, bottom]) node.animate([{ opacity: 0 }, { opacity: 1 }], 700);
+    overture?.();
+    overture = null;
+    // Nobody has seen yet what the nets brought.
+    tellNets();
+    greet();
+  }
+  // The first thing of a new day is what it brings. Whoever is new here goes fishing first.
+  function greet() {
+    if (dawned) open('Voyage');
+    dawned = false;
+  }
+  const uncover = () => { if (premiere === undefined) wake(); else cut(); };
+  function shoot(now: number) {
+    if (premiere !== undefined) {
+      // The first picture takes its time: nobody should miss anything meanwhile.
+      if (!rolling) { premiere = now; if (film) { rolling = true; overture = play('overture', 1, .7); } }
+      // Whoever is about to be pushed into the sea has no time for a film.
+      if (now >= premiere + 1000 * RUNS || threat()) cut();
+    }
+    const bite = cast?.challenge?.bite, raised = (now - raisedAt) / 1000, free = filmed && !run && !page && tank < 0 && fitting < 0 && nap === undefined;
+    let shot: Shot | null = null;
+    scene = '';
+    if (premiere !== undefined) { scene = 'opening'; shot = opening((now - premiere) / 1000); }
+    else if (free && bite !== undefined && age() >= bite) { scene = `boss ${bite}`; shot = staring((age() - bite) / 1000, canvas.clientWidth / Math.max(1, canvas.clientHeight)); }
+    else if (free && trophy && raised < POSES && message.classList.contains('mythic')) { scene = `catch ${landing}`; shot = posing(raised); }
+    film = direct(scene, shot, now / 1000);
+    if (root.classList.contains('film') === !scene) root.classList.toggle('film', !!scene);
   }
   // A click may come without a pointer. And whoever comes back to the page has only just come.
   for (const what of ['pointerdown', 'click', 'wheel']) root.addEventListener(what, stir, { passive: true, capture: true });
@@ -1577,7 +1623,8 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     newsUntil = performance.now() + duration;
     message.hidden = false;
   }
-  if (away) announce('Nets', `◉ +${coin(away)}`, 5000);
+  const tellNets = () => { if (away) announce('Nets', `◉ +${coin(away)}`, 5000); };
+  tellNets();
   // Something the notices of the day may ask for. Those it finishes are told together: on the banner of the landing or
   // the dive that did it, or for a few seconds on the page that is open.
   let done: string[] = [];
@@ -2729,7 +2776,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     stir();
     if (!cover.hidden) {
       if (['Space', 'Enter', 'Escape'].includes(e.code)) e.preventDefault();
-      wake();
+      uncover();
       return;
     }
     if (run) {
@@ -2865,7 +2912,9 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     rally();
     murmur(now);
     const prize = tank >= 0 ? tank : trophy && now - raisedAt < SHOW_MS ? trophy.id : -1;
+    shoot(performance.now());
     view?.draw({
+      film,
       age: age() / 1000, run, storm: t.storm && others.size > 0 && wreckAt === undefined, starfall: t.starfall, below: t.below, lanterns, depth: atlas.sea ? 4 + atlas.sea : fished(),
       boats: [[me, frame()] as const, ...others].map(([key, f]) => ({ ...f, key, name: (f.beta ? '★ ' : '') + faceOf(key).name, lift: catches.active.get(key), cocoa: pauses.cocoa(key, now), crowned: key === crowned, tossed: ago(key, f.pile, age() / 1000), aim: f.fling && [me, ...others.keys()].find(k => whoOf(k) === f.fling!.to), hits: hitsOn(key, f.grab) })),
       prize, jackpot: message.classList.contains('jackpot'), gold: tank >= 0 ? s.gold.includes(tank) : !!trophy?.gold, tank: tank >= 0 || fitting >= 0, rotation,
@@ -3003,6 +3052,12 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       return { on: [[me, nap] as const, ...[...others].map(([key, f]) => [key, f.nap] as const)].flatMap(([key, at]) => at === undefined ? [] : [faceOf(key).name]), since: nap === undefined ? null : (age() - nap) / 1000,
         idle: (performance.now() - stirred) / 1000, cast: !!cast, fish: snack + 1, notes: tooth, seen: seen?.map(key => faceOf(key).name) ?? null };
     },
+    // What is being filmed (nothing: ''), and where the scene's camera is (null without one). Told anything there is a film here from now on, and with `opens` the first shot starts.
+    __daveHaulFilm: (opens?: boolean) => {
+      if (opens !== undefined) filmed = !!view && !still;
+      if (opens && filmed) raiseCurtain();
+      return { scene: scene.split(' ')[0]!, on: film?.on ?? 0, lens: view?.lens() ?? null };
+    },
     __daveHaulBomb: (now?: boolean) => {
       if (now) { raid = 0; prank = true; }
       const ms = age(), seen = view?.soot();
@@ -3026,8 +3081,11 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     },
     __daveHaulLanterns: () => lanternTime(testTide ?? age(), wreckAt),
   });
-  // The first thing of a new day is what it brings. Whoever is new here goes fishing first.
-  if (morning) open('Voyage');
+  // In the tests there is a film only where one asks for it.
+  filmed = !!view && !still && (exposeHooks ? !!(window as { __daveHaulPremiere?: boolean }).__daveHaulPremiere : view.smooth);
+  dawned ||= morning;
+  if (filmed && !premiered) { premiered = true; raiseCurtain(); }
+  else greet();
   hud();
   raf = requestAnimationFrame(loop);
   return () => {

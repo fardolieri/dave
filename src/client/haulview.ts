@@ -39,6 +39,7 @@ import { eve, flurry, forest, grow, ripe } from './haultree';
 import { share, shining, suited, type Tree } from '../core/haultree';
 import { pocket, prop } from './haulshove';
 import { cosy, LEAN, plump } from './haulnap';
+import type { Shot } from '../core/haulfilm';
 import { berth, BORED, hopping, LIES, WAKES } from '../core/haulnap';
 import { acting, BACK, SNEAKS, soaking, SOAKS, starred, STARTLED } from '../core/haulshove';
 import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
@@ -89,6 +90,8 @@ export type Picture = {
   // Who is out to push whom into the sea (core/haulshove.ts), when they set off, and when they were noticed, if they were. By
   // nobody (null) is a stranger.
   raids: { by: string | null; on: string; at: number; seen: number | undefined }[];
+  // The shot that is on (core/haulfilm.ts).
+  film: Shot | null;
 };
 
 function dispose(root: T.Object3D) {
@@ -1157,8 +1160,8 @@ export function harbour(canvas: HTMLCanvasElement) {
     const swell = reduced || view.tank ? 0 : rough ? 1.8 : 1;
     // A pull on my line goes through the rod, the boat and whoever stands on it. A good one draws the eye in too.
     const { tug } = view, jolt = reduced || view.tank ? 0 : heave(tug.since, tug.power);
-    camera.position.set(quake * .17 * Math.sin(t * 61) + swell * .05 * Math.sin(t * .53),
-      4.65 + quake * .13 * Math.sin(t * 47) + swell * .045 * Math.sin(t * .9), 11 - (tug.power > 1 ? .4 * Math.max(0, jolt) : 0));
+    const shaken = new T.Vector3(quake * .17 * Math.sin(t * 61) + swell * .05 * Math.sin(t * .53), quake * .13 * Math.sin(t * 47) + swell * .045 * Math.sin(t * .9), 0);
+    camera.position.set(0, 4.65, 11 - (tug.power > 1 ? .4 * Math.max(0, jolt) : 0));
     // For fireworks it looks up a little and takes in more, so that there is a sky to see them in. And for the shark, which is big, and the
     // light on the golden rod.
     const up = reduced || view.tank ? 0 : Math.max(evening, .6 * loom, shark ? .7 * risen(shark.since, bite ? sated : sated - 1.3) : 0);
@@ -1166,7 +1169,13 @@ export function harbour(canvas: HTMLCanvasElement) {
     // Whoever dozes sinks down to the water, and is rocked.
     const down = T.MathUtils.smootherstep(fleet.get(view.boats[0]!.key)?.doze ?? 0, 0, 1);
     if (down && !view.tank) camera.position.add(new T.Vector3(reduced ? 0 : .55 * Math.sin(t * .13), -1.05, w > h ? -1.2 : -.9).multiplyScalar(down));
-    camera.lookAt(0, 2.12 + .98 * up - (view.tank ? 0 : .5 * down), 0);
+    const look = new T.Vector3(0, 2.12 + .98 * up - (view.tank ? 0 : .5 * down), 0);
+    if (view.film && !view.tank && !reduced) {
+      camera.position.lerp(new T.Vector3(...view.film.at), view.film.on);
+      look.lerp(new T.Vector3(...view.film.look), view.film.on);
+    }
+    camera.position.add(shaken);
+    camera.lookAt(look);
     camera.rotateZ(swell * .0045 * Math.sin(t * .71 + 1));
     camera.updateMatrixWorld();
     for (const o of surface) o.visible = true;
@@ -1324,7 +1333,7 @@ export function harbour(canvas: HTMLCanvasElement) {
         obj.crown.mesh.scale.setScalar(1.35);
       }
       const tagY = (call ? size * 3.22 : Math.min(3.35, size * (v.hull ? 3.22 : 2.55))) + (call ? 0 : size * ((obj.crown ? .5 : 0) + obj.high + (view.bomb?.on === whoOf(v.key) && boom < 0 ? .95 : 0)));
-      tag.visible = !mine && (view.prize < 0 || !!lift);
+      tag.visible = !mine && (view.prize < 0 || !!lift) && !view.film?.bare;
       // A run is worth showing off from its third catch.
       const run = !mine && (v.run ?? 0) >= 3 ? v.run! : 0;
       if (run !== obj.run) flagRun(tag, v.name, obj.run = run);
@@ -1649,5 +1658,6 @@ export function harbour(canvas: HTMLCanvasElement) {
   function ducks() {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
-  return { draw, portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
+  // Without a GPU there are too few pictures in a second for a camera that moves.
+  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
 }
