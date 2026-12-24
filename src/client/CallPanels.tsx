@@ -229,10 +229,11 @@ export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; l
     <li class="prow ph-no-autocapture" ref={row} data-me={props.isMe ? '' : undefined} style={{ '--vt': props.vt }}>
       {/* Who it is (picture, unread count, name) opens the profile card, beside the row, but for the count, which goes
           straight to the private conversation it counts; the rest of the line is the room's. One handler for both, not
-          a count that stops the click: it goes on to the window, where the first one unlocks the cues (sound.ts) */}
+          a picture or a count that stops the click: it goes on to the window, where the first one unlocks the cues (sound.ts).
+          The second click of a double click does nothing: on a room's name, the first can bring this row under the pointer */}
       <div class={['pline', { tight: tight() }]} ref={line}>
-      <span class="who" onClick={(e) => (props.onUnread && (e.target as Element).closest('.unread') ? props.onUnread() : props.onProfile(row!))}>
-        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} speaking={props.speaking} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} onOpen={() => props.onProfile(row!)} />
+      <span class="who" onClick={(e) => { if (e.detail > 1) return; if (props.onUnread && (e.target as Element).closest('.unread')) props.onUnread(); else props.onProfile(row!); }}>
+        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} speaking={props.speaking} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} />
         <Show when={props.unread}><b class="unread" title="New private messages: open the conversation">{props.unread}</b></Show>
         <span class="pname" title={props.label.title}><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>

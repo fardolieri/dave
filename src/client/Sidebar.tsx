@@ -12,11 +12,14 @@ import { Icon } from './icons';
 export type Label = { shown: string; known: boolean; title: string; picture?: string };
 export const sameLabel = (a: Label | undefined, b: Label | undefined): boolean => a === b || (!!a && !!b && a.shown === b.shown && a.known === b.known && a.title === b.title && a.picture === b.picture);
 
-/** The avatar is the way into a friend's profile card. It shows the profile picture (issue #8), else the initial. */
-export function Avatar(props: { initial: string; picture?: string; speaking?: boolean; title: string; onOpen: (anchor: HTMLElement) => void }) {
+/**
+ * The avatar is the way into a friend's profile card. It shows the profile picture (issue #8), else the initial. With no
+ * `onOpen` its click is for the row it is in.
+ */
+export function Avatar(props: { initial: string; picture?: string; speaking?: boolean; title: string; onOpen?: (anchor: HTMLElement) => void }) {
   // Out of PostHog's autocapture (`ph-no-capture`): a friend's avatar opens their card, the way to our private
   // conversation, and whom I write to privately is mine.
-  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} aria-label={props.title} onClick={(e) => { e.stopPropagation(); props.onOpen(e.currentTarget); }}>{props.picture ?? props.initial}</button>;
+  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} aria-label={props.title} onClick={(e) => { if (!props.onOpen) return; e.stopPropagation(); props.onOpen(e.currentTarget); }}>{props.picture ?? props.initial}</button>;
 }
 
 /**

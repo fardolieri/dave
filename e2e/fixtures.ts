@@ -390,15 +390,17 @@ export class Friend {
   get selectedRoom(): Locator { return this.page.locator('section.room.selected'); }
   get desktopCall(): Locator { return this.page.locator('aside.side .actions'); }
   /**
-   * Everyone the sidebar shows: a face under Online for who is in no call (myself first, then newest arrivals; on a phone
-   * they are in the bar), then who is in each room's call: a row by name in the room open at the top, a face on the line of
+   * Everyone the sidebar shows: a row under Online for who is in no call (myself first, then newest arrivals; on a phone
+   * a face in the bar), then who is in each room's call: a row by name in the room open at the top, a face on the line of
    * any other.
    */
-  get people(): Locator { return this.page.locator('.topbar .online li.face, aside.side :is(:is(.online, .callers) li.face, li.prow)'); }
+  get people(): Locator { return this.page.locator('.topbar .online li.face, aside.side :is(.online li, .callers li.face, li.prow)'); }
   /** Myself among them: under Online, or in the call I am in. */
-  get me(): Locator { return this.page.locator('.topbar li.face[data-me], aside.side :is(li.face, li.prow)[data-me]'); }
+  get me(): Locator { return this.page.locator('.topbar li.face[data-me], aside.side :is(.online li, li.face, li.prow)[data-me]'); }
   /** A friend among them. */
-  face(of: string): Locator { return this.page.locator(`:is(aside.side, .topbar) li.face:has(> button.avatar:is([aria-label="${of}"], [aria-label="${of} (you)"]))`).or(this.page.locator('aside.side').locator(this.row(of))); }
+  face(of: string): Locator { return this.page.locator(`:is(aside.side, .topbar) li.face:has(> button.avatar:is([aria-label="${of}"], [aria-label="${of} (you)"]))`).or(this.page.locator('aside.side').locator(this.row(of))).or(this.onlineRow(of)); }
+  /** Their row under the desktop's Online, by name. */
+  onlineRow(of: string): Locator { return this.page.locator('aside.side .online li').filter({ has: this.page.locator('.nm', { hasText: new RegExp(`^${escape(of)}( \\(you\\))?$`) }) }); }
   /** Their names, "(you)" stripped. A line with more people than fit has the rest behind its +3: they are not in here. */
   async online(): Promise<string[]> { return namesOf(this.people); } // Not deduplicated: a friend shown twice is a bug these lines must show.
   /**

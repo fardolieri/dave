@@ -84,12 +84,13 @@ test('who joins a call moves from Online into its room, by name in the one open 
   await expect.poll(() => alice.online()).toEqual(['Alice', 'Dave', 'Carol', 'Bob']);
   const side = alice.page.locator('aside.side');
   const line = (where: Locator) => where.locator('li.face > button.avatar').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-  const online = () => line(side.locator('.online'));
+  const online = () => side.locator('.online li .nm').allTextContents();
   const calls = async () => [await side.locator('section.room.top li.prow .nm').allTextContents(), await line(side.locator('section.room').nth(1)), await line(side.locator('section.room').nth(2))];
   const places = () => side.locator('section.room:not(.top)').evaluateAll((els) => els.map((el) => [(el as HTMLElement).offsetTop, (el as HTMLElement).offsetHeight]));
   await expect(side.locator('section.room .room-title')).toHaveText([crowd.room.name, 'Other', 'Last']);
-  const onlineLine = side.locator('.online');
-  const onlineHeight = await onlineLine.evaluate((el) => el.getBoundingClientRect().height);
+  const list = side.locator('.online');
+  const tops = await list.locator('li').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+  expect(new Set(tops).size, 'each in a row of their own').toBe(4);
   const before = await places();
   expect(new Set(before.map(([, height]) => height)).size, 'one line each').toBe(1);
   expect(await side.evaluate((el) => el.clientHeight) - before.at(-1)!.reduce((a, b) => a + b), 'at the bottom').toBeLessThan(40);
@@ -106,15 +107,18 @@ test('who joins a call moves from Online into its room, by name in the one open 
   await bob.join();
   await expect.poll(calls).toEqual([['Alice (you)', 'Bob'], ['Carol', 'Dave'], []]);
   await expect(side.locator('section.room.top button.leave'), 'its controls are in it').toBeVisible();
-  await expect(onlineLine.getByRole('img', { name: 'Online: nobody free', exact: true })).toBeVisible();
-  await expect(onlineLine.locator('.face')).toHaveCount(0);
-  expect(await onlineLine.evaluate((el) => el.getBoundingClientRect().height)).toBe(onlineHeight);
+  await expect(list.getByRole('img', { name: 'Online: nobody free', exact: true })).toBeVisible();
+  await expect(list.locator('li')).toHaveCount(0);
+  const height = () => list.evaluate((el) => el.getBoundingClientRect().height);
+  const asleep = await height();
   await expect(side.locator('.side-heading')).toHaveText('Online');
   expect(await places(), 'everyone in a call').toEqual(before);
   const rings = side.locator(':is(.callers li.face, li.prow) .avatar');
   await expect(rings).toHaveCount(4);
   expect(await rings.evaluateAll((els) => els.filter((el) => getComputedStyle(el).boxShadow === 'none').length), 'a ring says in the call, in the open room as on a line').toBe(0);
   await carol.leave();
+  await expect.poll(online).toEqual(['Carol']);
+  expect(await height(), 'as tall with one row as with nobody').toBe(asleep);
   await bob.leave();
   await alice.leave();
   await expect.poll(calls).toEqual([[], ['Dave'], []]);
@@ -122,7 +126,7 @@ test('who joins a call moves from Online into its room, by name in the one open 
   expect(await places()).toEqual(before);
 });
 
-test('with more rooms than fit, they scroll under who is online and ⚙, and the last is in reach', async ({ crowd }) => {
+test('with more rooms than fit, they scroll under ⚙, and the last is in reach', async ({ crowd }) => {
   const rooms = Array.from({ length: 12 }, (_, i) => ({ secret: newSecret(), name: `Room ${i + 1}` }));
   const alice = await crowd.open('Alice', { rooms: [crowd.room, ...rooms] });
   const { page } = alice;
@@ -138,7 +142,6 @@ test('with more rooms than fit, they scroll under who is online and ⚙, and the
   await page.locator('.rooms').evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await at(true, false);
   await expect(page.locator('.side-head button.gear')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('aside.side .online li.face')).toBeInViewport({ ratio: 1 });
   // Picked, it opens at the top, in view; the room that is under the pointer by then does not light up as if it was picked.
   await last.locator('button.room-name').click();
   const top = page.locator('aside.side section.room.top');
@@ -273,6 +276,15 @@ test('the second click of a double click on a room does not join its call, and t
   await page.waitForTimeout(500); // a join would be on its way by then
   await alice.join();
   expect(alice.wire.frames('up', 'join'), 'one join, by the single click').toHaveLength(1);
+  // The call makes the room longer: in a window with just room for it, it scrolls into view, clear of the list's faded edge.
+  const list = (await page.locator('.rooms').boundingBox())!.y;
+  const inCall = (await top.boundingBox())!.height;
+  await alice.leave();
+  await page.setViewportSize({ width: 950, height: Math.ceil(list + inCall + 24 + 36 + 4) });
+  await page.locator('.rooms').evaluate((el) => { el.scrollTop = 0; });
+  await alice.join();
+  await expect.poll(async () => { const b = (await top.locator('button.leave').boundingBox())!; return page.viewportSize()!.height - b.y - b.height; }).toBeGreaterThanOrEqual(36);
+  await page.setViewportSize({ width: 950, height: 540 });
   await openMenu(page);
   await page.locator('#side-menu').getByRole('button', { name: 'New room', exact: true }).click();
   await page.locator('#side-menu').getByLabel('Name of the new room').fill('Eight');

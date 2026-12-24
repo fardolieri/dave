@@ -213,7 +213,7 @@ test('a friend\'s face opens their card beside the sidebar, the next face anothe
   const carol = await crowd.open('Carol');
   await alice.settledOnline('Carol', 'Bob', 'Alice');
   const card = alice.page.locator('.profile');
-  const face = (name: string) => alice.page.locator('aside.side .online').getByRole('button', { name, exact: true });
+  const face = (name: string) => alice.onlineRow(name).locator('button.avatar');
   await face('Bob').click();
   await expect(card.locator('.profile-name strong')).toHaveText('Bob');
   // In the chat area, clear of the sidebar, so the next face is still there to click.
@@ -290,7 +290,7 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   const hooks = await bob.hasHooks();
   const cues = () => bob.hook<{ cues: string | null }>('playback').then((p) => p.cues);
   if (hooks) expect(await cues(), 'no gesture yet, no cues').toBeNull();
-  const listed = bob.page.locator('aside.side .online li.face').locator('.unread');
+  const listed = bob.page.locator('aside.side .online li .unread');
   await expect(listed).toHaveText('1');
   await listed.click();
   await expect(bob.page.locator('.private-head')).toContainText('Alice');

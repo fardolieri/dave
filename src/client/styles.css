@@ -84,7 +84,7 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .scroll { display: contents; }
 .side { --side-pad: 14px; grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); padding: 0 var(--side-pad); overflow: hidden; }
 .side > *, .rooms > * { flex: none; }
-/* The rooms and Direct messages scroll under who is online and ⚙, which stay. Edge to edge, for a room's focus ring and its
+/* Who is online, the rooms and Direct messages scroll under ⚙, which stays. Edge to edge, for a room's focus ring and its
    scrollbar. Its edges fade while there is more past them (where a scroll can drive an animation; else the scrollbar
    tells): not scrollable, the animation does not run and nothing fades. */
 .side > .rooms { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; margin: 0 calc(-1 * var(--side-pad)); padding: 0 var(--side-pad) 14px; }
@@ -103,7 +103,7 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .side-foot[popover]:popover-open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .side-foot > button.link, .side-foot .about-link button.link { text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--fg); font-size: 14px; text-decoration: none; }
 .side-foot > button.link:is(:hover, :focus-visible), .side-foot .about-link button.link:is(:hover, :focus-visible) { background: var(--panel2); }
-/* People on one line of faces (client/Faces.tsx): who is online, and on each room's line who is in its call, overlapping
+/* People on one line of faces (client/Faces.tsx): on a phone who is online, and on each room's line who is in its call, overlapping
    and ringed in green, filled and with a glow while they talk. The line keeps its height whoever comes and goes, so
    the rooms keep their places. */
 .faceline { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -131,7 +131,7 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 .more { font-size: 12px; font-weight: 600; color: var(--dim); }
 button.more { flex: none; min-width: 26px; min-height: 26px; padding: 0 4px; background: none; border: 0; border-radius: 999px; box-shadow: none; }
 button.more:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
-.faceline .nobody { min-width: 0; color: color-mix(in srgb, var(--dim) 30%, transparent); pointer-events: none; }
+.online .nobody { display: block; min-width: 0; color: color-mix(in srgb, var(--dim) 30%, transparent); pointer-events: none; }
 .newroom { display: flex; gap: 6px; width: 100%; }
 .newroom input { flex: 1; min-width: 0; }
 /* In the ⚙ menu a form stands where its button was: in line with the others' words, a field as wide as it gets */
@@ -156,11 +156,15 @@ button.room-name:focus-visible { outline: none; }
 button.room-name.here { cursor: default; } /* on screen already: nothing to click */
 .room:has(> .room-head > .room-name:not(.here):focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
 .unread { flex: none; min-width: 1.6em; text-align: center; font-size: 10px; line-height: 16px; background: var(--acc); color: #fff; border-radius: 999px; padding: 0 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
-/* Who is online and in no call on one line, ⚙ over its end, then the rooms, each but the top one with its callers
+/* Who is online and in no call by name, ⚙ over them, then the rooms, each but the top one with its callers as faces
    on its own line. */
-.side-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; }
 .side-heading { margin: 0; }
-.side > .online { flex: none; min-height: 32px; margin-bottom: 18px; } /* clear of the rooms, which need no heading */
+.rooms > .online { min-height: 32px; margin-bottom: 18px; padding-top: 4px; } /* clear of the rooms, which need no heading; the top row's ground, hovered, has room */
+.rooms > .online .pending { opacity: .45; }
+.rooms > .online .arrive { animation: row-in .25s ease-out; }
+@keyframes row-in { from { transform: translateY(-8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rooms > .online .arrive { animation: none; } }
 /* Every room a box of its own, painted in two layers: a shade over the ground of its own theme (`--room-ground`), its
    scenery if the theme has one. At rest 2.5%, hovered 5%; pressed 12.5%; the chat on screen 7.5%. A private
    conversation on screen makes the room behind it a room at rest again. All at zero weight, so a theme's own rooms win.
@@ -178,7 +182,7 @@ button.room-name.here { cursor: default; } /* on screen already: nothing to clic
 .room > .warn { margin: 0 0 8px; }
 /* The top room is open: who is in its call and its controls. The others are out of its way at the bottom. In full weight:
    it is the layout, a theme's room margins give way here. */
-.room.top { padding-bottom: 8px; }
+.room.top { padding-bottom: 8px; scroll-margin-block: 24px 36px; } /* brought into view, it is clear of the list's faded edges */
 section.room.top + section.room { margin-top: auto; }
 section.room.top:not(:last-child) { margin-bottom: 16px; } /* the gap left when there is no free space */
 .rooms:has(> section.room.top + section.room) > .dms { margin-top: 0; }

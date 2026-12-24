@@ -83,7 +83,7 @@ A friend who has the page open but is not in the call. Visitors see presence and
 _Avoid_: Lurker, spectator, viewer (reserve "viewer" for someone watching a share)
 
 **Online**:
-The line of faces of everyone who is in no call, over all my rooms, me first. Whoever joins a call moves from it into that call's room.
+Everyone who is in no call, over all my rooms, me first: a row each on the desktop, a line of faces on a phone. Whoever joins a call moves from it into that call's room.
 _Avoid_: Visitors (in UI copy), online list, counter
 
 **Presence**:

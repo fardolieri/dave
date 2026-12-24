@@ -41,8 +41,8 @@ test('mute shows for everyone; leaving removes a participant at once', async ({ 
   await expect(aliceRow).not.toContainText('muted');
   await alice.leave();
   await expect.poll(() => bob.inCall()).toEqual(['Bob']);
-  await expect(bob.page.locator('aside.side .online li.face')).toHaveCount(1);
-  await expect(bob.page.locator('aside.side .online').getByRole('button', { name: 'Alice', exact: true })).toBeVisible();
+  await expect(bob.page.locator('aside.side .online li')).toHaveCount(1);
+  await expect(bob.onlineRow('Alice')).toBeVisible();
 });
 
 test('a friend without a microphone joins to listen, shown muted; Unmute takes one plugged in later', async ({ crowd }) => {

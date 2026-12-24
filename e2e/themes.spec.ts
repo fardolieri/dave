@@ -334,7 +334,7 @@ test('the ⚙ menu is in the page\'s look and has the settings of the room I rea
   await page.keyboard.press('Escape');
   await expect(page.locator('.profile')).toBeHidden();
   await bob.leave();
-  await page.locator('aside.side .online li.face button.avatar').click();
+  await page.locator('aside.side .online li button.avatar').click();
   await expect(page.locator('.profile:popover-open')).not.toHaveCSS('background-color', defaultPanel);
 });
 test('a stored theme whose file a later deploy dropped reads as the default look, and a theme picked then is kept', async ({ crowd }) => {

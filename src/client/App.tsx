@@ -601,7 +601,18 @@ function Workspace(props: WorkspaceProps) {
    */
   const topRoom = createMemo(() => (topMenu() ? null : stage()));
   const listed = createMemo(() => { const top = topRoom(); return top ? [top, ...links().filter((l) => l !== top)] : links(); }, { equals: sameItems });
-  createEffect(topRoom, () => { if (!untrack(topMenu)) roomList?.scrollTo({ top: 0 }); }); // picked far down a long list, it opens in view
+  // It opens in view, under who is online as far as there is room: picked far down a long list, as each room's
+  // first presence brings its people, unless I scrolled the list since, and as I join its call, which makes it longer.
+  let listAt = 0;
+  const topInView = () => {
+    if (untrack(topMenu) || !roomList) return;
+    roomList.querySelector('.room.top')?.scrollIntoView({ block: 'nearest' });
+    listAt = roomList.scrollTop;
+  };
+  createEffect(topRoom, () => { if (!untrack(topMenu)) roomList?.scrollTo({ top: 0 }); topInView(); });
+  const peopled = createMemo<number>((was) => Math.max(was ?? 0, liveRooms().length));
+  createEffect(peopled, () => { if (roomList?.scrollTop === listAt) topInView(); });
+  createEffect(active, (call) => { if (call) topInView(); });
   // Another room's invite link, shown while my call's room is open above it (a room just made), can be past the lower edge.
   createEffect(() => (inviteFor() === current()?.saved.secret && !privates.openWith() ? inviteFor() : null), (secret) => { if (secret && !untrack(topMenu)) requestAnimationFrame(() => side?.querySelector('.panel.invite')?.scrollIntoView({ block: 'nearest' })); });
   /**
@@ -635,7 +646,7 @@ function Workspace(props: WorkspaceProps) {
   };
   let app: HTMLDivElement | undefined;
   let side: HTMLElement | undefined;
-  /** What scrolls in it: the rooms and Direct messages. Who is online and ⚙ stay over them. */
+  /** What scrolls in it: who is online, the rooms and Direct messages. ⚙ stays over them. */
   let roomList: HTMLDivElement | undefined;
   let menuButton: HTMLButtonElement | undefined;
   /** The phone's menu has the new room's name to type at its head, in place of its +, until it is put away. */
@@ -776,17 +787,19 @@ function Workspace(props: WorkspaceProps) {
       {lost && lostRows(lost)}
     </ul>
   );
-  /** Who is online and in no call, on one line: at the head of the desktop's sidebar, in the phone's bar. */
+  /** Under Online while everybody is in a call. */
+  const asleep = () => (
+    <svg class="nobody" role="img" aria-label="Online: nobody free" viewBox="4 0 84 28" width="84" height="28"
+         fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      {/* A sleeping stegosaurus, its tail where the first face would start */}
+      <path fill="currentColor" fill-opacity=".12" d="M5 20Q11 22 17 16Q25 5 41 13L46 16Q47 11 53 11Q60 11 61 16Q68 16 66 21Q65 23 58 23H13Q7 23 5 20Z" />
+      <path d="M16 17Q12 10 21 13Q18 4 28 10Q30 1 36 10Q44 4 43 14M51 16q2 2 4 0M62 19h.5M23 23q0-5 8-3l3 3m5 0q1-5 7-2l2 2" />
+      <path stroke-width="1.25" d="M68 9h4l-4 4h4m3-10h6l-6 6h6" />
+    </svg>
+  );
+  /** Who is online and in no call, on one line in the phone's bar. */
   const onlineLine = () => (
-    <FaceLine class="online" label="Online" keys={onlineKeys()} empty={
-      <svg class="nobody" role="img" aria-label="Online: nobody free" viewBox="4 0 84 28" width="84" height="28"
-           fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-        {/* A sleeping stegosaurus, its tail where the first face would start */}
-        <path fill="currentColor" fill-opacity=".12" d="M5 20Q11 22 17 16Q25 5 41 13L46 16Q47 11 53 11Q60 11 61 16Q68 16 66 21Q65 23 58 23H13Q7 23 5 20Z" />
-        <path d="M16 17Q12 10 21 13Q18 4 28 10Q30 1 36 10Q44 4 43 14M51 16q2 2 4 0M62 19h.5M23 23q0-5 8-3l3 3m5 0q1-5 7-2l2 2" />
-        <path stroke-width="1.25" d="M68 9h4l-4 4h4m3-10h6l-6 6h6" />
-      </svg>
-    }
+    <FaceLine class="online" label="Online" keys={onlineKeys()} empty={asleep()}
       face={(key) => {
         let last = untrack(() => online().find((p) => p.publicKey === key)!);
         const p = () => (last = online().find((q) => q.publicKey === key) ?? last);
@@ -795,6 +808,24 @@ function Workspace(props: WorkspaceProps) {
           unread={privates.unread(key)} onProfile={(el) => openProfile(p(), el)} onUnread={() => openPrivate(p())} />;
       }}
       rows={(anchor, close) => nameList('Everybody online', online, onlineKeys, anchor, close)} />
+  );
+  /**
+   * The same on the desktop, each in a row of their own, by name. Out of PostHog's recordings and autocapture, as the line
+   * is: whom I look up is mine.
+   */
+  const onlineRows = () => (
+    <div class="online ph-no-capture">
+      <ul class="plist" aria-label="Online">
+        <For each={onlineKeys()}>{(key) => {
+          let last = untrack(() => online().find((p) => p.publicKey === key)!);
+          const p = () => (last = online().find((q) => q.publicKey === key) ?? last);
+          const label = labelFor(p);
+          return <PersonRow isMe={key === me} label={label()} arrive={key !== me && untrack(() => justCame(key))} pending={key === me && !meLive()}
+            unread={privates.unread(key)} onProfile={(row) => openProfile(p(), row)} onUnread={() => openPrivate(p())} />;
+        }}</For>
+      </ul>
+      <Show when={onlineKeys().length === 0}>{asleep()}</Show>
+    </div>
   );
   /** Who is in a room's call, on the room's own line: me first, then as they joined, then who the server lost. */
   const callersLine = (l: Link, { people, lost }: CallOf) => {
@@ -1019,9 +1050,9 @@ function Workspace(props: WorkspaceProps) {
                 <h2 class="side-heading">Online</h2>
                 <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="Settings" aria-label="Settings and more"><Icon name="gear" /></button>
               </div>
-              {onlineLine()}
             </Show>
             <div class={['rooms', { moved: roomsMoved() }]} ref={roomList}>
+              <Show when={!topMenu()}>{onlineRows()}</Show>
               <For each={listed()}>{(l) => {
                 const selected = () => l === cur();
                 const reading = () => selected() && !privates.openWith();
@@ -1241,14 +1272,20 @@ const MENU_OUT_MS = 220;
 const SWIPE_UP_PX = 48;
 /** How long the first connection may take before the room shows the "Connecting…" pill. */
 const QUIET_CONNECT_MS = 2500;
-/** A person by name, in the list behind a line's +3. `unread`: private texts from this friend I have not read (ADR 0007); a click on their count is our conversation (`onUnread`). */
-function PersonRow(props: { isMe: boolean; label: Label; onProfile: () => void; unread?: number; onUnread: () => void }) {
+/**
+ * A person by name in a list: under Online, or behind a line's +3. `unread`: private texts from this friend I have not read
+ * (ADR 0007); a click on their count is our conversation (`onUnread`). `arrive`: they just came online. `pending`: me, until
+ * the server has me.
+ */
+function PersonRow(props: { isMe: boolean; label: Label; arrive?: boolean; pending?: boolean; onProfile: (row: HTMLElement) => void; unread?: number; onUnread: () => void }) {
+  let row: HTMLLIElement | undefined;
   // Who it is (picture, unread count, name) opens the profile card (a friend's has the way to our conversation), but for
   // the count, which goes straight to the conversation it counts. One handler for both, as in a call’s row (`ParticipantRow`).
   return (
-    <li class="ph-no-autocapture">
-      <span class="who" onClick={(e) => ((e.target as Element).closest('.unread') ? props.onUnread() : props.onProfile())} title={props.label.known ? props.label.title : `${props.label.title}, new key`}>
-        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} onOpen={() => props.onProfile()} />
+    <li class={['ph-no-autocapture', { arrive: !!props.arrive, pending: !!props.pending }]} ref={row} data-me={props.isMe ? '' : undefined}>
+      {/* The second click of a double click does nothing, as on a face: on a room's name, the first can bring these rows under the pointer */}
+      <span class="who" onClick={(e) => { if (e.detail > 1) return; if ((e.target as Element).closest('.unread')) props.onUnread(); else props.onProfile(row!); }} title={props.pending ? 'Connecting…' : props.label.known ? props.label.title : `${props.label.title}, new key`}>
+        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} />
         <Show when={props.unread}><b class="unread" title="New private messages">{props.unread}</b></Show>
         <span class="pname"><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>
