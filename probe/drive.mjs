@@ -92,7 +92,16 @@ for (const how of ['as it was', 'as it is now']) {
     // The strip showing the keyboard's own buttons instead: its arrow brings the suggestions.
     tap(w * 0.052, top); await sleep(1500); screen(`${id}-chip-2`);
     tap(w * 0.21, top); await sleep(3000); screen(`${id}-after-chip-2`);
-    note('after the arrow and the chip', await taken());
+    got = await taken();
+    note('after the arrow and the chip', got);
+  }
+  if (!got.staged.length) {
+    // The keyboard's clipboard panel: its button in the strip, then the newest entry, top left.
+    tap(w * 0.052, top); await sleep(1500); tap(w * 0.6, top); await sleep(2000); screen(`${id}-panel`);
+    note('panel', nodes().filter((n) => /floris/.test(n.pkg) && (n.text || n.desc)).slice(0, 12).map((n) => [n.text || n.desc, n.box]));
+    tap(w * 0.25, top + 260); await sleep(3000); screen(`${id}-after-panel`);
+    note('after the panel', await taken());
+    await evaluate(`document.querySelector('.chat-field > textarea').blur()`); await sleep(1500); await tapField();
   }
   // Long press → Paste, Chrome's own.
   const f = await field(), fx = Math.round(f.x * dpr + off.x), fy = Math.round(f.y * dpr + off.y);
