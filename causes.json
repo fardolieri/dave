@@ -470,5 +470,9 @@
  {
   "match": "^haul\\.spec\\.ts › HAUL: a beta skipper wears the star, a buddy and an outfit are chosen, and friends dive together \\| expect\\(locator\\)\\.toContainText\\(expected\\) failed",
   "ticket": "118"
+ },
+ {
+  "match": "^brawl\\.spec\\.ts › Puff Puff Pow: fighters picked, one Start for both, .* \\| expect\\(received\\)\\.toBe\\(expected\\)",
+  "ticket": "121"
  }
 ]
