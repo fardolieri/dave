@@ -474,5 +474,9 @@
  {
   "match": "^brawl\\.spec\\.ts › Puff Puff Pow: fighters picked, one Start for both, .* \\| expect\\(received\\)\\.toBe\\(expected\\)",
   "ticket": "121"
+ },
+ {
+  "match": "^themes\\.spec\\.ts › in every look the room open at the top has a box only while another chat is on screen, .* \\| ds-rams",
+  "ticket": "123"
  }
 ]
