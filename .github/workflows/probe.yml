@@ -1,0 +1,69 @@
+name: probe-android-keyboard-pictures
+# Throwaway: does a picture from an Android keyboard's clipboard reach dave's text field? Chromium for Android (the build
+# next to 159's branch point) in an emulator, FlorisBoard as the keyboard, against a local build of the app. Each job has
+# Chrome's own AndroidMediaInsertion on or off; both try the field as it was and as it is now, and long press → Paste.
+# Writes no status and gates nothing; what it saw goes to an artifact.
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APP_REF: t3/mobile-image-clipboard
+  CHROMIUM: '1739839'
+  FLORIS: https://github.com/florisboard/florisboard/releases/download/v0.5.2/florisboard-0.5.2-stable.apk
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        media: [enable, disable]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.APP_REF }}
+          path: app
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: The app and the two APKs, side by side
+        run: |
+          mkdir -p apk
+          (cd app && pnpm install --frozen-lockfile && CLOUDFLARE_ENV=e2e VITE_E2E=1 pnpm build) > app.log 2>&1 & A=$!
+          (curl -sSfL -o chromium.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/$CHROMIUM/chrome-android-desktop.zip" && unzip -q -j chromium.zip '*/apks/ChromePublic.apk' -d apk && rm chromium.zip) & B=$!
+          curl -sSfL -o apk/floris.apk "$FLORIS" & C=$!
+          wait $A || { tail -40 app.log; exit 1; }
+          wait $B; wait $C; ls -l apk
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: MEDIA=${{ matrix.media }} bash probe/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.media }}
+          path: out/
