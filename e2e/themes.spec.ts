@@ -767,7 +767,10 @@ test('in every look the room open at the top has a box only while another chat i
   await alice.desktopCall.getByRole('button', { name: 'Mute' }).click(); // no glow of who talks
   const top = page.locator('aside.side section.room.top');
   await expect(top.locator('li.prow .avatar.speaking')).toHaveCount(0);
-  const drawn = () => top.evaluate((el) => {
+  const drawn = () => top.evaluate(async (el) => {
+    // In the look's own font: the words sit a pixel or three elsewhere until it comes.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await document.fonts.ready;
     const text = document.createRange();
     text.selectNodeContents(el.querySelector('.room-title')!);
     const at = (r: DOMRect) => [r.x, r.y].map(Math.round).join();
