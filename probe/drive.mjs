@@ -41,6 +41,7 @@ const nodes = () => {
     return { text: at('text'), desc: at('content-desc'), pkg: at('package'), x: b ? (+b[1] + +b[3]) / 2 : 0, y: b ? (+b[2] + +b[4]) / 2 : 0, box: at('bounds') };
   });
 };
+const clear = async () => { for (let i = 0; i < 4; i++) { const ui = nodes(), n = ui.some((x) => /isn.t responding/.test(x.text)) && ui.find((x) => x.text === 'Close app'); if (!n) return; note('a dialog closed'); tap(n.x, n.y); await sleep(1500); } };
 const LOG = `(() => { const f = window.__log ??= []; if (window.__on) return; window.__on = 1;
   for (const t of ['paste','beforeinput','pointerdown']) document.addEventListener(t, (e) => f.push({ t, trusted: e.isTrusted, ...(t === 'pointerdown' ? { x: e.clientX, y: e.clientY } : t === 'paste' ? { files: [...(e.clipboardData?.files ?? [])].map((x) => [x.name, x.type, x.size]), types: [...(e.clipboardData?.types ?? [])] } : { kind: e.inputType, data: e.data }) }), true); })()`;
 const taken = async () => { const r = await evaluate(`({ log: window.__log.splice(0).filter((x) => x.t !== 'pointerdown'), staged: [...document.querySelectorAll('.staged li .name')].map((n) => n.textContent), value: document.querySelector('.chat-field > textarea').value })`); await evaluate(`document.querySelectorAll('.staged .unstage').forEach((b) => b.click())`); return r; };
@@ -52,6 +53,7 @@ await evaluate(`localStorage.clear(); localStorage.setItem('dave.test','true'); 
 await send('Page.reload');
 for (let i = 0; i < 30; i++) { await sleep(1000); if (await evaluate(`!!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)) break; }
 await evaluate(LOG);
+await clear();
 const dpr = await evaluate('devicePixelRatio');
 const field = () => evaluate(`(() => { const r = document.querySelector('.chat-field > textarea').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 // Where the page starts on the screen, from one tap the page saw.
@@ -60,7 +62,7 @@ tap(w / 2, h * 0.4); await sleep(800);
 const seen = await evaluate(`window.__log.splice(0).find((x) => x.t === 'pointerdown')`);
 const off = seen ? { x: w / 2 - seen.x * dpr, y: h * 0.4 - seen.y * dpr } : { x: 0, y: 0 };
 note('page at', off, 'dpr', dpr, 'ua', await evaluate('navigator.userAgent'));
-const tapField = async () => { const f = await field(); tap(f.x * dpr + off.x, f.y * dpr + off.y); await sleep(2500); };
+const tapField = async () => { await clear(); const f = await field(); tap(f.x * dpr + off.x, f.y * dpr + off.y); await sleep(2500); };
 const offered = () => adb('shell', 'dumpsys', 'input_method').match(/contentMimeTypes=\S+[^\n]*/g)?.slice(-1)[0] ?? 'none listed';
 
 for (const how of ['as it was', 'as it is now']) {
@@ -74,9 +76,12 @@ for (const how of ['as it was', 'as it is now']) {
   note('the keyboard is told', offered());
   screen(`${id}-keyboard`);
   const ui = nodes(), keys = ui.filter((n) => /floris/.test(n.pkg));
-  note('keyboard nodes', keys.filter((n) => n.text || n.desc).slice(0, 25).map((n) => [n.text || n.desc, n.box]));
+  note('keyboard up', keys.length > 0);
   // The clipboard's chip: in the strip above the letters, right of its toggle.
   const q = keys.find((n) => /^q$/i.test(n.text)), top = q ? q.y - 150 : h * 0.63;
+  // The strip shows the keyboard's own buttons until its arrow is pressed; the chip is behind them.
+  if (id === 'was') { tap(w * 0.052, top); await sleep(1500); }
+  screen(`${id}-chip`);
   await evaluate('window.__log.length = 0');
   tap(w * 0.21, top); await sleep(3000);
   screen(`${id}-after-chip`);
