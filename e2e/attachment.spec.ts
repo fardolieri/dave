@@ -406,6 +406,30 @@ test('a GIF pasted from a browser waits above the composer as the GIF its site s
   await expect(bob.page.locator('.chat-log .msg-text')).toContainText(['look']);
 });
 
+test('a phone keyboard may put a picture in the text field, and it waits above it under a name', async ({ crowd, browserName }) => {
+  test.skip(browserName !== 'chromium', "Chrome on Android's own rule, by a property Firefox does not have");
+  const alice = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  // What Chrome on Android goes by as the field takes the focus, before it tells the keyboard that pictures are taken.
+  await expect(alice.composer).toHaveCSS('-webkit-user-modify', 'read-write');
+  // The picture as Chrome hands it over: a paste with the file alone, which has no name.
+  const picture = gif(8);
+  await alice.composer.evaluate((input, b64) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], '', { type: 'image/gif' }));
+    input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+  }, picture.toString('base64'));
+  await expect(alice.staged.locator('.name')).toHaveText('image.gif');
+
+  // The field still takes plain text alone.
+  await alice.composer.pressSequentially('look **here**');
+  await alice.composer.press('Enter');
+  await alice.composer.pressSequentially('now');
+  await expect(alice.composer).toHaveValue('look **here**\nnow');
+  await alice.sendButton.click();
+  await expect(alice.staged).toHaveCount(0);
+  await expect.poll(() => order(alice)).toEqual(['image.gif', 'look here\nnow']);
+});
+
 test('Send waits for a picture whose original is still coming; then the pictures go in the order shown, and the text after them', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
