@@ -52,13 +52,15 @@ const room = randomBytes(16).toString('base64url');
 await page(`localStorage.clear(); localStorage.setItem('dave.test','true'); localStorage.setItem('dave.rooms', JSON.stringify([{ secret: arguments[0], name: 'Probe', addedAt: Date.now() }])); localStorage.setItem('dave.room', arguments[0]); localStorage.setItem('dave.name','Alice'); localStorage.setItem('dave.telemetry','off'); location.reload();`, room);
 for (let i = 0; i < 40; i++) { await sleep(1000); if (await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)) break; }
 note('page', await page(`return [location.href.slice(0, 30), isSecureContext, navigator.userAgent, !!document.querySelector('.chat-field > textarea:enabled')]`));
-await page(`window.__log = []; for (const t of ['paste', 'beforeinput', 'pointerdown']) document.addEventListener(t, (e) => window.__log.push({ t, trusted: e.isTrusted, ...(t === 'pointerdown' ? { x: e.clientX, y: e.clientY } : t === 'paste' ? { files: [...(e.clipboardData?.files ?? [])].map((f) => [f.name, f.type, f.size]), types: [...(e.clipboardData?.types ?? [])] } : { kind: e.inputType, data: e.data }) }), true);`);
-// Where the page starts on the screen, from one tap the page saw.
-await tapAt(200, 330); await sleep(700);
-const seen = await page(`return window.__log.splice(0).find((x) => x.t === 'pointerdown') ?? null`);
-let off = seen ? { x: 200 - seen.x, y: 330 - seen.y } : { x: 0, y: 0 };
-note('page at', off);
-const field = async () => { const r = await page(`const t = document.querySelector('.chat-field > textarea'), r = t.getBoundingClientRect(), v = window.visualViewport; return { x: r.x, y: r.y - v.offsetTop, w: r.width, h: r.height, focus: document.activeElement === t };`); return { ...r, cx: r.x + r.w / 2 + off.x, cy: r.y + r.h / 2 + off.y }; };
+const listen = () => page(`window.__log = []; for (const t of ['paste', 'beforeinput', 'pointerdown']) document.addEventListener(t, (e) => window.__log.push({ t, trusted: e.isTrusted, ...(t === 'pointerdown' ? { x: e.clientX, y: e.clientY } : t === 'paste' ? { files: [...(e.clipboardData?.files ?? [])].map((f) => [f.name, f.type, f.size]), types: [...(e.clipboardData?.types ?? [])] } : { kind: e.inputType, data: e.data }) }), true);`);
+/** The text field where it is on the screen, as iOS has it: Safari zooms the page as the field takes the focus. */
+const field = async () => {
+  const [el] = await find(`type == 'XCUIElementTypeTextView'`);
+  if (!el) { note('no text field on the screen'); screen('no-field'); return { x: 0, y: 0, cx: 1, cy: 1 }; }
+  const b = await wd('GET', `/element/${el}/rect`);
+  return { ...b, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
+};
+const focused = () => page(`return document.activeElement === document.querySelector('.chat-field > textarea')`);
 const state = () => page(`const t = document.querySelector('.chat-field > textarea'); return { value: t.value, sel: [t.selectionStart, t.selectionEnd], mirror: document.querySelector('.chat-mirror').textContent.replace(/\\u200b/g, ''), staged: [...document.querySelectorAll('.staged li .name')].map((n) => n.textContent), inside: t.childElementCount, focus: document.activeElement === t };`);
 const pastes = () => page(`return window.__log.splice(0).filter((x) => x.t === 'paste')`);
 const clear = async () => { await page(`document.querySelectorAll('.staged .unstage').forEach((b) => b.click()); const t = document.querySelector('.chat-field > textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); window.__log.length = 0;`); };
@@ -76,13 +78,14 @@ const type = async (keys) => { for (const k of keys) await key(k === ' ' ? 'spac
 async function menuPaste(id) {
   const f = await field();
   await context('NATIVE_APP');
-  await mobile('touchAndHold', { x: Math.round(f.x + off.x + 90), y: Math.round(f.cy), duration: 1.0 });
+  await mobile('touchAndHold', { x: Math.round(f.x + 100), y: Math.round(f.cy), duration: 1.0 });
   await sleep(1200);
   let items = await find(`type == 'XCUIElementTypeMenuItem'`);
   const names = [];
   for (const el of items.slice(0, 8)) names.push(await wd('GET', `/element/${el}/attribute/name`).catch(() => '?'));
   screen(`${id}-menu`);
   const [paste] = await find(`name == 'Paste' OR label == 'Paste'`);
+  if (!paste && !menuPaste.told) { menuPaste.told = true; const all = await find(`type == 'XCUIElementTypeButton' OR type == 'XCUIElementTypeMenuItem' OR type == 'XCUIElementTypeStaticText'`); const seen = []; for (const e of all.slice(0, 40)) seen.push(await wd('GET', `/element/${e}/attribute/label`).catch(() => '?')); note('no Paste among', seen); }
   if (paste) { await click(paste).catch((e) => note('Paste not tapped', String(e))); await sleep(1500); }
   const [allow] = await find(`name == 'Allow Paste'`);
   if (allow) { await click(allow); await sleep(1500); }
@@ -107,17 +110,16 @@ const results = {};
 for (const id of ['was', 'now']) {
   const got = (results[id] = {});
   const step = async (name, fn) => { try { got[name] = await fn(); } catch (e) { got[name] = `failed: ${String(e).slice(0, 200)}`; } note(id, name, got[name]); };
-  await page(`const t = document.querySelector('.chat-field > textarea'); t.blur(); t.style.webkitUserModify = arguments[0];`, id === 'was' ? 'read-only' : '');
+  await context(web); await wd('POST', '/url', { url: `${ORIGIN}/?${id}` }); await sleep(1500);
+  for (let i = 0; i < 40 && !(await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)); i++) await sleep(1000);
+  await listen();
+  await page(`document.querySelector('.chat-field > textarea').style.webkitUserModify = arguments[0];`, id === 'was' ? 'read-only' : '');
   await clear();
   await sleep(800);
   note(`==== the field ${id === 'was' ? 'as it was' : 'as it is now'}: user-modify`, await page(`return getComputedStyle(document.querySelector('.chat-field > textarea')).webkitUserModify`));
   let f = await field(); await tapAt(f.cx, f.cy); await sleep(2500);
-  // The keyboard up, the page may have moved: where it starts on the screen again, from a second tap.
-  f = await field(); await page('window.__log.length = 0'); await tapAt(f.cx, f.cy); await sleep(1200);
-  const at = await page(`const p = window.__log.splice(0).find((x) => x.t === 'pointerdown'); return p ? { x: p.x, y: p.y - window.visualViewport.offsetTop } : null`);
-  if (at) off = { x: f.cx - at.x, y: f.cy - at.y };
-  note('page at', off, 'field', f); screen(`${id}-focused`);
-  await step('focused by a tap', async () => (await field()).focus);
+  note('the field', f); screen(`${id}-focused`);
+  await step('focused by a tap', focused);
   await step('typed, autocorrected', async () => { await type('teh cat '); return state(); });
   screen(`${id}-typed`);
   await step('Return and a second line', async () => { await key('return'); await type('dogs'); return state(); });
@@ -126,7 +128,7 @@ for (const id of ['was', 'now']) {
   await step('undo', async () => { await page(`document.execCommand('undo')`); await sleep(300); return state(); });
   await step('a word picked by a double tap, typed over', async () => {
     await clear(); await type('one two');
-    f = await field(); await context('NATIVE_APP'); await mobile('doubleTap', { x: Math.round(f.x + off.x + 56), y: Math.round(f.cy) }); await sleep(800);
+    f = await field(); await context('NATIVE_APP'); await mobile('doubleTap', { x: Math.round(f.x + 60), y: Math.round(f.cy) }); await sleep(800);
     const picked = (await state()).sel; screen(`${id}-picked`); await key('x'); await sleep(400);
     return { picked, ...(await state()) };
   });
@@ -134,7 +136,7 @@ for (const id of ['was', 'now']) {
   await step('formatted text pasted', async () => { await clear(); const m = await menuPaste(`${id}-text`); return { ...m, pastes: await pastes(), ...(await state()) }; });
   await step('a picture copied', async () => copy('picture'));
   await step('the picture pasted', async () => { await clear(); const m = await menuPaste(`${id}-picture`); const p = await pastes(); screen(`${id}-picture-in`); return { ...m, pastes: p, ...(await state()) }; });
-  await step('sent', async () => { await clear(); f = await field(); if (!f.focus) { await tapAt(f.cx, f.cy); await sleep(1000); } await type(`hi ${id === 'was' ? 'a' : 'b'}`); await page(`document.querySelector('.chat-input > button').click()`); await sleep(1000); return { log: await page(`return [...document.querySelectorAll('.chat-log .msg-text')].map((n) => n.textContent)`), ...(await state()) }; });
+  await step('sent', async () => { await clear(); if (!(await focused())) { f = await field(); await tapAt(f.cx, f.cy); await sleep(1500); } await type('hi'); await page(`document.querySelector('.chat-input > button').click()`); await sleep(1000); return { last: await page(`return [...document.querySelectorAll('.chat-log .msg-text')].at(-1)?.textContent ?? null`), ...(await state()) }; });
 }
 // What differs, step by step ("sent" by its own letter).
 for (const k of Object.keys(results.was)) note(JSON.stringify(results.was[k]) === JSON.stringify(results.now[k]) ? 'SAME  ' : 'DIFFER', k);
