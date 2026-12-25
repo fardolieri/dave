@@ -320,31 +320,68 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .chat.private > .chat-log { padding-right: max(14px, calc((100% + 14px - var(--col)) / 2)); }
 .private-head { margin-right: 14px; }
 .chat-input.private { padding-inline: max(14px, calc((100% - 720px) / 2)); }
-/* It gives way to the log in a short row (a share on stage, a small window), scrolling itself, instead of spilling over the composer */
-.private-head { position: relative; flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--line); text-align: center; }
-.private-who { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.private-who > .profile-head { flex-direction: column; gap: 8px; }
-.private-who .avatar.big { width: 64px; height: 64px; font-size: 26px; }
-.private-who .avatar.big.pic { font-size: 36px; }
-.private-who .profile-names { align-items: center; }
-.private-who .profile-name strong { font-size: 20px; }
-.private-who .profile-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; margin: 0; font-size: 12px; color: var(--dim); }
-.private-who .profile-facts dt { margin: 0; }
-.private-who .profile-facts dt::after { content: ':'; }
-.private-who .profile-facts dd { margin: 0 8px 0 0; color: var(--fg); }
-.private-who .profile-edit { width: min(360px, 100%); text-align: left; }
-@media (max-width: 800px) { .private-who .profile-edit { margin-top: 30px; } } /* its picture is at the left there: under the way back */
+/* It gives way to the log in a short row (a share on stage, a small window), scrolling itself, instead of spilling over the
+   composer. Its line, as wide as the column, is a ground: that stays at its foot as it scrolls. */
+.private-head { position: relative; flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; display: flex; flex-direction: column; align-items: center; padding-block: 14px 12px; margin-bottom: 4px; text-align: center; background: linear-gradient(var(--line), var(--line)) bottom / min(var(--col), 100%) 1px no-repeat; }
+/* Who it is, large: the picture, the name with its pencil, a line of facts. `--face` and `--name` size them, in every look. */
+.private-who { --face: 72px; --name: 22px; display: flex; flex-direction: column; align-items: center; width: 100%; }
+.private-who .avatar.big { width: var(--face); height: var(--face); font-size: calc(var(--face) * .4); user-select: none; -webkit-user-select: none; }
+.private-who .avatar.big.pic { font-size: calc(var(--face) * .57); }
+/* The name in the middle, its pencil to its right; its field takes its place on a row as tall, a button on either side. */
+.profile-name { display: grid; grid-template-columns: minmax(40px, 1fr) minmax(0, auto) minmax(40px, 1fr); align-items: center; width: 100%; min-height: 40px; margin-top: 10px; font-size: var(--name); font-weight: 700; }
+.profile-name > * { grid-area: 1 / 2; }
+.profile-name > button { grid-column: 3; }
+.profile-name strong { font-weight: inherit; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name .you { font-size: .64em; font-weight: 400; color: var(--dim); }
+.private-head button.edit { display: grid; place-items: center; justify-self: start; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--dim); }
+.private-head button.edit .icon { width: 16px; height: 16px; }
+.private-head button.edit:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
+.profile-edit { width: 100%; }
+.profile-edit .profile-name { grid-template-columns: minmax(40px, 1fr) minmax(0, 300px) minmax(40px, 1fr); column-gap: 8px; }
+.profile-edit input { width: 100%; height: 40px; padding: 0 8px; font-size: inherit; font-weight: inherit; text-align: center; }
+.profile-edit .profile-name > button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.profile-edit .profile-name > button:first-child { grid-column: 1; justify-self: end; }
+.profile-edit .profile-name .icon { width: 18px; height: 18px; }
+.profile-aka { margin: 4px 0 0; font-size: 13px; color: var(--dim); }
+.profile-aka button.link { font-size: inherit; padding: 0; }
+.profile-facts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 14px; min-height: 26px; margin: 0; font-size: 13px; color: var(--dim); }
+.profile-key { display: inline-flex; gap: 14px; white-space: nowrap; } /* onto the next line together, under many rooms */
+.profile-facts code { color: var(--fg); letter-spacing: .04em; }
+.profile-facts .icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+.private-where::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--dim); vertical-align: 0; }
+.private-where.on { color: var(--fg); }
+.private-where.on::before { background: var(--ok); }
+/* Across from the way back, and quiet: it is asked again before anything goes */
+.private-head > .forget { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--dim); }
+.private-head > .forget .icon { width: 19px; height: 19px; }
+.private-head > .forget:is(:hover, :focus-visible) { color: var(--bad); background: var(--panel2); }
 .private-head .emoji-picker { text-align: start; }
-/* My own page: the head alone, with no log under it and nobody to write to. It starts below the banner, which would lie
-   over the cross on my picture. */
-.chat.own > .private-head { max-height: none; padding-top: 56px; border-bottom: 0; }
+/* A glow of their picture's colours round it: the emoji itself, blurred past telling, twice, the second a mirror image, so
+   none leans to a side. Gone before the line under the head. Still. */
+.chat.private { isolation: isolate; }
+.aura { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.aura::before, .aura::after { content: attr(data-face); position: absolute; top: -28px; left: 50%; translate: -50%; font: 180px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; filter: blur(44px) saturate(1.5); opacity: .1; }
+.aura::after { scale: -1 1; }
+/* The picture says hello: a wobble as the page opens, and when it is poked. */
+@keyframes hello { 30% { rotate: -10deg; scale: 1.08; } 65% { rotate: 7deg; } }
+@media (prefers-reduced-motion: no-preference) {
+  .private-who .avatar.big { animation: hello .45s ease-out; }
+  .private-who .avatar.big:active { animation: none; }
+}
+/* My own page: the head alone, large, with no log under it and nobody to write to. It starts below the banner, which would
+   lie over the cross on my picture, and sits a little above the middle; in a short window it scrolls from its top. */
+.chat.own > .private-head { flex: 1; max-height: none; padding-block: 56px 0; margin: 0 14px 0 0; background: none; }
+.chat.own .private-who { --face: 120px; --name: 28px; margin-block: auto; padding-bottom: 14dvh; }
+.chat.own .aura::before, .chat.own .aura::after { top: 50%; margin-top: -26dvh; font-size: 300px; filter: blur(60px) saturate(1.5); }
+.chat.own .profile-name { margin-top: 16px; }
 .chat-input.bare { padding: 0 !important; border: 0 !important; }
 .chat-input.bare > :not(.consent) { display: none; }
-.private-where { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; margin: 0; font-size: 12px; color: var(--dim); }
-.private-where .here::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--dim); vertical-align: 1px; }
-.private-where .here.on::before { background: var(--ok); }
-.private-where .link { font-size: 12px; padding: 4px 0; }
-.chat-empty { align-self: center; margin: auto 0 12px; font-size: 13px; color: var(--dim); }
+/* Nothing written yet: the two of us, leaning together */
+.chat-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: auto; font-size: 13px; color: var(--dim); }
+.just-us { display: flex; }
+.just-us .avatar { width: 44px; height: 44px; font-size: 18px; rotate: 10deg; }
+.just-us .avatar.pic { font-size: 26px; }
+.just-us .avatar + .avatar { margin-left: -4px; rotate: -10deg; }
 /* A private message stays in reach until read, even over a long list of shares. A row of senders scrolls
    sideways when it runs out of room. Its empty live region stays mounted for the first arrival. */
 .app:has(> .unread-direct button) { --unread-h: 62px; }
@@ -900,26 +937,17 @@ button.link { background: none; border: 0; color: var(--dim); font-size: 11px; p
 .themes .theme-choice .check { flex: none; display: grid; width: 1em; color: var(--acc); }
 .themes .theme-choice .check .icon { width: 1em; height: 1em; stroke-width: 2.5; }
 .profile[popover] { position: fixed; inset: auto; margin: 0; width: 280px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; padding: 14px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 14px; }
-.profile-head { display: flex; align-items: center; gap: 12px; }
 /* your own big avatar opens the emoji picker; a pencil in the corner says so */
 button.avatar.own { position: relative; }
-button.avatar.own .own-edit, .own-avatar .remove-picture { position: absolute; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }
-button.avatar.own .own-edit { right: -2px; bottom: -2px; box-sizing: border-box; padding: 3px; }
+button.avatar.own .own-edit, .own-avatar .remove-picture { position: absolute; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }
+button.avatar.own .own-edit { right: 0; bottom: 0; box-sizing: border-box; padding: 7px; }
 button.avatar.own:hover .own-edit { color: var(--fg); }
 /* with a picture, a cross in the opposite corner takes it off again; a button, so the themes' button skin is undone */
 .own-avatar { position: relative; display: inline-flex; flex: none; }
-.own-avatar .remove-picture { left: -2px; top: -2px; padding: 0; box-shadow: none; transition: none; }
-.own-avatar .remove-picture .icon { width: 10px; height: 10px; stroke-width: 2.5; }
+.own-avatar .remove-picture { left: 2px; top: 2px; width: 26px; height: 26px; padding: 0; box-shadow: none; transition: none; }
+.own-avatar .remove-picture::before { content: ''; position: absolute; inset: -9px; } /* a finger's */
+.own-avatar .remove-picture .icon { width: 13px; height: 13px; stroke-width: 2.5; }
 .own-avatar .remove-picture:is(:hover, :focus-visible) { color: var(--fg); }
-.profile-names { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.profile-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.profile-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the one edit a profile offers sits right by the name it changes */
-.private-head button.edit { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; background: none; border: 0; border-radius: 6px; padding: 0 4px; color: var(--dim); flex: none; }
-.private-head button.edit .icon { width: 15px; height: 15px; }
-.private-head button.edit:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
-.profile-names .dim { font-size: 12px; }
-.profile-head > input { flex: 1; min-width: 0; } /* the name field only; the emoji picker's search field lives in the head too */
 /* Who a person is (picture, unread count, name) opens our conversation, on me my own page, and presses as one, the
    picture's press; the rest of their row is the room's. A row of Direct messages is a conversation, all of it, as a room
    is: hovered 5%, on screen 7.5%.
@@ -931,10 +959,6 @@ button.avatar.own:hover .own-edit { color: var(--fg); }
 :where(.who:hover) { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 6%, transparent); }
 :where(.who:active) { background: color-mix(in srgb, var(--fg) 12.5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 12.5%, transparent); } /* pressed: brighter, as a room's box */
 :where(.away li:hover) { background: color-mix(in srgb, var(--fg) 5%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 4px; }
-.private-head .row { display: flex; gap: 6px; margin-top: 12px; }
-.private-head .row button:first-child { flex: 1; }
-.private-who > form input { width: 100%; }
-.private-head .hint { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
 
 /* Emoji picker (issue #3): a popover over the button that opened it, placed by script like the themes card.
    The UA hides a closed popover with display:none, so the flex layout applies only while open. */

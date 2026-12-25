@@ -275,10 +275,20 @@ test('a click on a friend opens our conversation, headed by who they are, from O
   await expect(alice.composer).toHaveAttribute('placeholder', 'Message Bob');
   await expect(alice.onlineRow('Bob').locator('.new'), 'their key is acknowledged').toHaveCount(0);
   // What only this browser says of them is to change there.
-  await expect(head.locator('.profile-facts')).toContainText('Fingerprint');
+  await expect(head.getByTitle('Fingerprint')).toHaveText(/^[a-z2-9]{6}$/);
+  // The field takes the name's place and nothing around it moves; Escape leaves the name as it was.
+  const boxes = () => Promise.all([head, head.locator('.avatar.big'), alice.composer].map((l) => l.boundingBox()));
+  await head.locator('.avatar.big').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // its hello
+  const before = await boxes();
+  await head.getByRole('button', { name: 'Give a nickname' }).click();
+  expect(await boxes()).toEqual(before);
+  await head.locator('.profile-edit input').fill('Bert');
+  await head.locator('.profile-edit input').press('Escape');
+  await expect(head.locator('.profile-name strong')).toHaveText('Bob');
+  await expect(head.getByRole('button', { name: 'Give a nickname' })).toBeFocused();
   await head.getByRole('button', { name: 'Give a nickname' }).click();
   await head.locator('.profile-edit input').fill('Bobby');
-  await head.locator('.profile-edit button.on').click();
+  await head.getByRole('button', { name: 'Save' }).click();
   await expect(alice.onlineRow('Bobby')).toHaveCount(1);
   // The next friend, by name; Bob's, only looked at, leaves the list.
   await alice.onlineRow('Carol').locator('.nm').click();
@@ -303,7 +313,7 @@ test('a click on myself opens a page of my own, with my name and picture to chan
   await alice.composer.fill('half a thought');
   await alice.me.locator('.nm').click();
   await expect(own.locator('.profile-name strong')).toHaveText('Alice (you)');
-  await expect(own.locator('.profile-facts')).toContainText('Fingerprint');
+  await expect(own.getByTitle('Fingerprint')).toBeVisible();
   await expect(own.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
   // Nobody to write to: no log, no message box, no conversation in the list.
   await expect(page.locator('.chat-log')).toBeHidden();
@@ -341,7 +351,94 @@ test('a click on myself opens a page of my own, with my name and picture to chan
   await expect(alice.composer, 'a conversation starts empty').toHaveValue('');
   await alice.row('Alice').locator('.nm').click();
   await expect(own.locator('.profile-name strong')).toHaveText('Alice (you)');
-  await expect(page.locator('.private-head')).toHaveCount(1);
+  await expect(page.locator('.private-head').filter({ visible: true })).toHaveCount(1);
+});
+
+test('my own page lies over the conversation I was in: what I was writing there waits, and the way back goes to it', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  await crowd.open('Carol');
+  const { page } = alice;
+  const own = page.locator('.chat.own');
+  await alice.settledOnline('Bob', 'Carol');
+  await openFromOnline(alice, 'Bob');
+  await alice.composer.fill('for bob only');
+  await page.getByTestId('attach').setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('the plan') });
+  await expect(alice.staged).toHaveCount(1);
+  await alice.me.locator('.nm').click();
+  await expect(own).toBeVisible();
+  await expect(alice.composer).toBeHidden();
+  await expect(alice.staged.first()).toBeHidden();
+  // Nothing of it goes to the room, nor is his answer read behind my page.
+  await openFromOnline(bob, 'Alice');
+  await bob.composer.fill('hello?');
+  await bob.composer.press('Enter');
+  await expect(alice.onlineRow('Bob').locator('.unread')).toHaveText('1');
+  await own.getByRole('button', { name: 'Back to Bob' }).click();
+  await expect(own).toHaveCount(0);
+  await expect(page.locator('.private-head .profile-name strong')).toHaveText('Bob');
+  await expect(alice.onlineRow('Bob').locator('.unread')).toHaveCount(0);
+  await expect(alice.composer).toHaveValue('for bob only');
+  await expect(alice.staged).toHaveCount(1);
+  await alice.composer.press('Enter');
+  await expect(bob.page.locator('.chat.private .msg-text', { hasText: 'for bob only' })).toBeVisible();
+  // Where I was in its log is where I am again.
+  await alice.composer.fill(Array.from({ length: 80 }, (_, i) => `line ${i + 1}`).join('\n'));
+  await alice.composer.press('Enter');
+  const log = page.locator('.chat.private:not(.own) .chat-log');
+  await expect(log).toContainText('line 80');
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+  const place = await log.evaluate(async (el) => { el.scrollTop = 200; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return el.scrollTop; });
+  await alice.me.locator('.nm').click();
+  await expect(log).toBeHidden();
+  await own.getByRole('button', { name: 'Back to Bob' }).click();
+  await expect(log).toBeVisible();
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(place);
+  // Another friend from my page, or the room by its name: his conversation is over, and its draft with it.
+  await alice.composer.fill('half a thought for bob');
+  await alice.me.locator('.nm').click();
+  await alice.onlineRow('Carol').locator('.nm').click();
+  await expect(alice.composer).toHaveAttribute('placeholder', 'Message Carol');
+  await expect(alice.composer).toHaveValue('');
+  await alice.composer.fill('half a thought for carol');
+  await alice.me.locator('.nm').click();
+  await alice.selectedRoom.locator('button.room-name').click();
+  await expect(own).toHaveCount(0);
+  await expect(page.locator('.chat.private')).toHaveCount(0);
+  await expect(alice.composer).toHaveValue('');
+});
+
+test('on a phone Back takes my own page away, then the conversation, and stays in dave', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await crowd.open('Bob');
+  const { page } = alice;
+  await alice.settledOnline('Bob');
+  // Its close watcher: Chrome's, whose Back on Android goes where Escape does here. Without one, Back leaves dave as before.
+  test.skip(!(await page.evaluate(() => 'CloseWatcher' in window)), 'no close watcher in this browser');
+  const face = (name: string) => page.locator('.topbar .online').getByRole('button', { name, exact: true });
+  const back = () => page.keyboard.press('Escape');
+  await face('Bob').click();
+  await expect(page.locator('.private-head .profile-name strong')).toHaveText('Bob');
+  await face('Alice (you)').click();
+  await expect(page.locator('.chat.own')).toBeVisible();
+  // What is open over it goes first.
+  await page.getByRole('button', { name: 'Choose a profile picture' }).click();
+  await expect(page.locator('#profile-emoji')).toBeVisible();
+  await back();
+  await expect(page.locator('#profile-emoji')).toBeHidden();
+  await expect(page.locator('.chat.own')).toBeVisible();
+  // So does the name's field, which the focus has left: Android sends no key with its Back.
+  await page.getByRole('button', { name: 'Change your name' }).click();
+  await page.locator('.chat.own .profile-edit input').evaluate((el: HTMLElement) => el.blur());
+  await back();
+  await expect(page.locator('.profile-edit')).toHaveCount(0);
+  await expect(page.locator('.chat.own')).toBeVisible();
+  await back();
+  await expect(page.locator('.chat.own')).toHaveCount(0);
+  await expect(page.locator('.private-head .profile-name strong')).toHaveText('Bob');
+  await back();
+  await expect(page.locator('.chat.private')).toHaveCount(0);
+  await expect(page.locator('.chat')).toBeVisible();
 });
 
 test('unread senders open in one click from the chat, on a phone and a wide screen', async ({ crowd }) => {

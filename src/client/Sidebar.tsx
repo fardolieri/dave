@@ -8,6 +8,7 @@ import { EmojiPicker } from './EmojiPicker';
 import { place } from './place';
 import { THEME_GROUPS, setRoomTheme, theme, themeOf } from './theme';
 import { Icon } from './icons';
+import { backCloses } from './back';
 
 /** How a friend is shown here, computed by the Workspace from the address book and who else is around. */
 export type Label = { shown: string; known: boolean; title: string; picture?: string };
@@ -143,14 +144,19 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
 
 /**
  * Who someone is, and the edits that fit: a friend gets a nickname only this browser shows; I change the name everyone
- * sees and pick my profile picture. Follows presence live, so a friend renaming themselves shows up.
+ * sees and pick my profile picture. Follows presence live, so a friend renaming themselves shows up. `where`: what is first
+ * on the line of facts under the name.
  */
-function Profile(props: { person: Identity; me: string; label: (id: Identity) => Label; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void }) {
+function Profile(props: { where?: JSX.Element; person: Identity; me: string; label: (id: Identity) => Label; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void }) {
   let input: HTMLInputElement | undefined;
   let ownAvatar: HTMLButtonElement | undefined;
+  let pencil: HTMLButtonElement | undefined;
   const isMe = () => props.person.publicKey === props.me;
   const contact = () => contactOf(props.person.publicKey);
   const [editing, setEditing] = createSignal(false);
+  /** The field goes, and the focus to the pencil it came from. */
+  const endEdit = () => { setEditing(false); queueMicrotask(() => pencil?.focus()); };
+  backCloses(editing, endEdit);
   const [draft, setDraft] = createSignal('');
   const startEdit = () => {
     const p = untrack(() => props.person);
@@ -169,75 +175,71 @@ function Profile(props: { person: Identity; me: string; label: (id: Identity) =>
       setNickname(p.publicKey, p.name, draft());
       posthog.capture('friend_renamed', { cleared: draft().trim() === '' });
     }
-    setEditing(false);
+    endEdit();
   };
   const useOwnName = () => {
     const p = untrack(() => props.person);
     setNickname(p.publicKey, p.name, null);
     posthog.capture('friend_renamed', { cleared: true });
-    setEditing(false);
+    endEdit();
   };
   const editTitle = () => (isMe() ? 'Change your name' : contact()?.nick ? 'Change nickname' : 'Give a nickname');
   const picture = () => props.label(props.person).picture;
-  const BigAvatar = () => <span class={['avatar big', { pic: !!picture() }]}>{picture() ?? props.label(props.person).shown[0]}</span>;
+  const face = () => picture() ?? props.label(props.person).shown[0];
+  // The name turns into its field where it stands, and the line under it into who will see it: nothing else moves.
   return (
     <>
-      <Show when={editing()} fallback={
-        <div class="profile-head">
-          <Show when={isMe()} fallback={<BigAvatar />}>
-            <span class="own-avatar">
-              <button class={['avatar big own', { pic: !!picture() }]} ref={ownAvatar} popovertarget="profile-emoji" title="Choose a profile picture" aria-label="Choose a profile picture">{picture() ?? props.label(props.person).shown[0]}<Icon name="pencil" class="own-edit" /></button>
-              <Show when={picture()}><button class="remove-picture" type="button" title="Remove the picture" aria-label="Remove the picture" onClick={() => { props.onPictureSelf(null); ownAvatar?.focus(); }}><Icon name="close" /></button></Show>
-            </span>
-            <EmojiPicker id="profile-emoji" anchor={() => ownAvatar} onPick={(c) => props.onPictureSelf(c)} closeOnPick />
-          </Show>
-          <div class="profile-names">
-            <span class="profile-name">
-              <strong>{props.label(props.person).shown}{isMe() ? ' (you)' : ''}</strong>
-              <button class="edit" title={editTitle()} aria-label={editTitle()} onClick={startEdit}><Icon name="pencil" /></button>
-            </span>
-            <Show when={!isMe() && contact()?.nick}><span class="dim">calls themselves {props.person.name}</span></Show>
-          </div>
+      <Show when={isMe()} fallback={<span class={['avatar big', { pic: !!picture() }]}>{face()}</span>}>
+        <span class="own-avatar">
+          <button class={['avatar big own', { pic: !!picture() }]} ref={ownAvatar} popovertarget="profile-emoji" title="Choose a profile picture" aria-label="Choose a profile picture">{face()}<Icon name="pencil" class="own-edit" /></button>
+          <Show when={picture()}><button class="remove-picture" type="button" title="Remove the picture" aria-label="Remove the picture" onClick={() => { props.onPictureSelf(null); ownAvatar?.focus(); }}><Icon name="close" /></button></Show>
+        </span>
+        <EmojiPicker id="profile-emoji" anchor={() => ownAvatar} onPick={(c) => props.onPictureSelf(c)} closeOnPick />
+      </Show>
+      <Show when={editing()} fallback={<>
+        <div class="profile-name">
+          <strong>{props.label(props.person).shown}<Show when={isMe()}><span class="you"> (you)</span></Show></strong>
+          <button class="edit" ref={pencil} title={editTitle()} aria-label={editTitle()} onClick={startEdit}><Icon name="pencil" /></button>
         </div>
-      }>
-        <form class="profile-edit" onSubmit={save}>
-          <div class="profile-head">
-            <BigAvatar />
+        <Show when={!isMe() && contact()?.nick}><p class="profile-aka">calls themselves {props.person.name}</p></Show>
+        <div class="profile-facts">
+          {props.where}
+          <span class="profile-key">
+            <span title="Fingerprint"><Icon name="fingerprint" /><code>{props.person.fingerprint}</code></span>
+            <Show when={!isMe()}><span title={contact() ? new Date(contact()!.since).toLocaleString() : undefined}>met {knownAgo(contact()) ?? 'today'}</span></Show>
+          </span>
+        </div>
+      </>}>
+        <form class="profile-edit" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); endEdit(); } }}>
+          <div class="profile-name">
+            <button type="button" title="Cancel" aria-label="Cancel" onClick={endEdit}><Icon name="close" /></button>
             <input ref={input} value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} maxlength={MAX_NAME_LENGTH} placeholder={isMe() ? 'Your name' : props.person.name} aria-label={editTitle()} />
+            <button class="on" disabled={isMe() && normaliseName(draft()) === null} title="Save" aria-label="Save"><Icon name="check" /></button>
           </div>
-          <p class="hint">{isMe() ? 'Everyone in the room sees this name, unless they gave you a nickname of their own.' : `Only this browser shows the name you pick. ${props.person.name} keeps their own name everywhere else.`}</p>
-          <div class="row">
-            <button class="on" disabled={isMe() && normaliseName(draft()) === null}>Save</button>
-            <Show when={!isMe() && contact()?.nick}><button type="button" onClick={useOwnName}>Use their own name</button></Show>
-            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
-          </div>
+          <Show when={!isMe() && contact()?.nick}><p class="profile-aka"><button type="button" class="link" onClick={useOwnName}>Use their own name</button></p></Show>
+          <p class="profile-facts">{isMe() ? 'everyone sees this' : 'only you see this'}</p>
         </form>
       </Show>
-      <dl class="profile-facts">
-        <dt>Fingerprint</dt><dd><code>{props.person.fingerprint}</code></dd>
-        <Show when={!isMe()}>
-          <dt>Known since</dt><dd title={contact() ? new Date(contact()!.since).toLocaleString() : undefined}>{knownAgo(contact()) ?? 'now'}</dd>
-        </Show>
-      </dl>
     </>
   );
 }
 
 /**
- * The head of somebody's page: who they are, and the way back to the room it is over. On its own it is my page, which has
- * my name and picture to change and no chat; `children` go under it.
+ * The head of somebody's page: who they are, over a glow of their picture's colours, and the way back to the room it is
+ * over. On its own it is my page, which has my name and picture to change and no chat.
  */
-export function ProfileHead(props: { person: Identity; me: string; label: (id: Identity) => Label; back: string; onBack: () => void; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void; children?: JSX.Element }) {
-  return (
+export function ProfileHead(props: { person: Identity; me: string; label: (id: Identity) => Label; back: string; onBack: () => void; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void; where?: JSX.Element; children?: JSX.Element }) {
+  return (<>
+    <div class="aura ph-no-capture" aria-hidden="true" data-face={props.label(props.person).picture ?? ''} />
     <header class="private-head ph-no-capture">
       <button type="button" class="chat-back" onClick={props.onBack} title={`Back to ${props.back}`} aria-label={`Back to ${props.back}`}><Icon name="arrow-left" /></button>
       <div class="private-who">
         {/* Keyed by the friend: another conversation starts out not editing, so a nickname typed for one is never saved on another */}
-        <Show when={props.person.publicKey} keyed>{(_key) => <Profile person={props.person} me={props.me} label={props.label} onRenameSelf={props.onRenameSelf} onPictureSelf={props.onPictureSelf} />}</Show>
+        <Show when={props.person.publicKey} keyed>{(_key) => <Profile person={props.person} me={props.me} label={props.label} where={props.where} onRenameSelf={props.onRenameSelf} onPictureSelf={props.onPictureSelf} />}</Show>
       </div>
       {props.children}
     </header>
-  );
+  </>);
 }
 
 /**
@@ -247,13 +249,17 @@ export function ProfileHead(props: { person: Identity; me: string; label: (id: I
  */
 export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void }) {
   return (
-    <ProfileHead person={props.friend} me={props.me} label={props.label} back={props.back} onBack={props.onBack} onRenameSelf={() => {}} onPictureSelf={() => {}}>
-      <p class="private-where">
-        <span class={['here', { on: props.where.length > 0 && !props.blocked }]}>
-          {props.blocked ? `Can't write now: ${props.blocked}` : props.where.length ? `In ${props.where.join(', ')}` : 'Your rooms with them are reconnecting'}
-        </span>
-        <button type="button" class="link" onClick={() => props.onForget()}>Delete conversation</button>
-      </p>
+    <ProfileHead person={props.friend} me={props.me} label={props.label} back={props.back} onBack={props.onBack} onRenameSelf={() => {}} onPictureSelf={() => {}}
+      where={<span class={['private-where', { on: props.where.length > 0 && !props.blocked }]}>
+        {props.blocked ? `Can't write now: ${props.blocked}` : props.where.length ? `In ${props.where.join(', ')}` : 'Your rooms with them are reconnecting'}
+      </span>}>
+      <button type="button" class="forget" title="Delete conversation" aria-label="Delete conversation" onClick={() => props.onForget()}><Icon name="bin" /></button>
     </ProfileHead>
   );
+}
+
+/** The two of us in a conversation with nothing in it yet, leaning together. */
+export function JustUs(props: { me: Label; friend: Label }) {
+  const face = (label: Label) => <span class={['avatar', { pic: !!label.picture }]}>{label.picture ?? label.shown[0]}</span>;
+  return <span class="just-us" aria-hidden="true">{face(props.me)}{face(props.friend)}</span>;
 }

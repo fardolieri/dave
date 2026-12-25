@@ -14,7 +14,7 @@
   font-family: "DejaVu Sans", Verdana, "Bitstream Vera Sans", sans-serif; color-scheme: dark;
 }
 
-/* type: the theme's header face on headings, room names and the names on the profile card */
+/* type: the theme's header face on headings, room names and the name on somebody's page */
 :is(h1, h2, h3, .room-title, .profile-name strong, .consent .hello):is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { font-family: var(--tf-head); font-weight: 700; }
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="tf-tech-innovation"][data-theme], [data-theme="tf-tech-innovation"][data-theme] *) { color: var(--tf-link); }

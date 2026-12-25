@@ -33,6 +33,7 @@
 .msg-from:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--pg-pool); font-weight: 400; }
 :is(.unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 7px; }
 /* headings and names at the sizes that fall on the face's grid, whatever the app gives them */
+.chat.own .profile-name strong:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 21px; }
 h1:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 21px; }
 :is(h2, h3, .profile-name strong, .consent .hello):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-size: 14px; }
 button.play:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { font-weight: 400; }
@@ -112,8 +113,10 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 
 /* Names, times and controls can land on the white stag or the waterfall. */
 .private-head, .chat-older, .msg-from, .msg-at, .msg-roll, .chat-empty { background: var(--pg-plate); }
+.chat.own .private-who { width: auto; padding: 20px 24px; background: var(--pg-plate); }
 .chat-older { opacity: 1; }
-.msg-from, .msg-at, .msg-roll, .chat-empty { padding: 1px 5px; }
+.msg-from, .msg-at, .msg-roll { padding: 1px 5px; }
+.chat-empty { padding: 14px 18px 8px; }
 .msg-roll { width: fit-content; }
 .msg-from + .msg-at { margin-left: 0; }
 

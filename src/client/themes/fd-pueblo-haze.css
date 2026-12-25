@@ -15,7 +15,7 @@
   font-family: system-ui, sans-serif; color-scheme: dark;
 }
 
-/* type: the slab face on headings, room names and the names on the profile card */
+/* type: the slab face on headings, room names and the name on somebody's page */
 :is(h1, h2, h3, .room-title, .profile-name strong, .consent .hello):is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { font-family: var(--ph-head); font-weight: 700; }
 :is(button, select, textarea) { font-family: inherit; }
 a:is([data-theme="fd-pueblo-haze"][data-theme], [data-theme="fd-pueblo-haze"][data-theme] *) { color: var(--ph-link); }

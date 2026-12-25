@@ -51,7 +51,7 @@ button.room-leave:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-loung
 .side-foot button.link:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 12px; }
 .plist:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { gap: 9px; }
 .avatar:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: 32px; height: 32px; background: var(--panel2); color: var(--fg); }
-.avatar.big:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: 60px; height: 60px; }
+.avatar.big:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { width: var(--face); height: var(--face); }
 .volrow:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { padding-left: 40px; }
 
 /* the lamp: whoever is speaking glows, and the glow breathes with them. The full glow is on a layer of its own over the
@@ -156,7 +156,8 @@ body:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-them
 .update button:hover:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: #561A3C; }
 .emoji-picker[popover]:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *),
 dialog.report:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.about:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { background: var(--panel); border: 0; border-radius: 22px; padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
-.profile-name strong:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.report h3:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.about h3:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; font-size: 19px; }
+.profile-name strong:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; }
+dialog.report h3:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), dialog.about h3:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; font-size: 19px; }
 .emoji-scroll h4:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { font-family: var(--serif); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 13px; }
 .emoji-tabs button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *), .emoji-grid button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { border-radius: 10px; padding: 0; box-shadow: none; }
 .emoji-tabs button:is([data-theme="fd-lounge"][data-theme], [data-theme="fd-lounge"][data-theme] *) { padding: 2px 0; }

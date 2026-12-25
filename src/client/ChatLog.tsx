@@ -33,8 +33,8 @@ export function ChatLog(props: {
   me: string; now: () => number;
   /** Above the log: a private conversation's head (ADR 0007), which is all `private` then. */
   head?: any; private?: boolean; hidden?: boolean;
-  /** What an empty log says. */
-  empty?: string;
+  /** What an empty log shows. */
+  empty?: () => any;
   /** Whom a file's bytes come from, by its writer (a private file of mine, after a reload: the friend who pulled it), or
    * `null` for a file of mine in a room: then only this browser had it, and maybe a friend who pulled it. */
   holder?: (from: Identity) => string | null;
@@ -280,7 +280,7 @@ export function ChatLog(props: {
       {props.head}
       <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); }}
            onPointerOver={(e) => placeBar((e.target as Element).closest('.msg'))} onFocusIn={(e) => placeBar((e.target as Element).closest('.msg'))}>
-        <Show when={props.empty && props.lines.length === 0}><p class="chat-empty">{props.empty}</p></Show>
+        <Show when={props.empty && props.lines.length === 0}><div class="chat-empty">{props.empty!()}</div></Show>
         <Show when={folded() > 0}>
           <button class="chat-older" onClick={() => setUnfolded({ openedAt: props.openedAt, lines: shownOlder() + OLDER_STEP })} title="Messages from more than 18 hours before you opened this room">
             Show older messages

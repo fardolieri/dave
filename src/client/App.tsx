@@ -31,7 +31,7 @@ import { callOpen, keepCallOpen, topMenu } from './layout';
 import type { OverlayModel, OverlayRow } from '../core/overlay';
 import { backCloses, CloseWatcher } from './back';
 import { downloadProgress, holding, tabSettled, updateReady } from './update';
-import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileHead, PrivateHead, type Label } from './Sidebar';
+import { sameLabel, Avatar, sidebarMenu, ThemesCard, JustUs, ProfileHead, PrivateHead, type Label } from './Sidebar';
 import { CONN_LABEL, ParticipantRow } from './CallPanels';
 import { ShareTile, PartyTile, ShareFaces } from './ShareTile';
 import { sameItems } from './same';
@@ -1210,7 +1210,7 @@ function Workspace(props: WorkspaceProps) {
                    reactions={(line) => cur().room.reactions(line)} onReact={(line, emoji) => cur().room.react(line, emoji)} />
           <Show when={openFriend()}>{(pf) => (
             <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private hidden={ownPage()}
-                     empty={`Only ${labelOf(pf().friend).shown} gets what you write here.`}
+                     empty={() => <><JustUs me={labelOf(myself())} friend={labelOf(pf().friend)} />just you two</>}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
                      reactions={(line) => privates.reactions(pf().key, line)} onReact={(line, emoji) => privates.react(pf().key, line, emoji)}
                      holder={(from) => (from.publicKey === me ? labelOf(pf().friend).shown : labelOf(from).shown)}

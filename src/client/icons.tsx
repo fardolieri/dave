@@ -41,6 +41,10 @@ const PATHS = {
   file: 'M13.5 3.5h-6A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8ZM13.5 3.5V8H18',
   /** Mine to change: a pencil. */
   pencil: 'M4.5 19.5l.9-3.9L16.6 4.4a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L8.4 18.6ZM14.5 6.5l3 3',
+  /** Gone for good, once asked again: a bin. */
+  bin: 'M4.5 7h15M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M6.5 7l.8 11.6A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7',
+  /** Who somebody is, whatever they call themselves: a finger's print. */
+  fingerprint: 'M4.5 15v-3a7.5 7.5 0 0 1 15 0v3.5M8.25 18.5V12a3.75 3.75 0 0 1 7.5 0v7M12 12v8.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;
