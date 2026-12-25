@@ -1,6 +1,6 @@
 /**
  * Puts a fixed-position popover next to the element it belongs to, always inside the viewport.
- * `beside`: to the right when there is room, else below (the profile card).
+ * `beside`: to the right when there is room, else below (the themes card).
  * `above`: over the anchor when there is room, else below, left edges aligned (the emoji picker over the composer).
  * `besideOf`: beside that element instead, at the anchor's height (a row of the sidebar: beside the sidebar).
  */

@@ -23,7 +23,7 @@ a:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-the
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 14px; }
-:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { border-radius: 14px; }
+:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .emoji-picker[popover]):is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { border-radius: 14px; }
 .share.share-fs:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { border-radius: 0; }
 
 /* the colours styles.css writes for its dark page, each taken from this palette */
@@ -43,7 +43,7 @@ button.unblock:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfi
 .avatar:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { background: #3d312a; color: #ffc9a0; }
 .share-head:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { background: rgba(0,0,0,.28); }
 .share-bar:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { background: rgba(0,0,0,.38); }
-:is(.profile[popover], .emoji-picker[popover]):is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }
+.emoji-picker[popover]:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }
 :is(dialog.report, dialog.about):is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *)::backdrop { background: rgba(10,6,4,.65); }
 .consent:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { --bubble: #3d312a; --bubble-fg: #f3e6d3; --bubble-dim: #cdbfae; --bubble-link: #ffb27a; }
 .consent .bubble:is([data-theme="tf-campfire"][data-theme], [data-theme="tf-campfire"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }

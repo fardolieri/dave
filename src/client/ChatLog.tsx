@@ -76,11 +76,12 @@ export function ChatLog(props: {
     e.preventDefault();
     step(by);
   };
+  const hidden = createMemo(() => !!props.hidden);
   // The tooltip (the time, or that it is not sent yet) is on the text or the attachment, not on the whole row.
   const file = (m: Extract<ChatLine, { kind: 'file' }>, title: string | undefined) => (
     <FileView file={m.file} title={title} attachment={props.attachment(m.file.hash)} holder={props.holder ? props.holder(m.from) : props.label(m.from).shown}
               onPull={() => props.onPull(m.file.hash)} onCancel={() => props.onCancel(m.file.hash)} onView={(url, name, type) => view({ id: m.id, url, name, type })}
-              party={m.file.youtube ? props.party : undefined} />
+              hidden={hidden()} party={m.file.youtube ? props.party : undefined} />
   );
   // Reactions (ADR 0015). A line's bar shows while a pointer is over it, or, on a touch screen, from a tap anywhere on the
   // line but its links, pictures and buttons until a tap elsewhere (owner, 2026-12-10). A chip held on a touch screen says
@@ -258,7 +259,7 @@ export function ChatLog(props: {
   // log shows another room meanwhile (`openedAt`), which starts at its newest line.
   let hiddenAt: { top: number; bottom: boolean; n: number } | null = null;
   createEffect(() => props.openedAt, (_now, prev) => { if (prev !== undefined) hiddenAt = null; });
-  createEffect(() => !!props.hidden, (hidden, was) => {
+  createEffect(hidden, (hidden, was) => {
     if (!log || was === undefined || hidden === was) return;
     if (hidden) {
       hiddenAt = { top, bottom: atBottom(), n: untrack(lines).length };
@@ -390,11 +391,11 @@ const PULL_FAILED: Record<PullError, (holder: string | null, file: FileMeta) => 
  * with what is happening over it; anything else a card with its name, size and a button. A picture opens full size; a
  * video and a YouTube card go big over the page on a button.
  */
-function FileView(props: { file: FileMeta; title: string | undefined; attachment: Attachment | undefined; holder: string | null; onPull: () => void; onCancel: () => void; onView: (url: string, name: string, type: string) => void; party?: PartyHandle }) {
+function FileView(props: { file: FileMeta; title: string | undefined; attachment: Attachment | undefined; holder: string | null; onPull: () => void; onCancel: () => void; onView: (url: string, name: string, type: string) => void; hidden: boolean; party?: PartyHandle }) {
   const kind = () => inlineKind(props.file.type);
   const a = () => props.attachment ?? { status: 'idle' as const };
-  // A YouTube card's player, once its play button was pressed.
-  const [playing, setPlaying] = createSignal(false);
+  // A YouTube card's player, once its play button was pressed. It goes with its log out of sight, as a video there stops.
+  const [playing, setPlaying] = createSignal<boolean>(() => { props.hidden; return false; });
   /** A picture taller than wide: a Short's thumbnail, whose card is upright as its player is. */
   const upright = () => (props.file.height ?? 0) > (props.file.width ?? 0);
   /**

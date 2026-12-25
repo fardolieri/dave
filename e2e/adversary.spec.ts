@@ -67,10 +67,11 @@ test('ADR 0010: the server never sees a name or picture in plain, from the auth,
   const bob = await crowd.open('Bob');
   await expect.poll(() => bob.online()).toContain('Zebediah');
   await alice.me.locator('button.avatar').click();
-  await alice.page.locator('.profile button.edit').click();
+  await alice.page.locator('.private-head button.edit').click();
   await alice.page.locator('.profile-edit input').fill('Quentin');
   await alice.page.locator('.profile-edit button.on').click();
   await expect.poll(() => bob.online()).toContain('Quentin');
+  await alice.page.locator('.private-head .chat-back').click();
   await alice.say('hello');
   await expect.poll(() => bob.chat()).toEqual([{ from: 'Quentin', text: 'hello' }]);
   for (const f of [alice, bob]) {

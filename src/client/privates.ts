@@ -200,15 +200,18 @@ export function createPrivates(opts: {
   }
 
   const textListeners = new Set<() => void>();
-  /** The friend whose conversation is on screen, by key; null while a room is. */
-  const [openWith, setOpenWith] = createSignal<string | null>(null);
+  /** The friend whose conversation is open, by key: on screen, or behind my own page, which is over it as over a room. */
+  const [conversation, setConversation] = createSignal<string | null>(null);
+  const [ownPage, setOwnPage] = createSignal(false);
+  /** The friend whose conversation is on screen, by key, or me while my own page is; null while a room is. */
+  const openWith = (): string | null => (ownPage() ? me : conversation());
   // Nothing is unread in the conversation on screen: it is read as it comes on screen, and what comes while it is up is
   // read as it comes (`shown`, client/room.ts).
   createEffect(() => { const k = openWith(); return k ? pairOf(k) : undefined; }, (pair) => {
     if (pair && untrack(pair.room.unread) > 0) pair.room.markRead();
   });
 
-  /** A conversation only looked at (a friend's avatar is how I see who they are) leaves the list again as I leave it. */
+  /** A conversation only looked at (a click on a friend is how I see who they are) leaves the list again as I leave it. */
   const dropIfEmpty = (friend: string | null): void => {
     if (!friend || threadList.find((t) => t.friend.publicKey === friend)?.at) return;
     if (pairs.get(friend)?.room.lines().length) return;
@@ -233,23 +236,26 @@ export function createPrivates(opts: {
     unread: (friend: string): number => (openWith() === friend ? 0 : pairOf(friend)?.room.unread() ?? 0),
     /** From where the conversation was unread as it was read, this time on screen: its log folds nothing from there on. */
     readFrom: (friend: string): number | null => pairOf(friend)?.room.readFrom() ?? null,
-    openWith,
+    openWith, conversation,
     /** The rooms of two made so far, as they are now: for what a time hidden did to them (client/away.ts). */
     rooms: () => [...pairs.values()].map((p) => p.room),
-    /** Puts the conversation with this friend on screen: it is read, and listed from now on. */
+    /** Puts the conversation with this friend on screen: it is read, and listed from now on. With myself there is none: my own page. */
     open: (friend: Identity): void => {
       const key = friend.publicKey;
-      if (key === me) return;
       const opening = openWith() !== key;
-      if (opening) dropIfEmpty(untrack(openWith));
+      if (key === me) { setOwnPage(true); posthog.capture('profile_opened', { own: true }); return; }
+      if (conversation() !== key) dropIfEmpty(untrack(conversation));
       if (!threadList.some((t) => t.friend.publicKey === key)) addThread(identityOf(friend), 0);
-      setOpenWith(key);
+      setConversation(key);
+      setOwnPage(false);
       queued.get(key)?.(); // its room of two, waiting to connect: now
       pairs.get(key)?.room.markRead(opening);
       posthog.capture('private_opened');
     },
     /** Back to the room on screen. */
-    close: (): void => { dropIfEmpty(untrack(openWith)); setOpenWith(null); },
+    close: (): void => { dropIfEmpty(untrack(conversation)); setConversation(null); setOwnPage(false); },
+    /** Off my own page, back to what it is over. */
+    closeOwn: (): void => { setOwnPage(false); },
     /** Fires for a friend's private text that came live, once per text (the message cue). */
     onText: (l: () => void) => { textListeners.add(l); return () => { textListeners.delete(l); }; },
     /** A conversation's lines: our room of two's, my own still on their way last. */
@@ -273,7 +279,7 @@ export function createPrivates(opts: {
      * with `mine`, what I wrote in it from the server's history too (ADR 0009).
      */
     forget: (friend: string, mine = false): void => {
-      if (untrack(openWith) === friend) setOpenWith(null);
+      if (untrack(conversation) === friend) setConversation(null);
       // By the Room's clock, as the room clears it (`clearHistory`): the newest line's, else this browser's.
       forgotten.set(friend, pairs.get(friend)?.room.newestAt() ?? Date.now());
       commitThreads(threadList.filter((t) => t.friend.publicKey !== friend));

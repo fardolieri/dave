@@ -86,7 +86,7 @@ select.picker option:checked { background: var(--color-bg-on); color: var(--colo
 .share-head { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .share-bar { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .panel .mictest button.recording { background: var(--panel2) linear-gradient(color-mix(in srgb, var(--acc) 35%, var(--panel2)), color-mix(in srgb, var(--acc) 35%, var(--panel2))) left / 0% 100% no-repeat; }
-.profile[popover], .emoji-picker[popover] { box-shadow: var(--shadow-lg); }
+.emoji-picker[popover] { box-shadow: var(--shadow-lg); }
 dialog.report::backdrop, dialog.about::backdrop { background: var(--color-surface-overlay); }
 .consent { --bubble: var(--color-bubble); --bubble-fg: var(--color-bubble-fg); --bubble-dim: var(--color-bubble-dim); --bubble-link: var(--color-bubble-link); }
 .consent .bubble { box-shadow: var(--shadow-lg); }
@@ -138,7 +138,7 @@ button.room-leave { border-radius: var(--border-radius-sm); color: var(--color-t
 .avatar.speaking { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--color-ring); }
 .share, .panel { border-radius: var(--border-radius-md); }
 .share-bar { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-.profile[popover], .emoji-picker[popover],
+.emoji-picker[popover],
 dialog.report, dialog.about { border-radius: var(--border-radius-lg); }
 /* a line's reaction bar as its popovers, its buttons as the rest */
 .msg-acts { border-radius: var(--border-radius-lg); }

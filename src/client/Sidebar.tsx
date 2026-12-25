@@ -1,7 +1,8 @@
-import { createSignal, createMemo, createEffect, For, Show, untrack, onCleanup, onSettled } from 'solid-js';
+import { createSignal, createEffect, For, Show, untrack, onCleanup } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import posthog from './posthog';
 import { contactOf, setNickname } from './contacts';
-import { MAX_NAME_LENGTH, normaliseName, type Identity, type Person } from '../core/protocol';
+import { MAX_NAME_LENGTH, normaliseName, type Identity } from '../core/protocol';
 import { knownAgo } from '../core/names';
 import { EmojiPicker } from './EmojiPicker';
 import { place } from './place';
@@ -13,13 +14,13 @@ export type Label = { shown: string; known: boolean; title: string; picture?: st
 export const sameLabel = (a: Label | undefined, b: Label | undefined): boolean => a === b || (!!a && !!b && a.shown === b.shown && a.known === b.known && a.title === b.title && a.picture === b.picture);
 
 /**
- * The avatar is the way into a friend's profile card. It shows the profile picture (issue #8), else the initial. With no
- * `onOpen` its click is for the row it is in.
+ * The avatar is the way into our private conversation with a friend, and mine to my own page. It shows the profile picture
+ * (issue #8), else the initial. With no `onOpen` its click is for the row it is in.
  */
-export function Avatar(props: { initial: string; picture?: string; speaking?: boolean; title: string; onOpen?: (anchor: HTMLElement) => void }) {
-  // Out of PostHog's autocapture (`ph-no-capture`): a friend's avatar opens their card, the way to our private
-  // conversation, and whom I write to privately is mine.
-  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} aria-label={props.title} onClick={(e) => { if (!props.onOpen) return; e.stopPropagation(); props.onOpen(e.currentTarget); }}>{props.picture ?? props.initial}</button>;
+export function Avatar(props: { initial: string; picture?: string; speaking?: boolean; title: string; onOpen?: () => void }) {
+  // Out of PostHog's autocapture (`ph-no-capture`): a friend's avatar opens our private conversation, and whom I write to
+  // privately is mine.
+  return <button class={['avatar ph-no-capture', { pic: !!props.picture, speaking: !!props.speaking }]} title={props.title} aria-label={props.title} onClick={(e) => { if (!props.onOpen) return; e.stopPropagation(); props.onOpen(); }}>{props.picture ?? props.initial}</button>;
 }
 
 /**
@@ -86,7 +87,7 @@ export function sidebarMenu(opts: { width: number; onOpen?: () => void }) {
 }
 
 /**
- * Every look of dave in one card, for one room, beside the sidebar where a profile card is: that room's look checked.
+ * Every look of dave in one card, for one room, beside the sidebar: that room's look checked.
  * A click picks one for it and leaves the card open, so the next is a click away; Escape or a click outside puts it away.
  */
 export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string } | null; onClose: () => void }) {
@@ -136,84 +137,6 @@ export function ThemesCard(props: { open: { anchor: HTMLElement; roomId: string 
           <For each={g.themes}>{(t) => choice(t.name, t.label)}</For>
         </>}</For>
       </div>
-    </div>
-  );
-}
-
-/** For each line of faces (client/Faces.tsx), where a card of someone on it hangs from now: their face, else its +3; null once they are not on it. */
-export const cardAnchors = new WeakMap<Element, (publicKey: string) => HTMLElement | null>();
-
-/**
- * The profile card (issues #6, #7, #8): a popover hanging from a person's row or avatar. Mine has my name, my fingerprint,
- * and the edits that are mine to make: the name everyone sees, and the profile picture from the emoji picker, which opens
- * from my big avatar. A friend's has their nickname and Message, the way to our private conversation, whose head shows
- * the same profile (`PrivateHead`). Out of PostHog's autocapture (`ph-no-autocapture`; recordings mask its text anyway):
- * whom I look up and write to is mine.
- */
-export function ProfileCard(props: { open: { publicKey: string; anchor: HTMLElement } | null; people: Person[]; me: string; label: (id: Identity) => Label; onClose: () => void; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void; onMessage: (friend: Person) => void }) {
-  let card: HTMLDivElement | undefined;
-  const person = createMemo(() => (props.open ? props.people.find((p) => p.publicKey === props.open!.publicKey) ?? null : null));
-  const isOpen = () => card?.matches(':popover-open') ?? false;
-  createEffect(() => props.open, (o) => {
-    if (!card) return;
-    if (!o) { if (isOpen()) card.hidePopover(); return; }
-    if (!isOpen()) card.showPopover();
-    placeCard(o.anchor);
-  });
-  // Beside its face or row as the lists move (a friend comes online before it, the sidebar scrolls); its own gone (the
-  // friend joined the call, left the room), put away: it would point at whoever is there now, unless they only went behind
-  // their line's +3, which has it then: I may be typing their nickname. Mine goes along as my face
-  // moves between Online and the call (a join that took its time, a rejoin by itself): I may be typing my name in it. In
-  // the list it was in if I am still there, else wherever I am: the phone's bar and the row under it are two.
-  createEffect(() => props.open, (o) => {
-    if (!o) return;
-    const lists = o.anchor.closest('.app');
-    if (!lists) return;
-    const line = o.anchor.closest('.faceline');
-    const home = o.anchor.closest('aside.side, .callstrip, .topbar');
-    const mine = () => [...home?.querySelectorAll<HTMLElement>('[data-me]') ?? [], ...lists.querySelectorAll<HTMLElement>('[data-me]')].find((el) => el.getClientRects().length > 0);
-    let placing = 0;
-    const follow = () => {
-      if (placing) return; // once a frame at most
-      placing = requestAnimationFrame(() => {
-        placing = 0;
-        // The same opening on another row: a new one would start out not editing
-        if (!o.anchor.isConnected && line) o.anchor = cardAnchors.get(line)?.(o.publicKey) ?? o.anchor;
-        if (!o.anchor.isConnected && o.publicKey === props.me) o.anchor = mine() ?? o.anchor;
-        if (!o.anchor.isConnected) props.onClose(); else if (isOpen()) placeCard(o.anchor);
-      });
-    };
-    const moved = new MutationObserver(follow);
-    moved.observe(lists, { childList: true, subtree: true });
-    moved.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    addEventListener('scroll', follow, true);
-    addEventListener('resize', follow);
-    return () => { cancelAnimationFrame(placing); moved.disconnect(); removeEventListener('scroll', follow, true); removeEventListener('resize', follow); };
-  });
-  // From the sidebar it opens beside it, in the chat area at the row's height, so the next row is still there to click;
-  // on a phone, where the sidebar is the whole width, below the row.
-  const placeCard = (anchor: HTMLElement) => { if (card) place(card, anchor, 'beside', anchor.closest<HTMLElement>('aside.side') ?? undefined); };
-  // Placed again when it changes size (✎ makes it taller): from a row low in the sidebar it would grow past the
-  // window. Placing moves it and does not resize it, so this cannot loop.
-  onSettled(() => {
-    const resized = new ResizeObserver(() => { if (card && props.open?.anchor.isConnected && isOpen()) placeCard(props.open.anchor); });
-    if (card) resized.observe(card);
-    return () => resized.disconnect();
-  });
-  // Gone from presence (the socket rebuilt it without me): nothing to show.
-  createEffect(() => props.open !== null && person() === null, (gone) => { if (gone) props.onClose(); });
-  // Light dismiss (click outside, Escape) closes the popover; the state follows. Clicking another avatar
-  // dismisses and reopens in the same task, so only report a close that stuck.
-  const onToggle = (e: Event) => { if ((e as ToggleEvent).newState === 'closed' && !isOpen()) props.onClose(); };
-  return (
-    <div class="profile ph-no-autocapture" popover="auto" ref={card} onToggle={onToggle}>
-      {/* Keyed by the opening: each one starts out not editing */}
-      <Show when={props.open} keyed>{(_opened) => (
-        <Show when={person()}>{(p) => <>
-          <Profile person={p()} me={props.me} label={props.label} onRenameSelf={props.onRenameSelf} onPictureSelf={props.onPictureSelf} />
-          <Show when={p().publicKey !== props.me}><button class="on profile-message" onClick={() => props.onMessage(p())}>Message {props.label(p()).shown}</button></Show>
-        </>}</Show>
-      )}</Show>
     </div>
   );
 }
@@ -301,24 +224,36 @@ function Profile(props: { person: Identity; me: string; label: (id: Identity) =>
 }
 
 /**
+ * The head of somebody's page: who they are, and the way back to the room it is over. On its own it is my page, which has
+ * my name and picture to change and no chat; `children` go under it.
+ */
+export function ProfileHead(props: { person: Identity; me: string; label: (id: Identity) => Label; back: string; onBack: () => void; onRenameSelf: (name: string) => void; onPictureSelf: (picture: string | null) => void; children?: JSX.Element }) {
+  return (
+    <header class="private-head ph-no-capture">
+      <button type="button" class="chat-back" onClick={props.onBack} title={`Back to ${props.back}`} aria-label={`Back to ${props.back}`}><Icon name="arrow-left" /></button>
+      <div class="private-who">
+        {/* Keyed by the friend: another conversation starts out not editing, so a nickname typed for one is never saved on another */}
+        <Show when={props.person.publicKey} keyed>{(_key) => <Profile person={props.person} me={props.me} label={props.label} onRenameSelf={props.onRenameSelf} onPictureSelf={props.onPictureSelf} />}</Show>
+      </div>
+      {props.children}
+    </header>
+  );
+}
+
+/**
  * The head of a private conversation (ADR 0007), above its log: who it is with, as their profile shows them, and where
  * they are now, the rooms we share, or why I cannot write to them. The friend's own profile, at the top of the page,
  * is what tells a conversation from a room at a glance.
  */
 export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void }) {
   return (
-    <header class="private-head ph-no-capture">
-      <button type="button" class="chat-back" onClick={props.onBack} title={`Back to ${props.back}`} aria-label={`Back to ${props.back}`}><Icon name="arrow-left" /></button>
-      <div class="private-who">
-        {/* Keyed by the friend: another conversation starts out not editing, so a nickname typed for one is never saved on another */}
-        <Show when={props.friend.publicKey} keyed>{(_key) => <Profile person={props.friend} me={props.me} label={props.label} onRenameSelf={() => {}} onPictureSelf={() => {}} />}</Show>
-      </div>
+    <ProfileHead person={props.friend} me={props.me} label={props.label} back={props.back} onBack={props.onBack} onRenameSelf={() => {}} onPictureSelf={() => {}}>
       <p class="private-where">
         <span class={['here', { on: props.where.length > 0 && !props.blocked }]}>
           {props.blocked ? `Can't write now: ${props.blocked}` : props.where.length ? `In ${props.where.join(', ')}` : 'Your rooms with them are reconnecting'}
         </span>
         <button type="button" class="link" onClick={() => props.onForget()}>Delete conversation</button>
       </p>
-    </header>
+    </ProfileHead>
   );
 }

@@ -29,8 +29,9 @@ import { THEMES, adoptOldTheme, forgetRoomTheme, lookApart, showPageTheme, theme
 import { closeOverlay, openOverlay, overlayRoom, overlaySupported } from './overlay';
 import { callOpen, keepCallOpen, topMenu } from './layout';
 import type { OverlayModel, OverlayRow } from '../core/overlay';
+import { backCloses, CloseWatcher } from './back';
 import { downloadProgress, holding, tabSettled, updateReady } from './update';
-import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileCard, PrivateHead, type Label } from './Sidebar';
+import { sameLabel, Avatar, sidebarMenu, ThemesCard, ProfileHead, PrivateHead, type Label } from './Sidebar';
 import { CONN_LABEL, ParticipantRow } from './CallPanels';
 import { ShareTile, PartyTile, ShareFaces } from './ShareTile';
 import { sameItems } from './same';
@@ -173,7 +174,7 @@ type WorkspaceProps = {
  */
 function Workspace(props: WorkspaceProps) {
   // Pseudonymous identity for analytics: the public key, nothing personal. The fingerprint is the
-  // same code the profile card shows, so a report's person can be matched to a friend by eye. A
+  // same code a friend's profile shows, so a report's person can be matched to a friend by eye. A
   // driver-seeded browser marks its person for the project's test-account filter. One-time read on purpose.
   // Kept in memory; it reaches PostHog only once this browser opts in (ticket 32).
   const identity = untrack(() => props.identity);
@@ -225,7 +226,7 @@ function Workspace(props: WorkspaceProps) {
   }, { equals: sameItems });
   /** A friend's current presence entry, from any room; a chat line keeps the name and picture they had when they wrote it. */
   const present = (publicKey: string): Person | undefined => everyone().find((p) => p.publicKey === publicKey);
-  /** How this browser shows a friend: the name, the picture, and the hover title with the rest. The fingerprint is in the title and the profile card, never beside the name. */
+  /** How this browser shows a friend: the name, the picture, and the hover title with the rest. The fingerprint is in the title and the profile, never beside the name. */
   const labelOf = (id: Identity): Label => {
     const c = contactOf(id.publicKey);
     const isMe = id.publicKey === me;
@@ -248,6 +249,8 @@ function Workspace(props: WorkspaceProps) {
     identity, rooms: () => links().map((l) => ({ room: l.room, name: l.saved.name })),
     makeRoom: (o) => createRoom({ ...o, name: untrack(() => props.name), picture: getPicture(), hold: holding, allNews: true }),
   });
+  /** My own page is on screen: who I am as others see it, to change. It is over the room or the conversation I was in, and has no chat. */
+  const ownPage = () => privates.openWith() === me;
   const dmsUnread = createMemo(() => privates.threads().reduce((n, t) => n + privates.unread(t.friend.publicKey), 0));
   createAttention(links, me, privates.onText, dmsUnread);
   // What a time hidden did to the rooms, private conversations' too, and the call (client/away.ts): rooms refused or
@@ -260,37 +263,13 @@ function Workspace(props: WorkspaceProps) {
       peers: views.length, peersUp: views.filter((v) => v.conn === 'direct' || v.conn === 'relayed').length,
     };
   })));
-  // The profile card, and the row or avatar it hangs from: mine, or a friend's, whose card has the way to our private
-  // conversation. Opening a friend's acknowledges their key. The row it hangs from clicked again puts it away: light
-  // dismiss closes it during that input, before the click, and reopening it there would only make it flicker. What was
-  // open is taken at pointerdown, which comes before light dismiss for a mouse and a finger alike, and dropped in a task
-  // after the click's (a microtask would run before the row's own handler), so a click by keyboard (no pointerdown) or a
-  // later one opens it again.
-  let openAtDown: { publicKey: string; anchor: HTMLElement } | null = null;
-  const takeOpen = () => { openAtDown = untrack(profile); };
-  const dropOpen = () => setTimeout(() => { openAtDown = null; });
-  // A press that ends with no click (it became a scroll, it was released elsewhere) drops it too, a moment later: a
-  // tap's click comes well after its pointerup, and must still find it.
-  const dropOpenLater = () => setTimeout(() => { openAtDown = null; }, 700);
-  onSettled(() => {
-    document.addEventListener('pointerdown', takeOpen, true);
-    document.addEventListener('click', dropOpen, true);
-    for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, dropOpenLater, true);
-    return () => {
-      document.removeEventListener('pointerdown', takeOpen, true);
-      document.removeEventListener('click', dropOpen, true);
-      for (const t of ['pointerup', 'pointercancel']) document.removeEventListener(t, dropOpenLater, true);
-    };
-  });
-  // A profile card opened from a room's lists wears that room's look (`roomId`); from Online or a conversation, the page's.
-  const [profile, setProfile] = createSignal<{ publicKey: string; anchor: HTMLElement; roomId?: string } | null>(null);
   // The page wears the look of the room of my call, whatever chat I read, else of the room on screen: the one open at the
   // top of the desktop's sidebar. On a phone that is always the one on screen; the call in the bar wears its own room's.
   // Every chat and room row keeps its own look.
   adoptOldTheme(untrack(() => links().map((l) => l.saved.id)));
   // That room's look on the page, again when its look changes in another tab
   createEffect(() => { const id = (topMenu() ? current() : stage())?.saved.id; return id ? `${id} ${themeOf(id)}` : ''; }, (key) => { if (key) showPageTheme(key.split(' ')[0]!); });
-  /** A room's look where it is not the page's, for what wears it apart from the page: its chat, a card opened from it. */
+  /** A room's look where it is not the page's, for what wears it apart from the page: its chat, its themes card. */
   const lookOf = (roomId: string | undefined) => (roomId !== undefined && lookApart(roomId) ? themeOf(roomId) || 'default' : undefined);
   const chatLook = () => lookOf(current()?.saved.id ?? '');
   // Joining or leaving a call changes who can summon the stag, not its walk through the grove.
@@ -301,23 +280,18 @@ function Workspace(props: WorkspaceProps) {
   // The themes card is of the room on screen: another chat puts it away.
   const [themesAt, setThemesAt] = createSignal<{ anchor: HTMLElement; roomId: string } | null>(() => { current(); privates.openWith(); return null; });
   const openThemes = (anchor: HTMLElement, roomId: string) => setThemesAt({ anchor, roomId });
-  const openProfile = (p: Person, anchor: HTMLElement, roomId?: string) => {
-    if (openAtDown?.publicKey === p.publicKey && openAtDown.anchor === anchor) { openAtDown = null; setProfile(null); return; }
+  /** A click on somebody: our private conversation, which acknowledges their key; on me, my own page. */
+  const openPerson = (p: Identity) => {
     if (p.publicKey !== me && !isKnown(p.publicKey)) { markKnown(p.publicKey, p.name); posthog.capture('new_key_acknowledged'); }
-    setProfile({ publicKey: p.publicKey, anchor, roomId });
-    posthog.capture('profile_opened', { own: p.publicKey === me });
-  };
-  const openPrivate = (friend: Identity) => {
-    if (!isKnown(friend.publicKey)) { markKnown(friend.publicKey, friend.name); posthog.capture('new_key_acknowledged'); }
-    privates.open(friend);
+    privates.open(p);
     setMenuOpen(false);
-    setPrivateJump((n) => n + 1);
+    if (p.publicKey !== me) setPrivateJump((n) => n + 1);
     // On a phone the log is below the lists, in the one column that scrolls: the conversation comes into view.
-    queueMicrotask(() => document.querySelector('.private-head')?.scrollIntoView({ block: 'start' }));
+    queueMicrotask(() => document.querySelector('.chat:not([hidden]) > .private-head')?.scrollIntoView({ block: 'start' }));
   };
   const localSelf = (): Person => ({ publicKey: me, fingerprint: identity.fingerprint, name: props.name, ...(getPicture() ? { picture: getPicture()! } : {}), role: 'visitor', joinSeq: null, sharing: false, muted: false });
-  /** Everyone, and you before the server has you: what the profile card and the overlay show. */
-  const withMe = createMemo(() => (everyone().some((p) => p.publicKey === me) ? everyone() : [...everyone(), localSelf()]), { equals: sameItems });
+  /** Me as my rooms list me, and before the server has me: what my own page and the overlay show. */
+  const myself = (): Person => present(me) ?? localSelf();
   const cameAt = new Map<string, number>();
   /** When each came online, to pop in only then: a face moved to another line by a room switch does not. */
   const arrivedAt = new Map<string, number>();
@@ -342,8 +316,7 @@ function Workspace(props: WorkspaceProps) {
   const meLive = createMemo(() => livePeople().some((p) => p.publicKey === me));
   const online = createMemo(() => {
     const others = arrivals().filter((p) => !callers().has(p.publicKey));
-    // Me by this browser's own call, as my face on its line is. Connected or not: my face is the way to my profile, and a
-    // dropped socket must not close my card on a name half typed.
+    // Me by this browser's own call, as my face on its line is. Connected or not: my face is the way to my profile.
     return active() ? others : [livePeople().find((p) => p.publicKey === me) ?? localSelf(), ...others];
   }, { equals: sameItems });
   const onlineKeys = createMemo(() => online().map((p) => p.publicKey), { equals: sameItems });
@@ -353,7 +326,7 @@ function Workspace(props: WorkspaceProps) {
     arrivals(); // keeps `cameAt`
     const others = l.room.people().filter((p) => p.publicKey !== me && p.role !== 'participant');
     others.sort((a, b) => (cameAt.get(b.publicKey) ?? -1) - (cameAt.get(a.publicKey) ?? -1));
-    const self = holds && !active() ? withMe().find((p) => p.publicKey === me) : undefined;
+    const self = holds && !active() ? myself() : undefined;
     return self ? [self, ...others] : others;
   };
   let menuOpenings = 0;
@@ -394,11 +367,12 @@ function Workspace(props: WorkspaceProps) {
   // file hashed), and Send waits for all of them: nothing slow is left for the room, which keeps them and the text in
   // the order handed over. A reload drops them.
   // Like the composer's draft, the room's wait while a private conversation is on screen and come back after. Files staged
-  // in a conversation are its own, and go as it leaves the screen, so a Send in the room cannot take them to everyone.
+  // in a conversation are its own, and go as it closes, so a Send in the room cannot take them to everyone.
+  const withFriend = () => privates.conversation() !== null;
   const [roomStaged, setRoomStaged] = createSignal<Staged[]>([]);
-  const [privateStaged, setPrivateStaged] = createSignal<Staged[]>(() => { privates.openWith(); return []; });
-  const staged = () => (privates.openWith() ? privateStaged() : roomStaged());
-  const setStaged = (change: (all: Staged[]) => Staged[]) => (privates.openWith() ? setPrivateStaged : setRoomStaged)(change);
+  const [privateStaged, setPrivateStaged] = createSignal<Staged[]>(() => { privates.conversation(); return []; });
+  const staged = () => (withFriend() ? privateStaged() : roomStaged());
+  const setStaged = (change: (all: Staged[]) => Staged[]) => (withFriend() ? setPrivateStaged : setRoomStaged)(change);
   // A thumbnail's URL is let go once no list has its file: sent, taken off, replaced by its original, or left behind in a
   // conversation that closed.
   createEffect(() => [...roomStaged(), ...privateStaged()].flatMap((x) => (x.url ? [x.url] : [])), (now, prev) => {
@@ -460,9 +434,11 @@ function Workspace(props: WorkspaceProps) {
   // so, even standing still (the HTML spec; maybe not every engine), so none for 3 s means it has gone.
   let lapse: ReturnType<typeof setTimeout> | undefined;
   const endDrag = () => { clearTimeout(lapse); depth = 0; setDragging(false); };
-  const overPage = () => { clearTimeout(lapse); lapse = setTimeout(endDrag, 3000); setDragging(privateFriend() ? !privateFriend()!.blocked : writable()); };
+  /** Whether a file dropped now has somewhere to go: not on my own page, nor in a conversation with a friend I cannot write to. */
+  const takesFiles = () => !ownPage() && (privateFriend() ? !privateFriend()!.blocked : writable());
+  const overPage = () => { clearTimeout(lapse); lapse = setTimeout(endDrag, 3000); setDragging(takesFiles()); };
   onCleanup(() => clearTimeout(lapse));
-  // Not over an open dialog or popover (Report a problem, a profile card) or a share in fullscreen: those sit above the
+  // Not over an open dialog or popover (Report a problem, the themes) or a share in fullscreen: those sit above the
   // frame, so a file staged from there would be staged unseen, to go with the next Enter. The cursor says no instead.
   const onTop = (t: EventTarget | null) => t instanceof Element && !!(t.closest('dialog[open], :popover-open') || document.fullscreenElement?.contains(t));
   /** The room whose call Leave ends, back behind the conversation on screen, if one is. */
@@ -474,7 +450,7 @@ function Workspace(props: WorkspaceProps) {
   // Unfolded so, it folds again once the conversation closes; one I unfolded myself stays as I left it.
   let dms: HTMLDetailsElement | undefined;
   let unfoldedForIt = false;
-  const unfoldDms = createMemo(() => { const k = privates.openWith(); return k && privates.threads().some((t) => t.friend.publicKey === k) ? k : null; });
+  const unfoldDms = createMemo(() => { const k = privates.conversation(); return k && privates.threads().some((t) => t.friend.publicKey === k) ? k : null; });
   createEffect(unfoldDms, (k) => {
     if (!dms?.isConnected) return;
     if (k && !dms.open) { dms.open = true; unfoldedForIt = true; }
@@ -488,13 +464,18 @@ function Workspace(props: WorkspaceProps) {
     let last = untrack(() => privates.threads().find((t) => t.friend.publicKey === key)!.friend);
     return () => (last = present(key) ?? privates.threads().find((t) => t.friend.publicKey === key)?.friend ?? last);
   };
-  /** The private conversation on screen: the friend as presence has them now, else as I last saw them. */
-  const privateFriend = createMemo(() => {
-    const key = privates.openWith();
+  /** The private conversation that is open, behind my own page too: the friend as presence has them now, else as I last saw them. */
+  const openFriend = createMemo(() => {
+    const key = privates.conversation();
     if (!key) return null;
     const friend = present(key) ?? privates.threads().find((t) => t.friend.publicKey === key)?.friend;
     return friend ? { key, friend: identityOf(friend), blocked: privates.blocked(key) } : null;
   });
+  /** The one on screen. */
+  const privateFriend = () => (ownPage() ? null : openFriend());
+  // My page over the conversation, so Back goes from it to that, and then to the room.
+  backCloses(privates.conversation, privates.close);
+  backCloses(ownPage, privates.closeOwn);
   // The files in the order shown, then the text, as a message with pictures reads: handed to the room together, which
   // sends them in that order. One that could not be read is dropped; its chip said so.
   /** Hands the composer's text and files to the room on screen; false when they stay in the composer. */
@@ -502,7 +483,7 @@ function Workspace(props: WorkspaceProps) {
     const room = current()?.room;
     const files = staged();
     if (!room || !files.every(settled)) return false;
-    const priv = privateFriend();
+    const priv = openFriend(); // whose draft and files these are
     if (priv) {
       // Files first, then the text, as in a room; each goes to the friend alone. One a room would not take stays staged.
       const kept = files.filter((x) => x.prepared && !privates.sendFile(priv.key, x.prepared));
@@ -551,7 +532,7 @@ function Workspace(props: WorkspaceProps) {
   // When the room on screen came on screen: texts from well before then start out folded away (ticket 38). The same for
   // a private conversation.
   const openedAt = createMemo(() => (current(), Date.now()));
-  const privateOpenedAt = createMemo(() => (privates.openWith(), Date.now()));
+  const privateOpenedAt = createMemo(() => (privates.conversation(), Date.now()));
   // The room on screen has nothing unread: it is read as it comes on screen, and what arrives while it is up is read as
   // it comes (`shown`, client/room.ts). What was unread stays in its log until it comes on screen the next time
   // (`readFrom`): `readIn` is the opening it was last read in.
@@ -675,10 +656,9 @@ function Workspace(props: WorkspaceProps) {
       setMenuOpen(false);
     };
     document.addEventListener('click', away, true);
-    // Escape and a phone's back button put it away, after whatever is open over it (a profile card): the browser's
+    // Escape and a phone's back button put it away, after whatever is open over it (a line's +3): the browser's
     // close watcher does both in that order; without one, Escape alone.
-    const Watcher = (window as unknown as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy: () => void } }).CloseWatcher;
-    const watcher = Watcher ? new Watcher() : null;
+    const watcher = CloseWatcher ? new CloseWatcher() : null;
     if (watcher) watcher.onclose = () => setMenuOpen(false);
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector(':popover-open:not(aside.side), dialog[open]')) setMenuOpen(false); };
     if (!watcher) document.addEventListener('keydown', onKey);
@@ -689,8 +669,6 @@ function Workspace(props: WorkspaceProps) {
       for (const el of behind) el.inert = false;
       // The new room's name, typed in as it closes, is gone from the page by now, and the focus with it.
       if (menu.contains(document.activeElement) || document.activeElement === document.body) menuButton?.focus({ preventScroll: true });
-      // My card, open from my face in the menu, goes with it: a swipe is no tap, which would have put it away first.
-      setProfile((p) => (p && menu.contains(p.anchor) ? null : p));
       if (!menu.matches(':popover-open')) return; // the layout itself went (a turned phone): hidden with it
       if (still) { menu.hidePopover(); return; }
       const out = menu.animate([{ transform: 'none' }, { transform: 'translateY(-100%)' }], { duration: MENU_OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
@@ -755,7 +733,7 @@ function Workspace(props: WorkspaceProps) {
     // Apart from the call's views, which change with every stats tick and with the presence they follow (call.ts)
     const lost = createMemo(() => l.call.views().filter((v) => v.serverLost && !participants().others.some((p) => p.publicKey === v.publicKey)), { equals: sameItems });
     // Who is in the call but me, by key: the call's rows are keyed by friend, as a row made anew on each presence
-    // frame would lose focus, its tooltip, its open slider and the card it holds open.
+    // frame would lose focus, its tooltip and its open slider.
     const faceKeys = createMemo<string[]>(() => participants().others.map((p) => p.publicKey), { equals: sameItems });
     return { participants, people, lost, faceKeys };
   };
@@ -779,14 +757,14 @@ function Workspace(props: WorkspaceProps) {
   const lostRows = (lost: CallOf['lost']) => (
     <For each={lost()}>{(v) => <li class="lost"><span class="avatar">{displayName(v.name, contactOf(v.publicKey))[0]}</span><span class="pname">{displayName(v.name, contactOf(v.publicKey))} <em>connection to server lost</em></span></li>}</For>
   );
-  /** Everybody of a line of faces by name, behind its +3; their cards hang from that button, as the list is gone by then. */
-  const nameList = (label: string, people: () => Person[], keys: () => string[], anchor: () => HTMLElement, close: () => void, room?: Link, lost?: CallOf['lost']) => (
+  /** Everybody of a line of faces by name, behind its +3. */
+  const nameList = (label: string, people: () => Person[], keys: () => string[], close: () => void, room?: Link, lost?: CallOf['lost']) => (
     <ul class={['plist', { ringed: !!room }]} aria-label={label}>
       <For each={keys()}>{(key) => {
         let last = untrack(() => people().find((p) => p.publicKey === key)!);
         const p = () => (last = people().find((q) => q.publicKey === key) ?? last);
         const label = labelFor(p);
-        return <PersonRow isMe={key === me} label={label()} onProfile={() => openProfile(p(), anchor(), room?.saved.id)} unread={privates.unread(key)} onUnread={() => { close(); openPrivate(p()); }} />;
+        return <PersonRow isMe={key === me} label={label()} unread={privates.unread(key)} onOpen={() => { close(); openPerson(p()); }} />;
       }}</For>
       {lost && lostRows(lost)}
     </ul>
@@ -809,9 +787,9 @@ function Workspace(props: WorkspaceProps) {
         const p = () => (last = online().find((q) => q.publicKey === key) ?? last);
         const label = labelFor(p);
         return <Face who={key} label={label()} isMe={key === me} arrive={key !== me && untrack(() => justCame(key))} pending={key === me && !meLive()}
-          unread={privates.unread(key)} onProfile={(el) => openProfile(p(), el)} onUnread={() => openPrivate(p())} />;
+          unread={privates.unread(key)} onOpen={() => openPerson(p())} />;
       }}
-      rows={(anchor, close) => nameList('Everybody online', online, onlineKeys, anchor, close)} />
+      rows={(close) => nameList('Everybody online', online, onlineKeys, close)} />
   );
   /**
    * The same on the desktop, each in a row of their own, by name. Out of PostHog's recordings and autocapture, as the line
@@ -825,7 +803,7 @@ function Workspace(props: WorkspaceProps) {
           const p = () => (last = online().find((q) => q.publicKey === key) ?? last);
           const label = labelFor(p);
           return <PersonRow isMe={key === me} label={label()} arrive={key !== me && untrack(() => justCame(key))} pending={key === me && !meLive()}
-            unread={privates.unread(key)} onProfile={(row) => openProfile(p(), row)} onUnread={() => openPrivate(p())} />;
+            unread={privates.unread(key)} onOpen={() => openPerson(p())} />;
         }}</For>
       </ul>
       <Show when={onlineKeys().length === 0}>{asleep()}</Show>
@@ -850,9 +828,9 @@ function Workspace(props: WorkspaceProps) {
           };
           return <Face who={key} label={label()} isMe={key === me} inCall lost={!!lostOf(key)} state={state()} conn={view()?.conn}
             speaking={key === me ? l.call.speakingSelf() : view()?.speaking ?? false} unread={privates.unread(key)}
-            onProfile={(el) => { const now = find(); if (now) openProfile(now, el, l.saved.id); }} onUnread={() => openPrivate(p())} />;
+            onOpen={() => openPerson(p())} />;
         }}
-        rows={(anchor, close) => nameList(`In the call in ${l.saved.name}`, people, () => people().map((p) => p.publicKey), anchor, close, l, lost)} />
+        rows={(close) => nameList(`In the call in ${l.saved.name}`, people, () => people().map((p) => p.publicKey), close, l, lost)} />
     );
   };
   /** The call I am in, everyone by name with their connection and volume: in the desktop's top room, and in the box under the phone's call row. */
@@ -861,13 +839,13 @@ function Workspace(props: WorkspaceProps) {
     const inThis = () => l.call.inCall();
     return (
       <ul aria-label={`In the call in ${l.saved.name}`} class={['plist', { callbox: !!participants().self || participants().others.length > 0 || lost().length > 0 }]}>
-        <Show when={participants().self}>{(s) => { const label = labelFor(s); return <ParticipantRow p={s()} vt={vt?.(me)} isMe label={label()} onProfile={(el) => openProfile(s(), el, l.saved.id)} speaking={l.call.speakingSelf()} />; }}</Show>
-        {/* Keyed by friend: a row made anew on each presence frame would lose its open slider, and the card it holds open */}
+        <Show when={participants().self}>{(s) => { const label = labelFor(s); return <ParticipantRow p={s()} vt={vt?.(me)} isMe label={label()} onOpen={() => openPerson(s())} speaking={l.call.speakingSelf()} />; }}</Show>
+        {/* Keyed by friend: a row made anew on each presence frame would lose its open slider */}
         <For each={faceKeys()}>{(key) => {
           let last = untrack(() => participants().others.find((p) => p.publicKey === key)!);
           const p = () => (last = participants().others.find((q) => q.publicKey === key) ?? last);
           const label = labelFor(p);
-          return <ParticipantRow p={p()} vt={vt?.(key)} isMe={false} label={label()} onProfile={(el) => openProfile(p(), el, l.saved.id)} unread={privates.unread(key)} onUnread={() => openPrivate(p())} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
+          return <ParticipantRow p={p()} vt={vt?.(key)} isMe={false} label={label()} onOpen={() => openPerson(p())} unread={privates.unread(key)} view={inThis() ? viewOf(l, key) : undefined} speaking={viewOf(l, key)?.speaking ?? false} onVolume={inThis() ? (v) => l.call.setVolume(key, v) : undefined} />;
         }}</For>
         {lostRows(lost)}
         <Show when={!participants().self && participants().others.length === 0 && lost().length === 0}><li class="dim">nobody in the call</li></Show>
@@ -989,12 +967,12 @@ function Workspace(props: WorkspaceProps) {
            onDragOver={(e) => {
              if (!hasFiles(e)) return;
              e.preventDefault();
-             // Over a dialog, or a conversation with a friend I cannot write to now: the cursor says no.
-             if (!onTop(e.target) && !privateFriend()?.blocked) overPage();
+             // Over a dialog, my own page, or a conversation with a friend I cannot write to now: the cursor says no.
+             if (!onTop(e.target) && !ownPage() && !privateFriend()?.blocked) overPage();
              else { e.dataTransfer!.dropEffect = 'none'; clearTimeout(lapse); setDragging(false); }
            }}
            onDragLeave={(e) => { if (hasFiles(e) && --depth <= 0) endDrag(); }}
-           onDrop={(e) => { endDrag(); if (!hasFiles(e)) return; e.preventDefault(); if ((privateFriend() ? !privateFriend()!.blocked : writable()) && !onTop(e.target)) for (const f of e.dataTransfer?.files ?? []) stageFile(f); }}>
+           onDrop={(e) => { endDrag(); if (!hasFiles(e)) return; e.preventDefault(); if (takesFiles() && !onTop(e.target)) for (const f of e.dataTransfer?.files ?? []) stageFile(f); }}>
         {/* The phone layout (client/layout.ts): at the top left, the way to the menu, with what waits
             there on it; who is online between it and ⚙; under them the room on screen in one row, with its call. They wear
             the page's look, which is that room's. While I am in another room's call, or read a private conversation in one, the
@@ -1022,7 +1000,7 @@ function Workspace(props: WorkspaceProps) {
             const count = () => privates.unread(key);
             const what = () => count() === 1 ? 'Private message' : 'Private messages';
             return (
-              <button title={label().title} aria-label={`${count()} ${what().toLowerCase()} from ${label().shown}${label().known ? '' : ', new key'}`} onClick={() => openPrivate(friend())}>
+              <button title={label().title} aria-label={`${count()} ${what().toLowerCase()} from ${label().shown}${label().known ? '' : ', new key'}`} onClick={() => openPerson(friend())}>
                 <span class={['avatar', { pic: !!label().picture }]}>{label().picture ?? label().shown[0]}</span>
                 <span class="sender">
                   <span><strong>{label().shown}</strong><Show when={!label().known}><span class="new">new</span></Show></span>
@@ -1137,8 +1115,8 @@ function Workspace(props: WorkspaceProps) {
                       const friend = threadFriend(key);
                       const label = labelFor(friend);
                       return (
-                      <li class={{ offline: !present(key), on: privates.openWith() === key }} onClick={() => openPrivate(friend())}>
-                        <Avatar initial={label().shown[0]!} picture={label().picture} title={`Chat with ${label().shown}`} onOpen={() => openPrivate(friend())} />
+                      <li class={{ offline: !present(key), on: privates.openWith() === key }} onClick={() => openPerson(friend())}>
+                        <Avatar initial={label().shown[0]!} picture={label().picture} title={`Chat with ${label().shown}`} onOpen={() => openPerson(friend())} />
                         <Show when={privates.unread(key) > 0}><b class="unread" title="New private messages">{privates.unread(key)}</b></Show>
                         <span class="pname" title={label().title}><span class="tname">{label().shown}</span>
                           <Show when={!label().known}><b class="new">new</b></Show>
@@ -1178,9 +1156,8 @@ function Workspace(props: WorkspaceProps) {
             <ReportDialog collect={() => collectReport({ status: () => cur().room.status().kind, people: everyone, me: () => me, call: (active() ?? cur()).call.diagnostics })} />
             <VersionDialog />
           </div>
-          {/* A card opened from a room wears that room's look, where it is not the page's (styles.css, `.look`) */}
+          {/* A room's themes card wears that room's look, where it is not the page's (styles.css, `.look`) */}
           <div class="look" data-theme={lookOf(themesAt()?.roomId)} data-apart={lookOf(themesAt()?.roomId) ? '' : undefined}><ThemesCard open={themesAt()} onClose={() => setThemesAt(null)} /></div>
-          <div class="look" data-theme={lookOf(profile()?.roomId)} data-apart={lookOf(profile()?.roomId) ? '' : undefined}><ProfileCard open={profile()} people={withMe()} me={me} label={labelOf} onClose={() => setProfile(null)} onRenameSelf={renameSelf} onPictureSelf={pictureSelf} onMessage={(p) => { setProfile(null); openPrivate(p); }} /></div>
           {/* The state of the room on screen; with a private conversation on screen, of the room that carries it, as its
               composer goes by: a room down behind it is not the conversation's */}
           <Banner status={bannerStatus((() => { const k = privates.openWith(); return (k ? privates.via(k) : null) ?? cur().room; })())} onTakeOver={() => { for (const l of links()) l.room.takeOver(); privates.takeOver(); }} />
@@ -1219,19 +1196,20 @@ function Workspace(props: WorkspaceProps) {
             </section>
           )}</Show>
           {/* On a desktop, over another room's chat while I am in a call: back to the call's room. It is the page's, not that chat's, and
-              wears its look. A conversation has its own way back. */}
-          <Show when={!topMenu() && !privateFriend() && callAway()}>{(a) => (
+              wears its look. A conversation has its own way back, as my page has. */}
+          <Show when={!topMenu() && !privateFriend() && !ownPage() && callAway()}>{(a) => (
             <button class="chat-back" title={`Back to ${a().saved.name}`} aria-label={`Back to ${a().saved.name}`}
               onClick={(e) => { showChat(a()); if (e.detail === 0) roomList?.querySelector<HTMLElement>('.room.top .actions button')?.focus(); }}><Icon name="arrow-left" /></button>
           )}</Show>
-          {/* Kept while a conversation is on screen, hidden: back from it, the reader is where they were in the room */}
-          <ChatLog me={me} now={roomNow} lines={cur().room.lines()} openedAt={openedAt()} readFrom={cur().room.readFrom()} jumpToken={jumpToken()} label={labelOf} hidden={!!privateFriend()} look={chatLook()}
+          {/* Kept while a conversation or my own page is on screen, hidden: back from it, the reader is where they were in the room.
+              So is a conversation while my own page is over it. */}
+          <ChatLog me={me} now={roomNow} lines={cur().room.lines()} openedAt={openedAt()} readFrom={cur().room.readFrom()} jumpToken={jumpToken()} label={labelOf} hidden={!!privateFriend() || ownPage()} look={chatLook()}
                    party={active() === cur() ? cur().party : undefined}
                    holder={(from) => (from.publicKey === me ? null : labelOf(from).shown)}
                    attachment={(hash) => cur().room.attachment(hash)} onPull={(hash) => cur().room.pull(hash)} onCancel={(hash) => cur().room.cancelPull(hash)}
                    reactions={(line) => cur().room.reactions(line)} onReact={(line, emoji) => cur().room.react(line, emoji)} />
-          <Show when={privateFriend()}>{(pf) => (
-            <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private
+          <Show when={openFriend()}>{(pf) => (
+            <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private hidden={ownPage()}
                      empty={`Only ${labelOf(pf().friend).shown} gets what you write here.`}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
                      reactions={(line) => privates.reactions(pf().key, line)} onReact={(line, emoji) => privates.react(pf().key, line, emoji)}
@@ -1247,11 +1225,17 @@ function Workspace(props: WorkspaceProps) {
                                           });
                                         }} />} />
           )}</Show>
+          <Show when={ownPage()}>
+            <div class="chat private own ph-no-capture">
+              <ProfileHead person={myself()} me={me} label={labelOf} back={openFriend() ? labelOf(openFriend()!.friend).shown : cur().saved.name} onBack={() => privates.closeOwn()} onRenameSelf={renameSelf} onPictureSelf={pictureSelf} />
+            </div>
+          </Show>
         </div>
-        {/* In a private conversation it goes by the room that would carry the text, not the one on screen */}
-        <Composer connected={privateFriend() ? privates.connected(privateFriend()!.key) : connected()} writable={privateFriend() ? true : writable()} roomName={cur().saved.name} onSend={send} look={privateFriend() ? undefined : chatLook()}
-                  privateTo={privateFriend() ? { key: privateFriend()!.key, name: labelOf(privateFriend()!.friend).shown, blocked: privateFriend()!.blocked } : null}
-                  staged={staged()} onStage={stageFile} onVideos={stageVideos} onUnstage={unstageFile}>
+        {/* In a private conversation it goes by the room that would carry the text, not the one on screen. Under my own page it
+            is the one's behind it: what I was writing there waits for me to come back. */}
+        <Composer connected={openFriend() ? privates.connected(openFriend()!.key) : connected()} writable={openFriend() ? true : writable()} roomName={cur().saved.name} onSend={send} look={openFriend() ? undefined : chatLook()}
+                  privateTo={openFriend() ? { key: openFriend()!.key, name: labelOf(openFriend()!.friend).shown, blocked: openFriend()!.blocked } : null}
+                  bare={ownPage()} staged={staged()} onStage={stageFile} onVideos={stageVideos} onUnstage={unstageFile}>
           {/* Anchored to the composer's top edge, whatever its height on this device (ticket 32) */}
           <Show when={consent() === null || askingConsent()}><TelemetryNotice onAnswer={(c) => { setConsent(c); setAskingConsent(false); }} /></Show>
         </Composer>
@@ -1278,18 +1262,15 @@ const SWIPE_UP_PX = 48;
 const QUIET_CONNECT_MS = 2500;
 /**
  * A person by name in a list: under Online, or behind a line's +3. `unread`: private texts from this friend I have not read
- * (ADR 0007); a click on their count is our conversation (`onUnread`). `arrive`: they just came online. `pending`: me, until
+ * (ADR 0007). A click on who it is opens our conversation, on mine my own page. `arrive`: they just came online. `pending`: me, until
  * the server has me.
  */
-function PersonRow(props: { isMe: boolean; label: Label; arrive?: boolean; pending?: boolean; onProfile: (row: HTMLElement) => void; unread?: number; onUnread: () => void }) {
-  let row: HTMLLIElement | undefined;
-  // Who it is (picture, unread count, name) opens the profile card (a friend's has the way to our conversation), but for
-  // the count, which goes straight to the conversation it counts. One handler for both, as in a call’s row (`ParticipantRow`).
+function PersonRow(props: { isMe: boolean; label: Label; arrive?: boolean; pending?: boolean; unread?: number; onOpen: () => void }) {
   return (
-    <li class={['ph-no-autocapture', { arrive: !!props.arrive, pending: !!props.pending }]} ref={row} data-me={props.isMe ? '' : undefined}>
+    <li class={['ph-no-autocapture', { arrive: !!props.arrive, pending: !!props.pending }]} data-me={props.isMe ? '' : undefined}>
       {/* The second click of a double click does nothing, as on a face: on a room's name, the first can bring these rows under the pointer */}
-      <span class="who" onClick={(e) => { if (e.detail > 1) return; if ((e.target as Element).closest('.unread')) props.onUnread(); else props.onProfile(row!); }} title={props.pending ? 'Connecting…' : props.label.known ? props.label.title : `${props.label.title}, new key`}>
-        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} />
+      <span class="who" onClick={(e) => { if (e.detail < 2) props.onOpen(); }} title={props.pending ? 'Connecting…' : props.label.known ? props.label.title : `${props.label.title}, new key`}>
+        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} title={props.isMe ? 'Your profile' : `Chat with ${props.label.shown}`} />
         <Show when={props.unread}><b class="unread" title="New private messages">{props.unread}</b></Show>
         <span class="pname"><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>

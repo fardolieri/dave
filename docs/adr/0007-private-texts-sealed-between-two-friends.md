@@ -23,7 +23,7 @@ same two rooms have one conversation, whichever room carried each text. A friend
 in: their avatar opens the conversation, and the row carries its unread count; a friend I have a conversation with who
 is online in none of my rooms is listed after everyone online, dimmed. It shows in the main section in place of a
 room's chat, a centred column, with the friend's profile as its head (name, nickname, fingerprint, known since, where
-they are now); that head is the friend's profile card now. A text goes through a room the two share, the one on
+they are now). A text goes through a room the two share, the one on
 screen if the friend is in it.
 
 Files go too (ADR 0006): a file's announcement is sealed for the one friend under its own domain, `dave private file
@@ -46,7 +46,8 @@ file, and a pull of one asks the friend alone, never others in the room.
 
 - Only the two friends can read a private text: not the server, not anyone else with the invite link. The server learns
   that one was sent, by whom, to whom, when, and its size rounded up to 256 bytes.
-- A friend whose app is from before this change has no private text key: the profile card says their app is out of date.
+- A friend whose app is from before this change has no private text key: the head of the conversation says their app is out
+  of date.
 - Private texts are live, like texts: a friend not in the room cannot get one, and the Room refuses it ("that friend is not
   here"). One written while the socket is away waits, shown as not sent yet, until the Room lets this browser in again
   and lists the friend. A friend the Room still does not list a minute after the first presence that left them out is

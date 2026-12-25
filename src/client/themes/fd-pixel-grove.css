@@ -41,7 +41,7 @@ a:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][da
 
 /* shape: square, every box of it */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 0; }
-:is(.panel, .msg-acts, .share, .warn, .banner, .chat-new, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], .unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
+:is(.panel, .msg-acts, .share, .warn, .banner, .chat-new, dialog.report, dialog.about, .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], .unread, .new):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
 :is(.room, .side-foot button.link, .themes .theme-choice, .who, .plist li, .plist em, .staged > li):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
 .avatar:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; color: var(--pg-pool); }
 button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; }
@@ -57,7 +57,7 @@ button.avatar.own .own-edit:is([data-theme="fd-pixel-grove"][data-theme], [data-
 /* Light catches the top and left of a key. On a press the deep edge goes to the top,
    all inside the same outline so neither the key nor its lettering moves. */
 :is(.actions > button, .strip-row > button:not(.strip-who), button.room-leave, button.room-hear, button.room-unmute,
-    form > button, .panel button, .row > button:not(.link), button.profile-message, button.att-together, button.chat-new) {
+    form > button, .panel button, .row > button:not(.link), button.att-together, button.chat-new) {
   --pg-light: rgb(145 239 191 / .32);
   --pg-shade: rgb(0 10 8 / .62);
   translate: none;
@@ -93,7 +93,7 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 .share-live:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-color: var(--pg-pool); box-shadow: 0 0 0 1px var(--pg-pool); }
 .share-head:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgba(0,0,0,.3); }
 .share-bar:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { background: rgba(0,0,0,.4); }
-:is(.panel, .profile[popover], .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], dialog.report, dialog.about):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { box-shadow: var(--pg-shadow); }
+:is(.panel, .emoji-picker[popover], .themes[popover], .room-menu[popover], .side-foot[popover], dialog.report, dialog.about):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { box-shadow: var(--pg-shadow); }
 :is(dialog.report, dialog.about):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *)::backdrop { background: rgba(3,9,8,.65); }
 .consent:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { --bubble: var(--panel2); --bubble-fg: var(--fg); --bubble-dim: var(--dim); --bubble-link: var(--pg-link); }
 .consent .bubble:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { border-radius: 0; box-shadow: var(--pg-shadow); }

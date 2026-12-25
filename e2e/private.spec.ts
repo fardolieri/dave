@@ -1,5 +1,5 @@
 import { crc32, deflateSync } from 'node:zlib';
-import { expect, newSecret, test, type Friend } from './fixtures';
+import { expect, newSecret, openMenu, test, type Friend } from './fixtures';
 
 /** A real PNG, `width` by `height`, all one colour, so the browser has something to decode. */
 function png(width: number, height: number): Buffer {
@@ -24,11 +24,10 @@ function png(width: number, height: number): Buffer {
 // browsers derive, entered under keys of their own. These pin what each friend sees, what reaches Carol's browser at all,
 // and what the server can tell.
 
-/** Opens the private conversation with a friend from their face in the sidebar: their card, then Message. */
+/** Opens the private conversation with a friend from their face in the sidebar. */
 async function openFromOnline(f: Friend, name: string): Promise<void> {
   await f.settledOnline(name);
   await f.face(name).locator('button.avatar').click();
-  await f.page.locator('.profile .profile-message').click();
   await expect(f.page.locator('.private-head')).toContainText(name);
 }
 
@@ -263,34 +262,86 @@ test('a picture sent privately reaches only its friend, inline, and nobody else 
   expect(carol.wire.log.filter((f) => f.dir === 'down' && /^\{"t":"(private|file|link)"/.test(f.frame))).toEqual([]);
 });
 
-test('a friend\'s face opens their card beside the sidebar, the next face another card, and Message their conversation', async ({ crowd }) => {
+test('a click on a friend opens our conversation, headed by who they are, from Online and from a call', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   await crowd.open('Bob');
   const carol = await crowd.open('Carol');
   await alice.settledOnline('Carol', 'Bob', 'Alice');
-  const card = alice.page.locator('.profile');
+  const head = alice.page.locator('.private-head');
   const face = (name: string) => alice.onlineRow(name).locator('button.avatar');
+  await expect(alice.onlineRow('Bob').locator('.new')).toBeVisible();
   await face('Bob').click();
-  await expect(card.locator('.profile-name strong')).toHaveText('Bob');
-  // In the chat area, clear of the sidebar, so the next face is still there to click.
-  const side = (await alice.page.locator('aside.side').boundingBox())!;
-  expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(side.x + side.width);
-  await face('Carol').click();
-  await expect(card.locator('.profile-name strong')).toHaveText('Carol');
-  // Her face again puts her card away; once more brings it back.
-  await face('Carol').click();
-  await expect(card).toBeHidden();
-  await face('Carol').click();
-  await expect(card.locator('.profile-name strong')).toHaveText('Carol');
-  // She joins the call: she moves into the room, and the card that hung from her face goes. It opens there too.
+  await expect(head.locator('.profile-name strong')).toHaveText('Bob');
+  await expect(alice.composer).toHaveAttribute('placeholder', 'Message Bob');
+  await expect(alice.onlineRow('Bob').locator('.new'), 'their key is acknowledged').toHaveCount(0);
+  // What only this browser says of them is to change there.
+  await expect(head.locator('.profile-facts')).toContainText('Fingerprint');
+  await head.getByRole('button', { name: 'Give a nickname' }).click();
+  await head.locator('.profile-edit input').fill('Bobby');
+  await head.locator('.profile-edit button.on').click();
+  await expect(alice.onlineRow('Bobby')).toHaveCount(1);
+  // The next friend, by name; Bob's, only looked at, leaves the list.
+  await alice.onlineRow('Carol').locator('.nm').click();
+  await expect(head.locator('.profile-name strong')).toHaveText('Carol');
+  await expect(alice.page.locator('aside.side details.dms li')).toHaveText(['CCarol']);
+  // She joins the call: she moves into the room, and the conversation stays. Her row there opens it too.
   await carol.join();
   await expect(face('Carol')).toHaveCount(0);
-  await expect(card).toBeHidden();
+  await expect(head.locator('.profile-name strong')).toHaveText('Carol');
+  await head.locator('.chat-back').click();
+  await expect(head).toHaveCount(0);
   await alice.selectedRoom.locator('li.prow .nm', { hasText: 'Carol' }).click();
-  await expect(card.locator('.profile-name strong')).toHaveText('Carol');
-  await card.locator('.profile-message').click();
-  await expect(card).toBeHidden();
-  await expect(alice.page.locator('.private-head')).toContainText('Carol');
+  await expect(head.locator('.profile-name strong')).toHaveText('Carol');
+});
+
+test('a click on myself opens a page of my own, with my name and picture to change and no chat, and the room is as I left it', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  const { page } = alice;
+  const own = page.locator('.chat.own');
+  await alice.settledOnline('Bob');
+  await alice.composer.fill('half a thought');
+  await alice.me.locator('.nm').click();
+  await expect(own.locator('.profile-name strong')).toHaveText('Alice (you)');
+  await expect(own.locator('.profile-facts')).toContainText('Fingerprint');
+  await expect(own.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
+  // Nobody to write to: no log, no message box, no conversation in the list.
+  await expect(page.locator('.chat-log')).toBeHidden();
+  await expect(alice.composer).toBeHidden();
+  await expect(alice.sendButton).toBeHidden();
+  await expect(page.locator('aside.side details.dms')).toHaveCount(0);
+  // Nor anywhere for a file to go.
+  const dropped = await page.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'x.txt')); return d; });
+  for (const kind of ['dragenter', 'dragover']) await own.dispatchEvent(kind, { dataTransfer: dropped });
+  await expect(page.locator('.drop-hint')).toHaveCount(0);
+  await own.dispatchEvent('drop', { dataTransfer: dropped });
+  await expect(alice.staged).toHaveCount(0);
+  // The mascot, who sits on the message box, still comes when asked.
+  await openMenu(page);
+  await page.locator('#side-menu').getByRole('button', { name: /help(ing)? find bugs/i }).click();
+  await expect(page.locator('.consent .bubble')).toBeInViewport({ ratio: 1 });
+  await openMenu(page);
+  await page.locator('#side-menu').getByRole('button', { name: /help(ing)? find bugs/i }).click();
+  await expect(page.locator('.consent')).toHaveCount(0);
+  // What the room gets meanwhile is not read behind it.
+  await bob.say('anyone?');
+  await expect(alice.selectedRoom.locator('.unread')).toHaveText('1');
+  await own.getByRole('button', { name: `Back to ${crowd.room.name}` }).click();
+  await expect(own).toHaveCount(0);
+  await expect(alice.selectedRoom.locator('.unread')).toHaveCount(0);
+  await expect.poll(() => alice.chatTexts()).toEqual(['anyone?']);
+  await expect(alice.composer).toHaveValue('half a thought');
+  // From a call, and on to a friend and back to me.
+  await alice.join();
+  await alice.row('Alice').locator('button.avatar').click();
+  await expect(own).toBeVisible();
+  await alice.onlineRow('Bob').locator('button.avatar').click();
+  await expect(own).toHaveCount(0);
+  await expect(page.locator('.private-head')).toContainText('Bob');
+  await expect(alice.composer, 'a conversation starts empty').toHaveValue('');
+  await alice.row('Alice').locator('.nm').click();
+  await expect(own.locator('.profile-name strong')).toHaveText('Alice (you)');
+  await expect(page.locator('.private-head')).toHaveCount(1);
 });
 
 test('unread senders open in one click from the chat, on a phone and a wide screen', async ({ crowd }) => {
@@ -330,7 +381,7 @@ test('unread senders open in one click from the chat, on a phone and a wide scre
   await expect(bob.composer).toHaveValue('room draft');
 });
 
-test('a friend\'s count of unread private texts opens our conversation, not their card, under Online and in a call', async ({ crowd }) => {
+test('a friend\'s count of unread private texts opens our conversation, under Online and in a call', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');
   await openFromOnline(alice, 'Bob');
@@ -350,7 +401,6 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   await expect(listed).toHaveText('1');
   await listed.click();
   await expect(bob.page.locator('.private-head')).toContainText('Alice');
-  await expect(bob.page.locator('.profile')).toBeHidden();
   if (hooks) expect(await cues(), 'the click on the count unlocked the cues').not.toBeNull();
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }]);
   await expect.poll(() => threads(bob)).toEqual([]);
@@ -365,7 +415,6 @@ test('a friend\'s count of unread private texts opens our conversation, not thei
   await expect(inCall).toHaveText('1');
   await inCall.click();
   await expect(bob.page.locator('.private-head')).toContainText('Alice');
-  await expect(bob.page.locator('.profile')).toBeHidden();
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'one' }, { from: 'Alice', text: 'two' }]);
 });
 

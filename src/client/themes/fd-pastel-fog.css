@@ -30,7 +30,7 @@ a:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data
 
 /* shape: soft round panels, rounder buttons, faces as rounded squares like an app icon */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 10px; }
-:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 16px; }
+:is(.panel, .msg-acts, .share, .warn, dialog.report, dialog.about, .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 16px; }
 .avatar:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 30%; background: var(--panel2); color: var(--pf-mint); }
 .share.share-fs:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-radius: 0; }
 
@@ -55,7 +55,7 @@ button.unblock:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-past
 .share-live:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { border-color: var(--pf-mint); box-shadow: 0 0 0 1px var(--pf-mint); }
 .share-head:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { background: rgba(0,0,0,.25); }
 .share-bar:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { background: rgba(0,0,0,.35); }
-:is(.panel, .profile[popover], .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { box-shadow: var(--pf-shadow-lg); }
+:is(.panel, .emoji-picker[popover], .room-menu[popover], .side-foot[popover]):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { box-shadow: var(--pf-shadow-lg); }
 :is(dialog.report, dialog.about):is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *)::backdrop { background: rgba(14,18,18,.6); }
 .consent:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { --bubble: var(--panel2); --bubble-fg: var(--fg); --bubble-dim: var(--dim); --bubble-link: var(--pf-sky); }
 .consent .bubble:is([data-theme="fd-pastel-fog"][data-theme], [data-theme="fd-pastel-fog"][data-theme] *) { box-shadow: var(--pf-shadow-lg); }

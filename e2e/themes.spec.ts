@@ -298,12 +298,10 @@ test('Pastel fog gives each room\'s name a colour of its own, which stays with i
   await expect(page.locator('.rooms.moved')).toHaveCount(0);
   expect(await colours(), 'under the pointer too').toEqual(before);
 });
-test('the ⚙ menu is in the page\'s look and has the settings of the room I read, but none while my call is in another; a card opened from a room\'s call wears that room\'s look', async ({ crowd }) => {
+test('the ⚙ menu is in the page\'s look and has the settings of the room I read, but none while my call is in another', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
-  const bob = await crowd.open('Bob', { rooms: [other] });
   const page = alice.page;
-  const box = (name: string) => page.locator('aside.side section.room', { has: page.locator('.room-title', { hasText: name }) });
   const look = 'fd-riso'; // light: its paper is nothing like the default look's dark panel
   const defaultPanel = 'rgb(26, 29, 36)'; // --panel of the default look (styles.css)
   await pickTheme(page, look); // for Room, whose call she is in: the page's look
@@ -327,15 +325,6 @@ test('the ⚙ menu is in the page\'s look and has the settings of the room I rea
   await expect(page.locator('.themes:popover-open')).not.toHaveCSS('background-color', defaultPanel);
   await page.keyboard.press('Escape');
   await expect(page.locator('.themes')).toBeHidden();
-  // A profile card from a room's call wears that room's look, one from Online the page's.
-  await bob.join();
-  await box('Other').locator('.callers button.avatar').click();
-  await expect(page.locator('.profile:popover-open')).toHaveCSS('background-color', defaultPanel);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.profile')).toBeHidden();
-  await bob.leave();
-  await page.locator('aside.side .online li button.avatar').click();
-  await expect(page.locator('.profile:popover-open')).not.toHaveCSS('background-color', defaultPanel);
 });
 test('a stored theme whose file a later deploy dropped reads as the default look, and a theme picked then is kept', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { connect: false });

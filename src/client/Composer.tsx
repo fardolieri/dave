@@ -72,10 +72,12 @@ export function Composer(props: {
   onVideos: (videos: string[]) => void;
   /** The look it wears when not the page's: the room it writes to has another (client/theme.ts). */
   look?: string;
+  /** Nobody to write to on screen (my own page): the draft and files wait unseen, and only `children` show. */
+  bare?: boolean;
 }) {
   // A room's draft waits while a conversation is on screen (a look at a friend's profile, say) and comes back after. A
-  // draft written in a conversation is its own, and goes when it leaves the screen (back to a room, another friend): the
-  // next Enter would send it to more people than it was for.
+  // draft written in a conversation is its own, and goes when it closes (back to a room, another friend): the next Enter
+  // would send it to more people than it was for.
   const privateKey = createMemo(() => props.privateTo?.key);
   const [roomDraft, setRoomDraft] = createSignal('');
   const [privateDraft, setPrivateDraft] = createSignal(() => { privateKey(); return ''; });
@@ -101,7 +103,7 @@ export function Composer(props: {
   // keyboard. A phone's would cover the chat, and it has the Send button.
   createEffect(() => props.staged.length, (n, prev) => { if (n > (prev ?? 0) && matchMedia('(pointer: fine)').matches) input?.focus(); });
   // A private conversation coming on screen takes the focus, where there is a keyboard.
-  createEffect(privateKey, (key, prev) => { if (key && key !== prev && matchMedia('(pointer: fine)').matches) input?.focus(); });
+  createEffect(() => (props.bare ? undefined : privateKey()), (key, prev) => { if (key && key !== prev && matchMedia('(pointer: fine)').matches) input?.focus(); });
   /** Why Send cannot send right now while writing privately, or null. */
   const privateHeld = () => (props.privateTo?.blocked ? `Can't write to ${props.privateTo.name} now: ${props.privateTo.blocked}` : null);
   // The YouTube cards above the text follow its links, however they came: a paste, a phone keyboard's clipboard (which
@@ -135,7 +137,7 @@ export function Composer(props: {
   // over it, its box measured to the field's text box, scrolled with it: whatever look the theme gives the field, its
   // characters fall where the field's are.
   const fit = () => {
-    if (!input || !mirror || !form) return;
+    if (!input || !mirror || !form || !input.clientWidth) return; // not on screen: measured as it comes
     const cs = getComputedStyle(input);
     const borders = px(cs.borderTopWidth) + px(cs.borderBottomWidth);
     const outside = cs.boxSizing === 'border-box' ? borders : -px(cs.paddingTop) - px(cs.paddingBottom);
@@ -277,7 +279,7 @@ export function Composer(props: {
   };
   // Private, out of PostHog, recordings too (`ph-no-capture`): its placeholder and Send's title name the friend.
   return (
-    <form ref={form} class={['chat-input', { 'private ph-no-capture': !!props.privateTo }]} data-theme={props.look} onSubmit={submit}>
+    <form ref={form} class={['chat-input', { 'private ph-no-capture': !!props.privateTo, bare: !!props.bare }]} data-theme={props.look} onSubmit={submit}>
       <Show when={props.staged.length}>
         <ul class="staged" aria-label="To send">
           {/* Keyed by id: a file made ready is a new entry for the same file, and keeps its row and thumbnail; one replaced by

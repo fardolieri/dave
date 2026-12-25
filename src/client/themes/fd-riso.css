@@ -70,7 +70,7 @@ button.link.on:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][dat
 /* the mic test fills its button while recording: the pink layer under the blue ink, so "Recording…" stays readable */
 .panel .mictest button.recording:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background-image: linear-gradient(var(--pink-soft), var(--pink-soft)); }
 button.room-name:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), button.avatar:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .emoji-tabs button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
-.emoji-grid button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .chat-input:where(:scope, :scope *) .emoji-open:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .profile button.edit:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
+.emoji-grid button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .chat-input:where(:scope, :scope *) .emoji-open:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 .private-head button.edit:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 .chat-older:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), :is(:is(.side-head, .side-top) .gear, :is(.scroll, .private-head) > .chat-back):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { box-shadow: none; }
 /* the phone's Leave printed as the big one, red over a blue slip */
@@ -126,7 +126,7 @@ button.room-leave:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][
 .update:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink); color: var(--ink); }
 .update button:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--ink); color: #fff; box-shadow: none; }
 .update button:hover:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--blue); }
-.profile[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), .emoji-picker[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
+.emoji-picker[popover]:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *),
 dialog.report:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *), dialog.about:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--panel2); border: 2px solid var(--blue); border-radius: 6px; box-shadow: 6px 6px 0 var(--pink); }
 /* a line's reaction bar as the popovers, its buttons as the rest */
 .msg-acts:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-radius: 6px; }

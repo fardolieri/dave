@@ -111,18 +111,13 @@ test('on a phone: the menu comes down from the top while the page steps back, an
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();
   await expect(title(page), 'none of them picked a room').toHaveText('Other');
-  // A swipe up, as the grip at its foot asks for. Bob's card, open from his face in the menu, on the line of the room whose
-  // call he is in, goes with it: a swipe is no tap, which would have put the card away first.
-  await bob.join();
+  // A swipe up, as the grip at its foot asks for.
   await openMenu(page);
-  await menu(page).locator('.callers').getByRole('button', { name: 'Bob', exact: true }).click();
-  await expect(page.locator('.profile')).toBeVisible();
   const sheet = (await menu(page).boundingBox())!;
   const touch = (y: number) => [{ identifier: 0, clientX: sheet.width / 2, clientY: y }];
   await menu(page).dispatchEvent('touchstart', { touches: touch(sheet.height - 10), changedTouches: touch(sheet.height - 10), targetTouches: touch(sheet.height - 10) });
   await menu(page).dispatchEvent('touchend', { touches: [], changedTouches: touch(sheet.height - 110), targetTouches: [] });
   await expect(menu(page)).toBeHidden();
-  await expect(page.locator('.profile')).toBeHidden();
 
   await openMenu(page);
   await menu(page).locator('button.room-name', { hasText: 'Room' }).click();
@@ -209,12 +204,7 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   await expect(arrow).toBeHidden();
   await box.locator('.invite').getByRole('button', { name: 'Done' }).click();
   await expect(box).toHaveCount(0);
-  // Bob's card from his face in the bar goes when the face does: he joins the call, and it would point at whoever is
-  // there now.
-  await page.locator('.topbar .online').getByRole('button', { name: 'Bob', exact: true }).click();
-  await expect(page.locator('.profile .profile-name strong')).toHaveText('Bob');
   await bob.join();
-  await expect(page.locator('.profile')).toBeHidden();
   await expect.poll(() => barFaces(page)).toEqual(['Alice (you)']);
   // Somebody in it: the arrow, beside a name that stayed where it was.
   await expect(arrow).toBeVisible();
@@ -400,7 +390,7 @@ const watchMoves = (page: Page) => page.evaluate(() => {
 const moved = (page: Page) => page.evaluate(() => [...(window as unknown as { e2eMoves?: Set<string> }).e2eMoves ?? []].sort());
 /** The view-transition name each friend's face has on the call's row, or their row in the box (`--vt`), by name. */
 const flightNames = (where: ReturnType<Page['locator']>, each: string) => where.locator(each).evaluateAll((els) => Object.fromEntries(els.map((e) => [
-  (e.querySelector('.avatar')?.getAttribute('title') ?? '').replace(/'s profile$/, '').split(/[.,]/)[0]!.trim(),
+  (e.querySelector('.avatar')?.getAttribute('title') ?? '').replace(/^Chat with /, '').split(/[.,]/)[0]!.trim(),
   getComputedStyle(e).getPropertyValue('--vt').trim(),
 ]).filter(([, vt]) => vt)));
 
@@ -693,18 +683,23 @@ test('on a phone: a face flies from Online into the call as its friend joins, or
   expect(await flights(page)).toEqual([]);
 });
 
-test('on a phone: a face in the bar has the way to a conversation, which has no room\'s row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
+test('on a phone: a face in the bar or the menu opens a conversation, mine my own page, with no room\'s row and nothing of a room behind ⚙', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   await crowd.open('Bob');
   const carol = await crowd.open('Carol');
   const { page } = alice;
   await carol.join(); // somebody in the call, for the box to show
-  // Bob's profile from his face in the bar, and from there our conversation.
+  // My own page first: my picture and name, and nowhere to write.
+  await page.locator('.topbar .online').getByRole('button', { name: 'Alice (you)', exact: true }).click();
+  await expect(page.locator('.chat.own .profile-name strong')).toHaveText('Alice (you)');
+  await expect(page.locator('.chat.own button.avatar.own')).toBeInViewport({ ratio: 1 });
+  await expect(alice.composer).toBeHidden();
+  await expect(page.locator('.callstrip')).toHaveCount(0);
+  await page.locator('.chat.own .chat-back').click();
+  await expect(alice.composer).toBeVisible();
   await page.locator('.callstrip .strip-who').click();
+  await expect(page.locator('.strip-box')).toBeVisible();
   await page.locator('.topbar .online').getByRole('button', { name: 'Bob', exact: true }).click();
-  await expect(page.locator('.profile')).toBeVisible();
-  await expect(page.locator('.strip-box'), 'the box stays under the card').toBeVisible();
-  await page.locator('.profile button.profile-message').click();
   await expect(page.locator('.chat.private')).toBeVisible();
   await expect(page.locator('.private-head')).toContainText('Bob');
   await expect.poll(() => barFaces(page), { message: 'the bar stays as it is' }).toEqual(['Alice (you)', 'Bob']);
@@ -717,18 +712,11 @@ test('on a phone: a face in the bar has the way to a conversation, which has no 
   await page.keyboard.press('Escape');
   await expect(page.locator('#side-menu')).toBeHidden();
 
-  // A card from a face in the menu lies over it; Escape puts the card away, and only the next one the menu.
+  // From a face in the menu too, which goes for it.
   await openMenu(page);
   await menu(page).locator('.callers').getByRole('button', { name: 'Carol', exact: true }).click();
-  const card = page.locator('.profile');
-  await expect(card).toBeVisible();
-  await expect(card).toContainText('Carol');
-  expect(await card.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.profile') === el; }), 'the card is over the menu').toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(card).toBeHidden();
-  await expect(menu(page)).toBeVisible();
-  await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();
+  await expect(page.locator('.private-head .profile-name strong')).toHaveText('Carol');
   // The room's row in the menu is the way back to it.
   await openMenu(page);
   await menu(page).locator('button.room-name', { hasText: 'Room' }).click();

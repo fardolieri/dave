@@ -199,9 +199,8 @@ function measureLine(line: HTMLElement): { fits: boolean; whoFloor: (tight: bool
 }
 
 /** `vt`: in the box under the phone's call row, the name its avatar shares with the friend's face on the row (stripmove.ts). */
-export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; label: Label; view?: PeerView; speaking: boolean; onVolume?: (v: number) => void; onProfile: (anchor: HTMLElement) => void; unread?: number; onUnread?: () => void }) {
+export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; label: Label; view?: PeerView; speaking: boolean; onVolume?: (v: number) => void; onOpen: () => void; unread?: number }) {
   const [sliderOpen, setSliderOpen] = createSignal(false);
-  let row: HTMLLIElement | undefined;
   const volume = () => props.view?.volume ?? 1;
   const percent = () => Math.round(volume() * 100);
   const [tight, setTight] = createSignal(false);
@@ -227,15 +226,14 @@ export function ParticipantRow(props: { p: Person; vt?: string; isMe: boolean; l
     return () => { resize.disconnect(); mutation.disconnect(); document.fonts.removeEventListener('loadingdone', check); };
   });
   return (
-    <li class="prow ph-no-autocapture" ref={(el) => { row = el; faceOf(el, untrack(() => props.p.publicKey)); }} data-me={props.isMe ? '' : undefined} style={{ '--vt': props.vt }}>
-      {/* Who it is (picture, unread count, name) opens the profile card, beside the row, but for the count, which goes
-          straight to the private conversation it counts; the rest of the line is the room's. One handler for both, not
-          a picture or a count that stops the click: it goes on to the window, where the first one unlocks the cues (sound.ts).
+    <li class="prow ph-no-autocapture" ref={(el) => faceOf(el, untrack(() => props.p.publicKey))} data-me={props.isMe ? '' : undefined} style={{ '--vt': props.vt }}>
+      {/* Who it is (picture, unread count, name) opens our private conversation, on mine my own page; the rest of the line is
+          the room's. The click goes on to the window, where the first one unlocks the cues (sound.ts).
           The second click of a double click does nothing: on a room's name, the first can bring this row under the pointer */}
       <div class={['pline', { tight: tight() }]} ref={line}>
-      <span class="who" onClick={(e) => { if (e.detail > 1) return; if (props.onUnread && (e.target as Element).closest('.unread')) props.onUnread(); else props.onProfile(row!); }}>
-        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} speaking={props.speaking} title={props.isMe ? 'Your profile' : `${props.label.shown}'s profile`} />
-        <Show when={props.unread}><b class="unread" title="New private messages: open the conversation">{props.unread}</b></Show>
+      <span class="who" onClick={(e) => { if (e.detail < 2) props.onOpen(); }}>
+        <Avatar initial={props.label.shown[0]!} picture={props.label.picture} speaking={props.speaking} title={props.isMe ? 'Your profile' : `Chat with ${props.label.shown}`} />
+        <Show when={props.unread}><b class="unread" title="New private messages">{props.unread}</b></Show>
         <span class="pname" title={props.label.title}><span class="nm">{props.label.shown}{props.isMe ? ' (you)' : ''}</span>
           <Show when={!props.label.known}><b class="new">new</b></Show>
         </span>

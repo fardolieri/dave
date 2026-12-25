@@ -282,10 +282,9 @@ test('a /yt in a private conversation rolls until its sender\'s app says it foun
   let answer = () => {};
   const answered = new Promise<void>((done) => { answer = done; });
   await alice.context.route('**/yt-search', async (r) => { await answered; return serve('application/json', JSON.stringify({ error: 'none' }))(r); });
-  // The conversation with Bob, as from his card in the sidebar (private.spec.ts).
+  // The conversation with Bob, as from his face in the sidebar (private.spec.ts).
   await alice.settledOnline('Bob');
   await alice.face('Bob').locator('button.avatar').click();
-  await alice.page.locator('.profile .profile-message').click();
   await expect(alice.page.locator('.private-head')).toContainText('Bob');
   await alice.composer.fill('/yt zzzz');
   await alice.composer.press('Enter');
@@ -296,4 +295,31 @@ test('a /yt in a private conversation rolls until its sender\'s app says it foun
   // Its line names the text: rolling ends with it, well before a roll's own time is up.
   await expect(alice.page.locator('.chat.private .msg-sys .msg-text')).toHaveText('No video sent: YouTube found none for “zzzz”.');
   await expect(alice.page.locator('.chat.private .msg-roll')).toHaveCount(0, { timeout: 5_000 });
+});
+
+test('a YouTube video playing in a conversation stops as my own page comes over it', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  await crowd.open('Bob');
+  await noThumbnails(alice);
+  await alice.context.route(`https://i.ytimg.com/vi/${ID}/maxresdefault.jpg`, serve('image/jpeg', await jpeg(alice, 1280, 720)));
+  await alice.context.route('https://www.youtube.com/oembed?**', serve('application/json', JSON.stringify({ title: TITLE, author_name: 'Lofi Girl' })));
+  await alice.context.route('https://www.youtube-nocookie.com/**', serve('text/html', '<!doctype html><title>player</title><p>the player</p>'));
+  // Firefox's words about any player, as above
+  alice.expectWarning(/Feature Policy: Skipping unsupported feature name .(autoplay|encrypted-media)/);
+  alice.expectWarning(/Layout was forced before the page was fully loaded.*youtube-nocookie\.com\/embed\//);
+  await alice.settledOnline('Bob');
+  await alice.face('Bob').locator('button.avatar').click();
+  await expect(alice.page.locator('.private-head')).toContainText('Bob');
+  await alice.composer.fill(LINK);
+  await expect(alice.staged.locator('.name')).toHaveText(TITLE);
+  await alice.composer.press('Enter');
+  const card = alice.page.locator('.chat.private:not(.own) .att-video');
+  await card.getByRole('button', { name: /^Play/ }).click();
+  await expect(card.frameLocator('iframe').getByText('the player')).toBeVisible();
+  // Nothing on my page could stop it.
+  await alice.me.locator('.nm').click();
+  await expect(alice.page.locator('.chat.own')).toBeVisible();
+  await expect(card.locator('iframe')).toHaveCount(0);
+  await alice.page.locator('.chat.own .chat-back').click();
+  await expect(card.getByRole('button', { name: /^Play/ })).toBeVisible();
 });

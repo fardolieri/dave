@@ -298,7 +298,6 @@ test('ADR 0011: a reaction in a private conversation shows by who put it there, 
   const bob = await crowd.open('Bob');
   await alice.settledOnline('Bob');
   await alice.face('Bob').locator('button.avatar').click();
-  await alice.page.locator('.profile .profile-message').click();
   await expect(alice.page.locator('.private-head')).toContainText('Bob');
   await alice.composer.fill('just us');
   await alice.composer.press('Enter');

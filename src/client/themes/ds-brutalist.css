@@ -82,7 +82,7 @@ select.picker option:checked { background: var(--color-bg-on); color: var(--colo
 .share-head { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .share-bar { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .panel .mictest button.recording { background: var(--panel2) linear-gradient(color-mix(in srgb, var(--acc) 35%, var(--panel2)), color-mix(in srgb, var(--acc) 35%, var(--panel2))) left / 0% 100% no-repeat; }
-.profile[popover], .emoji-picker[popover] { box-shadow: var(--shadow-lg); }
+.emoji-picker[popover] { box-shadow: var(--shadow-lg); }
 dialog.report::backdrop, dialog.about::backdrop { background: var(--color-surface-overlay); }
 .consent { --bubble: var(--color-bubble); --bubble-fg: var(--color-bubble-fg); --bubble-dim: var(--color-bubble-dim); --bubble-link: var(--color-bubble-link); }
 .consent .bubble { box-shadow: var(--shadow-lg); }
@@ -142,7 +142,7 @@ button.avatar.own .own-edit { padding: 2px; } /* the pencil as large as in the o
 .share.share-fs .share-head, .share.share-fs .share-bar { border: 0; }
 .panel { border-radius: 0; }
 .panel { border: var(--border-width) solid var(--line); }
-.profile[popover], .emoji-picker[popover],
+.emoji-picker[popover],
 dialog.report, dialog.about { border: 3px solid var(--line); border-radius: 0; }
 .emoji-tabs button, .emoji-grid button { border: 0; border-radius: 0; background: none; }
 /* a line's reaction bar too, its buttons as square as the rest */

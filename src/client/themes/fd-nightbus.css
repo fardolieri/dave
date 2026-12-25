@@ -75,7 +75,7 @@ button.room-leave:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nig
 .update:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: var(--acc); color: #04213A; }
 .update button:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: #04213A; color: var(--fg); }
 .update button:hover:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { background: #0B3357; }
-.profile[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), .emoji-picker[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *),
+.emoji-picker[popover]:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *),
 dialog.report:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *), dialog.about:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }
 /* a line's reaction bar as the popovers, its buttons as a menu's */
 .msg-acts:is([data-theme="fd-nightbus"][data-theme], [data-theme="fd-nightbus"][data-theme] *) { border-radius: 4px; }

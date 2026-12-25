@@ -23,7 +23,7 @@ a:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-g
 
 /* shape: corners of the plain controls and boxes (:where keeps button.join, .link and the rest their own look; faces stay round) */
 :is(button:not(.avatar), input, select.picker, textarea) { border-radius: 10px; }
-:is(.panel, .share, .warn, dialog.report, dialog.about, .profile[popover], .emoji-picker[popover]):is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { border-radius: 10px; }
+:is(.panel, .share, .warn, dialog.report, dialog.about, .emoji-picker[popover]):is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { border-radius: 10px; }
 .share.share-fs:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { border-radius: 0; }
 
 /* the colours styles.css writes for its dark page, each taken from this palette */
@@ -43,7 +43,7 @@ button.unblock:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="t
 .avatar:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { background: #d5e3cf; color: #22301f; }
 .share-head:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { background: rgba(74,124,89,.10); }
 .share-bar:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { background: rgba(74,124,89,.08); }
-:is(.profile[popover], .emoji-picker[popover]):is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }
+.emoji-picker[popover]:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }
 :is(dialog.report, dialog.about):is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *)::backdrop { background: rgba(34,48,31,.35); }
 .consent:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { --bubble: #ffffff; --bubble-fg: #22301f; --bubble-dim: #566152; --bubble-link: #3d6a4b; }
 .consent .bubble:is([data-theme="tf-botanical-garden"][data-theme], [data-theme="tf-botanical-garden"][data-theme] *) { box-shadow: var(--tf-shadow-lg); }
