@@ -1,43 +1,58 @@
-import { createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 
-// The phone's box under the call's row (App.tsx, `callStrip`) and the chat share what the keyboard leaves of the screen.
-// While I type, the box makes way if it leaves the chat too little: the call is its one row, and the box is back once
-// the keyboard is gone or the chat has room again. How I left the box in that room (client/layout.ts) stays as it was.
+// The phone's box under the call's row (App.tsx, `callStrip`) and the chat under it scroll as one page, each with the
+// room it needs. While I type, with what the keyboard leaves of the screen, the box makes way if the chat has too little
+// beside it: the call is its one row, and the box is back once the keyboard is gone or the chat has room again. How I
+// left the box in that room (client/layout.ts) stays as it was.
 
-/** The chat's height the box leaves alone, about eight lines: what `.scroll` and `.chat` never go under (styles.css). */
-const CHAT_MIN_PX = 180;
+/** The chat's height under the open box, about twelve lines (styles.css, `--chat-least`): with less, the page scrolls. */
+const CHAT_MIN_PX = 280;
 /** This much more before a folded box is back, so a pixel of rounding does not have it come and go. */
 const BACK_PX = 8;
+/** What the banner of a lost connection takes, on two lines, and a little more. */
+const BANNER_PX = 60;
 /** Out of the message box for this long, I am done typing: a tap on the row, which takes me out of it, still finds the box folded. */
 const TYPING_ENDS_MS = 300;
+
+/** Something that scrolls is at its end, or has nothing to scroll. */
+export const atEnd = (el: Element): boolean => el.scrollHeight - el.clientHeight - el.scrollTop < 8;
 
 export function stripFit(app: () => HTMLElement | undefined) {
   const [typing, setTyping] = createSignal(false);
   const [crowded, setCrowded] = createSignal(false);
-  const [more, setMore] = createSignal(false);
   /** The box is out of the way of what I type. */
   const makesWay = createMemo(() => typing() && crowded());
   let box: HTMLElement | undefined;
-  let whole = 0; // the box's height with nothing of it cut off, as last seen
+  let whole = 0; // the box's height, as last seen
   let frame = 0;
   let ends: ReturnType<typeof setTimeout> | undefined;
+  /** What scrolls: the box, the shares, the chat. */
+  const page = () => app()?.querySelector<HTMLElement>(':scope > .scroll') ?? null;
+  const sharesIn = (scroll: HTMLElement) => scroll.querySelector<HTMLElement>(':scope > .shares')?.offsetHeight ?? 0;
 
   const measure = () => {
-    const scroll = app()?.querySelector<HTMLElement>(':scope > .scroll');
+    const scroll = page();
     if (!scroll) return;
-    const open = box?.isConnected ? box : undefined;
-    if (open) whole = open.scrollHeight;
-    const shares = scroll.querySelector<HTMLElement>(':scope > .shares')?.offsetHeight ?? 0;
-    const both = scroll.clientHeight + (open?.offsetHeight ?? 0); // what the box and the chat have between them
-    // As it is, a long draft, files waiting and the update's bar taken off: styles.css knows only the usual heights.
-    open?.style.setProperty('--room', `${Math.max(0, both - CHAT_MIN_PX)}px`);
-    const chat = both - whole - shares; // with the box open and whole
+    if (box?.isConnected) whole = box.offsetHeight;
+    const chat = scroll.clientHeight - whole - sharesIn(scroll); // with the box open
+    scroll.style.setProperty('--banner-at', `${Math.max(0, Math.min(whole, scroll.clientHeight - BANNER_PX))}px`);
     setCrowded(chat < CHAT_MIN_PX + (makesWay() ? BACK_PX : 0));
-    setMore(!!open && open.scrollHeight - open.clientHeight - open.scrollTop > 2);
   };
   // On the next frame: what it changes on the page would be a loop in the observer's own.
   const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-  const sizes = new ResizeObserver(soon);
+  // The box open and the page at its end, as last seen, it stays there with less room for it, and the chat's newest line in
+  // sight: a private message comes to wait over it, a file to be sent under it. What comes above the chat, as the audio
+  // settings I open or a share that starts, does not move it.
+  let ended = false;
+  let above = 0;
+  const aboveChat = (scroll: HTMLElement) => (box?.isConnected ? box.offsetHeight : 0) + sharesIn(scroll);
+  const seen = () => { const scroll = page(); if (scroll) { ended = atEnd(scroll); above = aboveChat(scroll); } };
+  const sizes = new ResizeObserver(() => {
+    const scroll = page();
+    if (scroll && box?.isConnected && ended && above === aboveChat(scroll)) scroll.scrollTop = scroll.scrollHeight;
+    seen();
+    soon();
+  });
 
   const isField = (t: EventTarget | null) => t instanceof Element && t.matches('.chat-input :is(textarea, input)');
   const doneTyping = () => { clearTimeout(ends); setTyping(false); };
@@ -48,22 +63,37 @@ export function stripFit(app: () => HTMLElement | undefined) {
     const focusOut = (e: FocusEvent) => { if (isField(e.target)) { clearTimeout(ends); ends = setTimeout(doneTyping, TYPING_ENDS_MS); } };
     document.addEventListener('focusin', focusIn);
     document.addEventListener('focusout', focusOut);
+    const scroll = page();
+    scroll?.addEventListener('scroll', seen, { passive: true });
     return () => {
+      scroll?.removeEventListener('scroll', seen);
       document.removeEventListener('focusin', focusIn);
       document.removeEventListener('focusout', focusOut);
       clearTimeout(ends); cancelAnimationFrame(frame); sizes.disconnect();
     };
   });
+  /** Asked for while it is out of the way, the box comes back with the page at its top, not where I wrote. */
+  let asked = false;
+  const toTop = () => { const scroll = page(); if (scroll) scroll.scrollTop = 0; seen(); };
+  // The box goes and comes back above the chat I write in, which stays where it is: the page keeps its distance from its
+  // end, noted with the page still as it was.
+  createEffect(() => {
+    makesWay();
+    const scroll = page();
+    return { toEnd: scroll ? scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop : 0 };
+  }, ({ toEnd }, was) => {
+    const scroll = page();
+    if (!scroll || was === undefined) return;
+    if (asked) toTop(); else scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight - toEnd;
+    asked = false;
+  });
 
   return {
     makesWay,
-    /** The box reaches further down than it has room for: its lower edge fades (styles.css). */
-    more,
     /** The box, each time it is made. */
     box: (el: HTMLElement) => { box = el; sizes.observe(el); },
-    onScroll: soon,
-    /** The box asked for by a tap on the row: it comes, and the keyboard goes. */
-    show: () => { const at = document.activeElement; if (at instanceof HTMLElement && isField(at)) at.blur(); doneTyping(); },
+    /** The box asked for, by a tap on the row or Invite: it comes, the page at its top, and the keyboard goes. */
+    show: () => { asked = untrack(makesWay); const at = document.activeElement; if (at instanceof HTMLElement && isField(at)) at.blur(); doneTyping(); toTop(); },
   };
 }
 

@@ -130,8 +130,13 @@ test('Puff Puff Pow on a phone: picked and started by touch, the stick and butto
   const alice = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
   await needHooks(alice);
   await alice.join();
-  await (await alice.callControls()).getByRole('button', { name: /Play Puff Puff Pow/ }).click();
-  await expect(alice.page.locator('.callstrip .strip-box'), 'the call folds to give the game the screen').toHaveCount(0);
+  // Its button is under the audio settings, further down the page than the screen: the game shows from its top all the same.
+  const call = await alice.callControls();
+  await call.getByRole('button', { name: 'Audio settings' }).click();
+  await expect(call.locator('.panel')).toBeVisible();
+  await call.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await expect(alice.page.locator('.strip-box'), 'the call folds to give the game the screen').toHaveCount(0);
+  await expect.poll(async () => { const [row, game] = [(await alice.page.locator('.callstrip').boundingBox())!, (await tile(alice).boundingBox())!]; return game.y - row.y - row.height; }).toBeGreaterThanOrEqual(0);
   await tile(alice).getByRole('radio', { name: /Cloud Chad/ }).tap();
   await expect(tile(alice).getByRole('radio', { name: /Cloud Chad/ })).toHaveAttribute('aria-checked', 'true');
   await shot(alice, 'phone-1-pick');

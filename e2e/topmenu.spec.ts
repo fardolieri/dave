@@ -175,7 +175,7 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   const { page } = alice;
   const strip = page.locator('.callstrip');
   const row = strip.locator('.strip-row');
-  const box = strip.locator('.strip-box');
+  const box = page.locator('.strip-box');
   const faces = () => strip.locator('.roomfaces .face').evaluateAll((els) => els.map((e) => `${e.querySelector('.avatar')!.getAttribute('title')!.split(/[.,]/)[0]!.trim()}${e.matches('.in-call') ? ' (in the call)' : ''}`));
 
   // Bob is online: a face in the bar, none on the room's row. Then in the call: from the bar to the row, ringed.
@@ -184,7 +184,7 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   expect(await faces()).toEqual([]);
   // His name is on his face alone, which PostHog is kept from (`ph-no-capture`): what it reads from a tap on the row,
   // the attributes on the way up, names nobody.
-  const named = () => strip.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((n) => !n.closest('.ph-no-capture, .ph-no-autocapture')).flatMap((n) => [...n.attributes].map((a) => `${a.name}=${a.value}`)).filter((v) => v.includes('Bob')));
+  const named = () => page.locator('.callstrip, .strip-box').evaluateAll((els) => els.flatMap((el) => [el, ...el.querySelectorAll('*')]).filter((n) => !n.closest('.ph-no-capture, .ph-no-autocapture')).flatMap((n) => [...n.attributes].map((a) => `${a.name}=${a.value}`)).filter((v) => v.includes('Bob')));
   // With nobody in the call there is nothing to unfold: no arrow, and the row is no button.
   const who = strip.locator('.strip-who');
   const arrow = strip.locator('.strip-fold');
@@ -262,10 +262,10 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   }
   await page.setViewportSize(PHONE);
   await expect(box).toBeVisible();
-  // The banner of a lost connection is under it, over the top of the chat, which does not move for it.
+  // The banner of a lost connection is under the box, over the top of the chat, which does not move for it.
   await alice.wire.cut();
   await expect(alice.away).toBeVisible();
-  const [open, banner, chat] = [(await strip.boundingBox())!, (await alice.away.boundingBox())!, (await page.locator('.scroll .chat').boundingBox())!];
+  const [open, banner, chat] = [(await box.boundingBox())!, (await alice.away.boundingBox())!, (await page.locator('.scroll .chat').boundingBox())!];
   expect(Math.abs(banner.y - (open.y + open.height))).toBeLessThan(2);
   expect(Math.abs(chat.y - (open.y + open.height))).toBeLessThan(2);
   alice.wire.restore();
@@ -273,6 +273,7 @@ test('on a phone: the room is one row, its name, its call\'s faces and Join, the
   // Another room is folded, as I left it there; back in this one, after a reload too, it is open. A tap on the row folds it.
   await openMenu(page);
   await expect(box, 'nor does the menu fold it').toBeVisible();
+  expect(await box.evaluate((el) => (el as HTMLElement).inert), 'out of reach under the menu').toBe(true);
   await menu(page).locator('button.room-name', { hasText: 'Other' }).click();
   await expect(title(page)).toHaveText('Other');
   await expect(box).toHaveCount(0);
@@ -424,12 +425,135 @@ test('on a phone: in a narrow window with wide buttons the faces give way before
   await expect(row.locator('.face')).toHaveCount(3);
 });
 
-test('on a phone: the call\'s box makes way while I type and the chat has little room, and is back after; not typing, it scrolls under a fading edge', async ({ crowd }) => {
+/** Where something starts and ends on the screen, from its top. */
+const spans = async (l: Locator) => { const b = (await l.boundingBox())!; return [b.y, b.y + b.height]; };
+/** The page scrolled from over the call's box, as far as it goes: down, or up. */
+const wheel = async (page: Page, by: 1 | -1) => { await page.mouse.move(PHONE.width / 2, 130); await page.mouse.wheel(0, by * 5000); };
+
+test('on a phone: the call\'s box is never cut off: longer than the screen, the page scrolls, down to a chat with room of its own', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   const bob = await crowd.open('Bob');
   const { page } = alice;
   const who = page.locator('.callstrip .strip-who');
-  const box = page.locator('.callstrip .strip-box');
+  const box = page.locator('.strip-box');
+  const log = page.locator('.chat-log');
+  const newest = log.getByText('line 7', { exact: true });
+  const share = box.getByRole('button', { name: 'Share screen' });
+  const mine = box.locator('li.prow[data-me] .nm');
+  for (let i = 0; i < 8; i++) await bob.say(`line ${i}`);
+  await bob.join();
+  await page.locator('.strip-row button.join').click();
+  await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
+  await who.click();
+  // With room for both, the box and the chat share the screen.
+  await expect(share).toBeInViewport({ ratio: 1 });
+  await expect(newest).toBeInViewport({ ratio: 1 });
+  // A little too short for both, the page stays at the newest line, which was in sight. What I open then does not move it.
+  await page.setViewportSize({ width: PHONE.width, height: 600 });
+  await expect.poll(async () => (await spans(newest))[1]! - (await spans(page.locator('.chat-input')))[0]!).toBeLessThanOrEqual(0);
+  const settings = box.getByRole('button', { name: 'Audio settings' });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await settings.click();
+  await expect(box.locator('.panel').getByLabel('Noise suppression')).toBeAttached();
+  const opened = await spans(settings);
+  await page.setViewportSize({ width: PHONE.width, height: 540 });
+  await page.waitForTimeout(300); // longer than the page takes to follow its new size
+  expect(await spans(settings), 'the settings I opened stay under my finger').toEqual(opened);
+  await settings.click();
+  await page.setViewportSize(PHONE);
+  // What stays where it is, whatever scrolls: the row with Mute and Leave, and the message box.
+  const pinned = async () => [await spans(page.locator('.strip-row')), await spans(page.locator('.chat-input'))];
+  const before = await pinned();
+  const [top, foot] = [before[0]![1]!, before[1]![0]!];
+
+  // The audio settings make it longer than the screen: all of it is in the page, from its first row, the rest further down.
+  await settings.click();
+  await expect.poll(async () => { const [from, to] = await spans(box); return to! - from!; }).toBeGreaterThan(foot - top);
+  expect(await box.evaluate((el) => el.scrollHeight - el.clientHeight), 'nothing of it is cut off').toBeLessThanOrEqual(0);
+  await expect(mine).toBeInViewport({ ratio: 1 });
+  await wheel(page, 1);
+  await expect.poll(async () => (await spans(newest))[1], { message: 'the end of the page: the newest line, over the message box' }).toBeLessThanOrEqual(foot);
+  const [from, to] = await spans(log);
+  expect(to! - from!, 'about twelve lines of the chat').toBeGreaterThan(250);
+  expect((await spans(share))[0], 'and the end of the box over it').toBeGreaterThan(top);
+  expect(await pinned()).toEqual(before);
+  await wheel(page, -1);
+  await expect.poll(async () => (await spans(mine))[0]).toBeGreaterThan(top);
+  // The phone turned, and back: still at its top.
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await expect(page.locator('aside.side')).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await page.setViewportSize(PHONE);
+  await expect(box).toBeVisible();
+  await page.waitForTimeout(300); // longer than the page takes to follow its new size
+  expect((await spans(mine))[0]).toBeGreaterThan(top);
+
+  // Folded from down there, and unfolded: from its first row. So is the invite link, asked for from down there.
+  await wheel(page, 1);
+  await expect.poll(async () => (await spans(mine))[1]).toBeLessThan(top);
+  await who.click();
+  await expect(box).toHaveCount(0);
+  await expect(newest).toBeInViewport({ ratio: 1 });
+  await who.click();
+  await expect.poll(async () => (await spans(mine))[0]).toBeGreaterThan(top);
+  await wheel(page, 1);
+  await expect.poll(async () => (await spans(mine))[1]).toBeLessThan(top);
+  await page.locator('.topbar button.gear').click();
+  await page.locator('#side-menu').getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect.poll(async () => (await spans(box.locator('.invite input')))[0]).toBeGreaterThan(top);
+  await expect(box.locator('.invite').getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+});
+
+test('on a phone: down at the chat under a long call\'s box, the page stays at the newest line as a private message comes, and after I read it; a lost connection shows over the box', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob');
+  const { page } = alice;
+  const box = page.locator('.strip-box');
+  const newest = page.locator('.chat-log').getByText('line 7', { exact: true });
+  for (let i = 0; i < 8; i++) await bob.say(`line ${i}`);
+  await bob.join();
+  await page.locator('.strip-row button.join').click();
+  await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
+  const [, top] = await spans(page.locator('.strip-row'));
+  const [foot] = await spans(page.locator('.chat-input'));
+  await page.locator('.callstrip .strip-who').click();
+  await box.getByRole('button', { name: 'Audio settings' }).click();
+  await expect.poll(async () => { const [from, to] = await spans(box); return to! - from!; }).toBeGreaterThan(foot! - top!);
+  const newestInSight = async (message: string) => expect.poll(async () => (await spans(newest))[1], { message }).toBeLessThanOrEqual(foot!);
+  await wheel(page, 1);
+  await newestInSight('the end of the page');
+
+  await bob.page.locator('li.prow', { hasText: 'Alice' }).locator('button.avatar').click();
+  const waiting = page.locator('.unread-direct button');
+  for (const text of ['psst', 'you there?']) {
+    // The second comes as I type in the room, the box out of the way.
+    if (text !== 'psst') { await alice.composer.click(); await expect(box).toHaveCount(0); }
+    await bob.composer.fill(text);
+    await bob.composer.press('Enter');
+    await expect(waiting).toBeVisible();
+    await newestInSight(`"${text}" waiting over the page`);
+    await waiting.click();
+    await expect(page.locator('.chat.private').getByText(text, { exact: true })).toBeInViewport();
+    await page.locator('.private-head').getByRole('button', { name: 'Back to Room' }).click();
+    await expect(box).toBeVisible();
+    await newestInSight(`back from "${text}"`);
+  }
+
+  await wheel(page, -1);
+  await expect(box.locator('li.prow[data-me] .nm')).toBeInViewport({ ratio: 1 });
+  await alice.wire.cut();
+  await expect(alice.away).toBeVisible();
+  await expect.poll(async () => (await spans(alice.away))[1], { message: 'the banner, with the box longer than the screen' }).toBeLessThanOrEqual(foot!);
+  alice.wire.restore();
+  await alice.connected();
+});
+
+test('on a phone: the call\'s box makes way while I type and the chat has little room, and is back after, above the chat I wrote in', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob');
+  const { page } = alice;
+  const who = page.locator('.callstrip .strip-who');
+  const box = page.locator('.strip-box');
   /** Between the newest line's end and the message box: under 0, the line is behind it. */
   const above = (text: string) => async () => {
     const line = (await page.locator('.chat-log').getByText(text, { exact: true }).boundingBox())!;
@@ -442,11 +566,10 @@ test('on a phone: the call\'s box makes way while I type and the chat has little
   await expect.poll(() => bob.inCall()).toEqual(['Bob', 'Alice']);
   await who.click();
   await expect(box.getByRole('button', { name: 'Share screen' })).toBeVisible();
-  // Room for both: typing folds nothing, and all of the box is there.
+  // Room for both: typing folds nothing.
   await alice.composer.click();
   await expect(alice.composer).toBeFocused();
   await expect(box).toBeVisible();
-  await expect(box).not.toHaveClass(/more/);
   // The keyboard comes: the row alone, with everybody's face, Mute and Leave, and the chat has the rest.
   await tall(400);
   await expect(box).toHaveCount(0);
@@ -473,19 +596,21 @@ test('on a phone: the call\'s box makes way while I type and the chat has little
   await expect(alice.composer).not.toBeFocused();
   await page.waitForTimeout(500); // longer than a tap elsewhere takes to end the typing (stripfit.ts)
   await expect(box).toBeVisible();
-  // Too tall for what is there: its lower edge fades until I am at its end, and the chat keeps its share.
-  await expect(box).toHaveClass(/more/);
-  await expect.poll(above('one')).toBeGreaterThanOrEqual(0);
-  // A draft of several lines makes the message box taller: the box gives way for it, not the chat's newest line.
+  // Asked for, it is there from its first row, the chat further down the page.
+  const mine = box.locator('li.prow[data-me] .nm');
+  await expect(mine).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => (await mine.boundingBox())!.y).toBeGreaterThan(99);
+  await expect.poll(above('one')).toBeLessThan(0);
+  // Back by itself it is above the chat I wrote in, whose newest line stays in sight, over a draft of several lines too.
   await alice.composer.fill('a\nb\nc');
+  await expect(box).toHaveCount(0);
   await alice.composer.blur();
   await expect(box).toBeVisible();
   await expect.poll(above('one')).toBeGreaterThanOrEqual(0);
   await alice.composer.fill('');
   await alice.composer.blur();
   await expect(box).toBeVisible();
-  await box.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(box).not.toHaveClass(/more/);
+  await expect.poll(above('one')).toBeGreaterThanOrEqual(0);
   // Into the message box once more it makes way, and done typing it is back, with no change of the window.
   await alice.composer.click();
   await expect(box).toHaveCount(0);
@@ -500,7 +625,7 @@ test('on a phone: the faces on the call\'s row are in the box\'s order and go do
   const { page } = alice;
   const strip = page.locator('.callstrip');
   const row = strip.locator('.strip-row');
-  const box = strip.locator('.strip-box');
+  const box = page.locator('.strip-box');
   const rowFaces = () => row.locator('.roomfaces .face .avatar').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.split(/[.,]/)[0]!.trim()));
   await bob.join();
   await carol.join();
@@ -606,24 +731,24 @@ test('on a phone: a face flies from Online into the call as its friend joins, or
   const carol = await crowd.open('Carol');
   const { page } = alice;
   const strip = page.locator('.callstrip');
-  const box = strip.locator('.strip-box');
+  const box = page.locator('.strip-box');
   await expect.poll(() => barFaces(page)).toEqual(['Alice (you)', 'Carol', 'Bob']);
   await expect.poll(() => page.locator('.topbar .online').evaluate((el) => el.getAnimations({ subtree: true }).length), { message: 'popped in, as they came' }).toBe(0);
-  /** Where the middle of somebody's picture is, in the bar's Online or in the call under it. */
-  const at = async (where: '.topbar .online' | '.callstrip', initial: string) => {
-    const b = (await page.locator(`${where} .avatar`, { hasText: initial }).boundingBox())!;
+  /** Where the middle of somebody's picture is, in the bar's Online or in the call under it, its row or its open box. */
+  const at = async (where: '.topbar .online' | 'call', initial: string) => {
+    const b = (await page.locator(where === 'call' ? '.callstrip .avatar, .strip-box .avatar' : `${where} .avatar`, { hasText: initial }).boundingBox())!;
     return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)];
   };
   /** One change, and the one flight it makes, between the two places as they are before and after it. */
   const flies = async (who: string, change: () => Promise<unknown>, way: 'in' | 'out', slid: string[]) => {
-    const places = ['.topbar .online', '.callstrip'] as const;
+    const places = ['.topbar .online', 'call'] as const;
     const from = await at(places[way === 'in' ? 0 : 1], who);
     await change();
     let seen: Awaited<ReturnType<typeof flights>> = [];
     await expect.poll(async () => (seen = seen.concat(await flights(page))).length, { message: `${who} flies ${way}` }).toBe(1);
     await expect(inTheAir(page), 'and lands').toHaveCount(0);
     expect(seen).toEqual([{ who, from, to: await at(places[way === 'in' ? 1 : 0], who), slid }]);
-    expect(await page.locator('.topbar .online .face, .callstrip .face, .callstrip .avatar').evaluateAll((els) => els.filter((el) => getComputedStyle(el).opacity === '0').length), 'nobody is left invisible').toBe(0);
+    expect(await page.locator('.topbar .online .face, .callstrip .face, .strip-box .avatar').evaluateAll((els) => els.filter((el) => getComputedStyle(el).opacity === '0').length), 'nobody is left invisible').toBe(0);
   };
   await watchFlights(page);
   // Into the row, while I am at a message: it stays under my cursor.
@@ -666,10 +791,10 @@ test('on a phone: a face flies from Online into the call as its friend joins, or
   await expect(inTheAir(page)).toHaveText(['B']);
   await bob.join();
   await expect(strip.locator('.roomfaces .avatar', { hasText: 'B' })).toHaveCount(1);
-  const [before] = await at('.callstrip', 'B');
+  const [before] = await at('call', 'B');
   await page.addStyleTag({ content: '.callstrip .room-title { letter-spacing: 5px !important; }' });
-  await expect.poll(async () => (await at('.callstrip', 'B'))[0]).toBeGreaterThan(before! + 10);
-  await expect.poll(async () => inTheAir(page).evaluate((el) => Math.round(parseFloat(el.style.left) + parseFloat(el.style.width) / 2))).toBe((await at('.callstrip', 'B'))[0]);
+  await expect.poll(async () => (await at('call', 'B'))[0]).toBeGreaterThan(before! + 10);
+  await expect.poll(async () => inTheAir(page).evaluate((el) => Math.round(parseFloat(el.style.left) + parseFloat(el.style.width) / 2))).toBe((await at('call', 'B'))[0]);
   await page.setViewportSize({ width: 1100, height: 780 });
   await expect(inTheAir(page)).toHaveCount(0);
   await page.setViewportSize(PHONE);

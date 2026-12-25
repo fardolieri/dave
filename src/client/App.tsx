@@ -40,7 +40,7 @@ import { settled, thumbnailUrl, Composer, type Staged } from './Composer';
 import { UpdateBar, UpdateLine, Notice, NameForm, JoinLinkForm, Banner, TelemetryNotice } from './Notices';
 import { ClearDialog, CallControls, InvitePanel, type ClearAsk } from './RoomControls';
 import { Icon } from './icons';
-import { rowFaces, stripFit } from './stripfit';
+import { atEnd, rowFaces, stripFit } from './stripfit';
 import { Face, FaceLine } from './Faces';
 import { faceOf, moveFaces, placeFaces } from './faceflight';
 import { moveStrip } from './stripmove';
@@ -370,7 +370,7 @@ function Workspace(props: WorkspaceProps) {
   // in a conversation are its own, and go as it closes, so a Send in the room cannot take them to everyone.
   const withFriend = () => privates.conversation() !== null;
   const [roomStaged, setRoomStaged] = createSignal<Staged[]>([]);
-  const [privateStaged, setPrivateStaged] = createSignal<Staged[]>(() => { privates.conversation(); return []; });
+  const [privateStaged, setPrivateStaged] = createSignal<Staged[]>(() => { privates.conversation(); return []; }, { equals: sameItems });
   const staged = () => (withFriend() ? privateStaged() : roomStaged());
   const setStaged = (change: (all: Staged[]) => Staged[]) => (withFriend() ? setPrivateStaged : setRoomStaged)(change);
   // A thumbnail's URL is let go once no list has its file: sent, taken off, replaced by its original, or left behind in a
@@ -681,7 +681,13 @@ function Workspace(props: WorkspaceProps) {
   const swipeStart = (e: TouchEvent) => { const t = e.touches[0]; swipe = t && roomList && topMenu() ? { y: t.clientY, atEnd: roomList.scrollTop + roomList.clientHeight >= roomList.scrollHeight - 1 } : null; };
   const swipeEnd = (e: TouchEvent) => { const t = e.changedTouches[0]; if (swipe?.atEnd && t && t.clientY - swipe.y < -SWIPE_UP_PX) setMenuOpen(false); swipe = null; };
   // A game I start or join wants the phone's screen, its buttons above the message box: the call of the room on screen folds, the one I play in or not.
-  createEffect(() => active()?.game.playing() ?? null, (game) => { if (game && untrack(topMenu)) setStripOpen(false); });
+  // The game is what the page shows then, wherever it was scrolled to: its button is far down in a long box.
+  createEffect(() => active()?.game.playing() ?? null, (game) => {
+    if (!game || !untrack(topMenu)) return;
+    untrack(() => setStripOpen(false));
+    app?.querySelector(':scope > .scroll')?.scrollTo({ top: 0 });
+    requestAnimationFrame(() => app?.querySelector(`.shares > [data-game="${game}"]`)?.scrollIntoView({ block: 'nearest' }));
+  });
   // On the phone whoever joins or leaves the call on screen flies between Online and the call: where all are is noted as
   // Online changes, with the page still as it was, and what moved flies once it is as it will be.
   createEffect(() => { onlineKeys(); return untrack(topMenu) && app ? placeFaces(app) : null; }, (before) => { if (before && app) moveFaces(app, before); });
@@ -918,6 +924,7 @@ function Workspace(props: WorkspaceProps) {
    * room left (stripfit.ts). The faces go down into it, each to its row there, and come back up as it shuts (stripmove.ts):
    * the row shows nobody the box has, and its faces are in the order of the box's rows, so none crosses another.
    * With nobody in the call there is nothing to unfold: the name alone, with no arrow, and the box only for an invite link.
+   * The row stays where it is; the box is the first of what scrolls under it, as tall as what is in it (owner, 2026-12-25).
    */
   const callStrip = (l: Link) => {
     const call = callOf(l);
@@ -928,7 +935,9 @@ function Workspace(props: WorkspaceProps) {
     const anybody = createMemo(() => inThis() || inCall().length > 0 || call.lost().length > 0);
     const unfolded = createMemo(() => (anybody() ? stripOpen() : inviteFor() === l.saved.secret) && !fit.makesWay());
     const toggle = () => { const open = !unfolded(); moveStrip(open, () => { if (open) fit.show(); setStripOpen(open); }); };
-    return (
+    // The invite link is at the head of the box, which may be scrolled away or out of the way of what I type.
+    createEffect(() => inviteFor() === l.saved.secret, (shown) => { if (shown) fit.show(); });
+    const strip = () => (
       <section class={['callstrip', { open: unfolded(), 'in-call': inThis(), frozen: !l.room.hasPresence() }]} aria-label={`The call in ${l.saved.name}`}>
         <div class="strip-row">
           <button class="strip-who" ref={row} disabled={!anybody()} aria-expanded={anybody() ? (unfolded() ? 'true' : 'false') : undefined} title={anybody() ? (unfolded() ? 'Hide the call' : 'Show the call') : undefined} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
@@ -949,16 +958,37 @@ function Workspace(props: WorkspaceProps) {
         </div>
         {/* A join or a share that failed says why under the row, the box open or not */}
         <Show when={l.call.joinError() || l.call.shareError()}>{(e) => <div class="warn">{e()}</div>}</Show>
-        <Show when={unfolded()}>
-          <div class={['strip-box', { more: fit.more() }]} ref={fit.box} onScroll={fit.onScroll}>
-            {invitePanel(l)}
-            <Show when={anybody()}>{callList(l, call, vt)}</Show>
-            <Show when={inThis()}><div class="actions">{controls(l, true)}</div></Show>
-          </div>
-        </Show>
       </section>
     );
+    const box = () => (
+      <Show when={unfolded()}>
+        {/* Out of reach under the menu, as the rest of the page (the menu's effect): it can come back while that is open */}
+        <div class={['strip-box', { frozen: !l.room.hasPresence() }]} ref={fit.box} inert={menuOpen()}>
+          {invitePanel(l)}
+          <Show when={anybody()}>{callList(l, call, vt)}</Show>
+          <Show when={inThis()}><div class="actions">{controls(l, true)}</div></Show>
+        </div>
+      </Show>
+    );
+    return { strip, box };
   };
+  /** The room whose call the phone layout has under the bar: the one on screen; none in a private conversation. */
+  const roomOnPhone = createMemo(() => (topMenu() && privates.openWith() === null ? current() : null));
+  /** Its row, and the box, which is further down the page. */
+  const callOnPhone = createMemo(() => { const l = roomOnPhone(); return l && untrack(() => callStrip(l)); });
+  // A conversation, or my own page, has the page without the call's box. Back from it in the same room, the page is where
+  // it was, as the room's log is (ChatLog): at its end if it was there, whatever came above the chat meanwhile. Noted with
+  // the page still as it was.
+  let leftAt: { room: Link; top: number } | null = null;
+  createEffect(() => {
+    const page = app?.querySelector(':scope > .scroll');
+    return { phone: topMenu(), away: privates.openWith() !== null, room: current(), top: !page ? 0 : atEnd(page) ? Infinity : page.scrollTop };
+  }, ({ phone, away, room, top }, was) => {
+    if (phone && away) { if (was?.phone && !was.away && was.room) leftAt = { room: was.room, top }; return; }
+    const page = app?.querySelector(':scope > .scroll');
+    if (phone && page && leftAt && leftAt.room === room) page.scrollTop = Math.min(leftAt.top, page.scrollHeight);
+    leftAt = null; // a wide window has no such page: turned meanwhile, the phone starts at its top
+  });
 
   return (
     <Show when={current()}>{(cur) => (
@@ -990,7 +1020,7 @@ function Workspace(props: WorkspaceProps) {
             )}</Show>
             <button class="gear" ref={(el) => { gear = el; gearMenu.anchor(el); }} popovertarget="side-menu" title="Settings" aria-label="Settings and more"><Icon name="gear" /></button>
           </header>
-          <Show when={privates.openWith() === null ? cur() : null} keyed>{(l) => callStrip(l)}</Show>
+          <Show when={callOnPhone()} keyed>{(call) => call.strip()}</Show>
         </Show>
         {/* Outside the scrolling area and the phone menu. Announce the sender and count, never the text. */}
         <div class="unread-direct ph-no-capture" aria-live="polite">
@@ -1161,6 +1191,7 @@ function Workspace(props: WorkspaceProps) {
           {/* The state of the room on screen; with a private conversation on screen, of the room that carries it, as its
               composer goes by: a room down behind it is not the conversation's */}
           <Banner status={bannerStatus((() => { const k = privates.openWith(); return (k ? privates.via(k) : null) ?? cur().room; })())} onTakeOver={() => { for (const l of links()) l.room.takeOver(); privates.takeOver(); }} />
+          <Show when={callOnPhone()} keyed>{(call) => call.box()}</Show>
           <Show when={(sharers().length > 0 || stage()?.party.now() || (stage()?.game.names().length ?? 0) > 0) && stage()}>{(s) => (
             <section class="shares" style={`grid-template-columns: repeat(${sharers().length + (s().party.now() ? 1 : 0) + s().game.names().length}, 1fr)`}>
               <For each={s().game.names()}>{(name) => (

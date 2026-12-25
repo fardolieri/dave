@@ -39,16 +39,16 @@ const placeOf = (el: Element, picture: Element): Place => {
   const r = picture.getBoundingClientRect();
   return { el, x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width };
 };
-/** Not scrolled out of the box, nor behind a game or a share that fills the screen. */
+/** Not scrolled away under the call's row, nor behind the composer or a game or a share that fills the screen. */
 const inSight = ({ el, x, y }: Place): boolean => {
   const hit = document.elementFromPoint(x, y);
-  return !!hit?.closest('.topbar, .callstrip') && (el.contains(hit) || hit.contains(el));
+  return !!hit?.closest('.topbar, .callstrip, .strip-box') && (el.contains(hit) || hit.contains(el));
 };
 const picture = (el: Element) => el.querySelector<HTMLElement>('.avatar');
 /** What moves: a face with its badges, or in the box the picture alone, the name at its place at once. */
 const mover = (el: Element) => (el.matches('.face') ? el : picture(el)!);
 /** Everybody's face in the bar and in the call under it; `.prow`: their row in the box. */
-const faces = (app: HTMLElement) => app.querySelectorAll(':scope > :is(.topbar, .callstrip) :is(.face, .prow)');
+const faces = (app: HTMLElement) => app.querySelectorAll(':scope > :is(.topbar, .callstrip) .face, :scope > .scroll > .strip-box .prow');
 
 /** Where everybody is, before somebody moves (`moveFaces`); one still flying is where the flight has got to. */
 export function placeFaces(app: HTMLElement): Map<string, Place> | null {

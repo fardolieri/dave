@@ -223,7 +223,7 @@ test('every theme at phone width: the call\'s box and the menu from the top load
     await pickTheme(page, value);
     await resize(page, PHONE);
     await page.locator('.callstrip .strip-who').click();
-    await expect(page.locator('.callstrip .strip-box')).toBeVisible();
+    await expect(page.locator('.strip-box')).toBeVisible();
     await expect.poll(() => fontTrouble(page), { message: `${name}: every font in the call's box loaded` }).toEqual({ failed: [], notLoaded: [] });
     await shoot(`${name}-phone-call`);
     await expect.poll(() => sideways(page), { message: `${name}: nothing scrolls sideways with the call's box open` }).toEqual([]);
@@ -235,7 +235,7 @@ test('every theme at phone width: the call\'s box and the menu from the top load
     await page.keyboard.press('Escape');
     await expect(page.locator('aside.side')).toBeHidden();
     await page.locator('.callstrip .strip-who').click();
-    await expect(page.locator('.callstrip .strip-box')).toHaveCount(0);
+    await expect(page.locator('.strip-box')).toHaveCount(0);
   }
 });
 

@@ -539,17 +539,18 @@ export class Friend {
 
   /** The phone layout is on screen (a window as narrow as a phone's): the call is a row under the bar, the sidebar a menu. */
   private async phone(): Promise<boolean> { return (await this.page.locator('.app.topmenu').count()) > 0; }
-  /** The call's row of the phone layout, with Join, or Mute and Leave, the box under it open or not; and that box. */
+  /** The call's row of the phone layout, with Join, or Mute and Leave; and the box under it, there while it is open. */
   private get strip(): Locator { return this.page.locator('.callstrip'); }
+  private get stripBox(): Locator { return this.page.locator('.strip-box'); }
 
   /**
    * Share screen and games are in the call's room at the top of the sidebar, or in the phone's call controls. Open those first.
    */
   async callControls(): Promise<Locator> {
     if (!(await this.phone())) return this.desktopCall;
-    if (await this.strip.locator('.strip-box').count() === 0) await this.strip.locator('.strip-who').click();
-    await expect(this.strip.locator('.strip-box')).toBeVisible();
-    return this.strip.locator('.strip-box');
+    if (await this.stripBox.count() === 0) await this.strip.locator('.strip-who').click();
+    await expect(this.stripBox).toBeVisible();
+    return this.stripBox;
   }
 
   async join(): Promise<void> {

@@ -1039,7 +1039,7 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 
 /* A phone's one column, in a window this narrow (client/layout.ts sets `.app.topmenu` there, and the script moves the
    sidebar out of the page). Top to bottom: the bar (the menu's button, who is online, ⚙), the room on
-   screen and its call in one row, what scrolls (the shares, the chat), the composer. The sidebar is the menu: out of the page until
+   screen and its call in one row, what scrolls (the call's box while it is open, the shares, the chat), the composer. The sidebar is the menu: out of the page until
    its button brings it down from the top. */
 @media (max-width: 700px) {
   /* One screen tall, and never taller than the page: the installed app on Android opened taller than its window, the
@@ -1065,17 +1065,21 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
   .emoji-picker[popover] { width: calc(100vw - 16px); } /* the whole width: the finger is the pointer here */
 }
 .app.topmenu { grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: clip; transform-origin: 50% 50%; transition: transform .34s cubic-bezier(.22, 1, .36, 1), border-radius .34s cubic-bezier(.22, 1, .36, 1), box-shadow .34s ease-out; }
-.app.topmenu:has(> .callstrip) { --head-h: 99px; }
 .app.topmenu > .topbar { grid-row: 1; }
 .app.topmenu > .callstrip { grid-row: 2; }
 .app.topmenu > .unread-direct { grid-area: 3 / 1; }
-.app.topmenu > .scroll { grid-row: 4; grid-template-rows: auto minmax(180px, 1fr); }
-.app.topmenu .shares { grid-row: 1; }
-.app.topmenu .chat { grid-row: 2; }
+.app.topmenu > .scroll { grid-row: 4; grid-template-rows: auto auto minmax(var(--chat-least, 180px), 1fr); }
+/* With the call's box open the chat keeps this much under it, and the page scrolls once the two are taller than the
+   screen (owner, 2026-12-25). The same number in client/stripfit.ts. At its top a finger pulling on does not reload the page. */
+.app.topmenu > .scroll:has(> .strip-box) { --chat-least: 280px; overscroll-behavior: contain; }
+.app.topmenu .strip-box { grid-area: 1 / 1; }
+.app.topmenu .shares { grid-row: 2; }
+.app.topmenu .chat { grid-row: 3; }
 .app.topmenu > .chat-input { grid-row: 5; }
-/* At the top of what scrolls, under the call's row and its box as they are, and staying there as it scrolls: over them
-   it would cover Mute and Leave. In the shares' row and the chat's, where it takes no room of its own. */
-.app.topmenu .banner { position: sticky; top: 0; left: auto; transform: none; grid-area: 1 / 1 / span 2; place-self: start center; }
+/* At the top of what scrolls, staying there as it scrolls, over the rows of all of it, where it takes no room of its own.
+   With the call's box open, under that, or over its end at the foot of the screen if it is longer (client/stripfit.ts). */
+.app.topmenu .banner { position: sticky; top: 0; left: auto; transform: none; grid-area: 1 / 1 / span 3; place-self: start center; }
+.app.topmenu > .scroll:has(> .strip-box) > .banner { margin-top: var(--banner-at, 0px); }
 /* The bar: who is online, or the call I am in while it is not the one on screen, between two buttons of one size. The
    menu's button is the two lines of a drawer's, the second shorter; on it, how much waits unread elsewhere. */
 .app.topmenu > .topbar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px; background: var(--panel); }
@@ -1105,32 +1109,28 @@ dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 .strip-row > button:not(.strip-who), .app.topmenu > .topbar > button.room-leave { flex: none; width: auto; min-height: 40px; margin: 0; padding: 0 15px; font-size: 13px; font-weight: 600; line-height: 1; }
 button:where(.strip-row > :not(.strip-who), .topbar > .room-leave) { border-radius: 999px; } /* pills, unless a look's own buttons have another shape */
 .callstrip > .warn { margin: 0 14px 10px; }
-/* In the page, not over it: the chat has the room below. Of what is between the call's row and the composer (57px) the box
-   leaves the chat the 180px it never goes under, which would push its newest line behind the composer (`--room`: the
-   same as measured, client/stripfit.ts). While I type it does not scroll but makes way; otherwise, longer than that, it
-   scrolls, and its lower edge fades for as long as there is more below. */
-.strip-box { --between: calc(100dvh - var(--head-h) - var(--unread-h, 0px) - 57px); max-height: var(--room, calc(var(--between) - 180px)); overflow: auto; overscroll-behavior: contain; padding: 4px 14px 14px; }
+/* In the page, not over it, and as tall as what is in it: it never scrolls by itself, the page does. While I type and
+   that leaves the chat too little, it makes way (client/stripfit.ts). */
+.strip-box { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 14px 14px; }
 /* In the call: the green ring, on the picture's own edge, so it is in line with the pictures under Online and the buttons
    below; thicker and with a glow while they talk. `ringed`: the list behind a call's +3 */
 .plist:is(.callbox, .ringed) li:not(.lost) .avatar { box-shadow: inset 0 0 0 1.5px var(--ok); }
 .plist.callbox li .avatar.speaking { box-shadow: inset 0 0 0 2px var(--ok), 0 0 0 2.5px color-mix(in srgb, var(--ok) 45%, transparent); }
-.strip-box.more { mask-image: linear-gradient(to top, transparent, #000 44px); }
-.strip-box:has(> .invite) { max-height: calc(var(--between) - 15px); } /* the link, its code and its buttons in one view, for the moment it is there */
 /* Where a view transition opens it (below), none: one would start as the transition's class goes, and show it again */
 @supports not (view-transition-name: none) { .strip-box { animation: strip-open .22s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes strip-open { from { opacity: 0; translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .strip-box { animation: none; } .app.topmenu, .menu-scrim, .strip-fold { transition: none; } }
 /* Stale while the room's socket is down, as its box in the sidebar is; the call in the bar too */
-:is(.callstrip, .topbar).frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
+:is(.callstrip, .strip-box, .topbar).frozen :is(.plist, .roomfaces) { opacity: .45; transition: opacity .2s; }
 /* The box opening and shutting as a view transition (client/stripmove.ts). Only what moves has a name, so only it is
    captured: the rest of the page, the row's buttons too, goes on live under it, and takes taps. Each face on the row
    has the name of the avatar in its friend's row (`--vt`). The box unfolds from under the row, and
-   folds back up. */
+   folds back up, as much of it as the page has in sight (`--box-above`, `--box-below`). */
 html.strip-moving { view-transition-name: none; }
 html.strip-moving::view-transition { pointer-events: none; }
-html.strip-moving .callstrip :is(.roomfaces .face, .strip-box .plist li .avatar) { view-transition-name: var(--vt, none); } /* a face with its badges */
+html.strip-moving :is(.callstrip .roomfaces .face, .strip-box .plist li .avatar) { view-transition-name: var(--vt, none); } /* a face with its badges */
 html.strip-moving .callstrip .roomfaces .more { view-transition-name: strip-more; }
-html.strip-moving .callstrip .strip-box { view-transition-name: strip-box; }
+html.strip-moving .strip-box { view-transition-name: strip-box; }
 /* The faces (every name but the ones below) go a little past their place and come back to it, one after the other
    (the script); the rest glides. */
 html.strip-moving::view-transition-group(*) { z-index: 1; animation-duration: .4s; animation-timing-function: cubic-bezier(.34, 1.36, .64, 1); }
@@ -1139,8 +1139,8 @@ html.strip-moving::view-transition-group(strip-box), html.strip-moving::view-tra
 html.strip-moving::view-transition-new(strip-box) { animation: box-unfold .4s cubic-bezier(.2, .8, .2, 1) both; }
 /* Folding away it starts at once, fast, and slows into the row: the opening's run backwards would linger first */
 html.strip-moving::view-transition-old(strip-box) { animation: box-fold .3s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes box-unfold { from { clip-path: inset(0 -64px 100% -64px); } to { clip-path: inset(0 -64px -64px -64px); } }
-@keyframes box-fold { from { clip-path: inset(0 -64px -64px -64px); } to { clip-path: inset(0 -64px 100% -64px); } }
+@keyframes box-unfold { from { clip-path: inset(0 -64px 100% -64px); } to { clip-path: inset(var(--box-above, 0px) -64px var(--box-below, -64px) -64px); } }
+@keyframes box-fold { from { clip-path: inset(var(--box-above, 0px) -64px var(--box-below, -64px) -64px); } to { clip-path: inset(var(--box-above, 0px) -64px 100% -64px); } }
 /* The menu: the sidebar as a sheet from the top edge, as wide as the screen and as tall as what is in it, short of the
    screen's foot so the page behind stays in reach: a tap there puts it away. A popover, so it lies over everything and
    is out of the page while put away; the script slides it (App.tsx). At its head, where the button that brought it

@@ -6,6 +6,24 @@ import { FACE_STAGGER_MS, holdStill, landFaces } from './faceflight';
 // the box and back up, one after the other, and the box unfolds from under the row. The rest of the page is not
 // captured: the row's buttons, the chat, a share, a look's moving background go on live under them, and take taps.
 
+/**
+ * The box's picture is all of it, and nothing clips it: what the page has scrolled out of sight would show over the bar or
+ * the composer. How much that is, above and below (styles.css, `box-unfold`), and its faces out of sight do not fly.
+ */
+function cutToSight(): void {
+  const box = document.querySelector('.strip-box');
+  const page = box?.parentElement?.getBoundingClientRect();
+  if (!box || !page) return;
+  const { top, bottom } = box.getBoundingClientRect();
+  const { style } = document.documentElement;
+  style.setProperty('--box-above', `${Math.max(0, page.top - top)}px`);
+  if (bottom > page.bottom) style.setProperty('--box-below', `${bottom - page.bottom}px`); else style.removeProperty('--box-below');
+  for (const face of box.querySelectorAll<HTMLElement>('.plist li .avatar')) {
+    const at = face.getBoundingClientRect();
+    if (at.top < page.top || at.bottom > page.bottom) face.style.setProperty('--vt', 'none'); else face.style.removeProperty('--vt');
+  }
+}
+
 /** Where the transition under way takes the box (open or shut), until its change is made. */
 let goingTo: boolean | null = null;
 /** Transitions started and not yet over: a new one skips the one under way, whose end must not take the class away. */
@@ -28,12 +46,14 @@ export function moveStrip(open: boolean, change: () => void): void {
   if (!('startViewTransition' in document) || holdStill()) { change(); return; }
   const root = document.documentElement;
   root.classList.add('strip-moving'); // the names, for the old state's picture too
+  cutToSight();
   running++;
   goingTo = open;
   const move = (current = document.startViewTransition(() => {
     if (goingTo === open) goingTo = null;
     change();
     flush(); // the new state on the page now, for its picture
+    cutToSight();
   }));
   move.ready.then(() => {
     for (const a of document.getAnimations()) {
