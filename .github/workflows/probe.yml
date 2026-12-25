@@ -1,0 +1,52 @@
+name: probe-iphone-text-field
+# Throwaway: does dave's text field behave the same in Safari on an iPhone with `-webkit-user-modify: read-write` as without
+# it? Safari in the iOS simulator, driven with taps through Appium, against a local build of the app. Writes no status and
+# gates nothing; what it saw goes to an artifact.
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APP_REF: t3/mobile-image-clipboard
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.APP_REF }}
+          path: app
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: The app, Appium and the simulator, side by side
+        run: |
+          mkdir -p out
+          (cd app && pnpm install --frozen-lockfile && CLOUDFLARE_ENV=e2e VITE_E2E=1 pnpm build) > out/app.log 2>&1 & A=$!
+          (npm i -g appium@4.1.0 && appium driver install xcuitest && appium driver run xcuitest download-wda -- --kind=sim --platform=ios --outdir="$PWD/wda") > out/appium-install.log 2>&1 & B=$!
+          DEV=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | {k: (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") | (.a|tonumber)*100+(.b|tonumber)), d: (.value[] | select(.name | test("^iPhone [0-9]+$")))}] | sort_by(.k) | last | .d.udid')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep -B0 "$DEV"
+          (xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b) > out/boot.log 2>&1 & C=$!
+          wait $A || { tail -40 out/app.log; exit 1; }
+          wait $B || tail -40 out/appium-install.log
+          wait $C; find wda -maxdepth 2 -name '*.app' || true
+      - run: bash probe/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: out/
