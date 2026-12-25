@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createEffect, For, Show, untrack, onSettled } from 'solid-js';
 import posthog from './posthog';
 import type { PreparedFile } from './room';
-import { formatSize, inlineKind, pastedImageUrl } from '../core/attachment';
+import { formatSize, inlineKind, pastedImageUrl, pastedName } from '../core/attachment';
 import { videosIn, type VideoCard } from '../core/youtube';
 import { MAX_TEXT_LENGTH } from '../core/protocol';
 import { MarkdownMirror } from './Markdown';
@@ -91,7 +91,7 @@ export function Composer(props: {
   // A picture pasted from the clipboard (a screenshot) is staged as a file; pasted text stays text. A picture copied in a
   // browser comes as a still PNG; the original it points at takes its place when the page can read it, so a GIF moves.
   const onPaste = (e: ClipboardEvent) => {
-    const files = [...(e.clipboardData?.files ?? [])];
+    const files = [...(e.clipboardData?.files ?? [])].map((f) => (f.name ? f : new File([f], pastedName(f.type), { type: f.type })));
     // Not where no file can go now (a conversation with a friend I cannot write to): the attach button and a drop say no too.
     if (!files.length || !props.writable || privateHeld()) return;
     e.preventDefault();

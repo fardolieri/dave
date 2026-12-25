@@ -533,6 +533,10 @@ dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-f
 /* The field's own characters and placeholder are not painted: the mirror over it paints them, markdown and all (Markdown.tsx). */
 .chat-field > textarea, .chat-field > textarea::placeholder { -webkit-text-fill-color: transparent; }
 .chat-field > textarea::placeholder { color: transparent; }
+/* Chrome on Android lets a keyboard put in a picture (its clipboard's, a GIF, a sticker) only where the field in focus is
+   one for rich text by this property, which a text field's is not: the picture then comes as a paste with the file. What is
+   typed still goes into the field's own plain text, in every browser. */
+.chat-field > textarea { -webkit-user-modify: read-write; }
 .chat-mirror { position: absolute; z-index: 0; margin: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; border-style: solid; border-color: transparent; background: none; }
 /* One line, as the empty field is (Composer's fit), however long: an ellipsis at its end */
 .chat-mirror .md-placeholder { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); }

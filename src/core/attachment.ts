@@ -91,6 +91,8 @@ export function pastedImageUrl(html: string): string | null {
     return null;
   }
 }
+/** What a pasted file with no name is called: a picture a phone's keyboard puts in comes without one (Chrome on Android). */
+export const pastedName = (type: string): string => (inlineKind(type) ? `${inlineKind(type)}.${type.split('/')[1]!.toLowerCase()}` : 'file');
 /** Pulled as it arrives, without a click. */
 export const pullsByItself = (f: FileMeta): boolean => inlineKind(f.type) !== null && f.size <= AUTO_PULL_BYTES;
 

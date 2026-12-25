@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTO_PULL_BYTES, MAX_FILE_BYTES, MAX_PREVIEW_LENGTH, WHOLE_FILE_MAX, listHash, parsePartialPull, formatSize, inlineKind, keepWithin, parseFileIndex, parseFileMeta, parsePullFrame, pastedImageUrl, pullsByItself,
+  AUTO_PULL_BYTES, MAX_FILE_BYTES, MAX_PREVIEW_LENGTH, WHOLE_FILE_MAX, listHash, parsePartialPull, formatSize, inlineKind, keepWithin, parseFileIndex, parseFileMeta, parsePullFrame, pastedImageUrl, pastedName, pullsByItself,
   type FileMeta,
 } from '../src/core/attachment';
 import { MAX_SEALED_FILE_LENGTH, parseClientMessage, type WirePerson as Person } from '../src/core/protocol';
@@ -45,6 +45,13 @@ describe('attachments (ADR 0006)', () => {
     expect(inlineKind('image/GIF')).toBe('image');
     expect(inlineKind('video/mp4')).toBe('video');
     for (const type of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'application/pdf', '']) expect(inlineKind(type), type).toBeNull();
+  });
+
+  it('names a pasted file that came without a name by what it is', () => {
+    expect(pastedName('image/gif')).toBe('image.gif');
+    expect(pastedName('IMAGE/JPEG')).toBe('image.jpeg');
+    expect(pastedName('image/heic')).toBe('file'); // not shown inline, nor known to be readable
+    expect(pastedName('')).toBe('file');
   });
 
   it('finds where a picture copied in a browser came from, in the HTML the browser put next to it', () => {
