@@ -8,7 +8,6 @@ import { exposeHooks, failAudioContext } from './hooks';
 import { isFreshConnection, signDescription, verifyDescription } from '../core/dtls';
 import { CLOSED, closeLatch, keyedChain, unlessClosed } from '../core/signalchain';
 import { LOW_VOICE_BUFFER_MS, asksLowVoice, lowVoiceSdp, shortPacketsSdp } from '../core/lowvoice';
-import { asksFec, sendsRed, voiceRepairSdp, type VoiceRepair } from '../core/voicerepair';
 import { INITIAL_BUFFER, VOICE_REPORT_EVERY, VOICE_SAMPLE_MS, bufferMs, nextBuffer, voiceWindow, type BufferState, type VoiceCounters, type VoiceWindow } from '../core/voicequality';
 import type { LocalIdentity } from './identity';
 import { bytesIn, candidateCounts, reportStats, summarise, voiceCounters, windowProps } from './peerstats';
@@ -55,9 +54,6 @@ export type ViewerStream = { publicKey: string; kbps: number; format: VideoForma
 /** Snapshot for problem reports (ticket 12): states and counters, no names, no message texts. */
 export type PeerDiagnostics = {
   fingerprint: string | null; polite: boolean; restarts: number; relayOnly: boolean; viewsMyShare: boolean; viewerScale: number; asksLowVoice: boolean; voiceBufferMs: number | null;
-  /** My voice to them goes as RED, or with Opus FEC: their description, as applied, lists RED first, or asks for FEC (ticket 34). */
-  sendsRed: boolean;
-  sendsFec: boolean;
   /** The buffer that follows the line (ticket 34): what it asks for now, and the last 5 s window it judged. */
   voiceBuffer: { adaptiveMs: number | null; level: number; lastWindow: VoiceWindow | null };
   view: Pick<PeerView, 'conn' | 'watching' | 'shareLive' | 'shareKbps' | 'shareFormat' | 'serverLost' | 'volume' | 'shareVolume' | 'rttMs'>;
@@ -79,7 +75,7 @@ export type PeerDiagnostics = {
 };
 export type CallDiagnostics = {
   inCall: boolean; muted: boolean; microphone: boolean; micTest: MicTest | null; joinSeq: number | null; sharing: Record<string, unknown> | null; outgoing: Omit<OutgoingShare, 'each'> | null;
-  shareSettings: unknown; viewerSettings: unknown; audioProcessing: unknown; lowBandwidthVoice: boolean; voiceRepair: VoiceRepair; ice: { servers: number; turn: boolean; ageMinutes: number | null };
+  shareSettings: unknown; viewerSettings: unknown; audioProcessing: unknown; lowBandwidthVoice: boolean; ice: { servers: number; turn: boolean; ageMinutes: number | null };
   /**
    * The call's AudioContext, whether the browser held the call's sound back until a click, and what plays every friend
    * (reports of 2026-11-22 and 11-26): the context itself, or one element (`via`, ticket 96). How long its place in the stream
@@ -201,9 +197,6 @@ type Peer = {
   viewerScale: number;
   /** Their last description asked for low bandwidth voice (ticket 27). Reports only: my side follows it by itself. */
   asksLowVoice: boolean;
-  /** Their description as applied lists RED first, or asks for Opus FEC: my encoder obeys it (ticket 34). Reports only. */
-  sendsRed: boolean;
-  sendsFec: boolean;
   /** The voice receiver's counters at the last 5 s sample and at the last `voice_quality` event (ticket 34). */
   voiceLast: VoiceCounters | null;
   voiceReported: VoiceCounters | null;
@@ -346,16 +339,15 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   onCleanup(leaveSharedAudio);
   const [viewerSettings, storeViewerSettings] = persisted('viewerSettings');
   /**
-   * Plain mirror of the low bandwidth voice setting (ticket 27), read while descriptions go out and come in. Like the two
+   * Plain mirror of the low bandwidth voice setting (ticket 27), read while descriptions go out and come in. Like the one
    * below, read again on every join: the settings are every room's, and may have changed in another room's call since.
    */
   let lowVoiceOn = untrack(audioSettings).lowBandwidthVoice;
-  let voiceRepair = untrack(audioSettings).voiceRepair;
   /** Plain mirror of the master volume, which the gains follow at once, ahead of the queued settings changes. */
   let masterVolume = untrack(audioSettings).masterVolume;
-  const mirrorAudioSettings = () => ({ lowBandwidthVoice: lowVoiceOn, voiceRepair, masterVolume } = untrack(audioSettings));
-  /** Every description crosses this on its way out and on its way in: low bandwidth voice (ticket 27), voice repair (ticket 34), then 10 ms packets where neither asks otherwise (ticket 96). */
-  const voiceSdp = (sdp: string): string => shortPacketsSdp(voiceRepairSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp, voiceRepair));
+  const mirrorAudioSettings = () => ({ lowBandwidthVoice: lowVoiceOn, masterVolume } = untrack(audioSettings));
+  /** Every description crosses this on its way out and on its way in: low bandwidth voice (ticket 27), then 10 ms packets where it does not ask otherwise (ticket 96). */
+  const voiceSdp = (sdp: string): string => shortPacketsSdp(lowVoiceOn ? lowVoiceSdp(sdp) : sdp);
   const [devices, setDevices] = createSignal<{ microphones: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }>({ microphones: [], speakers: [] });
   const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
   /**
@@ -976,11 +968,6 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       posthog.capture('low_bandwidth_voice_toggled', { on: lowVoiceOn, peers: peers.size });
       for (const p of peers.values()) { applyVoiceBuffer(p); renegotiateVoice(p); }
     }
-    if (next.voiceRepair !== voiceRepair) {
-      voiceRepair = next.voiceRepair;
-      posthog.capture('voice_repair_changed', { mode: voiceRepair, peers: peers.size });
-      for (const p of peers.values()) renegotiateVoice(p);
-    }
   }
 
   /**
@@ -1172,7 +1159,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       key, name, pc, closed, markClosed, polite: isPolite(myKey, key), tx: [], makingOffer: false, ignoreOffer: false, srdAnswerPending: false, joinSeq: untrack(room.people).find((p) => p.publicKey === key && p.role === 'participant')?.joinSeq ?? null,
       returns: 0, id: crypto.randomUUID().replaceAll('-', ''), remoteId: null, offerN: 0, answerN: undefined, offerSent: null, keepAlive, voiceRestarts: 0, voiceLastError: null, audioNodes: [], relayOnly, generation: ++generation, link: newLink(initiator, countsOf(key)), timers: {}, iceRestarts: 0, iceIssuedAt,
       view: { publicKey: key, name, conn: 'connecting', speaking: false, serverLost: false, audioBytesIn: 0, watching: false, shareLive: false, shareKbps: 0, shareFormat: null, volume: untrack(volumes)[key] ?? 1, shareVolume: untrack(shareVolumes)[key] ?? 1, shareSound: false, rttMs: null },
-      viewsMyShare: earlyViewers.has(key), shareActive: false, viewerScale: earlyViewers.get(key) ?? 1, asksLowVoice: false, sendsRed: false, sendsFec: true, voiceLast: null, voiceReported: null, voiceSamples: 0, buffer: INITIAL_BUFFER, lastWindow: null, remoteShare: new MediaStream(), videoBytesIn: 0, shareSoundBytesIn: 0, shareSoundReadAt: 0, watchedAt: 0, shareSoundChecks: 0, videoBytesAt: 0, framesDecoded: null, framesGrewAt: null, holdOpening: false, videoBytesOut: 0, outKbps: 0, outFormat: null, encodingChain: Promise.resolve(),
+      viewsMyShare: earlyViewers.has(key), shareActive: false, viewerScale: earlyViewers.get(key) ?? 1, asksLowVoice: false, voiceLast: null, voiceReported: null, voiceSamples: 0, buffer: INITIAL_BUFFER, lastWindow: null, remoteShare: new MediaStream(), videoBytesIn: 0, shareSoundBytesIn: 0, shareSoundReadAt: 0, watchedAt: 0, shareSoundChecks: 0, videoBytesAt: 0, framesDecoded: null, framesGrewAt: null, holdOpening: false, videoBytesOut: 0, outKbps: 0, outFormat: null, encodingChain: Promise.resolve(),
       outgoingCandidates: [],
     };
     earlyViewers.delete(key);
@@ -1383,7 +1370,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
 
   /**
    * Send my current local description with its DTLS fingerprints signed by my identity key, bound to this peer (ADR 0004).
-   * The copy sent asks for low bandwidth voice and the voice repair chosen here; my own connection keeps the description as the browser made it.
+   * The copy sent asks for low bandwidth voice when it is on here, and for short packets; my own connection keeps the description as the browser made it.
    */
   async function sendDescription(peer: Peer): Promise<void> {
     const own = peer.pc.localDescription;
@@ -1528,11 +1515,9 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
         if (data.conn) peer.remoteId = data.conn;
         if (description.type === 'offer') peer.answerN = data.n;
         peer.asksLowVoice = asksLowVoice(description.sdp ?? '');
-        // My encoder reads its bitrate, packet length, FEC flag and codec order from this description: rewritten, it obeys my settings too.
+        // My encoder reads its bitrate and packet length from this description: rewritten, it obeys my settings too.
         const applied = { type: description.type, sdp: voiceSdp(description.sdp ?? '') };
         await unlessClosed(peer.closed, pc.setRemoteDescription(applied));
-        peer.sendsRed = sendsRed(applied.sdp);
-        peer.sendsFec = asksFec(applied.sdp);
         applyVoiceBuffer(peer); // they may have switched low bandwidth voice on or off
         peer.srdAnswerPending = false;
         if (description.type === 'offer') {
@@ -1637,7 +1622,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     const track = peer.remoteShare.getVideoTracks()[0];
     const { conn, watching, shareLive, shareKbps, shareFormat, serverLost, volume, shareVolume, rttMs } = peer.view;
     return {
-      fingerprint: untrack(room.people).find((p) => p.publicKey === peer.key)?.fingerprint ?? null, polite: peer.polite, restarts: peer.link.restarts, relayOnly: peer.relayOnly, viewsMyShare: peer.viewsMyShare, viewerScale: peer.viewerScale, asksLowVoice: peer.asksLowVoice, sendsRed: peer.sendsRed, sendsFec: peer.sendsFec,
+      fingerprint: untrack(room.people).find((p) => p.publicKey === peer.key)?.fingerprint ?? null, polite: peer.polite, restarts: peer.link.restarts, relayOnly: peer.relayOnly, viewsMyShare: peer.viewsMyShare, viewerScale: peer.viewerScale, asksLowVoice: peer.asksLowVoice,
       voiceBufferMs: (peer.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null,
       voiceBuffer: { adaptiveMs: bufferMs(peer.buffer), level: peer.buffer.level, lastWindow: peer.lastWindow },
       view: { conn, watching, shareLive, shareKbps, shareFormat, serverLost, volume, shareVolume, rttMs },
@@ -1686,7 +1671,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       peer.voiceReported = cur;
       if (w) {
         const target = (peer.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null;
-        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, voice_repair: voiceRepair, sends_red: peer.sendsRed, sends_fec: peer.sendsFec, ...contextLatency(), speaker: callSink() ? 'chosen' : 'default', output: peer.ownOutput ? 'track' : contextPlays ? 'context' : 'element', ...windowProps(w) });
+        posthog.capture('voice_quality', { peer: fingerprintOf(peer), conn: peer.view.conn, rtt_ms: peer.view.rttMs, buffer_target_ms: target, adaptive_ms: bufferMs(peer.buffer), low_voice: lowVoiceOn || peer.asksLowVoice, ...contextLatency(), speaker: callSink() ? 'chosen' : 'default', output: peer.ownOutput ? 'track' : contextPlays ? 'context' : 'element', ...windowProps(w) });
       }
     }
   }
@@ -1710,7 +1695,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
       inCall: joined, muted: untrack(muted), microphone: !!voiceTrack, micTest: testing, joinSeq: myJoinSeq,
       sharing: shareVideo ? { ...shareVideo.getSettings(), readyState: shareVideo.readyState, contentHint: shareVideo.contentHint } : null,
       outgoing: untrack(() => { const o = outgoing(); return o && { kbps: o.kbps, formats: o.formats, viewers: o.viewers }; }), // without who watches: a report names friends by fingerprint only
-      shareSettings: untrack(shareSettings), viewerSettings: untrack(viewerSettings), audioProcessing: { echoCancellation, noiseSuppression, autoGainControl, noiseRemoval: untrack(noiseRemoval), mode: a.noiseRemoval, voiceThreshold, path: voice?.path ?? null, stop: untrack(noiseRemovalStop), load: voiceLoad, micRate: voiceTrack?.getSettings().sampleRate ?? null }, lowBandwidthVoice: lowVoiceOn, voiceRepair,
+      shareSettings: untrack(shareSettings), viewerSettings: untrack(viewerSettings), audioProcessing: { echoCancellation, noiseSuppression, autoGainControl, noiseRemoval: untrack(noiseRemoval), mode: a.noiseRemoval, voiceThreshold, path: voice?.path ?? null, stop: untrack(noiseRemovalStop), load: voiceLoad, micRate: voiceTrack?.getSettings().sampleRate ?? null }, lowBandwidthVoice: lowVoiceOn,
       ice: { servers: iceServers.length, turn: hasTurn(), ageMinutes: iceIssuedAt ? Math.round((Date.now() - iceIssuedAt) / 60000) : null },
       playback: contextPlays ? {
         via: 'context', context: audioCtx?.state ?? null, blocked: untrack(audioBlocked), attached: mixing,
@@ -2315,7 +2300,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const exposeDevHook = () => {
     if (!exposeHooks) return;
     (window as unknown as { __dave?: unknown }).__dave = {
-      peers: () => [...peers.values()].map((p) => ({ name: p.name, ice: p.pc.iceConnectionState, conn: p.view.conn, relayOnly: p.relayOnly, generation: p.generation, iceRestarts: p.iceRestarts, stuck: attempts.get(p.key)?.stalled ?? 0, audioBytesIn: p.view.audioBytesIn, speaking: p.view.speaking, videoBytesIn: p.videoBytesIn, watching: p.view.watching, shareLive: p.view.shareLive, subscribedToMe: p.viewsMyShare, transceivers: p.pc.getTransceivers().length, rttMs: p.view.rttMs, asksLowVoice: p.asksLowVoice, sendsRed: p.sendsRed,
+      peers: () => [...peers.values()].map((p) => ({ name: p.name, ice: p.pc.iceConnectionState, conn: p.view.conn, relayOnly: p.relayOnly, generation: p.generation, iceRestarts: p.iceRestarts, stuck: attempts.get(p.key)?.stalled ?? 0, audioBytesIn: p.view.audioBytesIn, speaking: p.view.speaking, videoBytesIn: p.videoBytesIn, watching: p.view.watching, shareLive: p.view.shareLive, subscribedToMe: p.viewsMyShare, transceivers: p.pc.getTransceivers().length, rttMs: p.view.rttMs, asksLowVoice: p.asksLowVoice,
         signaling: p.pc.signalingState, remoteUfrag: /a=ice-ufrag:(\S+)/.exec(p.pc.remoteDescription?.sdp ?? '')?.[1] ?? null,
         voiceBufferMs: (p.pc.getTransceivers()[SLOT_INDEX.voice]?.receiver as (RTCRtpReceiver & { jitterBufferTarget?: number | null }) | undefined)?.jitterBufferTarget ?? null, adaptiveMs: bufferMs(p.buffer), lastWindow: p.lastWindow })),
       share: () => untrack(() => ({

@@ -16,7 +16,7 @@ export const LOW_VOICE_BUFFER_MS = 200;
 const LOW_OPUS_PARAMS: Record<string, string> = { maxaveragebitrate: String(LOW_VOICE_BPS), maxplaybackrate: '16000', usedtx: '1' };
 
 /** The voice section's line range [start, end) and its Opus payload type, or null when there is none. */
-export function voiceSection(lines: string[]): { start: number; end: number; pt: string } | null {
+function voiceSection(lines: string[]): { start: number; end: number; pt: string } | null {
   const start = lines.findIndex((l) => l.startsWith('m=audio '));
   if (start < 0) return null;
   let end = lines.findIndex((l, i) => i > start && l.startsWith('m='));
@@ -32,7 +32,7 @@ export function voiceSection(lines: string[]): { start: number; end: number; pt:
  * The SDP with its voice section's lines replaced by what `edit` makes of them (given the section's Opus payload type).
  * Line endings and a trailing newline are kept as they were; an SDP without an Opus voice section is returned as is.
  */
-export function rewriteVoice(sdp: string, edit: (body: string[], pt: string) => string[]): string {
+function rewriteVoice(sdp: string, edit: (body: string[], pt: string) => string[]): string {
   const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
   const trailing = sdp.endsWith(eol);
   const lines = (trailing ? sdp.slice(0, -eol.length) : sdp).split(eol);
@@ -44,7 +44,7 @@ export function rewriteVoice(sdp: string, edit: (body: string[], pt: string) => 
 }
 
 /** The section with `params` set on the fmtp line of payload type `pt`, added after its rtpmap when it has none. */
-export function withFmtpParams(body: string[], pt: string, params: Record<string, string>): string[] {
+function withFmtpParams(body: string[], pt: string, params: Record<string, string>): string[] {
   const fmtpPrefix = `a=fmtp:${pt} `;
   const out = [...body];
   const fmtpAt = out.findIndex((l) => l.startsWith(fmtpPrefix));
@@ -70,23 +70,19 @@ export const lowVoiceSdp = (sdp: string): string =>
  * The voice travels in 10 ms packets rather than the browsers' own 20 (report of 2026-11-29, ticket 96): the encoder waits
  * for half as much voice before it sends, some 10 ms sooner from mouth to ear, for some 16 kbps more of packet headers
  * each way. Like low bandwidth voice, both copies of each description carry it, so either side asks for both directions.
- * A voice section that asks for low bandwidth voice's longer packets keeps them, and one that lists RED first (voice
- * repair, ticket 34) gets the browsers' 20: Chromium on a CI runner sent no RED at all in 10 ms packets. Apply it after
- * voice repair has put RED where it goes.
+ * A voice section that asks for low bandwidth voice's longer packets keeps them.
+ *
+ * Lost packets are made up for by Opus's own inband FEC, which every browser asks for (`useinbandfec=1`, left as it is):
+ * a rough copy of each packet in the next, once the other side reports loss. Capped at 18 kbps, Chromium 156 added none in
+ * 10 ms packets and still did in 20 ms ones (measured 2026-12-25, ticket 34).
  */
 export const SHORT_PTIME_MS = 10;
 export const shortPacketsSdp = (sdp: string): string =>
   rewriteVoice(sdp, (body) => {
     const ptime = body.find((l) => l.startsWith('a=ptime:'));
     if (ptime && Number(ptime.slice('a=ptime:'.length)) >= LOW_VOICE_PTIME_MS) return body;
-    const rest = body.filter((l) => !l.startsWith('a=ptime:'));
-    return redFirst(body) ? rest : [...rest, `a=ptime:${SHORT_PTIME_MS}`];
+    return [...body.filter((l) => !l.startsWith('a=ptime:')), `a=ptime:${SHORT_PTIME_MS}`];
   });
-/** Does the section's media line list RED first, so that a side applying it sends RED? */
-const redFirst = (body: string[]): boolean => {
-  const first = body[0]?.split(' ')[3];
-  return !!first && body.some((l) => l.toLowerCase().startsWith(`a=rtpmap:${first} red/`));
-};
 
 /** Does this description ask for low bandwidth voice (its voice section caps Opus at or below our rate)? For reports. */
 export function asksLowVoice(sdp: string): boolean {

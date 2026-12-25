@@ -879,10 +879,10 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .panel select.picker { flex: 1 1 6em; min-width: 0; width: 6em; max-width: 100%; }
 .panel > button { width: 100%; }
 .panel label.check { justify-content: flex-start; }
-/* Voice repair (ticket 34): the heading, then the three choices in a row, wrapping on a narrow panel. */
-.panel .vrepair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.panel .vrepair > span { flex: 0 0 100%; }
-.panel .vrepair label.check { gap: 4px; }
+/* Noise removal: the heading, then the three choices in a row, wrapping on a narrow panel. */
+.panel .nremoval { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.panel .nremoval > span { flex: 0 0 100%; }
+.panel .nremoval label.check { gap: 4px; }
 /* master volume: the slider takes the width the label leaves, the percentage keeps a fixed slot so the track does not jump */
 .panel label.mvol input[type=range] { flex: 1 1 0; min-width: 0; width: 0; accent-color: var(--acc); }
 .panel label.mvol .dim { flex: none; min-width: 3.5em; text-align: right; }

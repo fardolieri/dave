@@ -69,6 +69,7 @@ describe('10 ms packets (ticket 96)', () => {
     const short = shortPacketsSdp(OFFER);
     const [session, voice, video, shareAudio] = sections(short);
     expect(voice!.match(/a=ptime:\d+/g)).toEqual(['a=ptime:10']);
+    expect(voice).toContain('a=fmtp:111 minptime=10;useinbandfec=1\r\n'); // FEC, the only repair of lost packets (ticket 34)
     expect([session, video, shareAudio]).toEqual(sections(OFFER).filter((_, i) => i !== 1));
     expect(shortPacketsSdp(short)).toBe(short);
     expect(short.endsWith('\r\n')).toBe(true);
@@ -79,12 +80,6 @@ describe('10 ms packets (ticket 96)', () => {
     expect(sections(shortPacketsSdp(twenty))[1]!.match(/a=ptime:\d+/g)).toEqual(['a=ptime:10']);
     const low = lowVoiceSdp(OFFER);
     expect(shortPacketsSdp(low)).toBe(low);
-  });
-  it('leaves RED, listed first, at the browsers\' 20 ms, and takes back a 10 asked before', () => {
-    const red = OFFER.replace('m=audio 9 UDP/TLS/RTP/SAVPF 111 63', 'm=audio 9 UDP/TLS/RTP/SAVPF 63 111');
-    expect(shortPacketsSdp(red)).toBe(red);
-    const asked = sections(shortPacketsSdp(OFFER))[1]!.replace('m=audio 9 UDP/TLS/RTP/SAVPF 111 63', 'm=audio 9 UDP/TLS/RTP/SAVPF 63 111');
-    expect(shortPacketsSdp(asked)).not.toContain('a=ptime');
   });
 });
 

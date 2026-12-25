@@ -56,3 +56,64 @@ applied (the way low bandwidth voice rewrites the fmtp) makes it hold both ways 
   (resilience, ticket 22's relay-only rebuild) stayed at "connecting…" twice, then passed on a rerun of the job. Not this
   ticket: the test passed locally in both engines and in Firefox on nightly, and touches nothing the sampler or the
   rewrite changes. The relay rebuild on nightly flakes; worth a look if it shows again.
+
+## The voice repair setting removed (2026-12-25)
+Daniel asked whether the setting can go: one default, nothing to choose. The default stays Opus FEC, as the browsers ask
+for it by themselves, and `core/voicerepair.ts` is gone with the setting. A `voiceRepair` stored in `audioSettings` is no
+longer read, so whoever had picked RED or off gets FEC too.
+
+**The field** (live, `voice_quality`, 2026-10-01 to 2026-12-25, some 125,000 windows of 30 s, only friends who share
+usage data): 0.7 % of the windows lost 1 % of the packets or more, 0.3 % lost 3 % or more. The setting was changed 16
+times by 4 friends who share usage data, and put back to FEC within seconds each time. RED was sent in one window, on a
+line that lost nothing, so nothing in the field says how it does. One friend who shares none (`rmyt2t`) went without FEC
+from 2026-12-12 on, in all 3,645 windows others sent of them: off, which holds both ways, so all who talk with them went
+without it too. In their 31 windows that lost 1 % or more the made-up sound was as much as the loss (1.7 % for 1.8 %, 5.1 %
+for 5.2 %), but that was hardly better with FEC on in 10 ms packets (below), so the field does not show that off cost
+them anything.
+
+**The lab** (Chromium 156 on the VM, speech over a UDP relay that drops packets at random, 30 to 40 s each; made-up sound
+as a percentage of all played, silence left out; the VM itself stalled for 0.7 to 3 points of it on a line without loss):
+
+| Lost | Packets | Off | FEC | RED |
+|---|---|---|---|---|
+| 5 % | 10 ms | 8.0 | 3.9 | 3.3 |
+| 5 % | 20 ms | 8.4 | 3.0 | 3.2 |
+| 15 % | 10 ms | 17.8, 15.9 | 6.8, 4.6 | 3.1 |
+| 15 % | 20 ms | 16.7 | 5.9, 4.2 | 3.7, 0.9 |
+| 35 % | 10 ms | | 14.3 | |
+| 35 % | 20 ms | | 15.3 | 4.2 |
+
+In the lab both work. RED repairs more on a very bad line and doubles the voice data on every line (23 to 47 kbps before
+headers).
+
+**Open: FEC does little in the field since 10 ms packets** (ticket 96, live 2026-11-30). Live windows with FEC asked for by
+both sides, 10+ % lost left out here:
+
+| Packets | Lost | Windows | Carried any FEC | Lost, average | Made up |
+|---|---|---|---|---|---|
+| 20 ms | 1 to 2.9 % | 391 | 277 | 1.55 % | 1.06 % |
+| 20 ms | 3 to 9.9 % | 84 | 63 | 5.58 % | 3.07 % |
+| 10 ms | 1 to 2.9 % | 169 | 99 | 1.47 % | 1.47 % |
+| 10 ms | 3 to 9.9 % | 20 | 6 | 5.51 % | 4.88 % |
+
+One cause found in the lab: a thin line. With the bitrate capped at 18 kbps and 15 % lost, 10 ms packets carried no FEC at
+all (15.4 % made up, as with off), 20 ms ones did (4.0 %). At 24 kbps both carry it, at 14 kbps neither. The worst lines fit:
+since 10 ms packets none of the 32 windows that lost 10 % or more had any FEC, against 187 of 190 before (both sides asked
+for it in all of them). None of this is proof: the windows come from few friends, and the bitrate the encoder was given is
+not reported. A way out, not built: ask for 20 ms packets while a friend's line is rough, as the voice buffer already
+follows it.
+
+**Listened to** (Chrome 159 on GitHub's runners, two audiobook voices, loss patterns of real Teams calls, the voice buffer
+by dave's own rule, the middle of three takes; made-up sound, German / English):
+
+| Lost | Off, 10 ms | FEC, 10 ms | FEC, 20 ms | RED, 20 ms |
+|---|---|---|---|---|
+| 5 % | 4.9 / 5.1 | 4.9 / 4.1 | 2.3 / 2.1 | 1.5 / 1.5 |
+| 10 % | 9.0 / 9.9 | 5.1 / 5.3 | 4.0 / 4.5 | 2.7 / 2.5 |
+| 20 % | 19.9 / 18.8 | 12.2 / 11.0 | 10.3 / 9.3 | 6.2 / 5.2 |
+
+So in 10 ms packets FEC does next to nothing up to 5 % lost, as in the field. Daniel listened on a page made of them and
+heard next to no difference between Off, FEC and RED, not even at 20 % in 10 ms packets. Measured against the undamaged
+clip the three are close there too: 7.1, 5.0 and 4.7 % of the German speech clearly damaged, 5.0, 4.0 and 3.3 % of the
+English. Made-up sound overstates what is heard. The setting goes for that reason, and 20 ms packets on a rough line are
+not worth building: 1 in 1,300 windows loses 20 % or more.
