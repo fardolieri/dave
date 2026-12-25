@@ -73,19 +73,27 @@ for (const how of ['as it was', 'as it is now']) {
   // The picture on the clipboard while the keyboard is up, so its clipboard sees it come.
   note('copied', await evaluate(`(async () => { const c = new OffscreenCanvas(320, 200), g = c.getContext('2d'); g.fillStyle = '${id === 'was' ? '#c33' : '#3c6'}'; g.fillRect(0, 0, 320, 200); const b = await c.convertToBlob({ type: 'image/png' }); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); return b.size; })()`).catch((e) => String(e)));
   await sleep(2500);
+  // The keyboard makes its suggestions as the field takes the focus: left and tapped again, with the picture copied, once
+  // Android's own preview of the clipboard has gone.
+  await evaluate(`document.querySelector('.chat-field > textarea').blur()`); await sleep(6000);
+  await tapField(); await sleep(1500);
   note('the keyboard is told', offered());
   screen(`${id}-keyboard`);
   const ui = nodes(), keys = ui.filter((n) => /floris/.test(n.pkg));
   note('keyboard up', keys.length > 0);
   // The clipboard's chip: in the strip above the letters, right of its toggle.
   const q = keys.find((n) => /^q$/i.test(n.text)), top = q ? q.y - 150 : h * 0.63;
-  // The strip shows the keyboard's own buttons until its arrow is pressed; the chip is behind them.
-  if (id === 'was') { tap(w * 0.052, top); await sleep(1500); }
-  screen(`${id}-chip`);
   await evaluate('window.__log.length = 0');
   tap(w * 0.21, top); await sleep(3000);
   screen(`${id}-after-chip`);
-  note('after the chip', await taken());
+  let got = await taken();
+  note('after the chip', got);
+  if (!got.staged.length) {
+    // The strip showing the keyboard's own buttons instead: its arrow brings the suggestions.
+    tap(w * 0.052, top); await sleep(1500); screen(`${id}-chip-2`);
+    tap(w * 0.21, top); await sleep(3000); screen(`${id}-after-chip-2`);
+    note('after the arrow and the chip', await taken());
+  }
   // Long press → Paste, Chrome's own.
   const f = await field(), fx = Math.round(f.x * dpr + off.x), fy = Math.round(f.y * dpr + off.y);
   adb('shell', 'input', 'swipe', String(fx), String(fy), String(fx), String(fy), '900'); await sleep(2000);
