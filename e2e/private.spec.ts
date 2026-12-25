@@ -165,6 +165,62 @@ test('a private conversation is still there after a reload', async ({ crowd }) =
   await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'still ours' }]);
 });
 
+// Owner, 2026-12-25: a conversation whose texts were all past the four weeks kept (ADR 0009) stayed under Direct messages,
+// and opened on nothing.
+test('regression: a conversation whose last text is past the four weeks kept leaves Direct messages, and a new text brings it back', async ({ crowd }) => {
+  const alice = await crowd.open('Alice');
+  const bob = await crowd.open('Bob');
+  const carol = await crowd.open('Carol');
+  for (const [f, text] of [[alice, 'a month ago'], [carol, 'today']] as const) {
+    await openFromOnline(f, 'Bob');
+    await f.composer.fill(text);
+    await f.composer.press('Enter');
+  }
+  await expect.poll(async () => (await threads(bob)).sort()).toEqual(['Alice (1)', 'Carol (1)']);
+  /** What Bob's browser keeps: the texts of his conversations, and the friends in his list of them. With `age`, "a month ago", its conversation and its unread count first become 29 days old. */
+  const kept = (age = false) => bob.page.evaluate(async (age) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('dave'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const ask = <T>(r: IDBRequest) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result as T); r.onerror = () => reject(r.error); });
+    const store = db.transaction('kv', 'readwrite').objectStore('kv');
+    const at = Date.now() - 29 * 24 * 3600_000;
+    const texts: string[] = [];
+    for (const key of (await ask<IDBValidKey[]>(store.getAllKeys())).filter((k) => String(k).startsWith('history:'))) {
+      const list = await ask<Array<{ text: string; at: number }>>(store.get(key));
+      if (age && list.some((m) => m.text === 'a month ago')) {
+        await ask(store.put(list.map((m) => ({ ...m, at })), key));
+        localStorage.setItem('dave.unreadSince', JSON.stringify({ ...JSON.parse(localStorage.getItem('dave.unreadSince')!), [String(key).slice('history:'.length)]: at }));
+      }
+      texts.push(...list.map((m) => m.text));
+    }
+    const threads = await ask<Array<{ friend: { name: string }; at: number }> | undefined>(store.get('privateThreads')) ?? [];
+    if (age) await ask(store.put(threads.map((t) => (t.friend.name === 'Alice' ? { ...t, at } : t)), 'privateThreads'));
+    db.close();
+    return { texts: texts.sort(), friends: threads.map((t) => t.friend.name).sort() };
+  }, age);
+  const both = { texts: ['a month ago', 'today'], friends: ['Alice', 'Carol'] };
+  await expect.poll(() => kept()).toEqual(both);
+  expect(await kept(true)).toEqual(both);
+  // The server's copy is minutes old, not a month: its answer, which would bring it again, is kept from Bob here.
+  bob.wire.down = (frame) => (frame.includes('"t":"history"') ? null : frame);
+  const from = bob.wire.log.length;
+  await bob.page.reload();
+  await bob.connected();
+  const listed = () => bob.page.locator('aside.side details.dms li .tname').allTextContents();
+  await openFromList(bob, 'Carol');
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Carol', text: 'today' }]);
+  expect(await listed()).toEqual(['Carol']);
+  await expect(bob.page.locator('aside.side .unread'), 'Alice\'s text went unread, and its count with it').toHaveCount(0);
+  // Alice's next text has to come live, as the server's history is kept from Bob: once he is back in the room and both conversations.
+  const welcomed = () => new Set(bob.wire.log.slice(from).filter((l) => l.dir === 'down' && l.frame.startsWith('{"t":"welcome"')).map((l) => l.url)).size;
+  await expect.poll(welcomed, { message: 'the room and both conversations let in again' }).toBe(3);
+  await alice.composer.fill('and again');
+  await alice.composer.press('Enter');
+  await expect.poll(() => threads(bob)).toEqual(['Alice (1)']);
+  expect(await listed()).toEqual(['Alice', 'Carol']);
+  await openFromList(bob, 'Alice');
+  await expect.poll(() => conversation(bob)).toEqual([{ from: 'Alice', text: 'and again' }]);
+});
+
 test('a private text written while the server is away survives a reload, and reaches its friend once it is back', async ({ crowd }) => {
   const alice = await crowd.open('Alice');
   const bob = await crowd.open('Bob');

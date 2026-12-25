@@ -831,6 +831,8 @@ test('a room\'s unread count is kept over a reload, and goes once the room is re
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
   const bob = await crowd.open('Bob', { rooms: [other] });
   await expect.poll(() => bob.online(), { message: 'Alice is in Other too' }).toContain('Alice');
+  // Reloaded before the text is written here, the history reads empty: the count stays all the same.
+  await alice.slowStorage(1500);
   await bob.say('while you were away');
   const unread = alice.page.locator('button.room-name', { hasText: 'Other' }).locator('.unread');
   await expect(unread).toHaveText('1');
