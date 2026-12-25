@@ -28,15 +28,29 @@ const tapAt = async (x, y) => { await context('NATIVE_APP'); await mobile('tap',
 
 const wda = (() => { try { return readdirSync('wda').filter((f) => f.endsWith('.app')).map((f) => `${process.cwd()}/wda/${f}`)[0]; } catch { return undefined; } })();
 const caps = (prebuilt) => ({ capabilities: { alwaysMatch: { platformName: 'iOS', browserName: 'Safari', 'appium:automationName': 'XCUITest', 'appium:udid': DEV, 'appium:safariInitialUrl': `${ORIGIN}/`, 'appium:connectHardwareKeyboard': false, 'appium:newCommandTimeout': 300, 'appium:wdaLaunchTimeout': 300_000, 'appium:webviewConnectTimeout': 30_000, ...(prebuilt ? { 'appium:usePreinstalledWDA': true, 'appium:prebuiltWDAPath': prebuilt } : {}) } } });
+// Whatever breaks is seen in the artifact, and the run ends within its time.
+const giveUp = (why) => { note('stopped', String(why?.stack ?? why).slice(0, 600)); screen('stopped'); process.exit(0); };
+process.on('uncaughtException', giveUp); process.on('unhandledRejection', giveUp);
 let s;
 try { s = await wd('POST', '/session', caps(wda)); } catch (e) { note('the prebuilt driver did not start', String(e)); s = await wd('POST', '/session', caps(undefined)); }
 sid = s.sessionId;
 note('session', s.capabilities?.platformVersion ?? '', s.capabilities?.deviceName ?? '', 'prebuilt', !!wda);
 for (let i = 0; i < 15 && !web; i++) { web = (await wd('GET', '/contexts')).find((c) => c.startsWith('WEBVIEW')) ?? ''; if (!web) await sleep(2000); }
 
+setTimeout(() => giveUp('out of time'), 600_000).unref();
+/** Dave open in Safari, and its text field ready to write in. */
+async function ready() {
+  for (let i = 0; i < 40; i++) {
+    if (await page(`return location.origin === arguments[0] && document.readyState === 'complete' && !!document.querySelector('.app, form, main, body > *')`, ORIGIN).catch(() => false)) return true;
+    if (i % 10 === 0) await context(web).then(() => wd('POST', '/url', { url: `${ORIGIN}/` })).catch((e) => note('not opened yet', String(e).slice(0, 200)));
+    await sleep(1500);
+  }
+  note('dave did not open', await page('return location.href').catch(String)); return false;
+}
+await ready(); screen('opened');
 const room = randomBytes(16).toString('base64url');
 await page(`localStorage.clear(); localStorage.setItem('dave.test','true'); localStorage.setItem('dave.rooms', JSON.stringify([{ secret: arguments[0], name: 'Probe', addedAt: Date.now() }])); localStorage.setItem('dave.room', arguments[0]); localStorage.setItem('dave.name','Alice'); localStorage.setItem('dave.telemetry','off'); location.reload();`, room);
-for (let i = 0; i < 20; i++) { await sleep(1000); if (await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)) break; }
+for (let i = 0; i < 40; i++) { await sleep(1000); if (await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)) break; }
 note('page', await page(`return [location.href.slice(0, 30), isSecureContext, navigator.userAgent, !!document.querySelector('.chat-field > textarea:enabled')]`));
 await page(`window.__log = []; for (const t of ['paste', 'beforeinput', 'pointerdown']) document.addEventListener(t, (e) => window.__log.push({ t, trusted: e.isTrusted, ...(t === 'pointerdown' ? { x: e.clientX, y: e.clientY } : t === 'paste' ? { files: [...(e.clipboardData?.files ?? [])].map((f) => [f.name, f.type, f.size]), types: [...(e.clipboardData?.types ?? [])] } : { kind: e.inputType, data: e.data }) }), true);`);
 // Where the page starts on the screen, from one tap the page saw.
@@ -49,8 +63,12 @@ const state = () => page(`const t = document.querySelector('.chat-field > textar
 const pastes = () => page(`return window.__log.splice(0).filter((x) => x.t === 'paste')`);
 const clear = async () => { await page(`document.querySelectorAll('.staged .unstage').forEach((b) => b.click()); const t = document.querySelector('.chat-field > textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); window.__log.length = 0;`); };
 const key = async (name) => {
-  const [el] = await find(`(type == 'XCUIElementTypeKey' OR type == 'XCUIElementTypeButton') AND name ==[c] '${name}' AND visible == 1`);
-  if (!el) { note('no key', name); return; }
+  const [el] = await find(`(type == 'XCUIElementTypeKey' OR type == 'XCUIElementTypeButton') AND name ==[c] '${name}'`);
+  if (!el) {
+    note('no key', name);
+    if (!key.told) { key.told = true; const all = await find(`type == 'XCUIElementTypeKey' OR type == 'XCUIElementTypeButton'`); const names = []; for (const e of all.slice(0, 70)) names.push(await wd('GET', `/element/${e}/attribute/name`).catch(() => '?')); note('keys and buttons there', names); screen('no-key'); }
+    return;
+  }
   await click(el);
 };
 const type = async (keys) => { for (const k of keys) await key(k === ' ' ? 'space' : k); await sleep(500); };
@@ -93,7 +111,12 @@ for (const id of ['was', 'now']) {
   await clear();
   await sleep(800);
   note(`==== the field ${id === 'was' ? 'as it was' : 'as it is now'}: user-modify`, await page(`return getComputedStyle(document.querySelector('.chat-field > textarea')).webkitUserModify`));
-  let f = await field(); await tapAt(f.cx, f.cy); await sleep(1500);
+  let f = await field(); await tapAt(f.cx, f.cy); await sleep(2500);
+  // The keyboard up, the page may have moved: where it starts on the screen again, from a second tap.
+  f = await field(); await page('window.__log.length = 0'); await tapAt(f.cx, f.cy); await sleep(1200);
+  const at = await page(`const p = window.__log.splice(0).find((x) => x.t === 'pointerdown'); return p ? { x: p.x, y: p.y - window.visualViewport.offsetTop } : null`);
+  if (at) off = { x: f.cx - at.x, y: f.cy - at.y };
+  note('page at', off, 'field', f); screen(`${id}-focused`);
   await step('focused by a tap', async () => (await field()).focus);
   await step('typed, autocorrected', async () => { await type('teh cat '); return state(); });
   screen(`${id}-typed`);

@@ -19,7 +19,7 @@ jobs:
       matrix:
         os: [macos-26, xcode-27]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -32,6 +32,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            tools
+            wda
+          key: ios-tools-${{ matrix.os }}-1
       - name: The app, Appium and the simulator, side by side
         run: |
           mkdir -p out
@@ -39,7 +48,7 @@ jobs:
           hdiutil create -quiet -size 6g -type SPARSE -fs 'Case-sensitive APFS' -volname dave dave && hdiutil attach -quiet dave.sparseimage
           cp -R app /Volumes/dave/app
           (cd /Volumes/dave/app && pnpm install --frozen-lockfile && CLOUDFLARE_ENV=e2e VITE_E2E=1 pnpm build) > out/app.log 2>&1 & A=$!
-          (npm i -g appium@4.1.0 && appium driver install xcuitest && appium driver run xcuitest download-wda -- --kind=sim --platform=ios --outdir="$PWD/wda") > out/appium-install.log 2>&1 & B=$!
+          (export APPIUM_HOME=$PWD/tools/home; [ -d wda ] || { npm i --no-audit --no-fund --prefix tools appium@4.1.0 && tools/node_modules/.bin/appium driver install xcuitest && tools/node_modules/.bin/appium driver run xcuitest download-wda -- --kind=sim --platform=ios --outdir="$PWD/wda"; }) > out/appium-install.log 2>&1 & B=$!
           DEV=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | {k: (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") | (.a|tonumber)*100+(.b|tonumber)), d: (.value[] | select(.name | test("^iPhone [0-9]+$")))}] | sort_by(.k) | last | .d.udid')
           echo "DEV=$DEV" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep -B0 "$DEV"
@@ -47,6 +56,14 @@ jobs:
           wait $A || { tail -40 out/app.log; exit 1; }
           wait $B || tail -40 out/appium-install.log
           wait $C; find wda -maxdepth 2 -name '*.app' || true
+      - if: steps.tools.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            tools
+            wda
+          key: ios-tools-${{ matrix.os }}-1
       - run: bash probe/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
