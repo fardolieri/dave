@@ -105,6 +105,9 @@ button.room-leave:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][
 .chat-new:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--pink); color: var(--ink); border-color: var(--ink); font-weight: 700; }
 .chat-new:hover:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { color: var(--ink); }
 .chat-input:where(:scope, :scope *):is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--panel); border-top: 2px solid var(--blue); }
+/* paper laid over the suns, on a conversation and on my own page: their dots made the small facts under a name hard to read.
+   It begins past the pink the sidebar casts on the page. */
+.chat.private { background: linear-gradient(color-mix(in srgb, var(--bg) 72%, transparent) 0 0) 4px 0 no-repeat; }
 
 .share:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { background: var(--ink); border: 2px solid var(--blue); border-radius: 4px; box-shadow: 5px 5px 0 var(--pink); color: #fff; }
 .share-live:is([data-theme="fd-riso"][data-theme], [data-theme="fd-riso"][data-theme] *) { border-color: var(--pink); box-shadow: 5px 5px 0 var(--blue); }

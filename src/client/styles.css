@@ -344,8 +344,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .profile-edit .profile-name .icon { width: 18px; height: 18px; }
 .profile-aka { margin: 4px 0 0; font-size: 13px; color: var(--dim); }
 .profile-aka button.link { font-size: inherit; padding: 0; }
-.profile-facts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 14px; min-height: 26px; margin: 0; font-size: 13px; color: var(--dim); }
-.profile-key { display: inline-flex; gap: 14px; white-space: nowrap; } /* onto the next line together, under many rooms */
+.profile-facts { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: baseline; gap: 2px 14px; min-height: 26px; margin: 0; font-size: 13px; color: var(--dim); }
+.profile-key { display: inline-flex; align-items: baseline; gap: 14px; white-space: nowrap; } /* onto the next line together, under many rooms */
 .profile-facts code { color: var(--fg); letter-spacing: .04em; }
 .profile-facts .icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
 .private-where::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--dim); vertical-align: 0; }

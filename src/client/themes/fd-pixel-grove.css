@@ -112,8 +112,11 @@ button.unblock:is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pix
 :is(.msg-roll, .chat-empty):is([data-theme="fd-pixel-grove"][data-theme], [data-theme="fd-pixel-grove"][data-theme] *) { color: var(--fg); font-style: normal; }
 
 /* Names, times and controls can land on the white stag or the waterfall. */
-.private-head, .chat-older, .msg-from, .msg-at, .msg-roll, .chat-empty { background: var(--pg-plate); }
-.chat.own .private-who { width: auto; padding: 20px 24px; background: var(--pg-plate); }
+.chat-older, .msg-from, .msg-at, .msg-roll, .chat-empty { background: var(--pg-plate); }
+/* A conversation and my own page lie on one plate, from the way back to the composer, instead of a small one under each
+   part: over the bare picture the way back was hard to spot. */
+.chat.private, .chat-input.private { background: var(--pg-plate); }
+.chat.private > * { --pg-plate: transparent; }
 .chat-older { opacity: 1; }
 .msg-from, .msg-at, .msg-roll { padding: 1px 5px; }
 .chat-empty { padding: 14px 18px 8px; }
