@@ -129,8 +129,14 @@ export function forgetPrivate(friend: string): Promise<void> {
   return chain;
 }
 
-/** My private conversations, most recent first (core/chatlog.ts). */
-const readThreads = async (): Promise<PrivateThread[]> => IDB.privateThreads.parse(await idbGet<unknown>('privateThreads'));
+/**
+ * My private conversations, most recent first (core/chatlog.ts), without those whose last text is older than the window:
+ * `read` leaves out all of their texts, so they would open on nothing. A new text lists one again.
+ */
+const readThreads = async (): Promise<PrivateThread[]> => {
+  const now = Date.now();
+  return IDB.privateThreads.parse(await idbGet<unknown>('privateThreads')).filter((t) => withinKeep(t.at, now));
+};
 /** Read after the writes queued before it, so a conversation deleted a moment ago is not listed. */
 export function loadPrivateThreads(): Promise<PrivateThread[]> {
   const read_ = chain.then(readThreads);

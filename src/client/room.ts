@@ -27,7 +27,7 @@ import { keepUnread, keptUnread } from './unread';
 import { contactOf } from './contacts';
 import { mergeByAt } from '../core/chatlog';
 import { pieceTagOf } from '../core/rooms';
-import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince } from '../core/kept';
+import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince, withinKeep } from '../core/kept';
 import { CHALLENGE_TIMEOUT_MS, PIECE_RATE_PER_SECOND } from '../core/room';
 import { dayEnds } from '../core/relayusage';
 import { appendHistory, clearHistory, doneForgetting, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
@@ -433,6 +433,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     for (const m of held) if (heldNewest === null || m.at > heldNewest) heldNewest = m.at;
     setLines((l) => [...held.map(fromStored), ...l]);
     const now = Date.now();
+    // An unread count goes with its texts, past the window's four weeks (core/kept.ts): it would point at nothing. By when
+    // it is from, not only for none being here: a page reloaded before a text was written here finds none either.
+    if (!withinKeep(unreadSince, now) && !held.some((m) => m.from.publicKey !== opts.identity.publicKey)) noneUnread();
     // An older picture this browser no longer keeps is pulled on a click: every start would pull them all again.
     for (const m of stored) if (m.file) void arrived(m.file, m.from.publicKey, now - m.at < PULL_HISTORY_MS);
   });
