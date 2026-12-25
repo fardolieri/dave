@@ -585,6 +585,114 @@ test('on a phone: the faces on the call\'s row are in the box\'s order and go do
   expect(await moved(page)).toEqual([]);
 });
 
+/**
+ * The faces that fly as somebody joins or leaves (client/faceflight.ts), from now on: whose, from where and to where on
+ * the screen, and whose slid along beside them. Seen as they take off, however slowly the page draws. `slow`: each takes
+ * ten seconds then, to see what ends it.
+ */
+const watchFlights = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { e2eFlights: object[]; e2eSlowFlights?: boolean };
+  w.e2eFlights = [];
+  const app = document.querySelector('.app')!;
+  const translate = (el: Element) => { for (const a of el.getAnimations()) { const t = (a.effect as KeyframeEffect).getKeyframes()[0]!.translate; if (t) return (t as string).split(' ').map(parseFloat); } return null; };
+  new MutationObserver((changes) => {
+    for (const node of changes.flatMap((c) => [...c.addedNodes])) {
+      if (!(node instanceof HTMLElement) || !node.matches('.avatar')) continue;
+      const [dx = 0, dy = 0] = translate(node) ?? [];
+      const x = parseFloat(node.style.left) + parseFloat(node.style.width) / 2, y = parseFloat(node.style.top) + parseFloat(node.style.height) / 2;
+      const slid = [...app.querySelectorAll('.face, .prow .avatar')].filter((el) => translate(el)).map((el) => el.textContent![0]).sort();
+      w.e2eFlights.push({ who: node.textContent, from: [Math.round(x + dx), Math.round(y + dy)], to: [Math.round(x), Math.round(y)], slid });
+      if (w.e2eSlowFlights) for (const a of node.getAnimations()) a.playbackRate = .04;
+    }
+  }).observe(app, { childList: true });
+});
+const flights = (page: Page) => page.evaluate(() => (window as unknown as { e2eFlights: { who: string; from: number[]; to: number[]; slid: string[] }[] }).e2eFlights.splice(0));
+/** The faces in the air. */
+const inTheAir = (page: Page) => page.locator('.app > .avatar');
+
+test('on a phone: a face flies from Online into the call as its friend joins, or I do, and back as they leave, to the row or into the open box; the menu, the box and a window grown wide end a flight; at once with less motion asked for', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob');
+  const carol = await crowd.open('Carol');
+  const { page } = alice;
+  const strip = page.locator('.callstrip');
+  const box = strip.locator('.strip-box');
+  await expect.poll(() => barFaces(page)).toEqual(['Alice (you)', 'Carol', 'Bob']);
+  await expect.poll(() => page.locator('.topbar .online').evaluate((el) => el.getAnimations({ subtree: true }).length), { message: 'popped in, as they came' }).toBe(0);
+  /** Where the middle of somebody's picture is, in the bar's Online or in the call under it. */
+  const at = async (where: '.topbar .online' | '.callstrip', initial: string) => {
+    const b = (await page.locator(`${where} .avatar`, { hasText: initial }).boundingBox())!;
+    return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)];
+  };
+  /** One change, and the one flight it makes, between the two places as they are before and after it. */
+  const flies = async (who: string, change: () => Promise<unknown>, way: 'in' | 'out', slid: string[]) => {
+    const places = ['.topbar .online', '.callstrip'] as const;
+    const from = await at(places[way === 'in' ? 0 : 1], who);
+    await change();
+    let seen: Awaited<ReturnType<typeof flights>> = [];
+    await expect.poll(async () => (seen = seen.concat(await flights(page))).length, { message: `${who} flies ${way}` }).toBe(1);
+    await expect(inTheAir(page), 'and lands').toHaveCount(0);
+    expect(seen).toEqual([{ who, from, to: await at(places[way === 'in' ? 1 : 0], who), slid }]);
+    expect(await page.locator('.topbar .online .face, .callstrip .face, .callstrip .avatar').evaluateAll((els) => els.filter((el) => getComputedStyle(el).opacity === '0').length), 'nobody is left invisible').toBe(0);
+  };
+  await watchFlights(page);
+  // Into the row, while I am at a message: it stays under my cursor.
+  await alice.composer.fill('half a wo');
+  await flies('C', () => carol.join(), 'in', ['B']);
+  await expect(alice.composer).toBeFocused();
+  await expect(alice.composer).toHaveValue('half a wo');
+  await flies('B', () => bob.join(), 'in', []);
+  await flies('A', () => alice.join(), 'in', ['B', 'C']); // me first in the call
+  await flies('C', () => carol.leave(), 'out', ['B']);
+  await flies('A', () => alice.leave(), 'out', ['B', 'C']);
+  // The box open: into my row there, and out of it. The names are at their place at once.
+  await strip.locator('.strip-who').click();
+  await expect(box).toBeVisible();
+  await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
+  await flies('C', () => carol.join(), 'in', []);
+  await flies('A', () => alice.join(), 'in', ['B', 'C']);
+  await flies('B', () => bob.leave(), 'out', ['C']);
+
+  // Slowed down: turned back halfway it is still one face, and it follows a place that moves; the menu coming, the box
+  // shutting, and a window grown wide, where it was going is no more, end it.
+  await page.evaluate(() => { (window as unknown as { e2eSlowFlights: boolean }).e2eSlowFlights = true; });
+  await bob.join();
+  await expect(inTheAir(page)).toHaveText(['B']);
+  await bob.leave();
+  let turned = 0;
+  await expect.poll(async () => (turned += (await flights(page)).length)).toBe(2);
+  await expect(inTheAir(page)).toHaveText(['B']);
+  await openMenu(page);
+  await expect(inTheAir(page)).toHaveCount(0);
+  await menu(page).locator('.menu-close').click();
+  await expect(menu(page)).toBeHidden();
+  await bob.join();
+  await expect(inTheAir(page)).toHaveText(['B']);
+  await strip.locator('.strip-who').click();
+  await expect(inTheAir(page)).toHaveCount(0);
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveClass(/strip-moving/);
+  await bob.leave();
+  await expect(inTheAir(page)).toHaveText(['B']);
+  await bob.join();
+  await expect(strip.locator('.roomfaces .avatar', { hasText: 'B' })).toHaveCount(1);
+  const [before] = await at('.callstrip', 'B');
+  await page.addStyleTag({ content: '.callstrip .room-title { letter-spacing: 5px !important; }' });
+  await expect.poll(async () => (await at('.callstrip', 'B'))[0]).toBeGreaterThan(before! + 10);
+  await expect.poll(async () => inTheAir(page).evaluate((el) => Math.round(parseFloat(el.style.left) + parseFloat(el.style.width) / 2))).toBe((await at('.callstrip', 'B'))[0]);
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await expect(inTheAir(page)).toHaveCount(0);
+  await page.setViewportSize(PHONE);
+  await expect(strip).toBeVisible();
+
+  // Less motion asked for: they are where they are.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await flights(page);
+  await bob.leave();
+  await expect(page.locator('.topbar .online .avatar', { hasText: 'B' })).toBeVisible();
+  expect(await flights(page)).toEqual([]);
+});
+
 test('on a phone: a face in the bar has the way to a conversation, which has no room\'s row and nothing of a room behind ⚙; the cards open over the menu and Escape puts them away first', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   await crowd.open('Bob');

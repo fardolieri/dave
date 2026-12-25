@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
+import { faceOf } from './faceflight';
 import { sameItems } from './same';
 import { cardAnchors, sidebarMenu, type Label } from './Sidebar';
 
@@ -9,7 +10,7 @@ import { cardAnchors, sidebarMenu, type Label } from './Sidebar';
  * label, and its tooltip says the rest (`state`: muted, sharing …). `lost`: the server lost them, there is no card.
  */
 export function Face(props: {
-  label: Label; isMe: boolean; state?: string[]; inCall?: boolean; speaking?: boolean; lost?: boolean; pending?: boolean; arrive?: boolean; conn?: string;
+  who: string; label: Label; isMe: boolean; state?: string[]; inCall?: boolean; speaking?: boolean; lost?: boolean; pending?: boolean; arrive?: boolean; conn?: string;
   unread?: number; onProfile: (anchor: HTMLElement) => void; onUnread: () => void;
 }) {
   // The second click of a double click does nothing: on a room's name, the first opens it at the top, another room's faces
@@ -18,7 +19,7 @@ export function Face(props: {
   const name = () => `${props.label.shown}${props.isMe ? ' (you)' : ''}`;
   const title = () => (props.pending ? 'Connecting…' : [name(), ...props.state ?? [], ...(props.label.known || props.isMe || props.lost ? [] : ['new key']), ...(props.unread ? [`${props.unread} new private message${props.unread === 1 ? '' : 's'}`] : [])].join(', '));
   return (
-    <li ref={item} class={['face', { 'in-call': !!props.inCall, lost: !!props.lost, pending: !!props.pending, arrive: !!props.arrive }]} data-me={props.isMe ? '' : undefined} data-conn={props.conn}>
+    <li ref={(el) => { item = el; faceOf(el, untrack(() => props.who)); }} class={['face', { 'in-call': !!props.inCall, lost: !!props.lost, pending: !!props.pending, arrive: !!props.arrive }]} data-me={props.isMe ? '' : undefined} data-conn={props.conn}>
       <button class={['avatar', { pic: !!props.label.picture, speaking: !!props.speaking }]} aria-label={name()} title={title()}
         onClick={(e) => { if (e.detail > 1) return; if (props.unread) props.onUnread(); else if (!props.lost) props.onProfile(item!); }}>{props.label.picture ?? props.label.shown[0]}</button>
       <Show when={!props.label.known && !props.isMe}><b class="newdot" title="new" /></Show>

@@ -1,12 +1,10 @@
 import { flush } from 'solid-js';
+import { FACE_STAGGER_MS, holdStill, landFaces } from './faceflight';
 
 // The call's row of the phone layout opening into the box under it, and shutting (App.tsx, `callStrip`), as a view
 // transition of only what moves (styles.css, `html.strip-moving`): the faces fly from the row down into their rows in
 // the box and back up, one after the other, and the box unfolds from under the row. The rest of the page is not
 // captured: the row's buttons, the chat, a share, a look's moving background go on live under them, and take taps.
-
-/** The faces leave one after the other, the first one first, this far apart. */
-const FACE_STAGGER_MS = 28;
 
 /** Where the transition under way takes the box (open or shut), until its change is made. */
 let goingTo: boolean | null = null;
@@ -26,8 +24,8 @@ document.addEventListener('beforetoggle', (e) => { if ((e as ToggleEvent).newSta
  */
 export function moveStrip(open: boolean, change: () => void): void {
   if (goingTo === open) return; // tapped again before the change is made
-  if (!('startViewTransition' in document) || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible' ||
-    document.querySelector(':popover-open, dialog[open]')) { change(); return; }
+  landFaces(); // of friends just joining: the box's own flight takes them from their place
+  if (!('startViewTransition' in document) || holdStill()) { change(); return; }
   const root = document.documentElement;
   root.classList.add('strip-moving'); // the names, for the old state's picture too
   running++;

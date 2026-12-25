@@ -41,6 +41,7 @@ import { ClearDialog, CallControls, InvitePanel, type ClearAsk } from './RoomCon
 import { Icon } from './icons';
 import { rowFaces, stripFit } from './stripfit';
 import { Face, FaceLine } from './Faces';
+import { faceOf, moveFaces, placeFaces } from './faceflight';
 import { moveStrip } from './stripmove';
 
 export default function App() {
@@ -703,6 +704,9 @@ function Workspace(props: WorkspaceProps) {
   const swipeEnd = (e: TouchEvent) => { const t = e.changedTouches[0]; if (swipe?.atEnd && t && t.clientY - swipe.y < -SWIPE_UP_PX) setMenuOpen(false); swipe = null; };
   // A game I start or join wants the phone's screen, its buttons above the message box: the call of the room on screen folds, the one I play in or not.
   createEffect(() => active()?.game.playing() ?? null, (game) => { if (game && untrack(topMenu)) setStripOpen(false); });
+  // On the phone whoever joins or leaves the call on screen flies between Online and the call: where all are is noted as
+  // Online changes, with the page still as it was, and what moved flies once it is as it will be.
+  createEffect(() => { onlineKeys(); return untrack(topMenu) && app ? placeFaces(app) : null; }, (before) => { if (before && app) moveFaces(app, before); });
   /** The menu counts rooms only. Private messages have their own buttons in view. */
   const menuUnread = createMemo(() => links().reduce((n, l) => n + l.room.unread(), 0));
   /** My call's room while another chat is on screen: the phone has the call in the bar then, a desktop a way back to it over that chat. */
@@ -766,7 +770,7 @@ function Workspace(props: WorkspaceProps) {
     const p = () => (last = faces().find((q) => q.publicKey === key) ?? last);
     const label = labelFor(p);
     return (
-      <span class="face in-call" data-me={key === me ? '' : undefined} data-conn={l.call.inCall() ? viewOf(l, key)?.conn : undefined} style={{ '--vt': vt() }}>
+      <span class="face in-call" ref={(el) => faceOf(el, key)} data-me={key === me ? '' : undefined} data-conn={l.call.inCall() ? viewOf(l, key)?.conn : undefined} style={{ '--vt': vt() }}>
         <span class={['avatar', { pic: !!label().picture, speaking: speaking() }]} title={`${label().shown}${key === me ? ' (you)' : ''}, in the call${label().known || key === me ? '' : ', new key'}`}>{label().picture ?? label().shown[0]}</span>
         <Show when={!label().known}><b class="newdot" title="new" /></Show>
       </span>
@@ -804,7 +808,7 @@ function Workspace(props: WorkspaceProps) {
         let last = untrack(() => online().find((p) => p.publicKey === key)!);
         const p = () => (last = online().find((q) => q.publicKey === key) ?? last);
         const label = labelFor(p);
-        return <Face label={label()} isMe={key === me} arrive={key !== me && untrack(() => justCame(key))} pending={key === me && !meLive()}
+        return <Face who={key} label={label()} isMe={key === me} arrive={key !== me && untrack(() => justCame(key))} pending={key === me && !meLive()}
           unread={privates.unread(key)} onProfile={(el) => openProfile(p(), el)} onUnread={() => openPrivate(p())} />;
       }}
       rows={(anchor, close) => nameList('Everybody online', online, onlineKeys, anchor, close)} />
@@ -844,7 +848,7 @@ function Workspace(props: WorkspaceProps) {
             const conn = view()?.conn;
             return ['in the call', ...(find()?.muted ? ['muted'] : []), ...(find()?.sharing ? ['sharing'] : []), ...(conn && conn !== 'direct' ? [CONN_LABEL[conn]] : [])];
           };
-          return <Face label={label()} isMe={key === me} inCall lost={!!lostOf(key)} state={state()} conn={view()?.conn}
+          return <Face who={key} label={label()} isMe={key === me} inCall lost={!!lostOf(key)} state={state()} conn={view()?.conn}
             speaking={key === me ? l.call.speakingSelf() : view()?.speaking ?? false} unread={privates.unread(key)}
             onProfile={(el) => { const now = find(); if (now) openProfile(now, el, l.saved.id); }} onUnread={() => openPrivate(p())} />;
         }}
