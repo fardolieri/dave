@@ -103,6 +103,8 @@ unseen meanwhile.
   per browser: what I wrote from another device, or from a browser whose data is lost, is not this browser's to delete,
   and goes with the window's tail. Cloudflare keeps 30 days of a Durable Object's storage for point-in-time recovery, so
   whoever holds the account could bring a dropped entry back within that time: sealed, as it was.
+- One message can be edited or deleted by its writer too, here and at every friend's (ADR 0016). What says that a line is
+  deleted has no words in it, and stays when its writer deletes everything they wrote.
 - A browser's history of a room has a start (`historyFrom` in localStorage), and its syncs ask from there on: when it
   joined the room by the link, or last cleared it (owner, 2026-11-07: a newcomer does not read what was said before
   they came). A room joined starts past everything (`FROM_JOIN`) until its first welcome, whose `at`, the Room's clock,

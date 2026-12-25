@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CHALLENGE_TIMEOUT_MS, challengeExpired, onMessage, openSocket, presenceSnapshot, settleTurnUser, MAX_TURN_USERS, type Outcome, type SocketState } from '../core/room';
+import { CHALLENGE_TIMEOUT_MS, challengeExpired, onMessage, openSocket, presenceSnapshot, settleTurnUser, MAX_TURN_USERS, type LineChange, type Outcome, type SocketState } from '../core/room';
 import { CHALLENGE_TIMED_OUT, CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, PING_FRAME, PONG_FRAME, type ServerMessage, type WirePerson as Person } from '../core/protocol';
 import { ICE_TTL_SECONDS } from '../core/mesh';
 import { mintIceServers, revokeIce } from './turn';
@@ -125,6 +125,7 @@ export class Room extends DurableObject<Env> {
         }
       },
       keepPiece: (writer, id, sealed, at) => this.keepPiece(writer, id, sealed, at),
+      change: (change) => this.change(change),
       forget: (writer, before) => this.forget(writer, before),
       piece: async (id) => {
         const room = this.roomId();
@@ -377,7 +378,7 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Pieces on their way to the Store: a `forget` waits for them, so none sent before it is kept after it. */
+  /** Pieces on their way to the Store: a `forget` or a deleted file waits for them, so none sent before it is kept after it. */
   private pieceKeeps = new Set<Promise<unknown>>();
 
   /**
@@ -386,11 +387,23 @@ export class Room extends DurableObject<Env> {
    * False when the Store's daily share of writes ran out first, or it failed: the friend's app asks again.
    */
   private forget(writer: string, before: number): Promise<boolean> {
+    return this.afterKeeps(true, 'history not forgotten', (room) => this.store().forget(room, writer, before));
+  }
+
+  /**
+   * Makes a change of a line (ADR 0016) in the server's history: after this room's keeps under way, the line's own among
+   * them, and, when it takes a file with it, after the pieces under way. False as for `forget`.
+   */
+  private change(change: LineChange): Promise<boolean> {
+    return this.afterKeeps(change.tag !== undefined, 'line not changed', (room) => this.store().change(room, change));
+  }
+
+  private afterKeeps(pieces: boolean, failed: string, work: (room: string) => Promise<boolean>): Promise<boolean> {
     const room = this.roomId();
     if (room === undefined) return Promise.resolve(false);
-    const pieces = [...this.pieceKeeps];
-    const done = this.keeping.then(() => Promise.allSettled(pieces)).then(() => this.store().forget(room, writer, before)).catch((e: unknown) => {
-      console.log('history not forgotten', JSON.stringify({ reason: String(e) }));
+    const underWay = pieces ? [...this.pieceKeeps] : [];
+    const done = this.keeping.then(() => Promise.allSettled(underWay)).then(() => work(room)).catch((e: unknown) => {
+      console.log(failed, JSON.stringify({ reason: String(e) }));
       return false;
     });
     this.keeping = done.then(() => {});

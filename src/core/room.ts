@@ -3,7 +3,7 @@
 // Everything here is plain data plus WebCrypto, so it survives hibernation.
 // No Cloudflare, Node, or DOM imports; scripts/check-core-isolation.mjs enforces that.
 import { fromBase64Url, fingerprint, randomNonce, toBase64Url, verifyAnswer } from './identity';
-import { APP_OUT_OF_DATE, CLOSE_AUTH_FAILED, CLOSE_OUT_OF_DATE, OUT_OF_DATE, parseClientMessage, wireIdentityOf, type ClientMessage, type IceServer, type KeptEntry, type RefType, type ServerMessage, type TextId, type WirePerson as Person } from './protocol';
+import { APP_OUT_OF_DATE, CLOSE_AUTH_FAILED, CLOSE_OUT_OF_DATE, OUT_OF_DATE, parseClientMessage, wireIdentityOf, type ClientMessage, type IceServer, type KeptChange, type KeptEntry, type RefType, type ServerMessage, type TextId, type WirePerson as Person } from './protocol';
 import { SIGNAL_BURST, SIGNAL_RATE_PER_SECOND, newBucket, takeToken, type Bucket } from './ratelimit';
 import { LINK_ICE_TTL_SECONDS, nextJoinSeq } from './mesh';
 import { SYNC_COOLDOWN_MS, historyFrames, pieceId } from './kept';
@@ -71,6 +71,13 @@ export type Outcome = {
   keep?: KeptEntry;
 };
 
+/**
+ * A change of a line (ADR 0016) for the server's history: whose line (`writer`) and which (`on`), the change to keep in
+ * its stead (`entry`), and what the line says now, sealed as the line is (`text`), for an edit; without it the line goes,
+ * and the pieces of the file `tag` names.
+ */
+export type LineChange = { writer: string; on: TextId; entry: KeptChange; text?: string; tag?: string };
+
 export type RoomContext = {
   /** The room's verifier, derived from the shared secret by the first visitor; null while nobody has entered yet. */
   authKey: string | null;
@@ -85,7 +92,7 @@ export type RoomContext = {
    * SYNC_MAX), and whether there are more (ADR 0009); null when it could not say. Provided by the adapter; none where
    * nothing is kept (core tests), which answers every sync with none.
    */
-  history?: (since: number) => Promise<{ entries: KeptEntry[]; more: boolean } | null>;
+  history?: (since: number) => Promise<{ entries: Array<KeptEntry | KeptChange>; more: boolean } | null>;
   /** A piece of a kept file by its id, sealed (base64url), whoever sent it up; null when it is not kept, or the server cannot say. */
   piece?: (id: string) => Promise<string | null>;
   /**
@@ -93,6 +100,8 @@ export type RoomContext = {
    * asks by: 'kept', 'not today' (the daily share used up), or 'failed' (try again).
    */
   keepPiece?: (writer: string, id: string, sealed: string, at: number) => Promise<'kept' | 'not today' | 'failed'>;
+  /** Makes a change of a line (ADR 0016) in the server's history: true once it is made there, false when it is to be sent again. */
+  change?: (change: LineChange) => Promise<boolean>;
   /**
    * Deletes what `writer` wrote in this room up to `before` (the Room's clock) from the server's history: true when all
    * of it is gone, false when the daily share of writes ran out first or it failed.
@@ -262,6 +271,17 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
       const m: KeptEntry = { t: msg.t, from: wireIdentityOf(state.person), sealed: msg.sealed, at: ctx.now, id: msg.id };
       return { state: next, replies: [], broadcast: [m], keep: m };
     }
+    case 'change': {
+      // Friends online see it at once; the server's copy is changed after, and the writer's app told whether it was.
+      const { id, on, sealed, text, tag } = msg;
+      const { publicKey, fingerprint } = state.person;
+      const entry: KeptChange = { t: 'change', from: { publicKey, fingerprint }, sealed, at: ctx.now, id };
+      const change = ctx.change;
+      return { state: next, replies: [], broadcast: [entry], after: async () => {
+        const done = change ? await change({ writer: publicKey, on, entry, ...(text !== undefined ? { text } : {}), ...(tag !== undefined ? { tag } : {}) }) : true;
+        return { replies: [{ t: 'changed', id, done }], minted: null };
+      } };
+    }
     case 'piece': {
       const { tag, n, sealed } = msg;
       const keep = ctx.keepPiece;
@@ -291,15 +311,16 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
     case 'sync': {
       // One per welcome is all a client asks; more often is a loop, or a friend reading the free plan's rows away.
       if (state.syncAt !== undefined && ctx.now - state.syncAt < SYNC_COOLDOWN_MS) return { state: next, replies: [error('asked too soon', 'sync')] };
-      const { since, reactions } = msg;
+      const { since, reactions, changes } = msg;
       const history = ctx.history;
       const now = ctx.now;
       return { state: { ...next, syncAt: now }, replies: [], after: async () => {
         const got = history ? await history(since) : { entries: [], more: false };
         // Stopped short: up to its last entry, and the browser asks on from there. Its last entry, kept for this app or not.
         const last = got?.more ? got.entries.at(-1) : undefined;
-        // An app from before reactions (ADR 0015) would open one as a text, fail, and report a server that tampers: it gets none.
-        const entries = got === null || reactions ? got?.entries : got.entries.filter((e) => e.t !== 'react');
+        // An app from before reactions (ADR 0015) would open one as a text, fail, and report a server that tampers: it gets
+        // none. Nor does one from before edits and deletes (ADR 0016) get those.
+        const entries = got?.entries.filter((e) => (e.t === 'react' ? reactions : e.t === 'change' ? changes : true));
         return { replies: entries === undefined ? historyFrames(null, now) : historyFrames(entries, last ? last.at : now, !!last), minted: null };
       } };
     }

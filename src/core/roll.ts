@@ -19,7 +19,7 @@ export function rollOf(text: string): { kind: 'video' | 'gif'; search: string } 
 export const ROLL_WAIT_MS = 25_000;
 /** A line of a log as `rollsWaiting` reads it (client/room.ts, `ChatLine`). */
 type LogLine =
-  | { kind: 'text'; id: string; from: { publicKey: string }; text: string; at: number }
+  | { kind: 'text'; id: string; from: { publicKey: string }; text: string; at: number; edited?: number }
   | { kind: 'file'; from: { publicKey: string }; file: { youtube?: unknown; gif?: unknown }; at: number }
   | { kind: 'system'; roll?: string };
 
@@ -39,7 +39,8 @@ export function rollsWaiting(lines: readonly LogLine[], me: string, now: number)
   const waiting = new Map<string, Array<{ id: string; at: number }>>();
   for (const l of lines) {
     if (l.kind === 'text') {
-      const kind = rollOf(l.text)?.kind;
+      // An edited text rolls for nothing (ADR 0016): the search went as it was first sent, or never.
+      const kind = l.edited === undefined ? rollOf(l.text)?.kind : undefined;
       if (!kind || (l.from.publicKey === me && ended.has(l.id.slice(l.id.lastIndexOf(':') + 1)))) continue;
       const key = `${kind} ${l.from.publicKey}`;
       let hers = waiting.get(key);

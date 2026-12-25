@@ -71,6 +71,21 @@ export async function idbDelete(key: IdbKey): Promise<void> {
   });
 }
 
+/** Whether any value kept under a key that starts with `prefix` is one `test` looks for, read one at a time. */
+export async function idbSome(prefix: 'history:', test: (value: unknown) => boolean): Promise<boolean> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return resolve(false);
+      if (test(cursor.value)) return resolve(true);
+      cursor.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 /** The parsed IndexedDB keys; `identity` is read raw with idbGet. */
 export type ParsedIdbKey = 'history' | `history:${string}`;
 /** Reads an IndexedDB key through its parser in the registry. */

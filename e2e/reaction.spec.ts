@@ -16,8 +16,8 @@ async function chips(f: Friend, text: string): Promise<string[]> {
   return lineOf(f, text).locator('.react-chip').evaluateAll((els) => els.map((e) =>
     `${e.querySelector('.react-emoji')!.textContent} ${e.querySelector('.react-count')!.textContent}${e.getAttribute('aria-pressed') === 'true' ? ' mine' : ''}: ${e.getAttribute('title')}`));
 }
-/** The emoji of a line's bar, in order, the picker's button left out. */
-const bar = (f: Friend, text: string) => lineOf(f, text).locator('.msg-acts button:not(.react-more)').allTextContents();
+/** The emoji of a line's bar, in order, the picker's button left out, and those of a line of one's own (e2e/change.spec.ts). */
+const bar = (f: Friend, text: string) => lineOf(f, text).locator('.msg-acts button:not(.react-more, .act)').allTextContents();
 /** Opens a line's bar as a pointer does: over the line, which shows the picker's button, then over that, which opens it out. */
 async function openBar(line: Locator): Promise<void> {
   await line.hover({ position: { x: 4, y: 4 } });

@@ -74,5 +74,6 @@ a hover, or on a phone a chip held.
 - Every set is one row written in the Store, as a text is, within the history's daily share.
 - Reactions are not counted in the browser's budget for texts and files (client/budget.ts): one per friend and line, a
   few hundred bytes each. Should texts be dropped for room, their reactions stay until the window drops them.
-- Edits and deletes can go the same way: a sealed record that names its line, taken only from the line's own writer.
-  Delete will also want the server to drop the text it keeps, so it will need a frame the Room understands.
+- Edits and deletes go the same way, as sealed records that name their line, taken only from the line's own writer, in a
+  frame the Room understands, for the server gives up the words too (ADR 0016). A line's reactions stay with it as it is
+  edited, and show no more once it is deleted.

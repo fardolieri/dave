@@ -1,11 +1,12 @@
-import { idbDelete, idbGet, idbRead, idbSet, local, type ParsedIdbKey } from './storage';
+import { idbDelete, idbGet, idbRead, idbSet, idbSome, local, type ParsedIdbKey } from './storage';
 import { mergeByAt, type PrivateThread, type StoredText } from '../core/chatlog';
 import { held, localBudget, textsMay } from './budget';
 import { IDB } from '../core/storedstate';
-import { FROM_JOIN, withinKeep } from '../core/kept';
+import { CHANGES_FROM, FROM_JOIN, withinKeep } from '../core/kept';
 import { UNSENT_MAX, type UnsentText } from '../core/unsent';
 import type { Identity } from '../core/protocol';
 import type { StoredReaction } from '../core/reaction';
+import { changedLines, type StoredChange, type UnsentChange } from '../core/change';
 
 /** A delete from the server's history asked up to when the Room gets the ask (`forgettingOf`), not up to a time. */
 export const FORGET_NOW = Number.MAX_SAFE_INTEGER;
@@ -121,6 +122,36 @@ export function keepReactions(roomId: string, list: readonly StoredReaction[]): 
   return chain;
 }
 
+const changesKeyFor = (roomId: string): `changes:${string}` => `changes:${roomId}`;
+/**
+ * The newest change of each line of a room (ADR 0016, core/change.ts), without what is older than the window, as
+ * reactions. They stay beside the history, which has the lines as the changes left them, for a line that comes after its
+ * change: from the server's history, or sent again.
+ */
+export async function loadChanges(roomId: string): Promise<StoredChange[]> {
+  const now = Date.now();
+  return IDB['changes:<roomId>'].parse(await idbGet<unknown>(changesKeyFor(roomId))).filter((c) => withinKeep(c.kept, now));
+}
+/** Keeps a room's changes, all of them, after the history's writes queued before. */
+export function keepChanges(roomId: string, list: readonly StoredChange[]): Promise<void> {
+  chain = chain.then(() => idbSet(changesKeyFor(roomId), list)).catch((e) => console.warn('changes write failed', e));
+  return chain;
+}
+/** The lines kept of a room as their changes leave them: edited, or gone. */
+export function changeHistory(roomId: string, changes: ReadonlyMap<string, StoredChange>): Promise<void> {
+  chain = chain.then(async () => {
+    const list = await read(keyFor(roomId));
+    const next = changedLines(list, lineKey, changes);
+    if (next !== list) await write(keyFor(roomId), [...next]);
+  }).catch((e) => console.warn('history change failed', e));
+  return chain;
+}
+/** Whether a line kept here, of any room, still has this file, once the writes queued before are done. True when it cannot tell. */
+export async function fileInHistory(hash: string): Promise<boolean> {
+  await chain;
+  return idbSome('history:', (v) => IDB['history:<roomId>'].parse(v).some((m) => m.file?.hash === hash)).catch(() => true);
+}
+
 /** Deletes a private conversation's place in the list; its texts are its room of two's (client/privates.ts). */
 export function forgetPrivate(friend: string): Promise<void> {
   chain = chain.then(async () => {
@@ -169,11 +200,18 @@ export function clearHistory(roomId: string, at = Date.now()): Promise<void> {
  * and by texts that came live after one, never by a text that came while what it missed was not in yet. A sync asks from
  * there (core/kept.ts, syncSince).
  */
-export const historySyncedTo = (roomId: string): number | null => local.read('historySynced')[roomId] ?? null;
+export const historySyncedTo = (roomId: string): number | null => {
+  const synced = local.read('historySynced')[roomId];
+  if (synced === undefined) return null;
+  // An app from before edits and deletes (ADR 0016) moves only its own mark, past changes it was never sent: from where
+  // an app that takes them last had them all, or from their first day.
+  return Math.min(synced, local.read('changesSynced')[roomId] ?? CHANGES_FROM);
+};
 export function keepHistorySynced(roomId: string, at: number): void {
-  const all = local.read('historySynced');
-  if ((all[roomId] ?? 0) >= at) return;
-  local.set('historySynced', JSON.stringify({ ...all, [roomId]: at }));
+  for (const key of ['historySynced', 'changesSynced'] as const) {
+    const all = local.read(key);
+    if ((all[roomId] ?? 0) < at) local.set(key, JSON.stringify({ ...all, [roomId]: at }));
+  }
 }
 
 /**
@@ -208,16 +246,17 @@ export function doneForgetting(roomId: string): void {
 /** Forgetting a room: its history goes with it, as the question before it says. The link brings the room back, not the lines. */
 export function forgetHistory(roomId: string): Promise<void> {
   forgetUnsent(roomId);
+  keepUnsentChanges(roomId, []);
   // Rejoined by its link, the room is new to this browser, and starts again from then (`startHistoryAtJoin`).
   // A delete from the server not finished yet goes too: there is no socket left to ask on.
-  for (const key of ['historyFrom', 'historySynced', 'historyForget'] as const) {
+  for (const key of ['historyFrom', 'historySynced', 'changesSynced', 'historyForget'] as const) {
     const all = local.read(key);
     if (!(roomId in all)) continue;
     delete all[roomId];
     if (Object.keys(all).length) local.set(key, JSON.stringify(all));
     else local.remove(key);
   }
-  chain = chain.then(async () => { await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); }).catch((e) => console.warn('history delete failed', e));
+  chain = chain.then(async () => { await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); await idbDelete(changesKeyFor(roomId)); }).catch((e) => console.warn('history delete failed', e));
   return chain;
 }
 
@@ -237,6 +276,17 @@ export function keepUnsent(roomId: string, texts: UnsentText[]): void {
 }
 
 export const forgetUnsent = (roomId: string): void => keepUnsent(roomId, []);
+
+/** My changes of lines (ADR 0016) the server has not said it made, as a reload finds them: written as they are made, as texts are. */
+export const loadUnsentChanges = (roomId: string): UnsentChange[] => local.read('unsentChanges')[roomId] ?? [];
+export function keepUnsentChanges(roomId: string, changes: readonly UnsentChange[]): void {
+  const all = local.read('unsentChanges');
+  if (changes.length) all[roomId] = [...changes];
+  else if (roomId in all) delete all[roomId];
+  else return;
+  if (Object.keys(all).length) local.set('unsentChanges', JSON.stringify(all));
+  else local.remove('unsentChanges');
+}
 
 /** One-time: the history from before rooms belongs to the room the old single secret became. */
 export function adoptLegacyHistory(roomId: string): Promise<void> {

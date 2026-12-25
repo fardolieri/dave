@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { exportPublicKey, fromBase64Url, generateIdentityKeyPair, toBase64Url } from '../src/core/identity';
-import { MAX_NAME_LENGTH, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_REACTION_LENGTH, MAX_TEXT_LENGTH } from '../src/core/protocol';
+import { MAX_NAME_LENGTH, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_REACTION_LENGTH, MAX_SEALED_CHANGE_LENGTH, MAX_TEXT_LENGTH } from '../src/core/protocol';
 import { MAX_REACTIONS, type Reaction } from '../src/core/reaction';
+import type { Change } from '../src/core/change';
 import { KEPT_PIECE_BYTES } from '../src/core/kept';
 import { MAX_FILE_NAME, MAX_PREVIEW_LENGTH, type FileMeta } from '../src/core/attachment';
 import { roomIdOf, textKeyOf } from '../src/core/rooms';
-import { generatePrivateTextKeyPair, openFile, openGame, openParty, openPiece, openProfile, openReaction, openText, pairSecret, sealFile, sealGame, sealParty, sealPiece, sealProfile, sealReaction, sealText, signPrivateTextKey, verifyPrivateTextKey } from '../src/core/sealed';
+import { generatePrivateTextKeyPair, openChange, openFile, openGame, openParty, openPiece, openProfile, openReaction, openText, pairSecret, sealChange, sealFile, sealGame, sealParty, sealPiece, sealProfile, sealReaction, sealText, signPrivateTextKey, verifyPrivateTextKey } from '../src/core/sealed';
 import type { Party } from '../src/core/party';
 import type { Game } from '../src/core/game';
 
@@ -162,6 +163,44 @@ describe('sealed reactions (ADR 0015)', async () => {
     const sealed = await sealReaction({ ...base, reaction: longest });
     expect(sealed.length).toBeLessThanOrEqual(MAX_SEALED_REACTION_LENGTH);
     expect(await openReaction({ ...base, sealed })).toEqual({ ok: true, reaction: longest });
+  });
+});
+
+describe('sealed changes of a line (ADR 0016)', async () => {
+  const key = await textKeyOf('a secret');
+  const roomId = await roomIdOf('a secret');
+  const alice = await writer();
+  const bob = await writer();
+  const change: Change = { on: '0a1b2c3d4e5f60718293a4b5', text: 'hi there', at: 1766650000000 };
+  const base = { key, roomId, id: 'c0ffee', ...alice };
+
+  it('round-trips an edit and a delete, and shows neither the line nor the text on the wire', async () => {
+    const sealed = await sealChange({ ...base, change });
+    expect(await openChange({ ...base, sealed })).toEqual({ ok: true, change });
+    expect(new TextDecoder().decode(fromBase64Url(sealed)!)).not.toContain('hi there');
+    expect(await openChange({ ...base, sealed: await sealChange({ ...base, change: { ...change, text: null } }) })).toEqual({ ok: true, change: { ...change, text: null } });
+  });
+
+  it('cannot be passed off as a text, nor a text as one, nor moved to another id or room, nor written in the name of another', async () => {
+    expect(await openText({ ...base, sealed: await sealChange({ ...base, change }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openChange({ ...base, sealed: await sealText({ ...base, text: JSON.stringify(change) }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openChange({ ...base, id: 'other', sealed: await sealChange({ ...base, change }) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await openChange({ ...base, roomId: 'other', sealed: await sealChange({ ...base, change }) })).toEqual({ ok: false, reason: 'unreadable' });
+    // Which line it is of is the signer's key and the id inside: Bob can change no line of Alice's.
+    expect(await openChange({ ...base, sealed: await sealChange({ ...base, privateKey: bob.privateKey, change }) })).toEqual({ ok: false, reason: 'bad signature' });
+  });
+
+  it('refuses one the app would not send: no line, nothing said, no time', async () => {
+    for (const bad of [{ ...change, on: 'a b' }, { ...change, text: ' ' }, { ...change, at: -1 }]) {
+      expect(await openChange({ ...base, sealed: await sealChange({ ...base, change: bad }) })).toEqual({ ok: false, reason: 'invalid change' });
+    }
+  });
+
+  it('the longest edit a client can write stays within what the Room takes', async () => {
+    const longest: Change = { on: 'x'.repeat(32), text: '\u0001'.repeat(MAX_TEXT_LENGTH), at: Number.MAX_SAFE_INTEGER };
+    const sealed = await sealChange({ ...base, change: longest });
+    expect(sealed.length).toBeLessThanOrEqual(MAX_SEALED_CHANGE_LENGTH);
+    expect(await openChange({ ...base, sealed })).toEqual({ ok: true, change: longest });
   });
 });
 

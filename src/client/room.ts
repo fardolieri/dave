@@ -1,8 +1,10 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import posthog, { onConsentChange, telemetryOn } from './posthog';
 import { buildAuthMessage, fromBase64Url, randomHex, toBase64Url } from '../core/identity';
-import { openFile, openPiece, openProfile, openReaction, openText, sealFile, sealPiece, sealProfile, sealReaction, sealText, type Profile } from '../core/sealed';
+import { openChange, openFile, openPiece, openProfile, openReaction, openText, sealFile, sealPiece, sealProfile, sealReaction, sealText, type Profile } from '../core/sealed';
 import { chipsOf, isLineRef, isReactionEmoji, mergeReaction, reactionKey, toggled, type Chip, type Reaction, type StoredReaction } from '../core/reaction';
+import { changedLine, type StoredChange } from '../core/change';
+import { createChanges } from './changes';
 import { MAX_FILE_BYTES, MAX_FILE_NAME, PIECED_FROM, PIECE_BYTES, PULLS_AT_ONCE, formatSize, inlineKind, pullsByItself, type FileMeta } from '../core/attachment';
 import type { VideoCard } from '../core/youtube';
 import { createLinks, PullFailed, type PullError } from './links';
@@ -11,10 +13,10 @@ import { createGameLinks } from './gamelinks';
 import { createFileWatchdog } from './invariants';
 import { awayLost } from './away';
 import { exposeHooks } from './hooks';
-import { big, hashOf, holdSent, holdSentList, keepFile, keptFile, makePreview, noRoom, piecesOf, sweepFiles } from './files';
+import { big, dropFile, hashOf, holdSent, holdSentList, keepFile, keptFile, makePreview, noRoom, piecesOf, sweepFiles } from './files';
 import {
   CHALLENGE_TIMED_OUT, CLOSE_AUTH_FAILED, CLOSE_SUPERSEDED, CLOSE_USED_UP, MAX_TEXT_LENGTH, PING_FRAME, PING_INTERVAL_MS,
-  identityOf, sameIdentity, type ClientMessage, type Identity, type KeptEntry, type Person, type PrivateTextKey, type RequestId, type ServerMessage, type TextId, type WireIdentity, type WirePerson,
+  identityOf, isTextId, sameIdentity, type ClientMessage, type Identity, type KeptChange, type KeptEntry, type Person, type PrivateTextKey, type RequestId, type ServerMessage, type TextId, type WireIdentity, type WirePerson,
 } from '../core/protocol';
 import {
   afterJoin, afterWelcome, carried, declare, declared, forgetEnded, forgetWatch, inCallOnly, joinDeclares, leaveCall,
@@ -30,7 +32,7 @@ import { pieceTagOf } from '../core/rooms';
 import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince, withinKeep } from '../core/kept';
 import { CHALLENGE_TIMEOUT_MS, PIECE_RATE_PER_SECOND } from '../core/room';
 import { dayEnds } from '../core/relayusage';
-import { appendHistory, clearHistory, doneForgetting, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
+import { appendHistory, changeHistory, clearHistory, doneForgetting, fileInHistory, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
 
 export type ServerStatus =
   | { kind: 'connecting' }
@@ -45,8 +47,9 @@ export type ServerStatus =
 export type ChatLine =
   /**
    * `pending`: my own text the Room has not brought back yet; it waits at the end of the log, `at` my own clock's.
+   * `edited`: when its writer changed it last (ADR 0016), by the Room's clock.
    */
-  | { kind: 'text'; id: string; from: Identity; text: string; at: number; pending?: true }
+  | { kind: 'text'; id: string; from: Identity; text: string; at: number; pending?: true; edited?: number }
   /** An attachment (ADR 0006); its bytes are in `attachment(file.hash)`. `pending`: mine, not back from the Room yet. */
   | { kind: 'file'; id: string; from: Identity; file: FileMeta; at: number; pending?: true }
   /** `roll`: the id of a `/yt` or `/gif` text of mine that sent no video or GIF (core/roll.ts, `rollsWaiting`). */
@@ -420,14 +423,33 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     if (seenTexts.size > SEEN_TEXTS_MAX) seenTexts.delete(seenTexts.values().next().value!);
     return false;
   };
+  /** Edits and deletes of this room's lines (ADR 0016), friends' and mine, laid over every line shown or kept here. */
+  const changes = createChanges({
+    roomId: opts.roomId, key: opts.textKey, privateKey: opts.identity.keys.privateKey, from: opts.identity.publicKey,
+    send: (m) => send(m),
+    now: () => roomNow() ?? Date.now(),
+    tagOf: async (hash, on) => {
+      await historyLoaded.catch(() => {});
+      const other = untrack(lines).some((l) => l.kind === 'file' && l.file.hash === hash && l.id !== on && l.from.publicKey === opts.identity.publicKey);
+      return other || untrack(pendingFiles).some((f) => f.file.hash === hash) ? null : tagOf(hash);
+    },
+    apply: (news) => linesChanged(news),
+  });
   // Recent history from this browser, loaded once; live lines append after it.
-  const fromStored = (m: StoredText): ChatLine =>
-    m.file ? { kind: 'file', id: lineKey(m), from: m.from, file: m.file, at: m.at } : { kind: 'text', id: lineKey(m), from: m.from, text: m.text, at: m.at };
+  const fromStored = (m: StoredText): ChatLine => {
+    const id = lineKey(m);
+    if (m.file) return { kind: 'file', id, from: m.from, file: m.file, at: m.at };
+    const edited = changes.of(id)?.kept;
+    return { kind: 'text', id, from: m.from, text: m.text, at: m.at, ...(edited === undefined ? {} : { edited }) };
+  };
   /** The history is loaded: until then, a friend's pull of a file announced before this page opened waits for it. */
   /** The newest line this browser had of the room when the page opened, by the Room's clock; null for none. */
   let heldNewest: number | null = null;
-  const historyLoaded = loadHistory(opts.roomId).then((stored) => {
-    for (const m of stored) if (m.id !== undefined) seen(m.from.publicKey, m.id);
+  const historyLoaded = Promise.all([loadHistory(opts.roomId), changes.loaded]).then(([kept]) => {
+    for (const m of kept) if (m.id !== undefined) seen(m.from.publicKey, m.id);
+    // A change kept a moment before the page went, and its line not yet: the line is changed now.
+    const stored = changes.over(kept);
+    if (stored !== kept) void changeHistory(opts.roomId, changes.held);
     // A private text kept here by the app of PR #88 belongs to its conversation now, which never had it: left out.
     const held = stored.filter((m) => !m.to);
     for (const m of held) if (heldNewest === null || m.at > heldNewest) heldNewest = m.at;
@@ -492,8 +514,41 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     waitingLines.set(source, line);
     return line;
   };
-  const push = (line: { kind: 'text'; id: string; from: Identity; text: string; at: number } | { kind: 'file'; id: string; from: Identity; file: FileMeta; at: number } | { kind: 'system'; text: string; at: number; roll?: string }) =>
+  const push = (line: { kind: 'text'; id: string; from: Identity; text: string; at: number; edited?: number } | { kind: 'file'; id: string; from: Identity; file: FileMeta; at: number } | { kind: 'system'; text: string; at: number; roll?: string }) =>
     setLines((l) => [...l, 'id' in line ? (line as ChatLine) : ({ ...line, id: `sys-${nextId++}` } as ChatLine)]);
+  /**
+   * Lines a change made news of (client/changes.ts): edited in their place, or gone, from the log, from the history kept
+   * here and from what is unread. A file goes with its last line in the room.
+   */
+  function linesChanged(news: ReadonlyMap<string, StoredChange>): void {
+    let gone: Array<Exclude<ChatLine, { kind: 'system' }>> = [];
+    let left: ChatLine[] = [];
+    // Read as they are now, those that came in the same moment too: the signal shows a write only after it.
+    setLines((all) => {
+      gone = [];
+      left = all.flatMap((l): ChatLine[] => {
+        const change = l.kind === 'system' ? undefined : news.get(l.id);
+        if (!change || l.kind === 'system') return [l];
+        if (change.text === null) { gone.push(l); return []; }
+        return [l.kind === 'text' ? { ...l, text: change.text, edited: change.kept } : l];
+      });
+      return left;
+    });
+    void changeHistory(opts.roomId, changes.held);
+    const unreadGone = unreadSince ? gone.filter((l) => l.from.publicKey !== opts.identity.publicKey && l.at >= unreadSince).length : 0;
+    if (unreadGone) {
+      let still = 0;
+      setUnread((n) => (still = Math.max(0, n - unreadGone)));
+      if (!still) noneUnread();
+    }
+    const files = new Map(gone.flatMap((l) => (l.kind === 'file' ? [[l.file.hash, l.file] as const] : [])));
+    for (const [hash, file] of files) {
+      if (left.some((l) => l.kind === 'file' && l.file.hash === hash) || untrack(pendingFiles).some((f) => f.file.hash === hash)) continue;
+      letGo(hash);
+      // Its bytes too, unless another room of this browser shows it, or it was sent here again meanwhile.
+      void fileInHistory(hash).then((used) => { if (!used && !announced.has(hash)) return dropFile(file); });
+    }
+  }
   let ws: WebSocket | null = null;
   /** The socket the server has let in (its welcome came), and how many sockets it has let in so far. */
   let welcomed: WebSocket | null = null;
@@ -611,10 +666,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * synced any further (`historySynced`) until an answer is shown in full.
    */
   async function receivedKept(frame: Extract<ServerMessage, { t: 'history' }>, asked: Asked, socket: WebSocket): Promise<void> {
-    // An entry of another shape (one an earlier build kept, before ADR 0010 sealed the tag) is not this app's to show.
-    const entries = frame.entries.filter((m) => typeof m.from?.profile === 'string' && typeof m.from.publicKey === 'string');
-    const opened = await Promise.all(entries.map(async (m) => {
+    // An entry of another shape (one an earlier build kept, before ADR 0010 sealed the tag) is not this app's to show, nor
+    // one of a kind it does not know.
+    const known = (m: KeptEntry | KeptChange): boolean => typeof m.from?.publicKey === 'string'
+      && (m.t === 'change' || (['sealed', 'file', 'react'].includes(m.t) && typeof m.from.profile === 'string'));
+    const opened = await Promise.all(frame.entries.filter(known).map(async (m) => {
       const where = { key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed };
+      if (m.t === 'change') return { m, o: await openChange(where), from: null };
       const o = m.t === 'file' ? await openFile(where) : m.t === 'react' ? await openReaction(where) : await openText(where);
       // The writer's name as it was then, sealed in the entry's tag (ADR 0010), for an entry that opens.
       const from = o.ok ? await fromOf(m.from) : null;
@@ -642,7 +700,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       keepHistorySynced(opts.roomId, frame.upTo);
     }
   }
-  function showKept(opened: Array<{ m: KeptEntry; o: Awaited<ReturnType<typeof openText>> | Awaited<ReturnType<typeof openFile>> | Awaited<ReturnType<typeof openReaction>>; from: Identity | null }>, asked: Asked): void {
+  function showKept(opened: Array<{ m: KeptEntry | KeptChange; o: Awaited<ReturnType<typeof openText>> | Awaited<ReturnType<typeof openFile>> | Awaited<ReturnType<typeof openReaction>> | Awaited<ReturnType<typeof openChange>>; from: Identity | null }>, asked: Asked): void {
+    // Changes first: a line that came with its change shows as it is now, and one deleted never does.
+    changes.took(opened.flatMap(({ m, o }) => (o.ok && 'change' in o ? [{ on: `${m.from.publicKey}:${o.change.on}`, text: o.change.text, at: o.change.at, kept: m.at }] : [])));
+    // Lines shown already, also those `seenTexts` has forgotten: a sync can reach back past what this browser has had
+    // (client/history.ts, `historySyncedTo`).
+    const here = new Set(untrack(lines).map((l) => l.id));
     const lines_: ChatLine[] = [];
     const stored: StoredText[] = [];
     const reactions: Array<{ from: Identity; reaction: Reaction; kept: number }> = [];
@@ -657,23 +720,26 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if (own && m.t === 'file') setPendingFiles((p) => p.filter((f) => f.id !== m.id));
       if (own && m.t === 'react') reactionBack(m.id);
       if (!o.ok) {
-        const kind = m.t === 'file' ? 'file' : m.t === 'react' ? 'reaction' : 'text';
+        const kind = m.t === 'file' ? 'file' : m.t === 'react' ? 'reaction' : m.t === 'change' ? 'change' : 'text';
         console.warn(`${kind} rejected: ${o.reason}`);
         posthog.capture('text_rejected', { reason: o.reason, writer: m.from.fingerprint, own, sealed_length: m.sealed.length, ...(kind !== 'text' ? { kind } : {}), kept: true });
         continue;
       }
       // A reaction is no line of its own, nor news: it goes under its line, should that be here or come.
       if ('reaction' in o) { if (from) reactions.push({ from, reaction: o.reaction, kept: m.at }); continue; }
-      if (!from || seen(m.from.publicKey, m.id)) continue;
+      if ('change' in o || !from || seen(m.from.publicKey, m.id)) continue;
       const id = lineKey({ from, at: m.at, id: m.id });
+      const change = changes.of(id);
+      if (here.has(id) || change?.text === null) continue;
       if ('file' in o) {
         lines_.push({ kind: 'file', id, from, file: o.file, at: m.at });
         stored.push({ from, text: o.file.name, at: m.at, id: m.id, file: o.file });
         // One the server's history brought pulls by itself as one in this browser's history does: a recent one.
         void arrived(o.file, m.from.publicKey, Date.now() - m.at < PULL_HISTORY_MS);
       } else {
-        lines_.push({ kind: 'text', id, from, text: o.text, at: m.at });
-        stored.push({ from, text: o.text, at: m.at, id: m.id });
+        const text = change?.text ?? o.text;
+        lines_.push({ kind: 'text', id, from, text, at: m.at, ...(change ? { edited: change.kept } : {}) });
+        stored.push({ from, text, at: m.at, id: m.id });
       }
       if (!own) { news++; newsFrom = Math.min(newsFrom, m.at); }
     }
@@ -710,8 +776,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     await historyLoaded.catch(() => {});
     const from = await fromOf(m.from);
     if (stopped || seen(m.from.publicKey, m.id)) return;
-    const text: Text = { from, text: opened.text, at: m.at, id: m.id };
-    push({ kind: 'text', id: lineKey(text), from: text.from, text: text.text, at: text.at });
+    const id = lineKey({ from, at: m.at, id: m.id });
+    // Changed already: sent again after its change, by an app that never saw the first one come back.
+    const change = changes.of(id);
+    const text = changedLine<Text>({ from, text: opened.text, at: m.at, id: m.id }, change);
+    if (!text) return;
+    push({ kind: 'text', id, from: text.from, text: text.text, at: text.at, ...(change ? { edited: change.kept } : {}) });
     void appendHistory(opts.roomId, text);
     if (!own) {
       countUnread(1, m.at);
@@ -740,6 +810,25 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     tookReactions([{ from, reaction: opened.reaction, kept: m.at }]);
   }
 
+  /**
+   * A friend's change of a line of theirs, or mine back from the Room (ADR 0016): the line is edited or gone here, if the
+   * change opens and is the newest of it. Never news: no count, no cue. The writer is whoever signed it, so it can be of
+   * no line of anyone else's.
+   */
+  async function receivedChange(m: KeptChange): Promise<void> {
+    const opened = await openChange({ key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed });
+    if (stopped) return;
+    if (!opened.ok) {
+      console.warn(`change rejected: ${opened.reason}`);
+      posthog.capture('text_rejected', { reason: opened.reason, writer: m.from.fingerprint, own: m.from.publicKey === opts.identity.publicKey, sealed_length: m.sealed.length, kind: 'change' });
+      return;
+    }
+    await historyLoaded.catch(() => {});
+    if (stopped) return;
+    const { on, text, at } = opened.change;
+    changes.took([{ on: `${m.from.publicKey}:${on}`, text, at, kept: m.at }]);
+  }
+
   /** An attachment's announcement from the Room: shown like a text, then its bytes are looked for (`arrived`). */
   async function receivedFile(m: Extract<ServerMessage, { t: 'file' }>): Promise<void> {
     const opened = await openFile({ key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed });
@@ -755,7 +844,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const from = await fromOf(m.from);
     if (stopped || seen(m.from.publicKey, m.id)) return;
     const { file } = opened;
-    push({ kind: 'file', id: lineKey({ from, at: m.at, id: m.id }), from, file, at: m.at });
+    const id = lineKey({ from, at: m.at, id: m.id });
+    if (changes.of(id)?.text === null) return; // deleted already (received)
+    push({ kind: 'file', id, from, file, at: m.at });
     void appendHistory(opts.roomId, { from, text: file.name, at: m.at, id: m.id, file });
     arrived(file, m.from.publicKey);
     if (!own) {
@@ -788,7 +879,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // On from where an answer stopped short: exactly there, with no overlap, which a long absence could fill alone.
       if (on) {
         asks.set(socket, { came: on.came, clears });
-        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0), reactions: true });
+        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0), reactions: true, changes: true });
         return;
       }
       const from = historyFromAt(opts.roomId);
@@ -802,7 +893,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // Marked before it is asked: should no answer come in full, a text that comes live (newestAt) must not move the next
       // ask past what the server kept before it. 1 for 0, which the mark cannot hold, and asks from 0 all the same.
       if (synced === null) keepHistorySynced(opts.roomId, Math.max(since, 1));
-      send({ t: 'sync', since, reactions: true });
+      send({ t: 'sync', since, reactions: true, changes: true });
     });
   }
   /** Asks the server to delete what I wrote here (`forgetMine`), should that wait to be done: up to a time, always. */
@@ -917,6 +1008,29 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       want(hash);
     }
   }
+  /**
+   * A file no line of the room has any more (ADR 0016): not served, pulled, sent up or shown here from now on. A pull of it
+   * under way ends as one that is not the file's any more, and keeps nothing.
+   */
+  function letGo(hash: string): void {
+    announced.delete(hash);
+    holders.delete(hash);
+    uploads.delete(hash);
+    const queued = queue.indexOf(hash);
+    if (queued >= 0) queue.splice(queued, 1);
+    const pull = aborts.get(hash);
+    aborts.delete(hash);
+    movedAt.delete(hash);
+    saving.delete(hash);
+    pull?.abort();
+    stopRetry(hash);
+    newRound(hash);
+    notThere.delete(hash);
+    const was = attachmentNow.get(hash);
+    if (was?.status === 'ready') URL.revokeObjectURL(was.url);
+    attachmentNow.delete(hash);
+    setAttachments(({ [hash]: _gone, ...all }) => all);
+  }
   const stopRetry = (hash: string): void => { clearTimeout(retries.get(hash)?.timer); retries.delete(hash); parked.delete(hash); };
   /** A pull failed while a friend who has it is online: tried again later, by itself, if the schedule has a try left. */
   function failed(hash: string, reason: PullError): void {
@@ -968,7 +1082,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     if (attachmentNow.has(file.hash)) { if (attachmentNow.get(file.hash)!.status === 'waiting') want(file.hash); return; }
     setAttachment(file.hash, { status: 'idle' });
     const kept = await keptFile(file.hash);
-    if (stopped) return;
+    if (stopped || !announced.has(file.hash)) return; // or deleted meanwhile
     if (kept) show(file, kept);
     else if (byItself === 'asked' || (byItself && pullsByItself(file))) want(file.hash);
     else if (file.piece) {
@@ -1414,6 +1528,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           clearTimeout(reactRetry);
           reactRetry = undefined;
           sendMyReactions();
+          // Before the history is asked for, which then has them made.
+          changes.sendMine();
           retryDue();
           askHistory(socket);
           void pumpUploads();
@@ -1443,6 +1559,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           return;
         case 'react':
           opening = opening.then(() => receivedReaction(m)).catch((e: unknown) => console.error('opening a reaction failed', e)).then(() => liveKept(socket, m.at));
+          return;
+        case 'change':
+          opening = opening.then(() => receivedChange(m)).catch((e: unknown) => console.error('opening a change failed', e)).then(() => liveKept(socket, m.at));
+          return;
+        case 'changed':
+          if (socket === welcomed) changes.answered(m);
           return;
         case 'history': {
           // What the server kept while this browser was away (ADR 0009), opened in turn with what comes live.
@@ -1505,6 +1627,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
               // before. (A Room from before reactions names no frame it does not know, ADR 0015: they wait, as for a socket.)
               if (m.reason === 'rate limited') reactRetry ??= setTimeout(() => { reactRetry = undefined; if (welcomed === socket) sendMyReactions(); }, RATE_RETRY_MS);
               else if (myReactions.size) { console.warn('reaction dropped', m.reason); myReactions.clear(); setReactionsChanged((n) => n + 1); }
+              return;
+            }
+            if (m.ref === 'change') {
+              // As reactions. Refused for anything else, it would be again: it waits all the same, for a Room that takes it.
+              if (m.reason === 'rate limited') changes.refused(RATE_RETRY_MS);
+              else console.warn('change dropped', m.reason);
               return;
             }
             if (m.ref === 'file') {
@@ -1601,6 +1729,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // opened. Kept here, they would be sent when this one takes the room back, maybe hours later.
       unconfirmed.length = 0;
       unconfirmedChanged(false);
+      changes.stepBack();
       setStatus({ kind: 'elsewhere' });
       return;
     }
@@ -1647,9 +1776,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   const eager = opts.eager ?? opts.shown;
   /**
    * Whether this room tries again at once on a hidden page: the one on screen, or the one whose call I am in (`eager`),
-   * every room without either option, and one with texts of mine still to go out.
+   * every room without either option, and one with texts of mine still to go out, or edits and deletes.
    */
-  const leads = (): boolean => !stopped && (!eager || untrack(eager) || unconfirmed.length > 0);
+  const leads = (): boolean => !stopped && (!eager || untrack(eager) || unconfirmed.length > 0 || changes.waiting());
   leaders.add(leads);
   /**
    * Tries again, unless the page is hidden, this room out of sight, and no socket of the tab has stayed (`heldBack`). With
@@ -1678,6 +1807,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     disposed = true;
     clearTimeout(pumpAgain);
     for (const r of retries.values()) clearTimeout(r.timer);
+    changes.stop();
     watchdog.stop();
     delete (window as unknown as { __daveFiles?: Record<string, unknown> }).__daveFiles?.[opts.roomId];
     links.close();
@@ -1712,6 +1842,14 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     }
     return chipsOf(all.values(), opts.identity.publicKey);
   });
+
+  /** The id a line's writer gave it, from the line's (`lineKey`). */
+  const textIdOf = (line: string): string => line.slice(line.lastIndexOf(':') + 1);
+  /** A line of mine that can be changed: one the Room brought back, not one still on its way. */
+  const mineOf = (line: string): Exclude<ChatLine, { kind: 'system' }> | null => {
+    const l = stopped ? undefined : untrack(lines).find((x) => x.id === line);
+    return l && l.kind !== 'system' && l.from.publicKey === opts.identity.publicKey && isTextId(textIdOf(line)) ? l : null;
+  };
 
   return {
     roomId: opts.roomId,
@@ -1764,6 +1902,20 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
         send({ t: 'react', sealed, id: mine.id });
       }).catch((e: unknown) => console.error('sealing a reaction failed', e));
       posthog.capture('reaction_sent', { added: emojiNow.length > had.length });
+    },
+    /** Changes what a text of mine says (ADR 0016), by the line's id (`lineKey`), for everyone who has it or will. */
+    editText: (line: string, text: string): void => {
+      const was = mineOf(line);
+      if (was?.kind !== 'text' || was.text === text || !text.trim() || text.length > MAX_TEXT_LENGTH) return;
+      changes.make(textIdOf(line), text);
+      posthog.capture('message_edited');
+    },
+    /** Deletes a text or a file of mine for everyone, by the line's id: gone here at once. */
+    deleteLine: (line: string): void => {
+      const was = mineOf(line);
+      if (!was) return;
+      changes.make(textIdOf(line), null, was.kind === 'file' && keptKind(was.file) ? was.file.hash : undefined);
+      posthog.capture('message_deleted', { file: was.kind === 'file' });
     },
     /** Where an attachment's bytes are (`Attachment`); undefined before its announcement is shown. */
     attachment: (hash: string): Attachment | undefined => attachments()[hash],
@@ -1856,6 +2008,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if (unconfirmed.length) { unconfirmed.length = 0; unconfirmedChanged(); }
       setPendingFiles([]);
       if (myReactions.size) { myReactions.clear(); setReactionsChanged((n) => n + 1); }
+      changes.forgetWords();
       // Up to the next welcome's clock, should this page close or lose its socket first; or, with a socket, up to the Room's
       // clock once what this one still has to send is out, and a moment more for it to arrive (FORGET_MARGIN_MS): an end of
       // its own, so an ask repeated after a lost answer deletes nothing written since.
@@ -1878,6 +2031,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       reactionsHeld.clear();
       myReactions.clear();
       setReactionsChanged((n) => n + 1);
+      changes.clear();
       await clearHistory(opts.roomId, at);
       setLines([]);
       noneUnread();
@@ -1909,6 +2063,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if (status().kind !== 'elsewhere') return;
       // What the other tab still had out, as it left it.
       unconfirmed.push(...loadUnsent(opts.roomId));
+      changes.takeBack();
       // One tab at a time runs the app (client/tablock.ts); this is the backstop for a browser without Web Locks.
       unconfirmedChanged(false);
       stopped = false; attempt = 0; downSince = null; setStatus({ kind: 'connecting' }); open();

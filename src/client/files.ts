@@ -5,7 +5,7 @@
 // Large files (attachments ticket 03) go in pieces to the Origin Private File System instead, where they are written as
 // they come and never held whole: `big` below. Their lists of piece hashes and how far a pull got are in IndexedDB.
 import { idbDelete, idbGet, idbSet } from './storage';
-import { MAX_PREVIEW_LENGTH, PIECE_BYTES, PREVIEW_SIDE, inlineKind, keepWithin, type KeptFile, listHash, parseBigIndex, parseFileIndex, parsePartialPull } from '../core/attachment';
+import { MAX_PREVIEW_LENGTH, PIECE_BYTES, PREVIEW_SIDE, inlineKind, keepWithin, type FileMeta, type KeptFile, listHash, parseBigIndex, parseFileIndex, parsePartialPull } from '../core/attachment';
 import { toBase64Url } from '../core/identity';
 import { HISTORY_KEEP_MS } from '../core/kept';
 import { held, localBudget } from './budget';
@@ -51,6 +51,22 @@ export function sweepFiles(now = Date.now()): Promise<void> {
     for (const f of old) await idbDelete(`file:${f.hash}`);
     await idbSet('files', index.filter((f) => !old.includes(f)));
   }).catch((e: unknown) => console.warn('dropping old files failed', e));
+}
+
+/**
+ * Deletes a file's bytes from this browser: no line here has it any more (ADR 0016). A large one once whoever pulls it or
+ * writes it here has let it go.
+ */
+export async function dropFile(file: FileMeta): Promise<void> {
+  const { hash } = file;
+  await serial(async () => {
+    const index = parseFileIndex(await idbGet<unknown>('files'));
+    await idbDelete(`file:${hash}`);
+    const left = index.filter((f) => f.hash !== hash);
+    if (left.length !== index.length) await idbSet('files', left);
+    count(left);
+  }).catch((e: unknown) => console.warn('dropping a file failed', e));
+  if (file.piece && big.available()) await big.drop(hash).catch((e: unknown) => console.warn('dropping a large file failed', e));
 }
 
 /**
@@ -242,6 +258,16 @@ export const big = {
       },
     };
   },
+  /** Deletes a large file from this disk, whole or in part. */
+  drop: (hash: string): Promise<void> => big.exclusive(hash, async () => {
+    const dir = await big.dir();
+    const names: string[] = [];
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) if (name.split('.')[0] === hash) names.push(name);
+    await serial(async () => { await idbSet('bigFiles', parseBigIndex(await idbGet<unknown>('bigFiles')).filter((f) => f.hash !== hash)); });
+    for (const name of names) await dir.removeEntry(name).catch(() => undefined);
+    await idbDelete(`partial:${hash}`);
+    await idbDelete(`pieces:${hash}`);
+  }),
   /**
    * Large files older than BIG_KEEP_MS go, with their lists, and partial ones whose pull has not moved for as long, or
    * that have no record. One a pull holds (`exclusive`) is left alone.

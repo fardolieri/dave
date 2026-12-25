@@ -58,6 +58,12 @@ there. Sealed like a text, and kept and synced like one; it names its line insid
 (ADR 0015). Never news: no unread count, no chime.
 _Avoid_: Like, emote, react (as a noun)
 
+**Change**:
+What the writer of a line makes of it later: an **edit**, which gives a text new words, or a **delete**, which takes a
+text or a file away for everyone. Sealed like a text and taken only from the line's own writer; the newest one counts, and
+a delete is final (ADR 0016). Never news.
+_Avoid_: Revision, tombstone (fine in code), unsend, revoke
+
 **Pull**:
 Fetching an attachment's bytes from a friend who has them, over a file link. Pictures and videos up to 16 MB are pulled by themselves; anything else on a click. A running pull can be cancelled.
 _Avoid_: Download (what the browser does with a pulled file), fetch, sync

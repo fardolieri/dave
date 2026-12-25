@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import { HISTORY_BUDGET_BYTES, HISTORY_KEEP_MS, SYNC_BYTES_MAX, SYNC_MAX, historyShares, nextPrune, SYNCS_PER_WRITE, entryBytes, pieceBytes, type HistoryToday, type HistoryUsage } from '../core/kept';
+import { HISTORY_BUDGET_BYTES, HISTORY_KEEP_MS, KEPT_PIECES_MAX, SYNC_BYTES_MAX, SYNC_MAX, historyShares, nextPrune, SYNCS_PER_WRITE, entryBytes, pieceBytes, pieceId, type HistoryToday, type HistoryUsage } from '../core/kept';
 import { SIDE_SHARES } from '../core/relayusage';
 import { sideOfWorker } from './relayusage';
-import type { KeptEntry } from '../core/protocol';
+import type { KeptChange, KeptEntry } from '../core/protocol';
+import type { LineChange } from '../core/room';
 
 /** The one Store there is: every room's history in one window (ADR 0009). */
 export const STORE_NAME = 'history';
@@ -23,6 +24,15 @@ const PIECES = '';
 const TEXT = 0;
 const PIECE = 1;
 const REACTION = 2;
+/**
+ * The two kinds of change of a line (ADR 0016), which every Store since reactions hands out in a sync: the newest edit of
+ * a text, under `editId`, beside the text itself, which says what the edit says; and a line deleted, under the line's own
+ * id, so the line sent again (ticket 51) is not kept again.
+ */
+const EDIT = 3;
+const GONE = 4;
+/** The id a text's newest edit is kept under: no text has it (`isTextId`), nor a piece of a file. */
+const editId = (on: string): string => `e:${on}`;
 /**
  * What SQLite writes to drop one entry, at most: its row, its two indexes and, for a piece, the pieces' index. A `forget`
  * drops no more at once than today's share of writes has room for.
@@ -186,21 +196,77 @@ export class Store extends DurableObject<Env> {
       t.bytes += bytes;
       t.entries += 1;
       t.written += insert.rowsWritten + 1; // and the totals
-      if (t.bytes > budget) {
-        // The oldest, as many as it takes and no more: read lazily, so only those rows are read.
-        let last: number | null = null;
-        for (const old of sql.exec<{ seq: number; bytes: number }>('SELECT seq, bytes FROM entries ORDER BY seq')) {
-          if (t.bytes <= budget) break;
-          t.bytes -= old.bytes;
-          t.entries -= 1;
-          last = old.seq;
+      this.trim(t, budget);
+      this.setTotals(t);
+      return true;
+    });
+  }
+
+  /** Drops the oldest of all rooms until the window is within `budget` again, counted in `t`. */
+  private trim(t: Totals, budget: number): void {
+    if (t.bytes <= budget) return;
+    const sql = this.ctx.storage.sql;
+    // As many as it takes and no more: read lazily, so only those rows are read.
+    let last: number | null = null;
+    for (const old of sql.exec<{ seq: number; bytes: number }>('SELECT seq, bytes FROM entries ORDER BY seq')) {
+      if (t.bytes <= budget) break;
+      t.bytes -= old.bytes;
+      t.entries -= 1;
+      last = old.seq;
+    }
+    if (last === null) return;
+    const dropped = sql.exec('DELETE FROM entries WHERE seq <= ?', last);
+    dropped.toArray();
+    t.written += dropped.rowsWritten;
+  }
+
+  /**
+   * Makes a change of a line of `writer`'s (ADR 0016). An edit puts what the line says now in the place of what is kept of
+   * it, where it stays as long as it would have, and keeps the change itself at the end of the window, for whoever has the
+   * line already. A delete drops the line, its edit and the pieces of its file, and keeps the change alone. A line not kept
+   * (any more) is changed all the same: a friend may have it. True once made, however often it is asked; false when
+   * today's share of writes is used up: to be asked again.
+   */
+  change(room: string, { writer, on, entry, text, tag }: LineChange, budget = HISTORY_BUDGET_BYTES, now = Date.now()): boolean {
+    const sql = this.ctx.storage.sql;
+    return this.ctx.storage.transactionSync(() => {
+      const t = this.totals(now);
+      const rows = sql.exec<{ seq: number; id: string; bytes: number; entry: string; piece: number }>(`SELECT seq, id, bytes, entry, piece FROM entries WHERE room = ? AND writer = ? AND id IN (?, ?) AND piece != ${PIECE}`, room, writer, on, editId(on)).toArray();
+      const line = rows.find((r) => r.id === on);
+      const edit = rows.find((r) => r.id !== on);
+      // Deleted is deleted; and this very edit is made already, its answer lost on the way.
+      if (line?.piece === GONE || (text !== undefined && edit && (JSON.parse(edit.entry) as KeptChange).id === entry.id)) return true;
+      if (t.written >= this.shares.written) return false;
+      const drop = (ids: string[]) => {
+        const dropped = sql.exec<{ bytes: number }>(`DELETE FROM entries WHERE room = ? AND writer = ? AND id IN (${ids.map(() => '?').join(', ')}) RETURNING bytes`, room, writer, ...ids);
+        for (const d of dropped) { t.bytes -= d.bytes; t.entries -= 1; }
+        t.written += dropped.rowsWritten;
+      };
+      const add = (id: string, piece: typeof EDIT | typeof GONE) => {
+        const json = JSON.stringify(entry);
+        const bytes = entryBytes(json);
+        // Anew, not in the old row's place: the rows are in the order the Rooms' clocks had, which `prune` goes by.
+        const added = sql.exec('INSERT INTO entries (room, writer, id, at, bytes, entry, piece) VALUES (?, ?, ?, ?, ?, ?, ?)', room, writer, id, entry.at, bytes, json, piece);
+        t.bytes += bytes;
+        t.entries += 1;
+        t.written += added.rowsWritten;
+      };
+      if (text === undefined) {
+        drop([on, editId(on), ...(tag === undefined ? [] : Array.from({ length: KEPT_PIECES_MAX }, (_, n) => pieceId(tag, n)))]);
+        add(on, GONE);
+      } else {
+        const kept = line && (JSON.parse(line.entry) as KeptEntry);
+        if (kept?.t === 'sealed') {
+          const json = JSON.stringify({ ...kept, sealed: text });
+          const bytes = entryBytes(json);
+          t.written += sql.exec('UPDATE entries SET entry = ?, bytes = ? WHERE seq = ?', json, bytes, line!.seq).rowsWritten;
+          t.bytes += bytes - line!.bytes;
         }
-        if (last !== null) {
-          const dropped = sql.exec('DELETE FROM entries WHERE seq <= ?', last);
-          dropped.toArray();
-          t.written += dropped.rowsWritten;
-        }
+        if (edit) drop([editId(on)]);
+        add(editId(on), EDIT);
       }
+      t.written += 1; // the totals
+      this.trim(t, budget);
       this.setTotals(t);
       return true;
     });
@@ -230,20 +296,20 @@ export class Store extends DurableObject<Env> {
    * at most, and whether there are more after those. Null once today's share of rows read or of syncs is used up
    * (`shares`): not known, which is not none.
    */
-  since(room: string, since: number, now = Date.now(), max = SYNC_MAX, maxBytes = SYNC_BYTES_MAX): { entries: KeptEntry[]; more: boolean } | null {
+  since(room: string, since: number, now = Date.now(), max = SYNC_MAX, maxBytes = SYNC_BYTES_MAX): { entries: Array<KeptEntry | KeptChange>; more: boolean } | null {
     const t = this.totals(now);
     if (t.read >= this.shares.read || t.syncs >= this.shares.syncs) return null;
-    // Texts, file announcements and reactions: not the pieces of files, which a browser asks for one by one (`piece`).
+    // Texts, file announcements, reactions and changes of lines: not the pieces of files, which a browser asks for one by one (`piece`).
     // Nothing older than the window, though today's prune may not have dropped it yet.
     const from = Math.max(since, now - HISTORY_KEEP_MS);
     // Read lazily: one row past what fits says there is more, and no more rows are read than that.
     const cursor = this.ctx.storage.sql.exec<{ entry: string }>(`SELECT entry FROM entries WHERE room = ? AND at > ? AND piece != ${PIECE} ORDER BY at, seq`, room, from);
-    const entries: KeptEntry[] = [];
+    const entries: Array<KeptEntry | KeptChange> = [];
     let bytes = 0;
     let more = false;
     for (const row of cursor) {
       if (entries.length >= max || (entries.length > 0 && bytes + row.entry.length > maxBytes)) { more = true; break; }
-      entries.push(JSON.parse(row.entry) as KeptEntry);
+      entries.push(JSON.parse(row.entry) as KeptEntry | KeptChange);
       bytes += row.entry.length;
     }
     this.count(now, 1, cursor.rowsRead);
@@ -251,8 +317,9 @@ export class Store extends DurableObject<Env> {
   }
 
   /**
-   * Drops every entry `writer` wrote in `room` up to `before` (the Room's clock): texts, file announcements and pieces of
-   * files. True when all are gone; false when today's share of writes had room for only some, or none: asked again, it
+   * Drops every entry `writer` wrote in `room` up to `before` (the Room's clock): texts, their edits, file announcements
+   * and pieces of files. That a line is deleted stays: it says nothing of what the line said, and a friend who was away
+   * would keep the line without it. True when all are gone; false when today's share of writes had room for only some, or none: asked again, it
    * goes on from there.
    */
   forget(room: string, writer: string, before: number, now = Date.now()): boolean {
@@ -261,7 +328,7 @@ export class Store extends DurableObject<Env> {
       const t = this.totals(now);
       const fits = Math.floor((this.shares.written - t.written - 1) / ROWS_PER_DROP);
       if (fits <= 0) return false;
-      const dropped = sql.exec<{ bytes: number }>('DELETE FROM entries WHERE seq IN (SELECT seq FROM entries WHERE room = ? AND writer = ? AND at <= ? LIMIT ?) RETURNING bytes', room, writer, before, fits);
+      const dropped = sql.exec<{ bytes: number }>(`DELETE FROM entries WHERE seq IN (SELECT seq FROM entries WHERE room = ? AND writer = ? AND at <= ? AND piece != ${GONE} LIMIT ?) RETURNING bytes`, room, writer, before, fits);
       const rows = dropped.toArray();
       t.read += dropped.rowsRead;
       for (const r of rows) t.bytes -= r.bytes;

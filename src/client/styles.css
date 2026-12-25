@@ -253,6 +253,12 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .msg-text pre { margin: 4px 0; padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 9%, transparent); white-space: pre; overflow-x: auto; max-width: 100%; }
 .msg-text pre code { padding: 0; background: none; }
 .msg-text s { opacity: .7; }
+/* A text its writer changed (ADR 0016): said behind its last word, under a quote or code it ends with, and no part of
+   what is selected or copied. */
+.msg-text.edited > .md-text:last-child::after, .msg-text.edited:not(:has(> .md-text:last-child))::after { content: 'edited'; color: var(--dim); font-size: 11px; font-weight: 400; font-style: normal; white-space: nowrap; }
+.msg-text.edited > .md-text:last-child::after { margin-left: 6px; }
+/* The one in the composer now, to be changed. */
+.msg.editing > .msg-text { box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 18%, transparent); background: color-mix(in srgb, var(--acc) 18%, transparent); border-radius: 2px; }
 .msg-cont { margin-top: -8px; } /* a follow-on line from the same writer sits under their name: 2px apart instead of the log's 10px */
 .msg-sys { font-size: 12px; color: var(--dim); font-style: italic; } .msg-sys .msg-text { display: inline; }
 /* Reactions (ADR 0015). A line's bar floats over the line, at its right: while a pointer is over the line, after a tap on
@@ -263,9 +269,14 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    just past the words of both (`--acts-at`, client/ChatLog.tsx), or as far along as it fits, at the far side for a line
    as wide as the log. Only the bar takes the pointer. Its quick emoji come first there, the picker's button last. */
 .msg-acts-row { display: none; position: absolute; top: -18px; left: 0; right: 4px; z-index: 2; grid-template-columns: minmax(0, var(--acts-at, 100%)) max-content; pointer-events: none; }
-.msg-acts { grid-column: 2; display: flex; pointer-events: auto; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
+.msg-acts { position: relative; grid-column: 2; display: flex; pointer-events: auto; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 25%); }
+/* A bin that asks: the bar keeps its width, the question over its other buttons, which take no tap meanwhile. */
+.msg-acts.asking > button:not(.bin) { visibility: hidden; }
+.msg-acts.asking > .bin { color: var(--bad); background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.msg-acts > .ask { position: absolute; inset: 0 42px 0 10px; display: flex; align-items: center; justify-content: flex-end; font-size: 13px; white-space: nowrap; pointer-events: none; }
 @media (hover: none) {
   .msg-acts .react-more { order: 1; }
+  .msg-acts .act { order: 2; }
   /* Above the first line there is no room: the log would cut it off. */
   .chat-log > .msg:first-of-type > .msg-acts-row { top: 2px; }
 }
@@ -294,6 +305,9 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
   @container (width < calc(72ch + 8px + 9 * 32px + 6px)) {
     .msg-acts { justify-self: end; justify-self: unsafe end; }
     .msg-acts .react-more { order: 1; }
+    .msg-acts .act { order: -1; }
+    .msg-acts .bin { order: -2; }
+    .msg-acts > .ask { inset: 0 10px 0 42px; justify-content: flex-start; }
   }
 }
 /* The emoji in an emoji face, unspaced: a button sets its text in the middle as its face lays it out, and in a theme's
@@ -301,7 +315,7 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .msg-acts button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif; letter-spacing: 0; }
 .msg-acts button.mine { background: color-mix(in srgb, var(--acc) 22%, transparent); }
 @media (hover: hover) { .msg-acts button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
-.msg-acts .react-more { color: var(--dim); }
+.msg-acts :is(.react-more, .act) { color: var(--dim); }
 .msg-reacts { position: relative; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .react-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 13px; line-height: 20px; background: var(--panel2); border: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .react-chip .react-emoji { font-size: 15px; }
@@ -521,6 +535,11 @@ dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-f
 .staged .unstage { flex: none; align-self: flex-start; display: grid; place-items: center; min-height: 24px; padding: 2px 7px; background: none; border-color: transparent; color: var(--dim); }
 .staged .unstage .icon { width: 14px; height: 14px; }
 .staged .unstage:hover { color: var(--fg); border-color: var(--line); }
+/* A text of mine being edited: said above the field, where the files to send are otherwise. */
+.chat-input > .editing { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+.chat-input > .editing .icon { width: 14px; height: 14px; }
+.chat-input > .editing .unstage { margin-left: auto; display: grid; place-items: center; min-height: 24px; padding: 2px 7px; background: none; border-color: transparent; color: var(--dim); }
+.chat-input > .editing .unstage:hover { color: var(--fg); border-color: var(--line); }
 .chat-field { position: relative; flex: 1; min-width: 0; display: flex; } /* min-width lets it shrink on a narrow phone instead of pushing the page wider */
 /* The text field is the visible box, styled by the themes; the emoji and attach buttons sit over its two ends, at its
    bottom line however tall it grows (one line's height, measured: --one-line), centred without a transform (themes move
@@ -982,6 +1001,7 @@ button.avatar.own:hover .own-edit { color: var(--fg); }
 .chat-input .emoji-open { display: grid; place-items: center; padding: 8px 10px; background: none; border-color: transparent; opacity: .7; }
 .chat-input .emoji-open .icon { width: 20px; height: 20px; }
 .chat-input .emoji-open:hover:not(:disabled) { opacity: 1; border-color: var(--line); }
+.chat-input .emoji-open:disabled { opacity: .3; }
 
 /* problem reports */
 dialog.report, dialog.about { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(480px, 92vw); font-size: 14px; }

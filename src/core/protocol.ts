@@ -130,6 +130,13 @@ export type ClientMessage =
    * passes it on and keeps it as it does a text, and learns neither which line nor which emoji. `id`: the reaction's own.
    */
   | { t: 'react'; sealed: string; id: TextId }
+  /**
+   * A line of mine changed (ADR 0016, core/change.ts), `sealed` like a text under its own domain and an `id` of its own.
+   * `on`: the line's id, in the clear for the server to change what it keeps of it. An edit brings what the line says now
+   * as `text`, sealed as the line itself is, which the server puts in the place of what it kept. Without it the line is
+   * deleted, and with it, given its `tag`, the pieces of its file. Answered with `changed`.
+   */
+  | { t: 'change'; id: TextId; on: TextId; sealed: string; text?: string; tag?: string }
   | { t: 'text'; text: string; id?: TextId }
   /**
    * A piece of a file I sent (ADR 0009), sealed with the room's text key (core/sealed.ts, `sealPiece`), for the server to
@@ -148,9 +155,10 @@ export type ClientMessage =
    * Ask for the room's texts and file announcements the server keeps (ADR 0009) that it took after `since` (the Room's
    * clock, ms), oldest first, SYNC_MAX of them at most. Asked after every welcome, and on from where an answer with
    * `more` ended; the answer is one or more `history` frames. `reactions`: the app takes reactions (ADR 0015) too; an app
-   * from before them, which would take one for a text it cannot open, gets none.
+   * from before them, which would take one for a text it cannot open, gets none. `changes`: the same for edits and
+   * deletes (ADR 0016).
    */
-  | { t: 'sync'; since: number; reactions?: true }
+  | { t: 'sync'; since: number; reactions?: true; changes?: true }
   /** Enter the Call (or re-declare after a server reconnect). */
   /** `sharing` lets a re-join after a server reconnect keep an ongoing share visible to everyone. */
   /** `id` names the request; the answer repeats it (see RequestId). */
@@ -189,6 +197,12 @@ export type ClientMessage =
  * were away (ADR 0009).
  */
 export type KeptEntry = { t: 'sealed' | 'file' | 'react'; from: WireIdentity; sealed: string; at: number; id: TextId };
+/**
+ * A change of a line (ADR 0016) as the Room broadcasts it, and as the server keeps it. No profile: whoever wrote the line
+ * is on it already, and an app from before changes, should a rolled back server hand it one, drops an entry without a
+ * profile unread (client/room.ts, `receivedKept`), where it would report one it cannot open as a server that tampers.
+ */
+export type KeptChange = { t: 'change'; from: { publicKey: string; fingerprint: string }; sealed: string; at: number; id: TextId };
 
 export type ServerMessage =
   /** `fresh`: nobody has entered this room yet, so the answer must carry the auth key derived from the secret. */
@@ -205,6 +219,13 @@ export type ServerMessage =
   | { t: 'file'; from: WireIdentity; sealed: string; at: number; id: TextId }
   /** A friend's reactions to a line (ADR 0015), tagged like a sealed text. An app from before them lets it pass unread. */
   | { t: 'react'; from: WireIdentity; sealed: string; at: number; id: TextId }
+  /** A friend's change of a line of theirs (ADR 0016). An app from before changes lets it pass unread. */
+  | KeptChange
+  /**
+   * Whether the server has made a change of mine in what it keeps (ADR 0016), by the change's `id`: not when its daily
+   * share of writes is used up, or it failed: the change is to be sent again.
+   */
+  | { t: 'changed'; id: TextId; done: boolean }
   /**
    * What the server keeps of this room (ADR 0009), as each frame was broadcast, oldest first: the answer to a `sync`, in
    * frames of at most SYNC_FRAME_BYTES. On the answer's last frame, `upTo`: the Room's clock when it asked; everything
@@ -212,7 +233,7 @@ export type ServerMessage =
    * `upTo` is its last entry's time: there is more after it, to be asked for. `unavailable` instead,
    * with no entries, when the server could not say (its daily share used up, the Store failing): not that nothing came.
    */
-  | { t: 'history'; entries: KeptEntry[]; last?: true; upTo?: number; more?: true; unavailable?: true }
+  | { t: 'history'; entries: Array<KeptEntry | KeptChange>; last?: true; upTo?: number; more?: true; unavailable?: true }
   /** A piece of a kept file, as sealed: the answer to a `fetch`. Without `sealed` when the server does not have it (any more). */
   | { t: 'piece'; tag: string; n: number; sealed?: string }
   /**
@@ -287,6 +308,13 @@ export const MAX_SEALED_PROFILE_LENGTH = Math.ceil(((12 + Math.ceil((64 + 6 * (M
 export const MAX_REACTION_BODY_BYTES = 1536;
 /** The longest sealed reaction a client writes, as MAX_SEALED_LENGTH. */
 export const MAX_SEALED_REACTION_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_REACTION_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
+/**
+ * The most a change's JSON holds (core/change.ts): the line's id, a text of MAX_TEXT_LENGTH UTF-16 units, each escaped at
+ * worst to six bytes, and the time, with room to spare.
+ */
+export const MAX_CHANGE_BODY_BYTES = 6 * MAX_TEXT_LENGTH + 256;
+/** The longest sealed change a client writes, as MAX_SEALED_LENGTH. */
+export const MAX_SEALED_CHANGE_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_CHANGE_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 /** The longest sealed watch party a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_PARTY_BODY_BYTES at most. */
 export const MAX_SEALED_PARTY_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_PARTY_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 /** The longest sealed game a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_GAME_BODY_BYTES at most. */
@@ -352,7 +380,7 @@ export type RefType = ClientMessage['t'] | 'name' | 'picture' | 'private';
 export type Invalid = { t: 'invalid'; reason: string; ref?: RefType; id?: TextId };
 const invalid = (reason: string): Invalid => ({ t: 'invalid', reason });
 
-const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game', 'event']);
+const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'change', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game', 'event']);
 /** A file's tag, its hash keyed with the room's secret (core/rooms.ts, `pieceTagOf`): an HMAC-SHA256, base64url. */
 const isFileTag = (v: unknown): v is string => typeof v === 'string' && v.length === 43 && B64URL.test(v);
 const isPieceIndex = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < KEPT_PIECES_MAX;
@@ -492,6 +520,14 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
     case 'react':
       if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed) || m.sealed.length > MAX_SEALED_REACTION_LENGTH) return invalid('unrecognised message');
       return { t: 'react', sealed: m.sealed, id: m.id };
+    case 'change': {
+      if (!isTextId(m.id) || !isTextId(m.on) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed) || m.sealed.length > MAX_SEALED_CHANGE_LENGTH) return invalid('unrecognised message');
+      const change = { t: 'change' as const, id: m.id, on: m.on, sealed: m.sealed };
+      if (m.text === undefined) return m.tag === undefined ? change : isFileTag(m.tag) ? { ...change, tag: m.tag } : invalid('unrecognised message');
+      // An edit: a line edited has no file to drop.
+      if (m.tag !== undefined || typeof m.text !== 'string' || !B64URL.test(m.text) || m.text.length > MAX_SEALED_LENGTH) return invalid('unrecognised message');
+      return { ...change, text: m.text };
+    }
     case 'private':
       // A private text routed to one friend by key: an app from before ADR 0011, whose rooms of two carry them now.
       return { ...invalid(APP_OUT_OF_DATE), ref: 'private' };
@@ -528,7 +564,7 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       return Number.isSafeInteger(m.before) && (m.before as number) >= 0 ? { t: 'forget', before: m.before as number } : invalid('unrecognised message');
     case 'sync':
       if (!Number.isSafeInteger(m.since) || (m.since as number) < 0) return invalid('unrecognised message');
-      return m.reactions === true ? { t: 'sync', since: m.since as number, reactions: true } : { t: 'sync', since: m.since as number };
+      return { t: 'sync', since: m.since as number, ...(m.reactions === true ? { reactions: true as const } : {}), ...(m.changes === true ? { changes: true as const } : {}) };
     case 'text':
       return invalid(OUT_OF_DATE);
     default:

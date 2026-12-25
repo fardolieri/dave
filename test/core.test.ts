@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseName, normalisePicture, parseClientMessage, MAX_MESSAGE_BYTES, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_REACTION_LENGTH, APP_OUT_OF_DATE, OUT_OF_DATE, type WirePerson as Person } from '../src/core/protocol';
+import { normaliseName, normalisePicture, parseClientMessage, MAX_MESSAGE_BYTES, MAX_SEALED_FILE_LENGTH, MAX_SEALED_LENGTH, MAX_SEALED_PIECE_LENGTH, MAX_SEALED_PROFILE_LENGTH, MAX_SEALED_PARTY_LENGTH, MAX_SEALED_GAME_LENGTH, MAX_SEALED_REACTION_LENGTH, MAX_SEALED_CHANGE_LENGTH, APP_OUT_OF_DATE, OUT_OF_DATE, type WirePerson as Person } from '../src/core/protocol';
 import { onMessage, presenceSnapshot, type SocketState } from '../src/core/room';
 import { newBucket } from '../src/core/ratelimit';
 
@@ -31,6 +31,14 @@ describe('protocol', () => {
     }
     expect(parseClientMessage(JSON.stringify({ t: 'sync', since: 5, reactions: true }))).toEqual({ t: 'sync', since: 5, reactions: true });
     expect(parseClientMessage(JSON.stringify({ t: 'sync', since: 5, reactions: 'yes' }))).toEqual({ t: 'sync', since: 5 });
+    // A change of a line (ADR 0016): an edit brings the text anew, a delete maybe its file's tag, never both.
+    const change = { t: 'change', id: 'c1', on: 'a1b2', sealed: 'c2Vh_-' };
+    const fileTag = 'h'.repeat(43);
+    for (const m of [change, { ...change, text: 'dGV4dA' }, { ...change, tag: fileTag }]) expect(parseClientMessage(JSON.stringify(m))).toEqual(m);
+    for (const m of [{ ...change, id: undefined }, { ...change, on: 'a b' }, { ...change, sealed: 'not base64!' }, { ...change, sealed: 'x'.repeat(MAX_SEALED_CHANGE_LENGTH + 1) }, { ...change, text: 'not base64!' }, { ...change, text: 'x'.repeat(MAX_SEALED_LENGTH + 1) }, { ...change, tag: 'short' }, { ...change, text: 'dGV4dA', tag: fileTag }]) {
+      expect(parseClientMessage(JSON.stringify(m)), JSON.stringify(m).slice(0, 100)).toEqual({ t: 'invalid', reason: 'unrecognised message', ref: 'change' });
+    }
+    expect(parseClientMessage(JSON.stringify({ t: 'sync', since: 5, reactions: true, changes: true }))).toEqual({ t: 'sync', since: 5, reactions: true, changes: true });
     // ADR 0011: a private text routed to one friend by key is from an app before rooms of two, however it is made.
     for (const m of [{ t: 'private', to: 'pkB', sealed: 'c2Vh', id: 'a1b2' }, { t: 'private', to: 'pkB', sealed: 'c2Vh', id: 'a1b2', file: true }, { t: 'private' }]) {
       expect(parseClientMessage(JSON.stringify(m))).toEqual({ t: 'invalid', reason: APP_OUT_OF_DATE, ref: 'private' });

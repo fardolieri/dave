@@ -21,6 +21,9 @@ import { recentReactions, rememberReaction } from './reactions';
 /** Clock time on a 24-hour clock; older than a day also says which day. */
 const when = (at: number): string => new Date(at).toLocaleString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(Date.now() - at > 20 * 3600 * 1000 ? { day: '2-digit', month: 'short' } : {}) });
 
+/** "edited 14:32", after `before`; nothing for a text that was not. */
+const edited = (at: number | undefined, before = ''): string => (at === undefined ? '' : `${before}edited ${when(at)}`);
+
 /**
  * The log with the new-messages pill. `jumpToken` changes when I send, which brings me back to the newest line.
  * Texts from more than 18 h before the room came on screen (`openedAt`) wait behind a button above the log, until
@@ -49,6 +52,10 @@ export function ChatLog(props: {
    */
   reactions?: (line: string) => Chip[];
   onReact?: (line: string, emoji: string) => void;
+  /** Changes a text of mine, or deletes a line of mine (ADR 0016), from its bar. `editing`: the one in the composer now. */
+  onEdit?: (line: string) => void;
+  onDelete?: (line: string) => void;
+  editing?: string | null;
 }) {
   let log: HTMLDivElement | undefined;
   let viewer: HTMLDialogElement | undefined;
@@ -70,6 +77,9 @@ export function ChatLog(props: {
     const next = at < 0 ? undefined : shown[at + by];
     if (next) setViewing(next);
   };
+  // Deleted by its writer meanwhile, the picture goes from the viewer as from the log. One of mine still on its way is not
+  // gone: it comes back as another line.
+  createEffect(() => { const v = viewing(); return !!v && !v.id.startsWith('pending:') && !props.lines.some((l) => l.id === v.id); }, (gone) => { if (gone) viewer?.close(); });
   const onViewerKey = (e: KeyboardEvent) => {
     const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -136,6 +146,7 @@ export function ChatLog(props: {
     if ((e.target as Element).closest('a, button, input, textarea, select, summary, label, img, video, audio, iframe, canvas, [role="button"], [popover]')) return;
     if (getSelection()?.toString()) return;
     e.stopPropagation();
+    stopAsking();
     placeBar((e.target as Element).closest('.msg'));
     setWhoOf(null);
     setActing((was) => (was === line ? null : line));
@@ -171,23 +182,56 @@ export function ChatLog(props: {
       </div>
     </Show>
   );
+  // Deleting a line of mine takes two taps on its bin: the first asks, in the bar, and the second, within ASK_MS and with
+  // the pointer still there, deletes. The bin stays where it is, so nothing else is ever under the second tap; the end of
+  // a double click (DOUBLE_MS) is not one.
+  const [asking, setAsking] = createSignal<string | null>(null);
+  let askEnds: ReturnType<typeof setTimeout> | undefined;
+  let askedAt = 0;
+  const stopAsking = () => { clearTimeout(askEnds); setAsking(null); };
+  onCleanup(() => clearTimeout(askEnds));
+  const tapBin = (e: MouseEvent, line: string) => {
+    if (asking() !== line) {
+      clearTimeout(askEnds);
+      askedAt = e.timeStamp;
+      setAsking(line);
+      askEnds = setTimeout(() => setAsking(null), ASK_MS);
+      return;
+    }
+    if (e.timeStamp - askedAt < DOUBLE_MS) return;
+    stopAsking();
+    setActing(null);
+    props.onDelete?.(line);
+  };
   /**
    * A line's bar: the quick emoji and my recent ones, and the picker for any other. The picker's button comes first: under
    * a pointer it is all the bar shows until the pointer is on it, and the emoji open out after it (styles.css); a touch
-   * screen shows it last.
+   * screen shows it last. On a line of mine a pencil, for a text, and a bin take the places of my recent ones, so the bar
+   * is no longer.
    */
-  const Bar = (p: { line: string }) => (
-    <Show when={props.onReact}>
-      <div class="msg-acts-row">
-        <div class="msg-acts" onClick={(e) => e.stopPropagation()}>
-          <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.line, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
-          <For each={reactionBar(recentReactions())}>
-            {(emoji) => <button type="button" class={{ mine: mineOn(p.line, emoji) }} aria-pressed={mineOn(p.line, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.line, emoji)}>{emoji}</button>}
-          </For>
+  const Bar = (p: { of: Extract<ChatLine, { from: Identity }> }) => {
+    const mine = () => !!props.onDelete && p.of.from.publicKey === props.me;
+    const asks = () => asking() === p.of.id;
+    return (
+      <Show when={props.onReact}>
+        <div class="msg-acts-row">
+          <div class={['msg-acts', { asking: asks() }]} onClick={(e) => e.stopPropagation()} onPointerLeave={(e) => { if (e.pointerType === 'mouse' && asks()) stopAsking(); }}>
+            <button type="button" class="react-more" popovertarget={pickerId} title="Another emoji" aria-label="React with another emoji" onClick={(e) => { pickerFor = { line: p.of.id, anchor: e.currentTarget }; }}><Icon name="smile" /></button>
+            <For each={reactionBar(mine() ? [] : recentReactions())}>
+              {(emoji) => <button type="button" class={{ mine: mineOn(p.of.id, emoji) }} aria-pressed={mineOn(p.of.id, emoji) ? 'true' : 'false'} aria-label={`React with ${emoji}`} onClick={() => react(p.of.id, emoji)}>{emoji}</button>}
+            </For>
+            <Show when={mine()}>
+              <Show when={p.of.kind === 'text' && props.onEdit}>
+                <button type="button" class="act" title="Edit" aria-label="Edit" onClick={() => { setActing(null); props.onEdit?.(p.of.id); }}><Icon name="pencil" /></button>
+              </Show>
+              <button type="button" class="act bin" title={asks() ? undefined : 'Delete'} aria-label={asks() ? 'Delete for everyone' : 'Delete'} onClick={(e) => tapBin(e, p.of.id)}><Icon name="bin" /></button>
+              <Show when={asks()}><span class="ask" role="status">Delete for everyone?</span></Show>
+            </Show>
+          </div>
         </div>
-      </div>
-    </Show>
-  );
+      </Show>
+    );
+  };
   // How many older lines the reader unfolded, and in which opening of the room: OLDER_STEP more each time, so four weeks
   // of a busy room do not all come on screen at once.
   const [unfolded, setUnfolded] = createSignal<{ openedAt: number; lines: number } | null>(null);
@@ -239,7 +283,10 @@ export function ChatLog(props: {
     // A line arrived while the reader was up in the older lines: the browser has left them in place and the
     // new line waits below, so only the distance to the bottom changes. Otherwise the log stays at the newest line;
     // lines that came in above it (the history as it loads, the older lines unfolded) leave the reader where they were.
-    if (prev !== undefined && now.n > prev.n && now.last !== prev.last && !atBottom()) { measure(); setUnseen(true); } else restore();
+    if (prev !== undefined && now.n > prev.n && now.last !== prev.last && !atBottom()) { measure(); setUnseen(true); }
+    // One deleted (ADR 0016), most often a newer one than those a reader up in the older lines has before them.
+    else if (prev !== undefined && now.n < prev.n && !atBottom()) { measure(); if (atBottom()) setUnseen(false); }
+    else restore();
   });
   // A `/yt` or `/gif` that stopped rolling with no line coming (its time up) takes its row with it: like a line arriving,
   // the newest line stays in view, and a reader up in the older ones keeps them in place.
@@ -247,8 +294,9 @@ export function ChatLog(props: {
     if (!log || prev === undefined || untrack(() => props.hidden)) return;
     if (atBottom()) restore(); else measure();
   });
-  // Chips that come or go under the lines change the log's height, as a die that stops rolling does.
-  createEffect(() => (props.reactions ? lines().reduce((n, l) => n + (l.kind === 'system' ? 0 : chipsOf(l.id).length), 0) : 0), (_now, prev) => {
+  // Chips that come or go under the lines change the log's height, as a die that stops rolling does, and so does a text
+  // edited to be longer or shorter.
+  createEffect(() => lines().reduce((n, l) => n + (l.kind === 'system' ? 0 : (props.reactions ? chipsOf(l.id).length : 0) + (l.kind === 'text' ? l.edited ?? 0 : 0)), 0), (_now, prev) => {
     if (!log || prev === undefined || untrack(() => props.hidden)) return;
     if (atBottom()) restore(); else measure();
   });
@@ -278,7 +326,7 @@ export function ChatLog(props: {
     // A private conversation is kept out of PostHog's autocapture too (`ph-no-capture`): a click on a link would carry it.
     <div class={['chat', { 'private ph-no-capture': !!props.private }]} hidden={props.hidden} data-theme={props.look}>
       {props.head}
-      <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); }}
+      <div class="chat-log" ref={log} onScroll={onScroll} onPointerDown={(e) => { pointer = e.pointerType; }} onClick={() => { setActing(null); setWhoOf(null); stopAsking(); }}
            onPointerOver={(e) => placeBar((e.target as Element).closest('.msg'))} onFocusIn={(e) => placeBar((e.target as Element).closest('.msg'))}>
         <Show when={props.empty && props.lines.length === 0}><div class="chat-empty">{props.empty!()}</div></Show>
         <Show when={folded() > 0}>
@@ -294,17 +342,17 @@ export function ChatLog(props: {
               <Match when={ofKind(l(), 'text')}>
                 {(m) => (
                   <Show when={!continues(lines(), i())} fallback={
-                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
-                      <div class="msg-text" title={m().pending ? 'Not sent yet' : when(m().at)}><Markdown text={m().text} /></div>{rolling(m().id)}
-                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id, editing: props.editing === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                      <div class={['msg-text', { edited: !!m().edited }]} title={m().pending ? 'Not sent yet' : `${when(m().at)}${edited(m().edited, ', ')}`}><Markdown text={m().text} /></div>{rolling(m().id)}
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar of={m()} /></Show>
                     </div>
                   }>
-                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id, editing: props.editing === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
                       <span class="msg-from" title={props.label(m().from).title}>{props.label(m().from).shown}</span>
                       <span class="msg-at">{when(m().at)}</span>
-                      <div class="msg-text" title={m().pending ? 'Not sent yet' : undefined}><Markdown text={m().text} /></div>
+                      <div class={['msg-text', { edited: !!m().edited }]} title={m().pending ? 'Not sent yet' : edited(m().edited) || undefined}><Markdown text={m().text} /></div>
                       {rolling(m().id)}
-                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar of={m()} /></Show>
                     </div>
                   </Show>
                 )}
@@ -312,16 +360,16 @@ export function ChatLog(props: {
               <Match when={ofKind(l(), 'file')}>
                 {(m) => (
                   <Show when={!continues(lines(), i())} fallback={
-                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                    <div class={['msg msg-cont', { 'msg-pending': !!m().pending, acting: acting() === m().id, editing: props.editing === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
                       {file(m(), m().pending ? 'Not sent yet' : when(m().at))}
-                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar of={m()} /></Show>
                     </div>
                   }>
-                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
+                    <div class={['msg', { 'msg-pending': !!m().pending, acting: acting() === m().id, editing: props.editing === m().id }]} onClick={(e) => { if (!m().pending) tapLine(e, m().id); }}>
                       <span class="msg-from" title={props.label(m().from).title}>{props.label(m().from).shown}</span>
                       <span class="msg-at">{when(m().at)}</span>
                       {file(m(), m().pending ? 'Not sent yet' : undefined)}
-                      <Show when={!m().pending}><Reactions line={m().id} /><Bar line={m().id} /></Show>
+                      <Show when={!m().pending}><Reactions line={m().id} /><Bar of={m()} /></Show>
                     </div>
                   </Show>
                 )}
@@ -345,6 +393,13 @@ export function ChatLog(props: {
 let pickers = 0;
 /** How long a finger holds a chip down before it says who put it there. */
 const HOLD_MS = 450;
+/** How long a line's bin asks before the next tap on it asks again. */
+const ASK_MS = 4000;
+/**
+ * A second tap on it this soon is the end of a double tap by mistake. Not the browser's own count (`detail`), which takes
+ * two taps up to half a second apart for one: whoever knows the question answers it faster.
+ */
+const DOUBLE_MS = 250;
 /** Between the end of a line's words and its reaction bar, in CSS pixels. */
 const BAR_GAP = 8;
 /**

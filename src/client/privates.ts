@@ -270,6 +270,9 @@ export function createPrivates(opts: {
     },
     /** Puts my reaction under a line of the conversation, or takes it back (client/room.ts, `react`). */
     react: (friend: string, line: string, emoji: string): void => { pairs.get(friend)?.room.react(line, emoji); },
+    /** Changes what a text of mine in the conversation says, or deletes a line of mine (ADR 0016; client/room.ts). */
+    editText: (friend: string, line: string, text: string): void => { pairs.get(friend)?.room.editText(line, text); },
+    deleteLine: (friend: string, line: string): void => { pairs.get(friend)?.room.deleteLine(line); },
     /** Whether a text to this friend would go out now: our room of two is connected. */
     connected: (friend: string): boolean => pairOf(friend)?.room.status().kind === 'connected',
     /** Our room of two, if made: its state is the conversation's. */

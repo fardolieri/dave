@@ -70,6 +70,13 @@ export function Composer(props: {
   staged: Staged[]; onStage: (file: File, original?: Promise<File | null>) => void; onUnstage: (id: number) => void;
   /** The YouTube videos the text links to now, less those taken off: their cards are staged, any other card is taken off. */
   onVideos: (videos: string[]) => void;
+  /**
+   * A text of mine being edited here (ADR 0016), as it is now: the field holds it in place of the draft, which waits with
+   * its files and comes back after. `onEdited` takes what it is to say, `onEditEnd` leaves it as it is; `onEditLast` puts
+   * my last text here, and says whether there is one.
+   */
+  editing: { line: string; text: string } | null;
+  onEdited: (text: string) => void; onEditEnd: () => void; onEditLast: () => boolean;
   /** The look it wears when not the page's: the room it writes to has another (client/theme.ts). */
   look?: string;
   /** Nobody to write to on screen (my own page): the draft and files wait unseen, and only `children` show. */
@@ -81,8 +88,11 @@ export function Composer(props: {
   const privateKey = createMemo(() => props.privateTo?.key);
   const [roomDraft, setRoomDraft] = createSignal('');
   const [privateDraft, setPrivateDraft] = createSignal(() => { privateKey(); return ''; });
-  const draft = () => (privateKey() ? privateDraft() : roomDraft());
-  const setDraft = (text: string) => (privateKey() ? setPrivateDraft : setRoomDraft)(text);
+  /** What I am writing to be sent, though a text being edited takes the field from it. */
+  const unsent = () => (privateKey() ? privateDraft() : roomDraft());
+  const [editDraft, setEditDraft] = createSignal(() => props.editing?.text ?? '');
+  const draft = () => (props.editing ? editDraft() : unsent());
+  const setDraft = (text: string) => (untrack(() => props.editing) ? setEditDraft : privateKey() ? setPrivateDraft : setRoomDraft)(text);
   let input: HTMLTextAreaElement | undefined;
   let mirror: HTMLDivElement | undefined;
   let form: HTMLFormElement | undefined;
@@ -93,7 +103,8 @@ export function Composer(props: {
   const onPaste = (e: ClipboardEvent) => {
     const files = [...(e.clipboardData?.files ?? [])].map((f) => (f.name ? f : new File([f], pastedName(f.type), { type: f.type })));
     // Not where no file can go now (a conversation with a friend I cannot write to): the attach button and a drop say no too.
-    if (!files.length || !props.writable || privateHeld()) return;
+    // Nor into a text being edited: a file is a line of its own.
+    if (!files.length || !props.writable || privateHeld() || props.editing) return;
     e.preventDefault();
     const url = files.length === 1 && files[0]!.type.startsWith('image/') ? pastedImageUrl(e.clipboardData?.getData('text/html') ?? '') : null;
     if (!url) for (const f of files) props.onStage(f);
@@ -104,12 +115,15 @@ export function Composer(props: {
   createEffect(() => props.staged.length, (n, prev) => { if (n > (prev ?? 0) && matchMedia('(pointer: fine)').matches) input?.focus(); });
   // A private conversation coming on screen takes the focus, where there is a keyboard.
   createEffect(() => (props.bare ? undefined : privateKey()), (key, prev) => { if (key && key !== prev && matchMedia('(pointer: fine)').matches) input?.focus(); });
+  // A text to edit: the caret goes behind its last word, on a phone with the keyboard out.
+  createEffect(() => props.editing, (now) => { if (now && input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } });
   /** Why Send cannot send right now while writing privately, or null. */
   const privateHeld = () => (props.privateTo?.blocked ? `Can't write to ${props.privateTo.name} now: ${props.privateTo.blocked}` : null);
   // The YouTube cards above the text follow its links, however they came: a paste, a phone keyboard's clipboard (which
   // pastes with no paste event), or typed out, once whole. A link that leaves the text takes its card along; a card taken
   // off stays off while its link stays in the text. Each draft (the room's, a conversation's) has its own taken off.
-  const draftVideos = createMemo(() => videosIn(draft()), { equals: sameItems });
+  // Not those of a text being edited: its cards went, or not, when it was sent.
+  const draftVideos = createMemo(() => videosIn(unsent()), { equals: sameItems });
   const takenOff = new Map<string, Set<string>>();
   // The draft on screen's, read as it is: a conversation comes on screen with its draft empty, so the links change with
   // the draft (or stay none), and the effect below need not watch which draft it is.
@@ -125,10 +139,11 @@ export function Composer(props: {
   });
   const unstage = (x: Staged) => { if (x.youtube) takenOffHere().add(x.youtube.id); props.onUnstage(x.id); };
   // The field's and the mirror's (MarkdownMirror shows it, cut to one line).
-  const placeholder = createMemo(() => privateHeld() ?? (props.privateTo && props.writable ? `Message ${props.privateTo.name}${props.connected ? '' : ', sent once reconnected'}` : props.connected ? `Message ${props.roomName}` : props.writable ? `Message ${props.roomName}, sent once reconnected` : holding() ? 'A new version of dave is loading…' : "Can't send while disconnected"));
+  const placeholder = createMemo(() => privateHeld() ?? (props.editing ? 'Edit message' : props.privateTo && props.writable ? `Message ${props.privateTo.name}${props.connected ? '' : ', sent once reconnected'}` : props.connected ? `Message ${props.roomName}` : props.writable ? `Message ${props.roomName}, sent once reconnected` : holding() ? 'A new version of dave is loading…' : "Can't send while disconnected"));
   const submit = (e: Event) => {
     e.preventDefault();
     const text = draft().trim();
+    if (props.editing) { if (text && props.writable && !privateHeld()) props.onEdited(text); return; }
     // Waits for files still being made ready: the text stays, and Send says why.
     if ((!text && !props.staged.length) || !props.writable || !props.staged.every(settled) || privateHeld()) return;
     if (props.onSend(text)) setDraft('');
@@ -257,6 +272,9 @@ export function Composer(props: {
     // The Enter that ends a word in an input method is the method's. Safari says so only by the key code, 229.
     if (e.isComposing || e.keyCode === 229) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape' && props.editing) { e.preventDefault(); props.onEditEnd(); return; }
+    // Up in an empty field: my last text, as messengers do.
+    if (e.key === 'ArrowUp' && !mod && !e.altKey && !e.shiftKey && !props.editing && !draft() && !props.staged.length) { if (props.onEditLast()) e.preventDefault(); return; }
     if (e.key === 'Enter' && !mod && !e.altKey) {
       e.preventDefault();
       // A phone's keyboard has no Shift+Enter: Enter breaks the line there, and Send sends.
@@ -280,7 +298,10 @@ export function Composer(props: {
   // Private, out of PostHog, recordings too (`ph-no-capture`): its placeholder and Send's title name the friend.
   return (
     <form ref={form} class={['chat-input', { 'private ph-no-capture': !!props.privateTo, bare: !!props.bare }]} data-theme={props.look} onSubmit={submit}>
-      <Show when={props.staged.length}>
+      <Show when={props.editing}>
+        <div class="editing"><Icon name="pencil" /> Editing <button type="button" class="unstage" onClick={() => { props.onEditEnd(); input?.focus(); }} title="Never mind" aria-label="Stop editing"><Icon name="close" /></button></div>
+      </Show>
+      <Show when={props.staged.length && !props.editing}>
         <ul class="staged" aria-label="To send">
           {/* Keyed by id: a file made ready is a new entry for the same file, and keeps its row and thumbnail; one replaced by
               its original (a pasted picture's GIF) gets a thumbnail of its own */}
@@ -306,13 +327,13 @@ export function Composer(props: {
                placeholder={placeholder()} />
         <div class="chat-mirror" ref={mirror} aria-hidden="true"><MarkdownMirror text={draft()} placeholder={placeholder()} /></div>
         {/* Looks like the emoji button, in every theme: the themes style that one by its class */}
-        <button type="button" class="emoji-open attach-open" disabled={!props.writable || !!privateHeld()} onClick={() => picker?.click()} title={props.privateTo ? `Send ${props.privateTo.name} a picture, a video or a file` : 'Send a picture, a video or a file'} aria-label="Attach a file"><Icon name="clip" /></button>
+        <button type="button" class="emoji-open attach-open" disabled={!props.writable || !!privateHeld() || !!props.editing} onClick={() => picker?.click()} title={props.privateTo ? `Send ${props.privateTo.name} a picture, a video or a file` : 'Send a picture, a video or a file'} aria-label="Attach a file"><Icon name="clip" /></button>
         {/* Wrapped, so the field's own children are its text field and the buttons over it */}
         <span hidden><input ref={picker} type="file" multiple data-testid="attach" onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; for (const f of files) props.onStage(f); }} /></span>
       </div>
       {/* A press on it leaves me in the text field, and a phone's keyboard out for the next message */}
-      <button onMouseDown={(e) => e.preventDefault()} disabled={!props.writable || (!draft().trim() && !props.staged.length) || !props.staged.every(settled) || !!privateHeld()}
-              title={privateHeld() ?? (props.staged.every(settled) ? undefined : 'Waiting for the files to be ready')}>Send</button>
+      <button onMouseDown={(e) => e.preventDefault()} disabled={!props.writable || !!privateHeld() || (props.editing ? !draft().trim() : (!draft().trim() && !props.staged.length) || !props.staged.every(settled))}
+              title={privateHeld() ?? (props.editing || props.staged.every(settled) ? undefined : 'Waiting for the files to be ready')}>{props.editing ? 'Save' : 'Send'}</button>
       {props.children}
     </form>
   );

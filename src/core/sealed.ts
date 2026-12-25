@@ -23,6 +23,9 @@
 // A friend's reactions to a line (ADR 0015, core/reaction.ts) are sealed as a text is, under `dave reaction v1` and an id
 // of their own: the line and the emoji are inside, so the server learns that someone reacted, not to what or with what.
 //
+// A change of a line (ADR 0016, core/change.ts), an edit or a delete, is sealed the same way, under `dave change v1` and
+// an id of its own.
+//
 // WebCrypto only; runs unchanged in browsers, workerd and Node.
 import { fromBase64Url, importPublicKey, signBytes, toBase64Url, verifyBytes } from './identity';
 import { MAX_EVENT_BODY_BYTES, MAX_TEXT_LENGTH, normaliseName, normalisePicture } from './protocol';
@@ -30,6 +33,7 @@ import { MAX_FILE_BODY_BYTES, parseFileMeta, type FileMeta } from './attachment'
 import { parseParty, partyText, type Party } from './party';
 import { gameText, parseGame, type Game } from './game';
 import { parseReaction, reactionText, type Reaction } from './reaction';
+import { changeText, parseChange, type Change } from './change';
 
 const DOMAIN = 'dave text v1';
 const FILE_DOMAIN = 'dave file v1';
@@ -44,6 +48,7 @@ const GAME_DOMAIN = 'dave game v1';
 const GAME_ID = 'game';
 const EVENT_DOMAIN = 'dave call event v1';
 const REACTION_DOMAIN = 'dave reaction v1';
+const CHANGE_DOMAIN = 'dave change v1';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const SIGNATURE_BYTES = 64; // ECDSA P-256 as WebCrypto writes it: r || s
@@ -97,6 +102,21 @@ export async function openReaction(input: { key: CryptoKey; roomId: string; id: 
   if (!opened.ok) return { ok: false, reason: opened.reason === 'invalid text' ? 'invalid reaction' : opened.reason };
   const reaction = parseReaction(opened.text);
   return reaction ? { ok: true, reaction } : { ok: false, reason: 'invalid reaction' };
+}
+
+/** Writer side: a change of a line of mine (core/change.ts), sealed for this room under its own id, signed by `from`. */
+export function sealChange(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; change: Change }): Promise<string> {
+  return seal({ ...input, text: changeText(input.change) }, CHANGE_DOMAIN);
+}
+
+export type OpenedChange = { ok: true; change: Change } | { ok: false; reason: 'unreadable' | 'bad signature' | 'bad key' | 'invalid change' };
+
+/** Reader side: a friend's change of a line of theirs, on the same terms as a text's. One the app would not send is refused. */
+export async function openChange(input: { key: CryptoKey; roomId: string; id: string; from: string; sealed: string }): Promise<OpenedChange> {
+  const opened = await open(input, CHANGE_DOMAIN);
+  if (!opened.ok) return { ok: false, reason: opened.reason === 'invalid text' ? 'invalid change' : opened.reason };
+  const change = parseChange(opened.text);
+  return change ? { ok: true, change } : { ok: false, reason: 'invalid change' };
 }
 
 async function seal(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; to?: string; text: string }, domain: string): Promise<string> {

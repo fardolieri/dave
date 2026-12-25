@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { HISTORY_BUDGET_BYTES, KEPT_FILE_MAX, ROW_OVERHEAD_BYTES, keptKind, WRITES_PER_DAY, SYNCS_PER_DAY, SYNCS_PER_WRITE, SYNC_FRAME_BYTES, SYNC_ROWS_PER_DAY, SYNC_OVERLAP_MS, FROM_JOIN, HISTORY_KEEP_MS, PRUNE_AT_MS, nextPrune, entryBytes, formatHistoryUsage, historyFrames, parseHistoryUsage, syncSince } from '../src/core/kept';
 import { insertByAt, mergeByAt } from '../src/core/chatlog';
 import { exportPublicKey, generateIdentityKeyPair, toBase64Url } from '../src/core/identity';
-import { onMessage, type SocketState } from '../src/core/room';
-import type { KeptEntry, ServerMessage } from '../src/core/protocol';
+import { onMessage, type LineChange, type SocketState } from '../src/core/room';
+import type { KeptChange, KeptEntry, ServerMessage } from '../src/core/protocol';
 import { newBucket } from '../src/core/ratelimit';
 import type { Store } from '../src/worker/store';
 import { forgetHistoryUsage } from '../src/worker/historyusage';
@@ -21,7 +21,7 @@ const entry = (n: number, over: Partial<KeptEntry> = {}): KeptEntry => ({
   t: 'sealed', from: { publicKey: `pk${n % 3}`, fingerprint: 'abc234', profile: 'cHJvZmlsZQ' }, sealed: 'c2VhbGVk'.repeat(40), at: T0 + n, id: `id${n}`, ...over,
 });
 /** What a sync of the Store brings, its entries' ids; null when it cannot say. */
-const ids = (got: { entries: KeptEntry[] } | null) => got && got.entries.map((e) => e.id);
+const ids = (got: { entries: Array<KeptEntry | KeptChange> } | null) => got && got.entries.map((e) => e.id);
 /** A Store of its own per test: the window is the object's, and tests must not see each other's entries. */
 const store = (name: string) => env.STORE.get(env.STORE.idFromName(name));
 
@@ -70,6 +70,105 @@ describe('the Store', () => {
       expect(s.usage().entries).toBe(2);
       expect(s.forget('roomA', entry(2).from.publicKey, T0 + 10), 'my reactions go with my texts').toBe(true);
       expect(ids(s.since('roomA', 0))).toEqual(['id1']);
+    });
+  });
+
+  /** A change of line `on` of the writer of entry 1, as the Room hands it over. */
+  const changed = (on: string, id: string, at: number, over: Partial<LineChange> = {}): LineChange => {
+    const { publicKey, fingerprint } = entry(1).from;
+    return { writer: publicKey, on, entry: { t: 'change', from: { publicKey, fingerprint }, sealed: 'Y2hhbmdl', at: T0 + at, id }, ...over };
+  };
+
+  it('an edit takes the place of what the text said, and is kept beside it for whoever has it already (ADR 0016)', async () => {
+    await runInDurableObject(store('edit'), (s: Store) => {
+      s.keep('roomA', entry(1));
+      s.keep('roomA', entry(2));
+      const first = changed('id1', 'c1', 10, { text: 'Zmlyc3Q' });
+      expect(s.change('roomA', first)).toBe(true);
+      expect(s.since('roomA', 0)!.entries, 'the text where it was, saying what it says now').toEqual([entry(1, { sealed: 'Zmlyc3Q' }), entry(2), first.entry]);
+      const second = changed('id1', 'c2', 20, { text: 'c2Vjb25k' });
+      expect(s.change('roomA', second)).toBe(true);
+      const kept = [entry(1, { sealed: 'c2Vjb25k' }), entry(2), second.entry];
+      expect(s.since('roomA', 0)!.entries, 'the newest edit alone').toEqual(kept);
+      const written = s.usage().today!.written;
+      expect(s.change('roomA', { ...second, entry: { ...second.entry, at: T0 + 30 } }), 'sent again, its answer lost').toBe(true);
+      expect(s.usage().today!.written, 'made already: nothing written').toBe(written);
+      expect(s.since('roomA', 0)!.entries).toEqual(kept);
+      expect(s.usage()).toMatchObject({ entries: 3, bytes: kept.reduce((n, e) => n + entryBytes(JSON.stringify(e)), 0) });
+      // The text not kept (its keep failed, the window went past it): friends who have it learn of the edit all the same.
+      expect(s.change('roomA', changed('id9', 'c9', 40, { text: 'bmluZQ' }))).toBe(true);
+      expect(ids(s.since('roomA', T0 + 30))).toEqual(['c9']);
+      // A text of the same id by someone else, or in another room, is another text.
+      s.keep('roomB', entry(1));
+      s.keep('roomA', entry(5, { id: 'id1' }));
+      s.change('roomA', changed('id1', 'c3', 50, { text: 'dGhpcmQ' }));
+      expect(s.since('roomB', 0)!.entries).toEqual([entry(1)]);
+      expect(s.since('roomA', 0)!.entries).toContainEqual(entry(5, { id: 'id1' }));
+    });
+  });
+
+  it('a delete drops the line, its edit and the pieces of its file, and nothing brings the line back (ADR 0016)', async () => {
+    await runInDurableObject(store('delete'), (s: Store) => {
+      const me = entry(1).from.publicKey;
+      const tag = 'h'.repeat(43);
+      s.keep('roomA', entry(1));
+      s.change('roomA', changed('id1', 'c1', 10, { text: 'Zmlyc3Q' }));
+      s.keep('roomA', entry(4, { t: 'file' }));
+      s.keepPiece('roomA', me, `${tag}:0`, new Uint8Array(100), T0 + 5);
+      s.keepPiece('roomA', me, `${tag}:1`, new Uint8Array(100), T0 + 6);
+      s.keepPiece('roomA', 'pkOther', `${tag}:0`, new Uint8Array(100), T0 + 7);
+      s.keep('roomA', entry(2));
+      const gone = changed('id1', 'c2', 20);
+      expect(s.change('roomA', gone)).toBe(true);
+      expect(s.since('roomA', 0)!.entries, 'what is left of it says that it is gone, and nothing else').toEqual([entry(2), entry(4, { t: 'file' }), gone.entry]);
+      const fileGone = changed('id4', 'c3', 30, { tag });
+      expect(s.change('roomA', fileGone)).toBe(true);
+      expect(ids(s.since('roomA', 0))).toEqual(['id2', 'c2', 'c3']);
+      expect(s.piece('roomA', `${tag}:1`)).toBeNull();
+      expect(s.piece('roomA', `${tag}:0`), "a friend's own copy is theirs").not.toBeNull();
+      const { entries, bytes } = s.usage();
+      expect({ entries, bytes }).toEqual({ entries: 4, bytes: [entry(2), gone.entry, fileGone.entry].reduce((n, e) => n + entryBytes(JSON.stringify(e)), 100 + ROW_OVERHEAD_BYTES) });
+      // Sent again by an app that never saw it come back; edited by one that did not know; deleted again.
+      s.keep('roomA', entry(1, { at: T0 + 40 }));
+      expect(s.change('roomA', changed('id1', 'c4', 50, { text: 'bGF0ZQ' }))).toBe(true);
+      expect(s.change('roomA', changed('id1', 'c5', 60))).toBe(true);
+      expect(ids(s.since('roomA', 0))).toEqual(['id2', 'c2', 'c3']);
+      // What I wrote is forgotten; that I deleted a line is not, or a friend who is away would keep it.
+      expect(s.change('roomA', changed('id7', 'c7', 70, { text: 'c2V2ZW4' }))).toBe(true);
+      expect(s.forget('roomA', me, T0 + 100)).toBe(true);
+      expect(ids(s.since('roomA', 0))).toEqual(['id2', 'c2', 'c3']);
+    });
+  });
+
+  it('says a change is not made once the day\'s writes are used up, and makes it the next day; changes go from the window as texts do', async () => {
+    await runInDurableObject(store('change-share'), (s: Store, state) => {
+      const now = Date.now();
+      const old = now - HISTORY_KEEP_MS + 60_000;
+      s.keep('roomA', entry(1, { at: old }), HISTORY_BUDGET_BYTES, now);
+      s.keep('roomA', entry(4, { at: old + 1 }), HISTORY_BUDGET_BYTES, now);
+      const at = (c: LineChange, t: number): LineChange => ({ ...c, entry: { ...c.entry, at: t } });
+      expect(s.change('roomA', at(changed('id1', 'c1', 0), now), HISTORY_BUDGET_BYTES, now)).toBe(true);
+      state.storage.sql.exec('UPDATE totals SET kept = ?', WRITES_PER_DAY);
+      const edit = at(changed('id4', 'c4', 0, { text: 'bmV3' }), now + 1);
+      expect(s.change('roomA', edit, HISTORY_BUDGET_BYTES, now)).toBe(false);
+      expect(s.change('roomA', at(changed('id1', 'c2', 0), now + 1), HISTORY_BUDGET_BYTES, now), 'deleted already').toBe(true);
+      expect(s.since('roomA', 0, now)!.entries, 'nothing of it half made').toEqual([entry(4, { at: old + 1 }), at(changed('id1', 'c1', 0), now).entry]);
+      const tomorrow = now + 24 * 3600_000;
+      expect(s.change('roomA', edit, HISTORY_BUDGET_BYTES, tomorrow)).toBe(true);
+      // The line goes four weeks from when it was written, however often it was changed; what says so stays longer.
+      expect(s.prune(tomorrow), 'the text alone, the rows behind it in the order of their time').toBe(1);
+      expect(ids(s.since('roomA', 0, tomorrow))).toEqual(['c1', 'c4']);
+      expect(s.prune(now + HISTORY_KEEP_MS + 2)).toBe(2);
+      expect(s.usage(tomorrow).entries).toBe(0);
+    });
+  });
+
+  it('a change kept into a full window drops the oldest, as a text does', async () => {
+    await runInDurableObject(store('change-full'), (s: Store) => {
+      const size = entryBytes(JSON.stringify(entry(1)));
+      for (let n = 1; n <= 4; n++) s.keep('roomA', entry(n));
+      expect(s.change('roomA', changed('id4', 'c1', 10, { text: entry(4).sealed }), 4 * size)).toBe(true);
+      expect(ids(s.since('roomA', 0))).toEqual(['id2', 'id3', 'id4', 'c1']);
     });
   });
 
@@ -387,6 +486,39 @@ describe('a sync', () => {
   });
 });
 
+describe('a change of a line (ADR 0016)', () => {
+  const person = { publicKey: 'pkA', fingerprint: 'abc234', profile: 'cHJvZmlsZQ', role: 'visitor' as const, joinSeq: null, sharing: false, muted: false };
+  const state: SocketState = { stage: 'attached', person, bucket: newBucket(0), attachedAt: 0 };
+  const ctx = { authKey: 'a', now: 1000, others: [], mintIce: async () => ({ iceServers: [], turnUser: null }) };
+
+  it('goes to the room at once, under whoever sent it, then to the history, whose word its writer gets', async () => {
+    const tag = 'h'.repeat(43);
+    const entry_ = { t: 'change', from: { publicKey: 'pkA', fingerprint: 'abc234' }, sealed: 'c2Vh', at: 1000, id: 'c1' };
+    for (const [with_, done] of [[{ text: 'dGV4dA' }, true], [{ tag }, false], [{}, true]] as const) {
+      const asked: LineChange[] = [];
+      const out = await onMessage(state, JSON.stringify({ t: 'change', id: 'c1', on: 'a1', sealed: 'c2Vh', ...with_ }), { ...ctx, change: async (c: LineChange) => { asked.push(c); return done; } });
+      expect(out.broadcast, 'nothing of it but the change: the line, its text and its file are the server\'s to act on').toEqual([entry_]);
+      expect(out.keep, 'not kept as a text is').toBeUndefined();
+      expect(asked, 'only once it went out').toEqual([]);
+      expect((await out.after!()).replies).toEqual([{ t: 'changed', id: 'c1', done }]);
+      expect(asked).toEqual([{ writer: 'pkA', on: 'a1', entry: entry_, ...with_ }]);
+    }
+  });
+
+  it('is given only to an app that asks for changes', async () => {
+    const change: KeptChange = { t: 'change', from: { publicKey: 'pk1', fingerprint: 'abc234' }, sealed: 'c2Vh', at: T0 + 3, id: 'c1' };
+    const kept = [entry(1), entry(2, { t: 'react' }), change];
+    const sync = async (m: object) => (await (await onMessage(state, JSON.stringify({ t: 'sync', since: 0, ...m }), { ...ctx, history: async () => ({ entries: kept, more: true }) })).after!()).replies;
+    const answer = (entries: unknown[]) => [{ t: 'history', entries, last: true, upTo: T0 + 3, more: true }];
+    expect(await sync({ reactions: true, changes: true })).toEqual(answer(kept));
+    expect(await sync({ reactions: true })).toEqual(answer([entry(1), entry(2, { t: 'react' })]));
+    expect(await sync({})).toEqual(answer([entry(1)]));
+    // A Room from before them would give it (rolled back, the Store keeping it): no profile, by which the apps of then
+    // tell what is not theirs to show (client/room.ts, `receivedKept`), and drop it without a word of tampering.
+    expect('profile' in change.from).toBe(false);
+  });
+});
+
 describe('through the Worker', () => {
   function inbox(ws: WebSocket) {
     const frames: ServerMessage[] = [];
@@ -421,14 +553,14 @@ describe('through the Worker', () => {
     other.ws.send(JSON.stringify({ t: 'sealed', sealed: 'b3RoZXI', id: 'elsewhere' }));
     await other.box.until((m) => m.t === 'sealed');
     // Kept as the Room hands it over, after its broadcast: Bob asks until both are there.
-    let entries: KeptEntry[] = [];
+    let entries: Array<KeptEntry | KeptChange> = [];
     for (let i = 0; i < 50 && entries.length < 2; i++) {
       const bob = await enter(secret, 'Bob');
       bob.ws.send(JSON.stringify({ t: 'sync', since: 0 }));
       entries = ((await bob.box.until((m) => m.t === 'history')) as Extract<ServerMessage, { t: 'history' }>).entries;
       bob.ws.close();
     }
-    expect(entries.map((e) => [e.t, e.id, e.sealed, nameOf(e.from.profile), e.from.publicKey])).toEqual([['sealed', 'one', 'b25l', 'Alice', alice.publicKey], ['file', 'two', 'ZmlsZQ', 'Alice', alice.publicKey]]);
+    expect(entries.map((e) => [e.t, e.id, e.sealed, e.t !== 'change' && nameOf(e.from.profile), e.from.publicKey])).toEqual([['sealed', 'one', 'b25l', 'Alice', alice.publicKey], ['file', 'two', 'ZmlsZQ', 'Alice', alice.publicKey]]);
     alice.ws.close();
     other.ws.close();
   });
@@ -454,6 +586,39 @@ describe('through the Worker', () => {
     const history = (await bob.box.until((m) => m.t === 'history')) as Extract<ServerMessage, { t: 'history' }>;
     expect(history.entries.map((e) => [e.t, e.id])).toEqual([['file', 'picture']]);
     bob.ws.close();
+    alice.ws.close();
+  });
+
+  it('a friend who was away gets a text as it was edited, a deleted one not at all, and both changes; her keeps failing meanwhile lose nothing (ADR 0016)', async () => {
+    const secret = `kept-${Math.random().toString(36).slice(2)}`;
+    const alice = await enter(secret, 'Alice');
+    const sync = async (name: string) => {
+      const friend = await enter(secret, name);
+      friend.ws.send(JSON.stringify({ t: 'sync', since: 0, reactions: true, changes: true }));
+      const history = (await friend.box.until((m) => m.t === 'history')) as Extract<ServerMessage, { t: 'history' }>;
+      friend.ws.close();
+      return history.entries.map((e) => [e.t, e.id, e.sealed]);
+    };
+    for (const [id, sealed] of [['one', 'b25l'], ['two', 'dHdv']]) alice.ws.send(JSON.stringify({ t: 'sealed', sealed, id }));
+    // Right behind them: after their keeps, whatever those take.
+    alice.ws.send(JSON.stringify({ t: 'change', id: 'c1', on: 'one', sealed: 'ZWRpdA', text: 'dW5v' }));
+    alice.ws.send(JSON.stringify({ t: 'change', id: 'c2', on: 'two', sealed: 'Z29uZQ' }));
+    expect(await alice.box.until((m) => m.t === 'changed' && m.id === 'c2')).toEqual({ t: 'changed', id: 'c2', done: true });
+    expect(alice.box.frames.filter((m) => m.t === 'change').map((m) => m.t === 'change' && [m.id, m.from.publicKey, 'profile' in m.from])).toEqual([['c1', alice.publicKey, false], ['c2', alice.publicKey, false]]);
+    expect(await sync('Bob')).toEqual([['sealed', 'one', 'dW5v'], ['change', 'c1', 'ZWRpdA'], ['change', 'c2', 'Z29uZQ']]);
+    // The Store fails: said so, and the same change sent again is made then.
+    await runInDurableObject(env.ROOM.get(env.ROOM.idFromName(await roomIdOf(secret))), (room) => {
+      const r = room as unknown as { store: () => Record<string, unknown> };
+      const store_ = r.store.bind(r);
+      let failed = false;
+      r.store = () => new Proxy(store_(), { get: (t, p) => (p === 'change' && !failed ? () => { failed = true; return Promise.reject(new Error('the Store failed')); } : t[p as string]) });
+    });
+    const again = JSON.stringify({ t: 'change', id: 'c3', on: 'one', sealed: 'd2Vn' });
+    alice.ws.send(again);
+    expect(await alice.box.until((m) => m.t === 'changed' && m.id === 'c3')).toEqual({ t: 'changed', id: 'c3', done: false });
+    alice.ws.send(again);
+    await alice.box.until((m) => m.t === 'changed' && m.id === 'c3' && m.done);
+    expect(await sync('Carol')).toEqual([['change', 'c2', 'Z29uZQ'], ['change', 'c3', 'd2Vn']]);
     alice.ws.close();
   });
 

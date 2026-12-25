@@ -24,6 +24,7 @@ import { parseHistory, parsePrivateThreads } from './chatlog';
 import { parseRecentReactions, parseStoredReactions } from './reaction';
 import { parseBigIndex, parseFileIndex, parsePartialPull } from './attachment';
 import { parseUnsent } from './unsent';
+import { parseStoredChanges, parseUnsentChanges } from './change';
 import { parseCounts, parseOpenCalls, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
 import { parseAudioSettings, parseNoiseRemovalPick, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
@@ -175,6 +176,12 @@ export const LOCAL = {
     map: true,
     fixtures: { '2026-11-04, server history': '{"roomA":1762250000000}' },
   },
+  changesSynced: {
+    about: "The same for an app that takes edits and deletes (ADR 0016): the app from before them moves `historySynced` alone, past changes it was never sent, and a sync asks from the earlier of the two (client/history.ts).",
+    parse: parseCounts,
+    map: true,
+    fixtures: { '2026-12-25, edits and deletes': '{"roomA":1766650000000}' },
+  },
   telemetry: { about: 'The telemetry answer (client/posthog.ts).', parse: consent, fixtures: { '2026-09-27, yes': 'on', '2026-09-27, no': 'off' } },
   muted: { about: 'My microphone was muted when last in a call (client/call.ts).', parse: flag, fixtures: { '2026-09-06, muted': 'true', '2026-09-06, unmuted': 'false' } },
   rejoin: {
@@ -222,6 +229,15 @@ export const LOCAL = {
     parse: parseUnsent,
     map: true,
     fixtures: { '2026-10-14, unsent texts': '{"roomA":[{"id":"0a1b2c3d4e5f60718293a4b5","text":"hi","at":1760450000000}]}' },
+  },
+  unsentChanges: {
+    about: 'My edits and deletes the server has not said it made, per room id, one per line, sent again until it does (core/change.ts, client/changes.ts).',
+    parse: parseUnsentChanges,
+    map: true,
+    fixtures: {
+      '2026-12-25, edits and deletes':
+        '{"roomA":[{"id":"1a1b2c3d4e5f60718293a4b5","on":"0a1b2c3d4e5f60718293a4b5","text":"hi there","at":1766650000000},{"id":"3a1b2c3d4e5f60718293a4b5","on":"2a1b2c3d4e5f60718293a4b5","text":null,"at":1766650001000,"hash":"n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg"}]}',
+    },
   },
   theme: { about: 'The look picked before rooms had their own, a file name in client/themes/; none is the default look. Read once on the update: it becomes the pick of each room there is, in `roomThemes`, and is removed (client/theme.ts).', parse: text, fixtures: { '2026-10-15': 'fd-walkie' } },
   roomThemes: {
@@ -363,6 +379,16 @@ export const IDB = {
       ],
     },
   },
+  'changes:<roomId>': {
+    about: 'The newest edit or delete of each line of one room (ADR 0016), by `<writer key>:<text id>`, gone with the window after their lines are (core/change.ts, client/changes.ts).',
+    parse: parseStoredChanges,
+    fixtures: {
+      '2026-12-25, edits and deletes': [
+        { on: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:0a1b2c3d4e5f60718293a4b5', text: 'hi there', at: 1766650000000, kept: 1766650000100 },
+        { on: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:2a1b2c3d4e5f60718293a4b5', text: null, at: 1766650001000, kept: 1766650001100 },
+      ],
+    },
+  },
   'reactions:<roomId>': {
     about: "Friends' reactions to the lines of one room (ADR 0015): each friend's newest set on each line, a set taken back to none too, gone with the window as texts are (core/reaction.ts, client/history.ts).",
     parse: parseStoredReactions,
@@ -404,7 +430,7 @@ export const IDB = {
     fixtures: { '2026-09-08, before rooms': [{ from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'hi', at: 1757500000000 }] },
   },
 } satisfies Record<string, StoredKey<unknown>>;
-export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'reactions:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `reactions:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
+export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'reactions:<roomId>' | 'changes:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `reactions:${string}` | `changes:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
 
 /**
  * Keys no app reads any more, deleted as the app starts (client/storage.ts, `dropGone`): listed here so the deletes are

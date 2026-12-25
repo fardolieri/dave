@@ -435,7 +435,7 @@ function Workspace(props: WorkspaceProps) {
   let lapse: ReturnType<typeof setTimeout> | undefined;
   const endDrag = () => { clearTimeout(lapse); depth = 0; setDragging(false); };
   /** Whether a file dropped now has somewhere to go: not on my own page, nor in a conversation with a friend I cannot write to. */
-  const takesFiles = () => !ownPage() && (privateFriend() ? !privateFriend()!.blocked : writable());
+  const takesFiles = () => !ownPage() && !editing() && (privateFriend() ? !privateFriend()!.blocked : writable());
   const overPage = () => { clearTimeout(lapse); lapse = setTimeout(endDrag, 3000); setDragging(takesFiles()); };
   onCleanup(() => clearTimeout(lapse));
   // Not over an open dialog or popover (Report a problem, the themes) or a share in fullscreen: those sit above the
@@ -476,6 +476,28 @@ function Workspace(props: WorkspaceProps) {
   // My page over the conversation, so Back goes from it to that, and then to the room.
   backCloses(privates.conversation, privates.close);
   backCloses(ownPage, privates.closeOwn);
+  // A text of mine in the composer again, to be changed (ADR 0016): of the chat on screen, and with it goes. It ends too
+  // when its line does.
+  const [edit, setEdit] = createSignal<{ line: string; text: string } | null>(() => { current(); privates.conversation(); return null; });
+  const chatLines = () => { const key = privates.conversation(); return key ? privates.lines(key) : current()?.room.lines() ?? []; };
+  const editing = createMemo(() => { const e = edit(); return e && chatLines().some((l) => l.id === e.line) ? e : null; });
+  /** Puts a text of mine in the composer, or my last one there is; false when there is none. On the page at once: a phone brings its keyboard up only for a tap. */
+  const startEdit = (line?: string): boolean => {
+    const mine = untrack(chatLines).filter((l) => l.kind === 'text' && !l.pending && l.from.publicKey === me && (line === undefined || l.id === line)).at(-1);
+    if (mine?.kind !== 'text') return false;
+    setEdit({ line: mine.id, text: mine.text });
+    flush();
+    return true;
+  };
+  const endEdit = () => setEdit(null);
+  const saveEdit = (text: string) => {
+    const e = editing();
+    const key = privates.conversation();
+    if (e && key) privates.editText(key, e.line, text);
+    else if (e) current()?.room.editText(e.line, text);
+    endEdit();
+  };
+  backCloses(editing, endEdit);
   // The files in the order shown, then the text, as a message with pictures reads: handed to the room together, which
   // sends them in that order. One that could not be read is dropped; its chip said so.
   /** Hands the composer's text and files to the room on screen; false when they stay in the composer. */
@@ -1238,12 +1260,14 @@ function Workspace(props: WorkspaceProps) {
                    party={active() === cur() ? cur().party : undefined}
                    holder={(from) => (from.publicKey === me ? null : labelOf(from).shown)}
                    attachment={(hash) => cur().room.attachment(hash)} onPull={(hash) => cur().room.pull(hash)} onCancel={(hash) => cur().room.cancelPull(hash)}
-                   reactions={(line) => cur().room.reactions(line)} onReact={(line, emoji) => cur().room.react(line, emoji)} />
+                   reactions={(line) => cur().room.reactions(line)} onReact={(line, emoji) => cur().room.react(line, emoji)}
+                   onEdit={writable() ? startEdit : undefined} onDelete={writable() ? (line) => cur().room.deleteLine(line) : undefined} editing={editing()?.line} />
           <Show when={openFriend()}>{(pf) => (
             <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private hidden={ownPage()}
                      empty={() => <><JustUs me={labelOf(myself())} friend={labelOf(pf().friend)} />just you two</>}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
                      reactions={(line) => privates.reactions(pf().key, line)} onReact={(line, emoji) => privates.react(pf().key, line, emoji)}
+                     onEdit={pf().blocked ? undefined : startEdit} onDelete={pf().blocked ? undefined : (line) => privates.deleteLine(pf().key, line)} editing={editing()?.line}
                      holder={(from) => (from.publicKey === me ? labelOf(pf().friend).shown : labelOf(from).shown)}
                      head={<PrivateHead friend={pf().friend} me={me} label={labelOf} where={privates.onlineIn(pf().key)} blocked={pf().blocked}
                                         back={cur().saved.name} onBack={() => privates.close()}
@@ -1266,6 +1290,7 @@ function Workspace(props: WorkspaceProps) {
             is the one's behind it: what I was writing there waits for me to come back. */}
         <Composer connected={openFriend() ? privates.connected(openFriend()!.key) : connected()} writable={openFriend() ? true : writable()} roomName={cur().saved.name} onSend={send} look={openFriend() ? undefined : chatLook()}
                   privateTo={openFriend() ? { key: openFriend()!.key, name: labelOf(openFriend()!.friend).shown, blocked: openFriend()!.blocked } : null}
+                  editing={editing()} onEdited={saveEdit} onEditEnd={endEdit} onEditLast={startEdit}
                   bare={ownPage()} staged={staged()} onStage={stageFile} onVideos={stageVideos} onUnstage={unstageFile}>
           {/* Anchored to the composer's top edge, whatever its height on this device (ticket 32) */}
           <Show when={consent() === null || askingConsent()}><TelemetryNotice onAnswer={(c) => { setConsent(c); setAskingConsent(false); }} /></Show>

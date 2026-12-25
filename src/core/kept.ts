@@ -2,7 +2,7 @@
 // in one window for all rooms together, the oldest dropped first once it holds HISTORY_BUDGET_BYTES or is older than
 // HISTORY_KEEP_MS. A browser asks for what it missed after every welcome (`sync`), so a friend who was away still gets it.
 import { SIDE_SHARES, formatShare } from './relayusage';
-import type { KeptEntry } from './protocol';
+import type { KeptChange, KeptEntry } from './protocol';
 
 /**
  * The window: 80 % of the 5 GB of Durable Object storage the Workers Free plan gives the whole account
@@ -120,16 +120,24 @@ export function syncSince(syncedTo: number | null, from: number | null): number 
   return Math.max(0, syncedTo === null ? 0 : syncedTo - SYNC_OVERLAP_MS, from ?? 0);
 }
 
-type HistoryFrame = { t: 'history'; entries: KeptEntry[]; last?: true; upTo?: number; more?: true; unavailable?: true };
+/**
+ * From when edits and deletes (ADR 0016) can be in the server's history: the day they shipped. The app from before them,
+ * in a tab still open that day, syncs past them and moves `historySynced` on, so a browser that has not synced a room
+ * with an app that takes them asks from here once (client/history.ts, `historySyncedTo`), or a line deleted meanwhile
+ * would stay with that friend. Four weeks after that day nothing asks from before the window, and it can go.
+ */
+export const CHANGES_FROM = Date.UTC(2026, 11, 25);
+
+type HistoryFrame = { t: 'history'; entries: Array<KeptEntry | KeptChange>; last?: true; upTo?: number; more?: true; unavailable?: true };
 /**
  * Entries in frames of about SYNC_FRAME_BYTES each, in order; one empty frame for none, so the answer always comes. The
  * last says up to when (`upTo`, the Room's clock), or that the server could not say (null entries); with `more`, that
  * there is more after it, `upTo` then being the time of the last entry.
  */
-export function historyFrames(entries: readonly KeptEntry[] | null, upTo: number, more = false): HistoryFrame[] {
+export function historyFrames(entries: ReadonlyArray<KeptEntry | KeptChange> | null, upTo: number, more = false): HistoryFrame[] {
   if (entries === null) return [{ t: 'history', entries: [], last: true, unavailable: true }];
   const frames: HistoryFrame[] = [];
-  let page: KeptEntry[] = [];
+  let page: Array<KeptEntry | KeptChange> = [];
   let size = 0;
   for (const e of entries) {
     const n = JSON.stringify(e).length;
