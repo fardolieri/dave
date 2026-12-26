@@ -60,13 +60,13 @@ const field = async () => {
   return { ...b, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
 };
 const SEL = '.chat-field > textarea';
-/** A fresh page in this look, in the app as built (`now`) or with the rule for iOS taken out (`was`). */
+/** A fresh page in this look, in the app as built (`now`) or with the 16px rule taken out (`was`). */
 async function fresh(id, theme, noRoom) {
   await context(web);
   await page(`localStorage.clear(); if (!arguments[2]) { localStorage.setItem('dave.rooms', JSON.stringify([{ secret: arguments[0], name: 'Probe', addedAt: Date.now() }])); localStorage.setItem('dave.room', arguments[0]); } localStorage.setItem('dave.test','true'); localStorage.setItem('dave.name','Alice'); localStorage.setItem('dave.telemetry','off'); if (arguments[1]) localStorage.setItem('dave.theme', arguments[1]);`, room, theme ?? null, !!noRoom);
   await wd('POST', '/url', { url: `${ORIGIN}/?${id}${++fresh.n}` });
   for (let i = 0; i < 30; i++) { await sleep(700); if (await page(`return !!document.querySelector(arguments[0])`, noRoom ? 'input' : `${SEL}:enabled`).catch(() => false)) break; }
-  if (id === 'was') await page(`for (const sheet of document.styleSheets) for (let i = sheet.cssRules.length - 1; i >= 0; i--) if (/touch-callout/.test(sheet.cssRules[i].conditionText ?? '')) sheet.deleteRule(i);`);
+  if (id === 'was') await page(`for (const sheet of document.styleSheets) for (let i = sheet.cssRules.length - 1; i >= 0; i--) if (sheet.cssRules[i].cssText.includes("max(16px")) sheet.deleteRule(i);`);
   await sleep(500);
 }
 fresh.n = 0;
@@ -92,7 +92,7 @@ async function tapped(id, name, sel, open) {
   } catch (e) { note(id, name, 'failed', String(e).slice(0, 250)); screen(`${id}-${name}-failed`); }
 }
 await fresh('now');
-note('the rule is there and known', await page(`return [CSS.supports('-webkit-touch-callout', 'none'), [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => /touch-callout/.test(r.conditionText ?? '')).map((r) => r.cssText.slice(0, 200))]`));
+note('the rule is there and known', await page(`return [matchMedia('(pointer: coarse)').matches, [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.cssText.includes("max(16px")).map((r) => r.cssText.slice(0, 200))]`));
 await calibrate();
 const press = (...names) => `{ const names = ${JSON.stringify(names)}; [...document.querySelectorAll('button')].find((b) => names.some((n) => b.textContent.trim().startsWith(n) || b.title === n || b.getAttribute('aria-label') === n))?.click(); }`;
 for (const id of ['was', 'now']) {
