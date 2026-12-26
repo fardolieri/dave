@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, newSecret, pickTheme, test } from './fixtures';
+import { expect, newSecret, openMenu as openGear, pickTheme, test, themeNames } from './fixtures';
 
 // The phone layout (client/layout.ts), in a window as narrow as a phone's: a bar with the menu's button, who is online
 // and ⚙; under it the room on screen in one row, its name and its call; the sidebar a menu that comes down from the top.
@@ -908,4 +908,26 @@ test('two taps join a room from the phone menu, and Leave stays in reach in anot
   await page.locator('.topbar button.room-leave').tap();
   await expect.poll(() => bob.inCall()).toEqual(['Bob']);
   await expect(page.locator('.topbar button.room-leave')).toHaveCount(0);
+});
+
+test('on a phone: no field\'s letters are smaller than 16px in any look, for Safari on an iPhone zooms the page in on one that has them', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE, hasTouch: true });
+  const { page } = alice;
+  // The fields that come with a panel, beside the composer's: a list and a text in the report, a list in the audio settings.
+  await alice.join();
+  await page.locator('.callstrip .strip-who').tap();
+  await page.getByRole('button', { name: 'Audio settings' }).tap();
+  await expect(page.locator('.panel select').first()).toBeVisible();
+  await openGear(page);
+  await page.getByRole('button', { name: 'Report a problem' }).tap();
+  await expect(page.locator('dialog.report select')).toBeVisible();
+  for (const look of await themeNames(page)) {
+    const fields = await page.evaluate((name) => {
+      if (name) document.documentElement.dataset['theme'] = name; else delete document.documentElement.dataset['theme'];
+      return [...document.querySelectorAll('input:not([type=range], [type=checkbox], [type=radio], [type=file]), textarea, select')]
+        .filter((el) => el.checkVisibility()).map((el) => ({ field: `${el.closest('[class]')?.className} ${el.localName}`, px: parseFloat(getComputedStyle(el).fontSize) }));
+    }, look);
+    expect(fields.length, 'the composer, the report\'s two and the audio settings\' list').toBeGreaterThanOrEqual(4);
+    expect(fields.filter((f) => f.px < 16), `in ${look || 'the default look'}`).toEqual([]);
+  }
 });
