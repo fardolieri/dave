@@ -1,4 +1,4 @@
-// Drives Safari on the simulated iPhone with taps (Appium), once with the text field as it was and once as it is now.
+// Drives Safari on the simulated iPhone with taps (Appium), once with the fields' text as it was and once at 16px.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -37,7 +37,7 @@ sid = s.sessionId;
 note('session', s.capabilities?.platformVersion ?? '', s.capabilities?.deviceName ?? '', 'prebuilt', !!wda);
 for (let i = 0; i < 15 && !web; i++) { web = (await wd('GET', '/contexts')).find((c) => c.startsWith('WEBVIEW')) ?? ''; if (!web) await sleep(2000); }
 
-setTimeout(() => giveUp('out of time'), 600_000).unref();
+setTimeout(() => giveUp('out of time'), 1_080_000).unref();
 /** Dave open in Safari, and its text field ready to write in. */
 async function ready() {
   for (let i = 0; i < 40; i++) {
@@ -52,7 +52,6 @@ const room = randomBytes(16).toString('base64url');
 await page(`localStorage.clear(); localStorage.setItem('dave.test','true'); localStorage.setItem('dave.rooms', JSON.stringify([{ secret: arguments[0], name: 'Probe', addedAt: Date.now() }])); localStorage.setItem('dave.room', arguments[0]); localStorage.setItem('dave.name','Alice'); localStorage.setItem('dave.telemetry','off'); location.reload();`, room);
 for (let i = 0; i < 40; i++) { await sleep(1000); if (await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)) break; }
 note('page', await page(`return [location.href.slice(0, 30), isSecureContext, navigator.userAgent, !!document.querySelector('.chat-field > textarea:enabled')]`));
-const listen = () => page(`window.__log = []; for (const t of ['paste', 'beforeinput', 'pointerdown']) document.addEventListener(t, (e) => window.__log.push({ t, trusted: e.isTrusted, ...(t === 'pointerdown' ? { x: e.clientX, y: e.clientY } : t === 'paste' ? { files: [...(e.clipboardData?.files ?? [])].map((f) => [f.name, f.type, f.size]), types: [...(e.clipboardData?.types ?? [])] } : { kind: e.inputType, data: e.data }) }), true);`);
 /** The text field where it is on the screen, as iOS has it: Safari zooms the page as the field takes the focus. */
 const field = async () => {
   const [el] = await find(`type == 'XCUIElementTypeTextView'`);
@@ -60,85 +59,57 @@ const field = async () => {
   const b = await wd('GET', `/element/${el}/rect`);
   return { ...b, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
 };
-const focused = () => page(`return document.activeElement === document.querySelector('.chat-field > textarea')`);
-const state = () => page(`const t = document.querySelector('.chat-field > textarea'); return { value: t.value, sel: [t.selectionStart, t.selectionEnd], mirror: document.querySelector('.chat-mirror').textContent.replace(/\\u200b/g, ''), staged: [...document.querySelectorAll('.staged li .name')].map((n) => n.textContent), inside: t.childElementCount, focus: document.activeElement === t };`);
-const pastes = () => page(`return window.__log.splice(0).filter((x) => x.t === 'paste')`);
-const clear = async () => { await page(`document.querySelectorAll('.staged .unstage').forEach((b) => b.click()); const t = document.querySelector('.chat-field > textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); window.__log.length = 0;`); };
-const key = async (name) => {
-  const [el] = await find(`(type == 'XCUIElementTypeKey' OR type == 'XCUIElementTypeButton') AND name ==[c] '${name}'`);
-  if (!el) {
-    note('no key', name);
-    if (!key.told) { key.told = true; const all = await find(`type == 'XCUIElementTypeKey' OR type == 'XCUIElementTypeButton'`); const names = []; for (const e of all.slice(0, 70)) names.push(await wd('GET', `/element/${e}/attribute/name`).catch(() => '?')); note('keys and buttons there', names); screen('no-key'); }
-    return;
-  }
-  await click(el);
-};
-const type = async (keys) => { for (const k of keys) await key(k === ' ' ? 'space' : k); await sleep(500); };
-/** Long press, then Paste in the menu that comes; every entry of the menu is noted. */
-async function menuPaste(id) {
-  const f = await field();
-  await context('NATIVE_APP');
-  await mobile('touchAndHold', { x: Math.round(f.x + 100), y: Math.round(f.cy), duration: 1.0 });
-  await sleep(1200);
-  let items = await find(`type == 'XCUIElementTypeMenuItem'`);
-  const names = [];
-  for (const el of items.slice(0, 8)) names.push(await wd('GET', `/element/${el}/attribute/name`).catch(() => '?'));
-  screen(`${id}-menu`);
-  const [paste] = await find(`name == 'Paste' OR label == 'Paste'`);
-  if (!paste && !menuPaste.told) { menuPaste.told = true; const all = await find(`type == 'XCUIElementTypeButton' OR type == 'XCUIElementTypeMenuItem' OR type == 'XCUIElementTypeStaticText'`); const seen = []; for (const e of all.slice(0, 40)) seen.push(await wd('GET', `/element/${e}/attribute/label`).catch(() => '?')); note('no Paste among', seen); }
-  if (paste) { await click(paste).catch((e) => note('Paste not tapped', String(e))); await sleep(1500); }
-  const [allow] = await find(`name == 'Allow Paste'`);
-  if (allow) { await click(allow); await sleep(1500); }
-  return { menu: names, paste: !!paste };
+const SEL = '.chat-field > textarea';
+/** A fresh page in this look, in the app as built (`now`) or with the rule for iOS taken out (`was`). */
+async function fresh(id, theme, noRoom) {
+  await context(web);
+  await page(`localStorage.clear(); if (!arguments[2]) { localStorage.setItem('dave.rooms', JSON.stringify([{ secret: arguments[0], name: 'Probe', addedAt: Date.now() }])); localStorage.setItem('dave.room', arguments[0]); } localStorage.setItem('dave.test','true'); localStorage.setItem('dave.name','Alice'); localStorage.setItem('dave.telemetry','off'); if (arguments[1]) localStorage.setItem('dave.theme', arguments[1]);`, room, theme ?? null, !!noRoom);
+  await wd('POST', '/url', { url: `${ORIGIN}/?${id}${++fresh.n}` });
+  for (let i = 0; i < 30; i++) { await sleep(700); if (await page(`return !!document.querySelector(arguments[0])`, noRoom ? 'input' : `${SEL}:enabled`).catch(() => false)) break; }
+  if (id === 'was') await page(`for (const sheet of document.styleSheets) for (let i = sheet.cssRules.length - 1; i >= 0; i--) if (/touch-callout/.test(sheet.cssRules[i].conditionText ?? '')) sheet.deleteRule(i);`);
+  await sleep(500);
 }
-
-/** A PNG in one colour. */
-function png(w, h, rgb) {
-  const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(data.length, 0); b.copy(o, 4); o.writeUInt32BE(crc32(b), b.length + 4); return o; };
-  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
-  const rows = Buffer.alloc(h * (1 + w * 3)); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rows.set(rgb, y * (1 + w * 3) + 1 + x * 3);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+fresh.n = 0;
+const look = (sel) => page(`const v = visualViewport, e = document.querySelector(arguments[0]), r = e?.getBoundingClientRect(), b = document.querySelector('.chat-input > button')?.getBoundingClientRect(); return { zoom: +v.scale.toFixed(3), left: Math.round(v.offsetLeft), seen: Math.round(v.width), page: innerWidth, wider: document.documentElement.scrollWidth - document.documentElement.clientWidth, font: e && getComputedStyle(e).fontSize, focus: document.activeElement === e, box: r && [r.x, r.y, r.width, r.height].map(Math.round), sendRight: b && Math.round(b.right), theme: document.documentElement.dataset.theme ?? '' };`, sel);
+/** Where the page's top left corner is on the screen: the composer's box as iOS has it against its place in the page. */
+let corner = null;
+async function calibrate() {
+  await fresh('now'); const f = await field(); const l = await look(SEL);
+  corner = { x: f.x - l.box[0], y: f.y - l.box[1] }; note('corner', corner, f, l);
 }
-writeFileSync(`${OUT}/pic.png`, png(320, 200, [60, 200, 100]));
-const html = Buffer.from('<b>bold</b> and <i>slanted</i>').toString('hex');
-const copy = (what) => {
-  const set = what === 'picture' ? `set the clipboard to (read (POSIX file "${process.cwd()}/${OUT}/pic.png") as «class PNGf»)` : `set the clipboard to {«class HTML»:«data HTML${html}», string:"bold and slanted"}`;
-  return [run('osascript', '-e', set), run('xcrun', 'simctl', 'pbsync', 'host', DEV)].filter(Boolean).join(' | ') || 'ok';
-};
-
-const results = {};
+/** A tap on the field: what the page looks like with the keyboard out, and after it is put away. */
+async function tapped(id, name, sel, open) {
+  try {
+    if (open) { await page(open); await sleep(1500); }
+    await page(`document.activeElement?.blur?.(); document.querySelector(arguments[0]).scrollIntoView({ block: 'nearest' });`, sel); await sleep(900);
+    const before = await look(sel);
+    const [x, y, w, h] = before.box;
+    await tapAt(corner.x + x + Math.min(w / 2, 60), corner.y + y + h / 2); await sleep(2200);
+    const during = await look(sel); screen(`${id}-${name}`);
+    await page(`document.activeElement?.blur?.()`); await sleep(1500);
+    const after = await look(sel);
+    note(id.padEnd(4), name.padEnd(22), during.zoom === 1 ? 'no zoom   ' : `ZOOM ${during.zoom}`, { font: during.font, focus: during.focus, sendCut: Math.max(0, during.sendRight - during.left - during.seen), wider: during.wider, zoomBefore: before.zoom, zoomAfter: after.zoom, theme: during.theme });
+  } catch (e) { note(id, name, 'failed', String(e).slice(0, 250)); screen(`${id}-${name}-failed`); }
+}
+await fresh('now');
+note('the rule is there and known', await page(`return [CSS.supports('-webkit-touch-callout', 'none'), [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => /touch-callout/.test(r.conditionText ?? '')).map((r) => r.cssText.slice(0, 200))]`));
+await calibrate();
+const press = (...names) => `{ const names = ${JSON.stringify(names)}; [...document.querySelectorAll('button')].find((b) => names.some((n) => b.textContent.trim().startsWith(n) || b.title === n || b.getAttribute('aria-label') === n))?.click(); }`;
 for (const id of ['was', 'now']) {
-  const got = (results[id] = {});
-  const step = async (name, fn) => { try { got[name] = await fn(); } catch (e) { got[name] = `failed: ${String(e).slice(0, 200)}`; } note(id, name, got[name]); };
-  await context(web); await wd('POST', '/url', { url: `${ORIGIN}/?${id}` }); await sleep(1500);
-  for (let i = 0; i < 40 && !(await page(`return !!document.querySelector('.chat-field > textarea:enabled')`).catch(() => false)); i++) await sleep(1000);
-  await listen();
-  await page(`document.querySelector('.chat-field > textarea').style.webkitUserModify = arguments[0];`, id === 'was' ? 'read-only' : '');
-  await clear();
-  await sleep(800);
-  note(`==== the field ${id === 'was' ? 'as it was' : 'as it is now'}: user-modify`, await page(`return getComputedStyle(document.querySelector('.chat-field > textarea')).webkitUserModify`));
-  let f = await field(); await tapAt(f.cx, f.cy); await sleep(2500);
-  note('the field', f); screen(`${id}-focused`);
-  await step('focused by a tap', focused);
-  await step('typed, autocorrected', async () => { await type('teh cat '); return state(); });
-  screen(`${id}-typed`);
-  await step('Return and a second line', async () => { await key('return'); await type('dogs'); return state(); });
-  await step('two deleted', async () => { await key('delete'); await key('delete'); await sleep(300); return state(); });
-  screen(`${id}-two-lines`);
-  await step('undo', async () => { await page(`document.execCommand('undo')`); await sleep(300); return state(); });
-  await step('a word picked by a double tap, typed over', async () => {
-    await clear(); await type('one two');
-    f = await field(); await context('NATIVE_APP'); await mobile('doubleTap', { x: Math.round(f.x + 60), y: Math.round(f.cy) }); await sleep(800);
-    const picked = (await state()).sel; screen(`${id}-picked`); await key('x'); await sleep(400);
-    return { picked, ...(await state()) };
-  });
-  await step('formatted text copied', async () => copy('text'));
-  await step('formatted text pasted', async () => { await clear(); const m = await menuPaste(`${id}-text`); return { ...m, pastes: await pastes(), ...(await state()) }; });
-  await step('a picture copied', async () => copy('picture'));
-  await step('the picture pasted', async () => { await clear(); const m = await menuPaste(`${id}-picture`); const p = await pastes(); screen(`${id}-picture-in`); return { ...m, pastes: p, ...(await state()) }; });
-  await step('sent', async () => { await clear(); if (!(await focused())) { f = await field(); await tapAt(f.cx, f.cy); await sleep(1500); } await type('hi'); await page(`document.querySelector('.chat-input > button').click()`); await sleep(1000); return { last: await page(`return [...document.querySelectorAll('.chat-log .msg-text')].at(-1)?.textContent ?? null`), ...(await state()) }; });
+  await fresh(id); await tapped(id, 'composer', SEL);
+  await fresh(id); await tapped(id, 'emoji-search', '.emoji-search', `document.querySelector('.chat-field > .emoji-open').click()`);
+  await fresh(id); await tapped(id, 'report-text', 'dialog.report textarea', press('Report a problem or a wish'));
+  await fresh(id); await tapped(id, 'report-select', 'dialog.report select', press('Report a problem or a wish'));
+  await fresh(id); await tapped(id, 'room-name', '.newroom input', `document.querySelector('.menu-button').click(); setTimeout(() => ${press('New room')}, 500);`);
+  await fresh(id); await tapped(id, 'invite-readonly', '.panel.invite input', press('Invite'));
+  await fresh(id, null, true); await tapped(id, 'invite-link', 'input[aria-label="Invite link"]');
+  for (const theme of ['fd-lounge', 'fd-pixel-grove', 'ds-brutalist']) { await fresh(id, theme); await tapped(id, `composer-${theme}`, SEL); }
 }
-// What differs, step by step ("sent" by its own letter).
-for (const k of Object.keys(results.was)) note(JSON.stringify(results.was[k]) === JSON.stringify(results.now[k]) ? 'SAME  ' : 'DIFFER', k);
+// Lying on its side
+try {
+  await context('NATIVE_APP'); await wd('POST', '/orientation', { orientation: 'LANDSCAPE' }); await sleep(2500); await calibrate();
+  for (const id of ['was', 'now']) { await fresh(id); await tapped(id, 'composer-landscape', SEL); }
+} catch (e) { note('landscape failed', String(e).slice(0, 300)); }
+note('done');
 await wd('DELETE', '', undefined).catch(() => {});
 process.exit(0);

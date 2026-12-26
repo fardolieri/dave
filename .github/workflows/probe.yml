@@ -1,6 +1,6 @@
-name: probe-iphone-text-field
-# Throwaway: does dave's text field behave the same in Safari on an iPhone with `-webkit-user-modify: read-write` as without
-# it? Safari in the iOS simulator, driven with taps through Appium, against a local build of the app. Writes no status and
+name: probe-iphone-zoom
+# Throwaway: does Safari on an iPhone zoom in on a text field of dave with 16px text, and without it?
+# Safari in the iOS simulator, driven with taps through Appium, against a local build of the app. Writes no status and
 # gates nothing; what it saw goes to an artifact.
 on:
   push:
@@ -11,7 +11,7 @@ concurrency:
   group: probe-${{ github.ref }}
   cancel-in-progress: true
 env:
-  APP_REF: t3/mobile-image-clipboard
+  APP_REF: phone/iphone-no-zoom
 jobs:
   probe:
     strategy:
