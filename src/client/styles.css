@@ -60,6 +60,12 @@ button:disabled { opacity: .5; cursor: default; }
 :where(:root) { scrollbar-color: var(--line) transparent; }
 input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
 :where(.chat-field) > textarea { line-height: 1.4; } /* not `normal`: the composer measures its lines by it */
+/* On a touch screen no field's letters are smaller than 16px, whatever a panel or a look says: Safari on an iPhone zooms the
+   page in on such a field as it takes the focus, and stays there, with Send cut off at the right. One rule for every phone,
+   so they all look the same. Larger ones keep their size (1em is what a field inherits). */
+@media (pointer: coarse) {
+  input:not([type=range], [type=checkbox], [type=radio]), textarea, select { font-size: max(16px, 1em) !important; }
+}
 .dim { color: var(--dim); }
 .notice { width: 100%; max-width: 36rem; margin: 3rem auto; padding: 0 1rem; }
 .notice form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }

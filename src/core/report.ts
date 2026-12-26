@@ -26,7 +26,7 @@ export const CATEGORIES = {
   share: 'Screen share: black, frozen, blurry',
   text: 'Text chat',
   other: 'Something else',
-  wish: 'Wishlist: something I would like dave to do',
+  wish: 'A wish for dave',
 } as const;
 export type Category = keyof typeof CATEGORIES;
 

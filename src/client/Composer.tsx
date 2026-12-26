@@ -216,7 +216,7 @@ export function Composer(props: {
   onSettled(() => {
     if (!input) return;
     // A new width (a phone turned, the sidebar), another look (the page's, or the composer's own while its room's differs),
-    // dark mode, or a font loaded: measured again, colour included.
+    // dark mode, a font loaded, or the mouse gone or back (a touch screen's larger letters): measured again, colour included.
     // A frame later: the field's new height inside the observer's own callback would be a resize loop.
     let frame = 0;
     const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
@@ -225,12 +225,14 @@ export function Composer(props: {
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'], subtree: true });
     const dark = matchMedia('(prefers-color-scheme: dark)');
     dark.addEventListener('change', fit);
+    const touch = matchMedia('(pointer: coarse)');
+    touch.addEventListener('change', fit);
     document.fonts.addEventListener('loadingdone', fit);
     // A look that eases its text colour in (as ds-ma did) is read again once it has arrived.
     const eased = (e: TransitionEvent) => { if (e.propertyName === 'color') fit(); };
     input.addEventListener('transitionend', eased);
     return () => {
-      observer.disconnect(); cancelAnimationFrame(frame); themes.disconnect(); dark.removeEventListener('change', fit);
+      observer.disconnect(); cancelAnimationFrame(frame); themes.disconnect(); dark.removeEventListener('change', fit); touch.removeEventListener('change', fit);
       document.fonts.removeEventListener('loadingdone', fit); input?.removeEventListener('transitionend', eased);
     };
   });
