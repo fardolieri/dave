@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  @font-face { font-family: Figtree; src: url(figtree.woff2); font-weight: 300 900; }
+  :root { --bg:#111318; --panel:#1a1d24; --panel2:#22262f; --fg:#e6e8ee; --dim:#8a90a0; --line:#2c313c; --ok:#3ddc84; --acc:#6c8cff; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1920px; background: var(--bg); color: var(--fg); font-family: Figtree, 'Noto Color Emoji', sans-serif; overflow: hidden; position: relative; }
+  #glow { position: absolute; inset: 0; background: radial-gradient(900px 700px at 50% 62%, #6c8cff2e, transparent 70%); }
+  #cap { position: absolute; left: 60px; right: 60px; top: 64px; height: 230px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  #cap h1 { font-size: 66px; line-height: 1.12; font-weight: 700; letter-spacing: -1px; text-wrap: balance; }
+  #cap p { margin-top: 14px; font-size: 36px; line-height: 1.25; color: var(--dim); text-wrap: balance; }
+  #phone { position: absolute; left: 184px; top: 318px; width: 712px; height: 1562px; transform-origin: 50% 40%; border-radius: 74px; background: #05060a; border: 3px solid #3a4050; padding: 15px; box-shadow: 0 40px 120px #000a, 0 0 0 1px #000; }
+  #screen { width: 100%; height: 100%; border-radius: 56px; overflow: hidden; position: relative; background: #000; }
+  #screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .dot { position: absolute; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; background: #ffffff55; border: 3px solid #fffc; opacity: 0; }
+  #bob { position: absolute; left: 70px; width: 940px; border-radius: 26px; overflow: hidden; background: var(--panel); border: 2px solid #475069; box-shadow: 0 30px 90px #000d; }
+  #bob .bar { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 24px; font-size: 27px; color: var(--dim); background: var(--panel2); }
+  #bob .bar i { width: 16px; height: 16px; border-radius: 50%; background: #4a5164; }
+  #bob .bar b { color: var(--fg); font-weight: 600; margin-left: 8px; }
+  #bob .view { height: 430px; position: relative; overflow: hidden; background: var(--bg); }
+  #bob .view img { position: absolute; left: 0; bottom: 0; width: 100%; }
+  #card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 90px; background: var(--bg); }
+  #card img { width: 250px; border-radius: 56px; margin-bottom: 60px; box-shadow: 0 30px 90px #000a; }
+  #card h1 { font-size: 88px; line-height: 1.08; letter-spacing: -2px; text-wrap: balance; }
+  #card p { margin-top: 34px; font-size: 42px; line-height: 1.35; color: var(--dim); text-wrap: balance; }
+  #card ul { list-style: none; padding: 0; margin-top: 20px; text-align: left; font-size: 42px; line-height: 1.3; }
+  #card li { display: flex; gap: 26px; margin-top: 30px; } #card li::before { content: attr(data-m); color: var(--c, var(--ok)); font-weight: 700; flex: none; width: 44px; text-align: center; }
+  #variants { position: absolute; left: 60px; right: 60px; top: 380px; display: flex; flex-direction: column; gap: 46px; }
+  #variants figure { opacity: 0; } #variants figcaption { font-size: 38px; color: var(--dim); margin-bottom: 16px; } #variants img { width: 100%; border-radius: 40px; display: block; }
+</style>
+<div id="glow"></div><div id="cap"><h1></h1><p></p></div>
+<div id="phone"><div id="screen"><img id="shot"><div class="dot"></div></div></div>
+<div id="bob"><div class="bar"><i></i><i></i><i></i><b>Bob's computer</b></div><div class="view"><img id="bobshot"></div></div>
+<div id="variants"></div><div id="card"></div>
