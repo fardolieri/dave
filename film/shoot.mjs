@@ -1,0 +1,210 @@
+// Films the phone scene by scene (adb screenrecord, one file each) and Bob's window all along (CDP screencast, a picture
+// for each change, named by its time). Every tap is a finger's (`adb shell input`), and written down with its time.
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chromium } from 'playwright-core';
+
+const OUT = '../out', ORIGIN = 'https://dave-pr-343.danielmittereder.workers.dev', DEVTOOLS = 'http://127.0.0.1:9222';
+const W = 720, H = 1600;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const note = (...a) => { const line = `${new Date().toISOString().slice(11, 23)} ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}`; console.log(line); appendFileSync(`${OUT}/notes.txt`, `${line}\n`); };
+const adb = (...args) => { try { return String(execFileSync('adb', args, { maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 })).trim(); } catch (e) { return `adb ${args.join(' ')} failed: ${e.message.slice(0, 200)}`; } };
+let shots = 0;
+const screen = (name) => { try { writeFileSync(`${OUT}/${String(++shots).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 })); } catch (e) { note('screencap failed', String(e)); } };
+const marks = {}; let scene = null;
+const mark = (what, extra = {}) => { note('mark', scene ?? '-', what, extra); if (scene) marks[scene].events.push({ t: Date.now(), what, ...extra }); };
+
+// ---- the page on the phone, over the DevTools protocol.
+let cdp = null;
+const targets = async () => (await (await fetch(`${DEVTOOLS}/json/list`)).json());
+async function attach(tries = 30) {
+  for (let i = 0; i < tries; i++) {
+    try { const page = (await targets()).find((t) => t.type === 'page' && t.url.startsWith(ORIGIN)); if (page) return await connect(page.webSocketDebuggerUrl); } catch { adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote'); }
+    await sleep(1000);
+  }
+  return null;
+}
+const connect = (url) => new Promise((resolve, reject) => {
+  const ws = new WebSocket(url); let id = 0; const waiting = new Map();
+  ws.onmessage = (m) => { const msg = JSON.parse(m.data); if (waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); } };
+  ws.onerror = (e) => reject(new Error(`devtools: ${e.message ?? e.type}`));
+  ws.onopen = () => resolve({ close: () => ws.close(), send: (method, params = {}) => new Promise((res, rej) => { const n = ++id; const late = setTimeout(rej, 15_000, new Error(`${method}: no answer`)); waiting.set(n, (msg) => { clearTimeout(late); msg.error ? rej(new Error(msg.error.message)) : res(msg.result); }); ws.send(JSON.stringify({ id: n, method, params })); }) });
+});
+const evaluate = async (expression) => {
+  const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(`evaluate: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+  return r.result.value;
+};
+const detach = () => { cdp?.close(); cdp = null; };
+async function until(what, check, ms = 40_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { try { const v = await check(); if (v) return v; } catch {} await sleep(250); }
+  note(`waited ${ms / 1000} s for ${what}: no`); screen(`no-${what.replace(/\W+/g, '-')}`); return false;
+}
+
+// ---- fingers.
+const tapAt = (x, y, what) => { mark(`tap ${what}`, { x: Math.round(x), y: Math.round(y) }); adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y))); };
+let top = null; // where the page starts on the screen, under Chrome's bar
+async function calibrate() {
+  await evaluate(`addEventListener('pointerdown', (e) => { window.__at = [e.clientX, e.clientY, innerWidth, innerHeight]; }, true)`);
+  adb('shell', 'input', 'tap', String(W / 2), String(H / 2));
+  const at = await until('a tap told', () => evaluate('window.__at'), 8_000);
+  if (!at) return;
+  const scale = W / at[2]; top = H / 2 - at[1] * scale; note('page from', top, 'scale', scale, at);
+}
+const boxOf = (sel, text) => evaluate(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getClientRects().length && ${text ? `e.textContent.includes(${JSON.stringify(text)})` : 'true'}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, innerWidth]; })()`);
+async function tap(sel, text, what = text ?? sel) {
+  const b = await until(what, () => boxOf(sel, text), 15_000);
+  if (!b) throw new Error(`nothing to tap: ${what}`);
+  await sleep(250);
+  const [x, y, w] = await boxOf(sel, text) ?? b;
+  tapAt(x * W / w, y * W / w + top, what);
+}
+/** What Android itself shows: a node by its text, with its place. */
+function onScreen(re) {
+  adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+  const xml = adb('exec-out', 'cat', '/sdcard/ui.xml');
+  writeFileSync(`${OUT}/ui-last.xml`, xml);
+  for (const m of xml.matchAll(/<node [^>]*>/g)) {
+    const text = `${m[0].match(/ text="([^"]*)"/)?.[1] ?? ''}|${m[0].match(/ content-desc="([^"]*)"/)?.[1] ?? ''}`;
+    const b = m[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (b && re.test(text)) return { x: (+b[1] + +b[3]) / 2, y: (+b[2] + +b[4]) / 2, text };
+  }
+  return null;
+}
+
+// ---- filming.
+async function film(name, act) {
+  scene = name; marks[name] = { t0: Date.now(), events: [] };
+  const p = spawn('adb', ['shell', 'screenrecord', '--size', `${W}x${H}`, '--bit-rate', '12000000', `/sdcard/${name}.mp4`], { stdio: 'ignore' });
+  const ended = new Promise((r) => p.on('exit', r));
+  await sleep(1500);
+  try { await act(); } catch (e) { note('SCENE FAILED', name, String(e.message)); screen(`failed-${name}`); }
+  await sleep(1200);
+  adb('shell', 'pkill', '-2', 'screenrecord');
+  await Promise.race([ended, sleep(8000)]);
+  await sleep(500);
+  note(adb('pull', `/sdcard/${name}.mp4`, `${OUT}/${name}.mp4`)); marks[name].t1 = Date.now(); scene = null;
+  screen(`after-${name}`);
+  writeFileSync(`${OUT}/marks.json`, JSON.stringify(marks, null, 1));
+}
+const notes = () => adb('shell', 'dumpsys', 'notification', '--noredact').split('\n').filter((l) => /android\.(title|text|bigText|subText)=/.test(l)).map((l) => l.trim()).slice(0, 12);
+const sleepPhone = () => adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
+const wakePhone = () => adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+
+// ---- Bob, on the runner.
+const secret = randomBytes(16).toString('base64url');
+const SEED = (name, picture, asked) => ({ test: 'true', rooms: JSON.stringify([{ secret, name: 'Friday crew', addedAt: Date.now() }]), room: secret, name, picture, telemetry: 'off', ...(asked ? { pushAsked: 'true' } : {}) });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--force-device-scale-factor=2', '--hide-scrollbars'] });
+const context = await browser.newContext({ viewport: { width: 520, height: 400 } });
+await context.addInitScript((seed) => { if (!localStorage.getItem('dave.test')) for (const [k, v] of Object.entries(seed)) localStorage.setItem(`dave.${k}`, v); }, SEED('Bob', '🦊', true));
+const bob = await context.newPage(); bob.setDefaultTimeout(20_000);
+bob.on('response', (r) => { if (r.url().includes('/push/')) mark(`Bob ${r.url().split('/push/')[1]} ${r.status()}`); });
+await bob.goto(ORIGIN);
+await bob.locator('.chat-field > textarea:enabled').waitFor();
+mkdirSync(`${OUT}/bob`, { recursive: true });
+const cast = await context.newCDPSession(bob);
+cast.on('Page.screencastFrame', (f) => { writeFileSync(`${OUT}/bob/${Math.round(f.metadata.timestamp * 1000)}.jpg`, Buffer.from(f.data, 'base64')); void cast.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
+await cast.send('Page.startScreencast', { format: 'jpeg', quality: 92 });
+const say = async (text) => {
+  const field = bob.locator('.chat-field > textarea:visible').last();
+  await field.click(); await bob.keyboard.type(text, { delay: 65 }); await sleep(250);
+  mark(`Bob sends ${text}`); await bob.keyboard.press('Enter');
+};
+/** Until the phone's notification says `text`. */
+const told = (text) => until(`a notification: ${text}`, () => notes().some((l) => l.includes(text)), 40_000).then((ok) => { mark(`notified ${text} ${ok}`); note(notes()); return ok; });
+
+// ---- the phone.
+adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ORIGIN, 'com.android.chrome');
+await sleep(12_000);
+cdp = await attach(60);
+if (!cdp) { screen('no-page'); note('no page to drive'); await browser.close(); process.exit(0); }
+await cdp.send('Runtime.enable');
+const seed = SEED('Alice', '🐙', false);
+await evaluate(`(() => { localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(seed)})) localStorage.setItem('dave.' + k, v); location.reload(); return true; })()`).catch(() => {});
+await sleep(4000); detach(); cdp = await attach();
+await until('Alice connected', () => evaluate(`!!document.querySelector('.chat-field > textarea:enabled')`));
+await until('a service worker', () => evaluate('navigator.serviceWorker.controller !== null'));
+await until('Bob on the line', () => evaluate(`!!document.querySelector('button.avatar[aria-label="Bob"]')`));
+await sleep(3000);
+await calibrate(); await sleep(1500);
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK_NOT_USED'); // nothing: the tap opened no keyboard
+screen('room');
+note('UA', await evaluate('navigator.userAgent'), await evaluate('Notification.permission'));
+
+await film('1-ask', async () => {
+  await tap('button.avatar[aria-label="Bob"]', null, 'Bob');
+  await until('the question', () => evaluate(`!!document.querySelector('dialog.notes[open]')`));
+  mark('question'); await sleep(2600); screen('question');
+  await tap('dialog.notes[open] button', 'Enable notifications');
+  await sleep(1200);
+  const allow = await until('Allow', () => onScreen(/^(Allow|ALLOW)\|/), 20_000);
+  screen('allow');
+  if (allow) tapAt(allow.x, allow.y, 'Allow');
+  await until('subscribed', () => evaluate(`!!localStorage.getItem('dave.pushSub')`), 45_000);
+  mark('subscribed'); await sleep(2500);
+});
+note('permission', await evaluate('Notification.permission').catch(String), 'subscribed to', await evaluate(`new URL(JSON.parse(localStorage.getItem('dave.pushSub')).endpoint).host`).catch(String));
+detach();
+await bob.locator('button.avatar[aria-label="Alice"]:visible').first().click();
+await bob.locator('.private-head').waitFor(); await sleep(1500);
+
+await film('2-close', async () => {
+  mark('recents'); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(2200);
+  mark('swipe', { x: W / 2, y: 800, to: 100 }); adb('shell', 'input', 'swipe', '360', '850', '360', '80', '220'); await sleep(2200);
+  mark('home'); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500);
+  mark('lock'); sleepPhone(); await sleep(1500);
+});
+note('pages after closing', await targets().then((l) => l.map((t) => `${t.type} ${t.url}`), String), 'Chrome runs:', adb('shell', 'pidof', 'com.android.chrome'));
+await sleep(3000);
+
+await film('3-push', async () => {
+  wakePhone(); mark('woken'); await sleep(2500);
+  await say('are you there?'); await told('are you there?'); await sleep(3000); screen('one');
+  await say('pizza at 8 🍕'); await told('pizza at 8'); await sleep(4500); screen('two');
+});
+
+await film('4-open', async () => {
+  await sleep(1000);
+  const n = await until('the notification', () => onScreen(/pizza at 8|^Bob\|/), 15_000);
+  const at = n || { x: W / 2, y: 800 };
+  tapAt(at.x, at.y, 'the notification'); await sleep(250); tapAt(at.x, at.y, 'again');
+  await sleep(1000); cdp = await attach(40);
+  if (cdp) await until('the conversation', () => evaluate(`!!document.querySelector('.private-head') && [...document.querySelectorAll('.chat.private .msg-text')].some((e) => e.textContent.includes('pizza'))`), 40_000);
+  mark('conversation'); await sleep(4000); screen('opened');
+});
+note('notifications once read', notes());
+if (!cdp) cdp = await attach();
+await calibrate().catch((e) => note(String(e))); await sleep(800);
+
+await film('5-settings', async () => {
+  await tap('button.gear', null, 'gear'); await sleep(1300);
+  await tap('#side-menu button', 'Notifications'); await sleep(2200); screen('settings');
+  await tap('dialog.notes[open] label', 'Sender only'); await sleep(1500);
+  await tap('dialog.notes[open] label', 'Hide sender and message'); await sleep(1800);
+  await tap('dialog.notes[open] label', 'Sender only'); await sleep(800);
+  await tap('dialog.notes[open] button', 'Close'); await sleep(1200);
+});
+
+/** Locked with dave behind it, Bob writes, and the notification says what `kind` lets it. */
+const variant = (name, text, expected) => film(name, async () => {
+  sleepPhone(); await sleep(2500); wakePhone(); await sleep(2000);
+  await say(text); await told(expected); await sleep(3500); screen(name);
+});
+await variant('6-sender', 'bring the good dice', 'New message');
+adb('shell', 'wm', 'dismiss-keyguard'); await sleep(2500);
+cdp = await attach(10) ?? cdp;
+await sleep(2000);
+await tap('button.gear', null, 'gear').then(() => sleep(1200)).then(() => tap('#side-menu button', 'Notifications')).then(() => sleep(1200)).then(() => tap('dialog.notes[open] label', 'Hide sender and message')).then(() => sleep(900)).then(() => tap('dialog.notes[open] button', 'Close')).catch((e) => note(String(e)));
+await sleep(1500);
+await variant('7-private', 'and the snacks', 'New direct message');
+adb('shell', 'wm', 'dismiss-keyguard'); await sleep(3000);
+
+await film('8-mute', async () => {
+  await tap('.private-head .mute-notes', null, 'mute'); await sleep(2500); screen('muted');
+});
+await sleep(500);
+await cast.send('Page.stopScreencast').catch(() => {});
+detach(); await browser.close();
+note('done'); process.exit(0);

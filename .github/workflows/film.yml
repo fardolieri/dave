@@ -1,0 +1,42 @@
+name: film-pr-343
+# The footage of PR #343's film: Chrome for Android in an emulator against the PR's preview, taking real pushes through
+# Google's push service, while Bob writes from a Chrome on the runner. Writes no status and gates nothing. The branch
+# holds no app, so the app's own workflows do not run on it.
+on:
+  push:
+    branches: ['media/pr-343']
+    paths: ['film/**', '.github/workflows/film.yml']
+permissions:
+  contents: read
+concurrency:
+  group: film-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+        working-directory: film
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash film/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: footage
+          path: out/
