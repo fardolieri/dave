@@ -44,7 +44,7 @@ async function until(what, check, ms = 40_000) {
 }
 
 // ---- fingers.
-const tapAt = (x, y, what) => { mark(`tap ${what}`, { x: Math.round(x), y: Math.round(y) }); adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y))); };
+const tapAt = (x, y, what) => { mark(`tap ${what}`, { x: Math.round(x), y: Math.round(y) }); const at = [String(Math.round(x)), String(Math.round(y))]; adb('shell', 'input', 'swipe', ...at, ...at, '90'); };
 let top = null; // where the page starts on the screen, under Chrome's bar
 async function calibrate() {
   await evaluate(`addEventListener('pointerdown', (e) => { window.__at = [e.clientX, e.clientY, innerWidth, innerHeight]; }, true)`);
@@ -74,6 +74,17 @@ function onScreen(re) {
   return null;
 }
 
+/** Unlocked, dave in view, Bob's conversation open, whatever came before. */
+async function atConversation() {
+  adb('shell', 'wm', 'dismiss-keyguard'); await sleep(4000); detach();
+  cdp = await attach(3);
+  const seen = cdp && await evaluate('document.visibilityState').catch(() => null) === 'visible';
+  if (!seen) { note('dave opened anew'); detach(); adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ORIGIN, 'com.android.chrome'); await sleep(10_000); cdp = await attach(30); }
+  await until('dave connected', () => evaluate(`!!document.querySelector('.chat-field > textarea:enabled')`));
+  if (!(await evaluate(`!!document.querySelector('.private-head')`))) { await evaluate(`document.querySelector('button.avatar[aria-label="Bob"]').click()`); }
+  await drawn(); await calibrate(); await drawn();
+}
+
 // ---- filming.
 async function film(name, act) {
   scene = name; marks[name] = { t0: Date.now(), events: [] };
@@ -90,6 +101,7 @@ async function film(name, act) {
   writeFileSync(`${OUT}/marks.json`, JSON.stringify(marks, null, 1));
 }
 const notes = () => [...adb('shell', 'dumpsys', 'notification', '--noredact').matchAll(/android\.(title|text)=String \(([\s\S]*?)\)\n/g)].map((m) => `${m[1]}: ${m[2]}`).slice(0, 8);
+const chromeInRecents = () => /Recent #\d+: Task\{[^\n]*com\.android\.chrome/.test(adb('shell', 'dumpsys', 'activity', 'recents'));
 const power = () => adb('shell', 'input', 'keyevent', 'KEYCODE_POWER');
 const locked = () => /isKeyguardShowing=true|mKeyguardShowing=true|showing=true/.test(adb('shell', 'dumpsys', 'window', 'policy') + adb('shell', 'dumpsys', 'window'));
 /** The lock screen, lit: the power button, a moment, and the screen on again. */
@@ -160,15 +172,15 @@ await bob.locator('button.avatar[aria-label="Alice"]:visible').first().click();
 await bob.locator('.private-head').waitFor(); await sleep(1500);
 
 await film('2-close', async () => {
-  mark('recents'); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(4500);
-  // A finger that takes the card with it and lets go near the top.
-  const flick = `input motionevent DOWN 360 900; for y in 860 780 680 560 430 300 180 90; do input motionevent MOVE 360 $y; done; input motionevent UP 360 60`;
-  for (let i = 0; i < 3; i++) {
-    mark('swipe', { x: W / 2, y: 900, to: 60 }); adb('shell', flick); mark('swiped'); await sleep(2500); screen(`swiped-${i}`);
-    if (!(await targets().catch(() => [])).some((t) => t.type === 'page' && t.url.startsWith(ORIGIN))) break;
-    adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(3500);
+  mark('recents'); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(7000);
+  // A flick that takes the card with it and is still moving as the finger lets go.
+  for (const ms of ['500', '300', '800']) {
+    mark('swipe', { x: W / 2, y: 950, to: 60, ms: +ms }); adb('shell', 'input', 'swipe', '360', '950', '360', '60', ms); mark('swiped'); await sleep(5000); screen(`swiped-${ms}`);
+    if (!chromeInRecents()) break;
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(3000); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(7000);
   }
-  mark('home'); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500);
+  note('Chrome among the recent apps', chromeInRecents());
+  mark('home'); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(4000);
   mark('lock'); power(); await sleep(1500);
 });
 note('pages after closing', await targets().then((l) => l.map((t) => `${t.type} ${t.url}`), String), 'Chrome runs:', adb('shell', 'pidof', 'com.android.chrome'));
@@ -177,22 +189,27 @@ await sleep(3000);
 adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); await sleep(3000); note('lock screen shown', locked()); screen('lock-screen');
 await film('3-push', async () => {
   await sleep(800);
-  await say('are you there?'); await told('are you there?'); await sleep(3000); screen('one');
-  await say('pizza at 8 🍕'); await told('pizza at 8'); await sleep(4500); screen('two');
+  await say('are you there?'); await told('are you there?'); await sleep(5000); screen('one');
+  await say('pizza at 8 🍕'); await told('pizza at 8'); await sleep(6500); screen('two');
 });
 
 await film('4-open', async () => {
   await sleep(1000);
   const n = await until('the notification', () => onScreen(/pizza at 8|are you there|^Bob\|/), 15_000);
   const at = n || { x: W / 2, y: 800 };
-  tapAt(at.x, at.y, 'the notification'); await sleep(250); tapAt(at.x, at.y, 'again');
-  await sleep(1000); cdp = await attach(40);
+  for (let i = 0; i < 4 && locked(); i++) { tapAt(at.x, at.y, `the notification ${i}`); await sleep(3500); screen(`tapped-${i}`); }
+  if (locked()) {
+    // By way of the unlocked phone's own list.
+    note('the lock screen let no tap through'); adb('shell', 'wm', 'dismiss-keyguard'); await sleep(4000); mark('shade'); adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await sleep(5000);
+    const m = await until('the notification in the list', () => onScreen(/pizza at 8|are you there|^Bob\|/), 15_000); screen('shade');
+    if (m) { tapAt(m.x, m.y, 'the notification in the list'); await sleep(3000); }
+  }
+  cdp = await attach(40);
   if (cdp) await until('the conversation', () => evaluate(`!!document.querySelector('.private-head') && [...document.querySelectorAll('.chat.private .msg-text')].some((e) => e.textContent.includes('pizza'))`), 40_000);
   mark('conversation'); if (cdp) await drawn(); await sleep(4000); screen('opened');
 });
 note('notifications once read', notes());
-if (!cdp) cdp = await attach();
-await calibrate().catch((e) => note(String(e))); await sleep(800);
+await atConversation();
 
 await film('5-settings', async () => {
   await tap('button.gear', null, 'gear'); await drawn(); await sleep(800);
@@ -207,14 +224,11 @@ const variant = async (name, text, expected) => { await lockScreen(); await film
   await say(text); await told(expected); await sleep(5000); screen(name);
 }); };
 await variant('6-sender', 'bring the good dice', 'New message');
-adb('shell', 'wm', 'dismiss-keyguard'); await sleep(2500);
-cdp = await attach(10) ?? cdp;
-await sleep(2000);
+await atConversation(); note('after reading', notes());
 await tap('button.gear', null, 'gear').then(drawn).then(() => tap('#side-menu button', 'Notifications')).then(drawn).then(() => tap('dialog.notes[open] label', 'Hide sender and message')).then(() => sleep(900)).then(() => tap('dialog.notes[open] button', 'Close')).catch((e) => note(String(e)));
 await sleep(1500);
 await variant('7-private', 'and the snacks', 'New direct message');
-adb('shell', 'wm', 'dismiss-keyguard'); await sleep(3000);
-cdp = await attach(10) ?? cdp; await drawn();
+await atConversation();
 
 await film('8-mute', async () => {
   await tap('.private-head .mute-notes', null, 'mute'); await drawn(); await sleep(2500); screen('muted');

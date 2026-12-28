@@ -25,6 +25,12 @@ main() {
   adb shell settings put secure lock_screen_show_notifications 1
   adb shell settings put secure lock_screen_allow_private_notifications 1
   adb shell locksettings get-disabled
+  # The lock screen passes over touches it takes for a pocket's, a machine's among them: not on a phone under test.
+  adb shell setprop persist.sys.test_harness 1
+  adb shell pkill -f com.android.systemui
+  sleep 12
+  # Android's own movements three times slower, played back as fast as they are: more pictures of each.
+  for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 3; done
   sleep 5
   (cd film && timeout 1200 node shoot.mjs)
   echo "shoot.mjs ended with $?"
