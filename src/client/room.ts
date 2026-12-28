@@ -5,6 +5,9 @@ import { openChange, openFile, openPiece, openProfile, openReaction, openText, s
 import { chipsOf, isLineRef, isReactionEmoji, mergeReaction, reactionKey, toggled, type Chip, type Reaction, type StoredReaction } from '../core/reaction';
 import { changedLine, type StoredChange } from '../core/change';
 import { createChanges } from './changes';
+import type { createRoomPush, RoomPush } from './roompush';
+import { keptInInbox, parsePushInbox, parsePushPlace, takenFromInbox } from '../core/push';
+import { idbGet, idbUpdate } from './storage';
 import { MAX_FILE_BYTES, MAX_FILE_NAME, PIECED_FROM, PIECE_BYTES, PULLS_AT_ONCE, formatSize, inlineKind, pullsByItself, type FileMeta } from '../core/attachment';
 import type { VideoCard } from '../core/youtube';
 import { createLinks, PullFailed, type PullError } from './links';
@@ -32,7 +35,7 @@ import { pieceTagOf } from '../core/rooms';
 import { FROM_JOIN, KEPT_PIECE_BYTES, SYNC_COOLDOWN_MS, keptKind, keptPiecesOf, pieceId, syncSince, withinKeep } from '../core/kept';
 import { CHALLENGE_TIMEOUT_MS, PIECE_RATE_PER_SECOND } from '../core/room';
 import { dayEnds } from '../core/relayusage';
-import { appendHistory, changeHistory, clearHistory, doneForgetting, fileInHistory, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
+import { appendHistory, saved, changeHistory, clearHistory, doneForgetting, fileInHistory, FORGET_NOW, forgettingOf, historyFromAt, keepForgetting, historySyncedTo, keepHistoryFrom, keepHistorySynced, keepReactions, keepUnsent, lineKey, loadHistory, loadReactions, loadUnsent, type StoredText } from './history';
 
 export type ServerStatus =
   | { kind: 'connecting' }
@@ -120,6 +123,14 @@ const PINGS_UNANSWERED = 4009;
 const PROBE_UNANSWERED = 4010;
 /** Why this client gave a socket up itself, for `server_socket_closed`. */
 const GIVEN_UP: Record<number, string> = { [HANDSHAKE_GIVEN_UP]: 'handshake_timeout', [PINGS_UNANSWERED]: 'pong_overdue', [PROBE_UNANSWERED]: 'probe_unanswered' };
+/**
+ * Rooms on a hidden phone whose socket is gone, with nothing to send and no call: each one's way to try again, taken as the
+ * page is shown. A phone in a pocket lets its sockets go every few minutes, and each try again is a request to a Room, and
+ * battery, for a page nobody looks at; a private message comes by push there (ADR 0017). A socket still up is left alone.
+ */
+const parkedRooms = new Set<() => void>();
+/** A touch screen, by the one rule for every phone (client/attention.ts): a desktop's hidden tab goes on as always. */
+const onTouch = (): boolean => matchMedia('(pointer: coarse)').matches;
 /** The sockets this tab holds, one per room it shows. */
 const sockets = new Set<WebSocket>();
 /**
@@ -178,7 +189,7 @@ const backingOff = new Set<() => void>();
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   letGo();
-  for (const now of [...backingOff]) now();
+  for (const now of [...parkedRooms, ...backingOff]) now();
 });
 /**
  * One socket's life, for `server_socket_closed`: when it was asked for, by `performance.now()`, whether it opened, when the
@@ -186,6 +197,14 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
  */
 type Life = { askedAt: number; opened: boolean; welcomedAt: number | null; frameAt: number | null };
 
+/**
+ * How long after a sync's answer that says nothing of passes (ADR 0017) it is asked again, twice as long each time, and how
+ * often on a socket: over the minutes a deploy takes to reach the Store, and never on and on, each ask being requests to it.
+ */
+const PASSES_ASKS = 3;
+const passesAgainMs = (): number => (exposeHooks && (window as unknown as { __davePassesAgainMs?: number }).__davePassesAgainMs) || 60_000;
+/** What waits here for a socket, and brings a parked room back (`parkedRooms`). */
+const OUTBOUND: ReadonlySet<ClientMessage['t']> = new Set(['sealed', 'file', 'react', 'change', 'forget']);
 const RATE_RETRY_MS = 2_000;
 /** Between two pieces of a file going up to the server: under the Room's rate for them (core/room.ts). */
 const PIECE_GAP_MS = Math.ceil(1250 / PIECE_RATE_PER_SECOND);
@@ -236,8 +255,10 @@ export async function prepareFile(picked: File, youtube?: VideoCard, gif?: true)
  * `allNews`: everything the server's history brings counts as missed (unread), even into a browser that held nothing of
  * the room: a room of two (ADR 0011) is new to this browser only once, when its first texts are news indeed.
  * `shown`: whether the room is the one on screen, where what comes is read as it comes.
+ * `inCall`: whether I am in this room's call, or on my way in. `push`: a private conversation's notifications (ADR 0017),
+ * made with what they need of the room.
  */
-export function createRoom(opts: { identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; name: string; picture: string | null; hold?: () => boolean; allNews?: boolean; shown?: () => boolean; eager?: () => boolean }) {
+export function createRoom(opts: { identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; name: string; picture: string | null; hold?: () => boolean; allNews?: boolean; shown?: () => boolean; eager?: () => boolean; inCall?: () => boolean; push?: (room: Pick<Parameters<typeof createRoomPush>[1], 'send' | 'roomNow' | 'online' | 'takeInbox' | 'probe'>) => RoomPush }) {
   /**
    * The latest of everything this friend declares (core/declarations.ts): the auth of every socket carries her name,
    * picture and opt-in, the welcome is followed by what changed meanwhile, her join by what she declared in the call.
@@ -363,12 +384,12 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * (`unreadSince`); a count kept by the app before this has none.
    */
   let unreadSince = untrack(unread) > 0 ? keptUnread('unreadSince', opts.roomId) : 0;
-  const keepSince = (at: number) => { if (at !== unreadSince) { unreadSince = at; if (!unreadLeft) keepUnread('unreadSince', opts.roomId, at); } };
+  const keepSince = (at: number) => { if (at !== unreadSince) { unreadSince = at; if (!unreadLeft) keepUnread('unreadSince', opts.roomId, at); notes?.place(); } };
   const countUnread = (n: number, from: number) => {
     // On screen, what comes is read as it comes, as `markRead` would read it: no count, and one older than what was unread
     // holds the log open from there. Counted and read a flush later, the badge came and went unseen, and the log folded
     // with the new lines and the old `readFrom`.
-    if (opts.shown && untrack(opts.shown)) { setReadFrom((was) => (was === null ? from : Math.min(was, from))); return; }
+    if (opts.shown && untrack(opts.shown)) { setReadFrom((was) => (was === null ? from : Math.min(was, from))); notes?.place(); return; }
     keepSince(unreadSince ? Math.min(unreadSince, from) : from);
     setUnread((v) => v + n);
   };
@@ -541,6 +562,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       setUnread((n) => (still = Math.max(0, n - unreadGone)));
       if (!still) noneUnread();
     }
+    if (gone.some((l) => l.from.publicKey !== opts.identity.publicKey)) notes?.gone();
     const files = new Map(gone.flatMap((l) => (l.kind === 'file' ? [[l.file.hash, l.file] as const] : [])));
     for (const [hash, file] of files) {
       if (left.some((l) => l.kind === 'file' && l.file.hash === hash) || untrack(pendingFiles).some((f) => f.file.hash === hash)) continue;
@@ -587,7 +609,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     sealing = sealing.then(async () => {
       const sealed = await sealText({ key: opts.textKey, privateKey: opts.identity.keys.privateKey, roomId: opts.roomId, id: u.id, from: opts.identity.publicKey, text: u.text });
       if (!unconfirmed.some((x) => x.id === u.id)) return; // dropped while it was sealed (`dropUnsent`)
-      send({ t: 'sealed', sealed, id: u.id });
+      sendLine({ t: 'sealed', sealed, id: u.id });
     }).catch((e: unknown) => console.error('sealing a text failed', e));
   };
   /** My reactions not back from the Room yet, sealed, on the socket let in; those still sealing go once sealed. */
@@ -616,9 +638,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // Kept for the next socket, which sends it again; friends show an id they have shown already no more.
       if (!untrack(pendingFiles).some((f) => f.id === id)) return; // dropped while it was sealed (`dropUnsent`)
       setPendingFiles((p) => p.map((f) => (f.id === id ? { ...f, sealed } : f)));
-      send({ t: 'file', sealed, id });
+      sendLine({ t: 'file', sealed, id });
     }).catch((e: unknown) => console.error('sealing a file failed', e));
     posthog.capture('file_sent', { bytes: file.size, inline: inlineKind(file.type) ?? 'none', preview: !!file.preview, youtube: !!file.youtube, gif: !!file.gif });
+  };
+  /** A text or file of mine out; in a private conversation the server says when it keeps it, for the friend's push. */
+  const sendLine = (m: Extract<ClientMessage, { t: 'sealed' | 'file' }>): void => {
+    if (send(notes?.able() ? { ...m, ack: true } : m)) notes?.sent(m.id);
   };
   /** Friends' texts are opened in the order the Room sent them, so they show in that order too. */
   let opening: Promise<void> = Promise.resolve();
@@ -628,7 +654,11 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * Before the welcome the server takes any frame but the auth for a stranger's, and its error for a wrong invite link.
    */
   const send = (m: ClientMessage): boolean => {
-    if (ws?.readyState !== WebSocket.OPEN || welcomed !== ws) return false;
+    if (ws?.readyState !== WebSocket.OPEN || welcomed !== ws) {
+      // Something to send after all, on a hidden phone's room that had nothing: it goes with the next welcome.
+      if (OUTBOUND.has(m.t) && parkedRooms.has(unparkRoom)) unparkRoom();
+      return false;
+    }
     ws.send(JSON.stringify(m));
     return true;
   };
@@ -666,11 +696,32 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * synced any further (`historySynced`) until an answer is shown in full.
    */
   async function receivedKept(frame: Extract<ServerMessage, { t: 'history' }>, asked: Asked, socket: WebSocket): Promise<void> {
+    await takeKept(frame.entries, asked, () => !stopped && welcomed === socket);
+    // All of it in: this room has everything up to when the Room asked, and what comes live on this socket from now on.
+    if (frame.last && frame.upTo !== undefined && !asked.dropped) {
+      if (frame.more) {
+        // Stopped short of all there is (core/kept.ts, SYNC_MAX): everything before its last entry is here; the rest is
+        // asked for from there once the Room takes another sync, as news only if this answer's was.
+        const upTo = frame.upTo;
+        markSynced(upTo - 1);
+        paging = { socket, since: upTo - 1, came: asked.came };
+        setTimeout(() => askHistory(socket, { since: upTo - 1, came: asked.came }), SYNC_COOLDOWN_MS + 250);
+        return;
+      }
+      paging = null;
+      syncedOn = socket;
+      markSynced(frame.upTo);
+    }
+  }
+  /** This room has everything up to `at`: a sync asks from there, and so does the service worker, once it is on disk. */
+  const markSynced = (at: number): void => { keepHistorySynced(opts.roomId, at); notes?.place(); };
+  /** Opens what the server kept and shows it all at once (`receivedKept`); `asked.dropped` when it could not, or `still` says not to. */
+  async function takeKept(entries: ReadonlyArray<KeptEntry | KeptChange>, asked: Asked, still: () => boolean): Promise<void> {
     // An entry of another shape (one an earlier build kept, before ADR 0010 sealed the tag) is not this app's to show, nor
     // one of a kind it does not know.
     const known = (m: KeptEntry | KeptChange): boolean => typeof m.from?.publicKey === 'string'
       && (m.t === 'change' || (['sealed', 'file', 'react'].includes(m.t) && typeof m.from.profile === 'string'));
-    const opened = await Promise.all(frame.entries.filter(known).map(async (m) => {
+    const opened = await Promise.all(entries.filter(known).map(async (m) => {
       const where = { key: opts.textKey, roomId: opts.roomId, id: m.id, from: m.from.publicKey, sealed: m.sealed };
       if (m.t === 'change') return { m, o: await openChange(where), from: null };
       const o = m.t === 'file' ? await openFile(where) : m.t === 'react' ? await openReaction(where) : await openText(where);
@@ -682,23 +733,33 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     await reactionsLoaded;
     // A tag WebCrypto failed to open is not cached (openProfileOf): shown now, its fallback name would be kept for good.
     const failed = opened.some((x) => x.from && !profiles.has(profileKey(x.m.from)));
-    if (stopped || welcomed !== socket || asked.clears !== clears || failed) { asked.dropped = true; return; }
+    if (!still() || asked.clears !== clears || failed) { asked.dropped = true; return; }
     showKept(opened, asked);
-    // All of it in: this room has everything up to when the Room asked, and what comes live on this socket from now on.
-    if (frame.last && frame.upTo !== undefined && !asked.dropped) {
-      if (frame.more) {
-        // Stopped short of all there is (core/kept.ts, SYNC_MAX): everything before its last entry is here; the rest is
-        // asked for from there once the Room takes another sync, as news only if this answer's was.
-        const upTo = frame.upTo;
-        keepHistorySynced(opts.roomId, upTo - 1);
-        paging = { socket, since: upTo - 1, came: asked.came };
-        setTimeout(() => askHistory(socket, { since: upTo - 1, came: asked.came }), SYNC_COOLDOWN_MS + 250);
-        return;
-      }
-      paging = null;
-      syncedOn = socket;
-      keepHistorySynced(opts.roomId, frame.upTo);
-    }
+  }
+  /** What this browser had of the room as the page opened is shown, the worker's part too: with no line until then, it only looks empty. */
+  const [opened, setOpened] = createSignal(false);
+  /**
+   * What the service worker fetched for a notification (ADR 0017): taken as a sync's answer, and let go of once it is on
+   * disk here. In turn with what comes live, before a sync is asked, which then asks from where the worker left off.
+   * `early`: it was read as the room was made, which holds unless the conversation was cleared since.
+   */
+  function takeInbox(early?: Promise<unknown>): Promise<void> {
+    opening = opening.then(async () => {
+      await notesReady;
+      const box = parsePushInbox(await (early && !clears ? early : idbGet<unknown>(`pushInbox:${opts.roomId}`)));
+      if (!box || stopped) return;
+      const asked: Asked = { came: 'missed', clears };
+      const from = historyFromAt(opts.roomId) ?? 0;
+      const kept = keptInInbox(box, Date.now());
+      await takeKept(kept.entries.filter((e) => e.at > from), asked, () => !stopped);
+      setOpened(true); // before it is on disk, which takes longer
+      // On disk, what an earlier take showed and could not write too.
+      if (asked.dropped || !(await saved(opts.roomId)) || stopped || asked.clears !== clears) return;
+      // All there is since a point this browser had everything up to: it has everything up to the inbox's end, if it took all.
+      if (kept.upTo !== null && box.since <= (historySyncedTo(opts.roomId) ?? Infinity)) markSynced(kept.upTo);
+      await idbUpdate(`pushInbox:${opts.roomId}`, (now) => takenFromInbox(parsePushInbox(now), box) ?? undefined);
+    }).catch((e: unknown) => console.warn('what the service worker fetched could not be taken', e));
+    return opening;
   }
   function showKept(opened: Array<{ m: KeptEntry | KeptChange; o: Awaited<ReturnType<typeof openText>> | Awaited<ReturnType<typeof openFile>> | Awaited<ReturnType<typeof openReaction>> | Awaited<ReturnType<typeof openChange>>; from: Identity | null }>, asked: Asked): void {
     // Changes first: a line that came with its change shows as it is now, and one deleted never does.
@@ -719,6 +780,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if (i >= 0) { unconfirmed.splice(i, 1); confirmed = true; }
       if (own && m.t === 'file') setPendingFiles((p) => p.filter((f) => f.id !== m.id));
       if (own && m.t === 'react') reactionBack(m.id);
+      // The server has it, whose word that it does went with the socket before.
+      if (own && (m.t === 'sealed' || m.t === 'file')) notes?.saved(m.id, m.at);
       if (!o.ok) {
         const kind = m.t === 'file' ? 'file' : m.t === 'react' ? 'reaction' : m.t === 'change' ? 'change' : 'text';
         console.warn(`${kind} rejected: ${o.reason}`);
@@ -784,6 +847,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     push({ kind: 'text', id, from: text.from, text: text.text, at: text.at, ...(change ? { edited: change.kept } : {}) });
     void appendHistory(opts.roomId, text);
     if (!own) {
+      notes?.came(m.from.publicKey, m.id); // shown: only now is it here
       countUnread(1, m.at);
       for (const l of textListeners) l(text);
     }
@@ -850,6 +914,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     void appendHistory(opts.roomId, { from, text: file.name, at: m.at, id: m.id, file });
     arrived(file, m.from.publicKey);
     if (!own) {
+      notes?.came(m.from.publicKey, m.id); // shown: only now is it here
       countUnread(1, m.at);
       for (const l of textListeners) l({ from, text: file.name, at: m.at, id: m.id });
     }
@@ -866,6 +931,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   let clears = 0;
   /** Where the last answer on a socket stopped short, until one that does not (`askHistory`'s `on`). */
   let paging: { socket: WebSocket; since: number; came: Asked['came'] } | null = null;
+  /** How often this socket's sync was asked again for want of a word of passes (`passesAgainMs`). */
+  let passesAsked = 0;
   /** The socket whose sync was answered in full and shown: what comes live on it moves `historySynced` on. */
   let syncedOn: WebSocket | null = null;
   /**
@@ -874,12 +941,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * here starts at the earliest (`historyFrom`): what came before this browser joined, or was cleared, stays out.
    */
   function askHistory(socket: WebSocket, on?: { since: number; came: Asked['came'] }): void {
-    void historyLoaded.catch(() => {}).then(() => {
+    void historyLoaded.catch(() => {}).then(() => (notes ? takeInbox() : undefined)).then(() => {
       if (stopped || welcomed !== socket) return;
+      const passes = notes?.able() ? { passes: true as const } : {};
       // On from where an answer stopped short: exactly there, with no overlap, which a long absence could fill alone.
       if (on) {
         asks.set(socket, { came: on.came, clears });
-        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0), reactions: true, changes: true });
+        send({ t: 'sync', since: Math.max(on.since, historyFromAt(opts.roomId) ?? 0), reactions: true, changes: true, ...passes });
         return;
       }
       const from = historyFromAt(opts.roomId);
@@ -893,7 +961,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       // Marked before it is asked: should no answer come in full, a text that comes live (newestAt) must not move the next
       // ask past what the server kept before it. 1 for 0, which the mark cannot hold, and asks from 0 all the same.
       if (synced === null) keepHistorySynced(opts.roomId, Math.max(since, 1));
-      send({ t: 'sync', since, reactions: true, changes: true });
+      send({ t: 'sync', since, reactions: true, changes: true, ...passes });
     });
   }
   /** Asks the server to delete what I wrote here (`forgetMine`), should that wait to be done: up to a time, always. */
@@ -909,9 +977,33 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     session: () => inCall() ? callOn : null, now: roomNow, send: (sealed) => send({ t: 'event', sealed }),
   });
   /** A text or file came live: on a socket synced in full, this room has everything up to it. */
-  const liveKept = (socket: WebSocket, at: number): void => { if (syncedOn === socket && !stopped) keepHistorySynced(opts.roomId, at); };
+  const liveKept = (socket: WebSocket, at: number): void => { if (syncedOn === socket && !stopped) markSynced(at); };
   /** The time of the newest text or file shown, by the Room's clock; null for none. */
   const newestAt = (): number | null => untrack(lines).reduce<number | null>((n, l) => (l.kind !== 'system' && (n === null || l.at > n) ? l.at : n), null);
+
+  // With the history, before anything of this page's is written: a read waits for the writes asked for before it, and what
+  // the worker fetched is what I opened dave for.
+  const [placeRead, inboxRead] = opts.push ? [idbGet<unknown>(`pushPlace:${opts.roomId}`), idbGet<unknown>(`pushInbox:${opts.roomId}`)] : [];
+  inboxRead?.catch(() => {}); // said by the one who takes it
+  const notes = opts.push?.({
+    send: (m) => send(m), roomNow: () => roomNow() ?? Date.now(), online: () => untrack(people).some((p) => p.publicKey !== opts.identity.publicKey),
+    takeInbox: () => { void takeInbox(); }, probe: () => probeHere(),
+  });
+  /** What the last page left of this conversation's reading is taken up; before that nothing the worker fetched is. */
+  const notesReady: Promise<void> = !notes ? Promise.resolve() : Promise.all([historyLoaded, placeRead, notes.ready]).then(([, kept]) => {
+    if (stopped) return;
+    const place = parsePushPlace(kept);
+    // One this app left as the room stands. Another that has been here since, as after a rollback, moved the room's mark and
+    // not this: what was read then is not known here, and not unread again.
+    const read = notes.on() && place?.synced === (historySyncedTo(opts.roomId) ?? 0) ? place.read : null;
+    // Lines that came to this conversation open on a hidden page, which the browser then threw away: nobody read them.
+    if (read !== null && !untrack(unread)) {
+      const missed = untrack(lines).filter((l) => l.kind !== 'system' && l.from.publicKey !== opts.identity.publicKey && l.at > read);
+      if (missed.length) countUnread(missed.length, missed[0]!.at);
+    }
+    notes.stands(() => ({ unreadSince, newest: newestAt() }), read);
+  }).catch((e: unknown) => console.warn('push place not read', e));
+  void (notes ? takeInbox(inboxRead) : historyLoaded.catch(() => {})).then(() => setOpened(true));
 
   // A file announced here, to anyone in the room who asks: in a room of two (ADR 0011), the friend alone.
   const links = createLinks({ identity: opts.identity, send: (m) => send(m), serves: async (hash) => {
@@ -1500,6 +1592,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           answered?.();
           answered = undefined;
           welcomes++;
+          notes?.welcome(m.passes === true);
+          passesAsked = 0;
           // The browser logs a socket it could not open as an error of its own (a reset or a 500 on the upgrade, tickets 55
           // and 60), and the app cannot quiet it. This line says the room got over it; the e2e suite excuses those errors
           // for this room only when it follows them (e2e/fixtures.ts). The id's start only: enough to tell a test's rooms
@@ -1523,7 +1617,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
           // answers them in that order too. One that waited a day is not sent: it would come out of the blue.
           dropTooOld();
           for (const u of unconfirmed) sendText(u);
-          for (const f of pendingFiles()) if (f.sealed) send({ t: 'file', sealed: f.sealed, id: f.id });
+          for (const f of pendingFiles()) if (f.sealed) sendLine({ t: 'file', sealed: f.sealed, id: f.id });
           // All of mine go now: a retry the last socket waited for is this one's to wait for, should it refuse some too.
           clearTimeout(reactRetry);
           reactRetry = undefined;
@@ -1563,12 +1657,24 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
         case 'change':
           opening = opening.then(() => receivedChange(m)).catch((e: unknown) => console.error('opening a change failed', e)).then(() => liveKept(socket, m.at));
           return;
+        case 'pass':
+          if (socket === welcomed) notes?.pass(m);
+          return;
+        case 'saved':
+          notes?.saved(m.id, m.at);
+          return;
+        case 'got':
+          notes?.got(m.id);
+          return;
         case 'changed':
           if (socket === welcomed) changes.answered(m);
           return;
         case 'history': {
           // What the server kept while this browser was away (ADR 0009), opened in turn with what comes live.
           const asked = asks.get(socket);
+          if (m.passes || m.unavailable) { if (socket === welcomed) notes?.passes(m.passes ?? null); }
+          // No word of passes: the Store is still of the version before them, minutes after a deploy (worker/room.ts).
+          else if (m.last && !m.more && notes?.able() && passesAsked < PASSES_ASKS) setTimeout(() => askHistory(socket), passesAgainMs() * 2 ** passesAsked++);
           if (asked) opening = opening.then(() => receivedKept(m, asked, socket)).catch((e: unknown) => { asked.dropped = true; console.error('opening what the server kept failed', e); });
           return;
         }
@@ -1745,7 +1851,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       downSince ??= now;
       const until = dayEnds(now);
       setStatus({ kind: 'unavailable', since: downSince, usedUp: until });
-      reconnectTimer = setTimeout(open, Math.min(until - now, USED_UP_RETRY_MS) + Math.random() * USED_UP_SPREAD_MS);
+      reconnectTimer = setTimeout(() => { if (!parkRoom()) open(); }, Math.min(until - now, USED_UP_RETRY_MS) + Math.random() * USED_UP_SPREAD_MS);
       return;
     }
     if (downSince === null) {
@@ -1773,6 +1879,26 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     if (!stopped) open();
   }
 
+  /** On a hidden phone, with no call and nothing of mine to go out: waits to be shown (`parkedRooms`). Whether it does. */
+  function parkRoom(): boolean {
+    if (document.visibilityState !== 'hidden' || !onTouch()) return false;
+    if ((opts.inCall && untrack(opts.inCall)) || unconfirmed.length || untrack(pendingFiles).length || uploads.size || myReactions.size || changes.waiting() || forgettingOf(opts.roomId) !== null) return false;
+    parkedRooms.add(unparkRoom);
+    return true;
+  }
+  /** Tries at once, as if the socket had only just gone: the time since is the page's, not an outage's. */
+  function unparkRoom(): void {
+    parkedRooms.delete(unparkRoom);
+    if (stopped) return;
+    attempt = Math.min(attempt, 1);
+    clearTimeout(unavailableTimer);
+    const since = Date.now();
+    downSince = since;
+    unavailableTimer = setTimeout(() => { if (downSince === since && !stopped) setStatus({ kind: 'unavailable', since }); }, UNAVAILABLE_AFTER_MS);
+    setStatus({ kind: 'reconnecting', since });
+    open();
+  }
+
   const eager = opts.eager ?? opts.shown;
   /**
    * Whether this room tries again at once on a hidden page: the one on screen, or the one whose call I am in (`eager`),
@@ -1785,8 +1911,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
    * no other room to try again by itself, this one does.
    */
   function again(): void {
-    if (stopped) return;
-    if (document.visibilityState !== 'hidden' || leads() || ![...leaders].some((l) => l !== leads && l())) return open();
+    if (stopped || parkRoom()) return;
+    // A room a hidden phone does not park has its own reason to come back, whichever room is on screen.
+    if (document.visibilityState !== 'hidden' || onTouch() || leads() || ![...leaders].some((l) => l !== leads && l())) return open();
     heldBack.add(open);
     watchSteady();
   }
@@ -1818,6 +1945,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     clearInterval(pingTimer);
     clearTimeout(probeTimer);
     probes.delete(probeHere);
+    parkedRooms.delete(unparkRoom);
+    notes?.stop();
     heldBack.delete(open);
     backingOff.delete(tryNow);
     leaders.delete(leads);
@@ -1853,6 +1982,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
 
   return {
     roomId: opts.roomId,
+    opened,
     status,
     you,
     people,
@@ -2028,6 +2158,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       clears++;
       // Its reactions too, here first: one that comes meanwhile is on a line gone, and goes with the window.
       const at = newestAt() ?? Date.now();
+      notes?.drop();
       reactionsHeld.clear();
       myReactions.clear();
       setReactionsChanged((n) => n + 1);
@@ -2035,6 +2166,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       await clearHistory(opts.roomId, at);
       setLines([]);
       noneUnread();
+      notes?.place();
     },
     /** My texts and files not sent yet go unsent: their conversation was deleted (client/privates.ts). */
     dropUnsent: (): void => {

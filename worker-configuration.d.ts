@@ -7,6 +7,7 @@ interface __BaseEnv_Env {
 	TURN_KEY_API_TOKEN: string;
 	RELAY_USAGE_API_TOKEN?: string;
 	CLOUDFLARE_ACCOUNT_ID?: string;
+	PUSH_KEYS?: string;
 	POSTHOG_KEY?: string;
 	POSTHOG_HOST?: string;
 	BUILD_TARGET: string;

@@ -3,7 +3,7 @@
 // Everything here is plain data plus WebCrypto, so it survives hibernation.
 // No Cloudflare, Node, or DOM imports; scripts/check-core-isolation.mjs enforces that.
 import { fromBase64Url, fingerprint, randomNonce, toBase64Url, verifyAnswer } from './identity';
-import { APP_OUT_OF_DATE, CLOSE_AUTH_FAILED, CLOSE_OUT_OF_DATE, OUT_OF_DATE, parseClientMessage, wireIdentityOf, type ClientMessage, type IceServer, type KeptChange, type KeptEntry, type RefType, type ServerMessage, type TextId, type WirePerson as Person } from './protocol';
+import { APP_OUT_OF_DATE, CLOSE_AUTH_FAILED, CLOSE_OUT_OF_DATE, OUT_OF_DATE, parseClientMessage, wireIdentityOf, type ClientMessage, type IceServer, type KeptChange, type KeptEntry, type KeptPass, type RefType, type ServerMessage, type TextId, type WirePerson as Person } from './protocol';
 import { SIGNAL_BURST, SIGNAL_RATE_PER_SECOND, newBucket, takeToken, type Bucket } from './ratelimit';
 import { LINK_ICE_TTL_SECONDS, nextJoinSeq } from './mesh';
 import { SYNC_COOLDOWN_MS, historyFrames, pieceId } from './kept';
@@ -69,6 +69,10 @@ export type Outcome = {
   rejected?: { from: string; reason: string; ref?: RefType; length: number; telemetry: boolean };
   /** A text or file announcement went out to the room: the adapter hands it to the server's history (ADR 0009). */
   keep?: KeptEntry;
+  /** The writer asked to be told once the server keeps it (`saved`, ADR 0017). */
+  ack?: true;
+  /** A pass went out to the room (ADR 0017): the adapter has the server keep it in the place of its writer's last. */
+  keepPass?: KeptPass;
 };
 
 /**
@@ -90,9 +94,9 @@ export type RoomContext = {
   /**
    * The room's kept entries the server took after `since`, oldest first, as many as one answer brings (core/kept.ts,
    * SYNC_MAX), and whether there are more (ADR 0009); null when it could not say. Provided by the adapter; none where
-   * nothing is kept (core tests), which answers every sync with none.
+   * nothing is kept (core tests), which answers every sync with none. With `passes`, everyone's last pass too (ADR 0017).
    */
-  history?: (since: number) => Promise<{ entries: Array<KeptEntry | KeptChange>; more: boolean } | null>;
+  history?: (since: number, passes: boolean) => Promise<{ entries: Array<KeptEntry | KeptChange>; more: boolean; passes?: KeptPass[] } | null>;
   /** A piece of a kept file by its id, sealed (base64url), whoever sent it up; null when it is not kept, or the server cannot say. */
   piece?: (id: string) => Promise<string | null>;
   /**
@@ -208,7 +212,7 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
     // noticed dying (the client already reconnected) or another tab, which is told so.
     return {
       state: { stage: 'attached', person, bucket: newBucket(ctx.now), attachedAt: ctx.now, ...(msg.telemetry ? { telemetry: true as const } : {}) },
-      replies: [{ t: 'welcome', you: person, at: ctx.now }],
+      replies: [{ t: 'welcome', you: person, at: ctx.now, passes: true }],
       presenceChanged: true,
       supersede: msg.publicKey,
       ...(ctx.authKey === null ? { storeAuthKey: authKey } : {}),
@@ -269,8 +273,16 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
     case 'file':
     case 'react': {
       const m: KeptEntry = { t: msg.t, from: wireIdentityOf(state.person), sealed: msg.sealed, at: ctx.now, id: msg.id };
-      return { state: next, replies: [], broadcast: [m], keep: m };
+      return { state: next, replies: [], broadcast: [m], keep: m, ...(msg.t !== 'react' && msg.ack ? { ack: true as const } : {}) };
     }
+    case 'pass': {
+      const { publicKey, fingerprint } = state.person;
+      const m: KeptPass = { t: 'pass', from: { publicKey, fingerprint }, sealed: msg.sealed, at: ctx.now, id: msg.id };
+      return { state: next, replies: [], broadcast: [m], keepPass: m };
+    }
+    case 'got':
+      // Gone meanwhile: her app waits its few seconds and pushes, which mine then shows nothing of.
+      return { state: next, replies: [], relay: { to: msg.to, message: { t: 'got', from: state.person.publicKey, id: msg.id } } };
     case 'change': {
       // Friends online see it at once; the server's copy is changed after, and the writer's app told whether it was.
       const { id, on, sealed, text, tag } = msg;
@@ -311,17 +323,17 @@ export async function onMessage(state: SocketState, raw: unknown, ctx: RoomConte
     case 'sync': {
       // One per welcome is all a client asks; more often is a loop, or a friend reading the free plan's rows away.
       if (state.syncAt !== undefined && ctx.now - state.syncAt < SYNC_COOLDOWN_MS) return { state: next, replies: [error('asked too soon', 'sync')] };
-      const { since, reactions, changes } = msg;
+      const { since, reactions, changes, passes } = msg;
       const history = ctx.history;
       const now = ctx.now;
       return { state: { ...next, syncAt: now }, replies: [], after: async () => {
-        const got = history ? await history(since) : { entries: [], more: false };
+        const got = history ? await history(since, passes === true) : { entries: [], more: false };
         // Stopped short: up to its last entry, and the browser asks on from there. Its last entry, kept for this app or not.
         const last = got?.more ? got.entries.at(-1) : undefined;
         // An app from before reactions (ADR 0015) would open one as a text, fail, and report a server that tampers: it gets
         // none. Nor does one from before edits and deletes (ADR 0016) get those.
         const entries = got?.entries.filter((e) => (e.t === 'react' ? reactions : e.t === 'change' ? changes : true));
-        return { replies: entries === undefined ? historyFrames(null, now) : historyFrames(entries, last ? last.at : now, !!last), minted: null };
+        return { replies: entries === undefined ? historyFrames(null, now) : historyFrames(entries, last ? last.at : now, !!last, passes ? got?.passes : undefined), minted: null };
       } };
     }
     case 'text':

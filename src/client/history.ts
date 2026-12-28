@@ -1,5 +1,6 @@
-import { idbDelete, idbGet, idbRead, idbSet, idbSome, local, type ParsedIdbKey } from './storage';
-import { mergeByAt, type PrivateThread, type StoredText } from '../core/chatlog';
+import { idbDelete, idbGet, idbRead, idbRenew, idbSet, idbSome, local, type ParsedIdbKey } from './storage';
+import { lineKey, mergeByAt, textKey, type PrivateThread, type StoredText } from '../core/chatlog';
+import { parsePushPlace } from '../core/push';
 import { held, localBudget, textsMay } from './budget';
 import { IDB } from '../core/storedstate';
 import { CHANGES_FROM, FROM_JOIN, withinKeep } from '../core/kept';
@@ -18,14 +19,7 @@ export const FORGET_NOW = Number.MAX_SAFE_INTEGER;
  * allows (client/budget.ts), the oldest of any room going first.
  */
 export type { StoredText };
-/** De-duplication key: sender plus server timestamp, for texts kept before they had an id. The wire format stays untouched. */
-export const textKey = (m: { from: Identity; at: number }): string => `${m.from.publicKey}:${m.at}`;
-/**
- * A line's key: its writer and id, else (a text from before ids, 2026-10-14) its writer and time. Never the time alone: a
- * text sent with a file comes back with the file's time to the millisecond, as Cloudflare's clock stands still between
- * I/O, and two lines of one key were one (report of 2026-11-14: a YouTube link gone from under its card).
- */
-export const lineKey = (m: { from: Identity; at: number; id?: string }): string => (m.id !== undefined ? `${m.from.publicKey}:${m.id}` : textKey(m));
+export { lineKey, textKey };
 const keyFor = (roomId: string): `history:${string}` => `history:${roomId}`;
 /** Before rooms, this browser kept one history under a single key. */
 const LEGACY_KEY = 'history';
@@ -78,6 +72,41 @@ export function loadHistory(roomId: string): Promise<StoredText[]> {
 
 let chain: Promise<void> = Promise.resolve();
 /**
+ * What this page shows and could not write: lines, by their history's key, and a room's whole list of changes or reactions,
+ * by its own. They go with the next write of the same, or as somebody has to know that all is on disk (`saved`).
+ */
+const unsaved = new Map<HistoryKey, StoredText[]>();
+/** Lines of one room that wait to be written, at most: past it the disk takes nothing, and they are let go (`letGo`). */
+export const UNSAVED_MAX = 200;
+/** Rooms with lines let go of, until this page is reloaded or the history cleared: how far they are synced stays before those. */
+const lost = new Set<HistoryKey>();
+/** Lets a room's waiting lines go. The next page asks the server for them again: the room is synced up to before the oldest. */
+function letGo(key: HistoryKey, lines: readonly StoredText[]): void {
+  unsaved.delete(key);
+  lost.add(key);
+  const roomId = key.slice('history:'.length);
+  const before = Math.max(1, lines.reduce((least, l) => Math.min(least, l.at), Infinity) - 1);
+  for (const mark of ['historySynced', 'changesSynced'] as const) {
+    const all = local.read(mark);
+    if ((all[roomId] ?? 0) > before) local.set(mark, JSON.stringify({ ...all, [roomId]: before }));
+  }
+}
+const unkept = new Map<`changes:${string}` | `reactions:${string}`, readonly unknown[]>();
+const allSaved = (roomId: string): boolean => !unsaved.has(keyFor(roomId)) && !lost.has(keyFor(roomId)) && !unkept.has(changesKeyFor(roomId)) && !unkept.has(reactionsKeyFor(roomId));
+/** Whether all this page has of a room is on disk, once the writes queued before are done and those that failed were tried again. */
+export async function saved(roomId: string): Promise<boolean> {
+  await chain;
+  if (unsaved.has(keyFor(roomId))) void appendTo(keyFor(roomId), []);
+  for (const key of [changesKeyFor(roomId), reactionsKeyFor(roomId)] as const) { const list = unkept.get(key); if (list) void keepList(key, list, true); }
+  await chain;
+  return allSaved(roomId);
+}
+/** Writes a room's list of changes or reactions, all of it. `again`: one that failed, unless a newer one was written or failed since. */
+function keepList(key: `changes:${string}` | `reactions:${string}`, list: readonly unknown[], again = false): Promise<void> {
+  chain = chain.then(async () => { if (again && unkept.get(key) !== list) return; await idbSet(key, list); unkept.delete(key); }).catch((e) => { unkept.set(key, list); console.warn(`${key.split(':')[0]} write failed`, e); });
+  return chain;
+}
+/**
  * Appends one line, de-duplicated by key, and by writer and id: a text sent again (another tab of mine took it over, say)
  * comes back with another time. Trims to the cap. Writes are serialised.
  */
@@ -86,8 +115,10 @@ export function appendHistory(roomId: string, ...m: StoredText[]): Promise<void>
 }
 
 /** Several in one read and one write: a sync's batch (ADR 0009). */
-function appendTo(key: HistoryKey, items: StoredText[]): Promise<void> {
+function appendTo(key: HistoryKey, more: StoredText[]): Promise<void> {
   chain = chain.then(async () => {
+    const items = [...(unsaved.get(key) ?? []), ...more];
+    unsaved.set(key, items); // until it is written
     const list = await read(key);
     // By writer and id; by writer and time only a room's texts from before ids (`lineKey`), which no server sends again.
     const keys = (m: StoredText) => (m.id !== undefined ? [`id ${m.from.publicKey}:${m.id}`] : [`at ${textKey(m)}`]);
@@ -99,11 +130,15 @@ function appendTo(key: HistoryKey, items: StoredText[]): Promise<void> {
       for (const x of k) held.add(x);
       return true;
     });
-    if (!fresh.length) return;
     // By the Room's clock, those the server's history brought too.
-    await write(key, mergeByAt(list, fresh));
-    await makeRoom();
-  }).catch((e) => console.warn('history write failed', e));
+    if (fresh.length) await write(key, mergeByAt(list, fresh));
+    unsaved.delete(key);
+    if (fresh.length) await makeRoom();
+  }).catch((e) => {
+    console.warn('history write failed', e);
+    const waiting = unsaved.get(key);
+    if (waiting && waiting.length > UNSAVED_MAX) letGo(key, waiting);
+  });
   return chain;
 }
 
@@ -118,8 +153,7 @@ export async function loadReactions(roomId: string): Promise<StoredReaction[]> {
 }
 /** Keeps a room's reactions, all of them, after the history's writes queued before. */
 export function keepReactions(roomId: string, list: readonly StoredReaction[]): Promise<void> {
-  chain = chain.then(() => idbSet(reactionsKeyFor(roomId), list)).catch((e) => console.warn('reactions write failed', e));
-  return chain;
+  return keepList(reactionsKeyFor(roomId), list);
 }
 
 const changesKeyFor = (roomId: string): `changes:${string}` => `changes:${roomId}`;
@@ -134,12 +168,13 @@ export async function loadChanges(roomId: string): Promise<StoredChange[]> {
 }
 /** Keeps a room's changes, all of them, after the history's writes queued before. */
 export function keepChanges(roomId: string, list: readonly StoredChange[]): Promise<void> {
-  chain = chain.then(() => idbSet(changesKeyFor(roomId), list)).catch((e) => console.warn('changes write failed', e));
-  return chain;
+  return keepList(changesKeyFor(roomId), list);
 }
 /** The lines kept of a room as their changes leave them: edited, or gone. */
 export function changeHistory(roomId: string, changes: ReadonlyMap<string, StoredChange>): Promise<void> {
   chain = chain.then(async () => {
+    const waiting = unsaved.get(keyFor(roomId));
+    if (waiting) unsaved.set(keyFor(roomId), [...changedLines(waiting, lineKey, changes)]);
     const list = await read(keyFor(roomId));
     const next = changedLines(list, lineKey, changes);
     if (next !== list) await write(keyFor(roomId), [...next]);
@@ -191,7 +226,7 @@ export function touchPrivateThread(friend: Identity, at: number): Promise<void> 
  */
 export function clearHistory(roomId: string, at = Date.now()): Promise<void> {
   keepHistoryFrom(roomId, at);
-  chain = chain.then(async () => { await write(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); }).catch((e) => console.warn('history clear failed', e));
+  chain = chain.then(async () => { unsaved.delete(keyFor(roomId)); lost.delete(keyFor(roomId)); unkept.delete(reactionsKeyFor(roomId)); await write(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); await idbDelete(`pushInbox:${roomId}`); }).catch((e) => console.warn('history clear failed', e));
   return chain;
 }
 
@@ -208,6 +243,7 @@ export const historySyncedTo = (roomId: string): number | null => {
   return Math.min(synced, local.read('changesSynced')[roomId] ?? CHANGES_FROM);
 };
 export function keepHistorySynced(roomId: string, at: number): void {
+  if (lost.has(keyFor(roomId))) return;
   for (const key of ['historySynced', 'changesSynced'] as const) {
     const all = local.read(key);
     if ((all[roomId] ?? 0) < at) local.set(key, JSON.stringify({ ...all, [roomId]: at }));
@@ -225,6 +261,22 @@ export function keepHistoryFrom(roomId: string, at: number): void {
 }
 /** A room new to this browser: its history starts where the Room's clock is at its first welcome (core/kept.ts, FROM_JOIN). */
 export const startHistoryAtJoin = (roomId: string): void => keepHistoryFrom(roomId, FROM_JOIN);
+
+/**
+ * Tells the service worker where the app stands in a private conversation (ADR 0017), after the writes queued before: it
+ * must not find a text missing that this says is here. So it says how far the app is now, not once it is written, when a
+ * later text may be on its way to the disk; and no further than before while something of the room could not be written.
+ * `read`: up to when the friend's lines are read.
+ */
+export function keepPushPlace(roomId: string, read: number): Promise<void> {
+  const [synced, from] = [historySyncedTo(roomId) ?? 0, historyFromAt(roomId) ?? 0];
+  chain = chain.then(() => idbRenew(`pushPlace:${roomId}`, (raw) => {
+    const was = parsePushPlace(raw);
+    const place = { synced: allSaved(roomId) ? synced : Math.min(synced, was?.synced ?? 0), from, read };
+    return was?.synced === place.synced && was.from === from && was.read === read ? raw : place;
+  })).catch((e) => console.warn('push place write failed', e));
+  return chain;
+}
 
 /**
  * Rooms where what I wrote is to be deleted from the server's history (ADR 0009) and the server has not said all of it
@@ -256,7 +308,7 @@ export function forgetHistory(roomId: string): Promise<void> {
     if (Object.keys(all).length) local.set(key, JSON.stringify(all));
     else local.remove(key);
   }
-  chain = chain.then(async () => { await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); await idbDelete(changesKeyFor(roomId)); }).catch((e) => console.warn('history delete failed', e));
+  chain = chain.then(async () => { unsaved.delete(keyFor(roomId)); lost.delete(keyFor(roomId)); unkept.delete(reactionsKeyFor(roomId)); unkept.delete(changesKeyFor(roomId)); await idbDelete(keyFor(roomId)); note(keyFor(roomId), []); await idbDelete(reactionsKeyFor(roomId)); await idbDelete(changesKeyFor(roomId)); await idbDelete(`pushInbox:${roomId}`); await idbDelete(`pushPlace:${roomId}`); }).catch((e) => console.warn('history delete failed', e));
   return chain;
 }
 

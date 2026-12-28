@@ -38,6 +38,9 @@ import { sameItems } from './same';
 import { ChatLog } from './ChatLog';
 import { settled, thumbnailUrl, Composer, type Staged } from './Composer';
 import { UpdateBar, UpdateLine, Notice, NameForm, JoinLinkForm, Banner, TelemetryNotice } from './Notices';
+import { createPushes } from './push';
+import { createRoomPush } from './roompush';
+import { NotesAsk, NotesSettings } from './NotesDialogs';
 import { ClearDialog, CallControls, InvitePanel, type ClearAsk } from './RoomControls';
 import { Icon } from './icons';
 import { atEnd, rowFaces, stripFit } from './stripfit';
@@ -190,7 +193,7 @@ function Workspace(props: WorkspaceProps) {
     // A deliberate one-time snapshot of name and picture: the socket is created once; changes go through `rename` and `setPicture`.
     const shown = () => current()?.room === room && privates.openWith() === null;
     // On a hidden page the rooms out of sight wait to try again (ticket 111), but not the one whose call I am in.
-    const room: ReturnType<typeof createRoom> = createRoom({ identity, roomId: last.id, authKey: last.authKey, textKey: last.textKey, pieceKey: last.pieceKey, name: untrack(() => props.name), picture: getPicture(), hold: holding, shown, eager: () => shown() || call.inCall() });
+    const room: ReturnType<typeof createRoom> = createRoom({ identity, roomId: last.id, authKey: last.authKey, textKey: last.textKey, pieceKey: last.pieceKey, name: untrack(() => props.name), picture: getPicture(), hold: holding, shown, eager: () => shown() || call.inCall(), inCall: () => call.wantsIn() });
     const call = createCall(room, identity, { mayRejoin: untrack(() => props.mayRejoin) });
     const party = createParty(room, identity, last.textKey, call.inCall);
     const game = createGame(room, identity, last.textKey, call.inCall);
@@ -245,9 +248,40 @@ function Workspace(props: WorkspaceProps) {
   const labelFor = (id: () => Identity) => createMemo(() => labelOf(id()), { equals: sameLabel });
   /** My private conversations (ADR 0007), one per friend, whichever rooms we share. */
   // Each conversation its own room of two (ADR 0011): made as a room is, under my name and picture as they are then.
+  /** This browser's notifications of them (ADR 0017). */
+  const pushes = createPushes({ nameOf: (friend, was) => { const id = privates.friendNow(friend, was); return { ...id, name: labelOf(id).shown }; } });
+  onCleanup(pushes.stop);
   const privates = createPrivates({
     identity, rooms: () => links().map((l) => ({ room: l.room, name: l.saved.name })),
-    makeRoom: (o) => createRoom({ ...o, name: untrack(() => props.name), picture: getPicture(), hold: holding, allNews: true }),
+    makeRoom: ({ friend, ...o }) => createRoom({
+      ...o, name: untrack(() => props.name), picture: getPicture(), hold: holding, allNews: true,
+      push: (room) => {
+        const push = createRoomPush(pushes, { friend, roomId: o.roomId, textKey: o.textKey, privateKey: o.identity.keys.privateKey, from: o.identity.publicKey, ...room });
+        onCleanup(pushes.add(friend, { roomId: o.roomId, authKey: o.authKey, textKey: o.textKey, push }));
+        return push;
+      },
+    }),
+  });
+  // A notification calls a friend what I see them called.
+  createEffect(() => privates.friends().map((k) => labelOf(privates.friendNow(k)).shown).join('\n'), () => pushes.keepSetup());
+  // Opened with no network, a conversation has no bell yet: asked again as it connects.
+  createEffect(() => { const k = privates.conversation(); return !!k && privates.connected(k); }, (up) => { if (up) pushes.ask(); });
+  /**
+   * Whose notification I tapped, until their conversation opens or I go elsewhere, and what it still waits for: the list
+   * of conversations, then its lines, those not for good.
+   */
+  const [tapped, setTapped] = createSignal<{ friend: Identity; wait: 'list' | 'lines' | null } | null>(null);
+  createEffect(() => { const t = tapped(); return t && (!t.wait || (t.wait === 'lines' && privates.opened(t.friend.publicKey))) ? t.friend : null; }, (friend) => {
+    if (friend) queueMicrotask(() => show(privates.friendNow(friend.publicKey, friend))); // as a tap on them would, not part of the effect
+  });
+  // Not while this page may still reload into a new version found as it opened (ticket 36): the next one opens it then.
+  createEffect(() => holding(), (held) => {
+    if (!held) pushes.onOpen((friend) => {
+      const wait = (what: 'lines' | null) => setTapped((t) => (t?.friend === friend ? { friend, wait: what } : t));
+      setTapped({ friend, wait: 'list' });
+      privates.expect(friend.publicKey);
+      void privates.loaded.then(() => { wait('lines'); setTimeout(wait, TAPPED_WAIT_MS, null); });
+    });
   });
   /** My own page is on screen: who I am as others see it, to change. It is over the room or the conversation I was in, and has no chat. */
   const ownPage = () => privates.openWith() === me;
@@ -280,15 +314,29 @@ function Workspace(props: WorkspaceProps) {
   // The themes card is of the room on screen: another chat puts it away.
   const [themesAt, setThemesAt] = createSignal<{ anchor: HTMLElement; roomId: string } | null>(() => { current(); privates.openWith(); return null; });
   const openThemes = (anchor: HTMLElement, roomId: string) => setThemesAt({ anchor, roomId });
+  /** Asking about notifications, once, on the first conversation I open; from then on what the bell of a friend's conversation opens. */
+  const [notesDialog, setNotesDialog] = createSignal<{ friend: string; ask: boolean } | null>(null);
   /** A click on somebody: our private conversation, which acknowledges their key; on me, my own page. */
   const openPerson = (p: Identity) => {
     if (p.publicKey !== me && !isKnown(p.publicKey)) { markKnown(p.publicKey, p.name); posthog.capture('new_key_acknowledged'); }
+    show(p);
+    if (p.publicKey === me) return;
+    void pushes.toAsk().then((ask) => { if (ask && untrack(privates.openWith) === p.publicKey && !document.querySelector('dialog[open]')) setNotesDialog({ friend: p.publicKey, ask: true }); });
+  };
+  /**
+   * The same, without the question and with their key as new as it was: a notification's tap leads here too, and may not
+   * have said whose it was.
+   */
+  const show = (p: Identity) => {
+    setTapped(null);
     privates.open(p);
     setMenuOpen(false);
-    if (p.publicKey !== me) setPrivateJump((n) => n + 1);
+    if (p.publicKey !== me) { setPrivateJump((n) => n + 1); pushes.ask(); }
     // On a phone the log is below the lists, in the one column that scrolls: the conversation comes into view.
     queueMicrotask(() => document.querySelector('.chat:not([hidden]) > .private-head')?.scrollIntoView({ block: 'start' }));
   };
+  /** Back to the room behind it, or to another: a conversation still waiting to open stays closed too. */
+  const closePrivate = () => { setTapped(null); privates.close(); };
   const localSelf = (): Person => ({ publicKey: me, fingerprint: identity.fingerprint, name: props.name, ...(getPicture() ? { picture: getPicture()! } : {}), role: 'visitor', joinSeq: null, sharing: false, muted: false });
   /** Me as my rooms list me, and before the server has me: what my own page and the overlay show. */
   const myself = (): Person => present(me) ?? localSelf();
@@ -445,7 +493,7 @@ function Workspace(props: WorkspaceProps) {
   let leftFor: Link | null = null;
   // Another room put on screen (a click, an invite link) ends the conversation on screen; the room behind it going away
   // (forgotten) does not, nor does Leave: another simply takes its place behind.
-  createEffect(() => current(), (now, prev) => { if (prev && now !== prev && now !== leftFor && untrack(links).includes(prev)) privates.close(); leftFor = null; });
+  createEffect(() => current(), (now, prev) => { if (prev && now !== prev && now !== leftFor && untrack(links).includes(prev)) closePrivate(); leftFor = null; });
   // Direct messages unfolds for the conversation on screen, online friend or not: its row there is the one highlighted.
   // Unfolded so, it folds again once the conversation closes; one I unfolded myself stays as I left it.
   let dms: HTMLDetailsElement | undefined;
@@ -474,7 +522,7 @@ function Workspace(props: WorkspaceProps) {
   /** The one on screen. */
   const privateFriend = () => (ownPage() ? null : openFriend());
   // My page over the conversation, so Back goes from it to that, and then to the room.
-  backCloses(privates.conversation, privates.close);
+  backCloses(privates.conversation, closePrivate);
   backCloses(ownPage, privates.closeOwn);
   // A text of mine in the composer again, to be changed (ADR 0016): of the chat on screen, and with it goes. It ends too
   // when its line does.
@@ -635,7 +683,7 @@ function Workspace(props: WorkspaceProps) {
   });
   const showChat = (l: Link) => {
     if (untrack(topRoom) && untrack(topRoom) !== l) setRoomsMoved(true);
-    privates.close();
+    closePrivate();
     props.onSelect(l.saved.secret);
     setMenuOpen(false);
   };
@@ -745,6 +793,8 @@ function Workspace(props: WorkspaceProps) {
     keepCallOpen(l.saved.id, false);
     l.room.forgetUnread();
     closeMenu();
+    // Without a room dave shows no conversation, and no bell: no notification either, until there is one again.
+    if (untrack(links).length === 1) pushes.leave();
     props.onForget(l.saved.secret); // disposing the room closes its socket
   };
   /** Who is in a room's call: for its line of faces, its list by name and the phone's row. */
@@ -1264,13 +1314,14 @@ function Workspace(props: WorkspaceProps) {
                    onEdit={writable() ? startEdit : undefined} onDelete={writable() ? (line) => cur().room.deleteLine(line) : undefined} editing={editing()?.line} />
           <Show when={openFriend()}>{(pf) => (
             <ChatLog me={me} now={() => privates.via(pf().key)?.roomNow() ?? roomNow()} lines={privates.lines(pf().key)} openedAt={privateOpenedAt()} readFrom={privates.readFrom(pf().key)} jumpToken={privateJump()} label={labelOf} private hidden={ownPage()}
-                     empty={() => <><JustUs me={labelOf(myself())} friend={labelOf(pf().friend)} />just you two</>}
+                     empty={privates.opened(pf().key) ? () => <><JustUs me={labelOf(myself())} friend={labelOf(pf().friend)} />just you two</> : undefined}
                      attachment={(hash) => privates.attachment(hash, pf().key)} onPull={(hash) => privates.pull(hash, pf().key)} onCancel={(hash) => privates.cancelPull(hash, pf().key)}
                      reactions={(line) => privates.reactions(pf().key, line)} onReact={(line, emoji) => privates.react(pf().key, line, emoji)}
                      onEdit={pf().blocked ? undefined : startEdit} onDelete={pf().blocked ? undefined : (line) => privates.deleteLine(pf().key, line)} editing={editing()?.line}
                      holder={(from) => (from.publicKey === me ? labelOf(pf().friend).shown : labelOf(from).shown)}
                      head={<PrivateHead friend={pf().friend} me={me} label={labelOf} where={privates.onlineIn(pf().key)} blocked={pf().blocked}
-                                        back={cur().saved.name} onBack={() => privates.close()}
+                                        back={cur().saved.name} onBack={closePrivate}
+                                        notes={pushes.offered() ? ['on', 'starting'].includes(pushes.state()) && !pushes.muted().includes(pf().key) : null} onNotes={() => setNotesDialog({ friend: pf().key, ask: false })}
                                         onForget={() => {
                                           const key = pf().key;
                                           setClearAsk({
@@ -1299,11 +1350,21 @@ function Workspace(props: WorkspaceProps) {
         <Show when={topMenu()}><div class="menu-scrim" /></Show>
         <Show when={dragging()}><div class="drop-hint">Drop to send to {privateFriend() ? labelOf(privateFriend()!.friend).shown : cur().saved.name}</div></Show>
         <Show when={clearAsk()}>{(ask) => <ClearDialog ask={ask()} onClose={() => setClearAsk(null)} />}</Show>
+        <Show when={notesDialog()}>{(of) => {
+          const name = () => labelOf(privates.friendNow(of().friend)).shown;
+          return (
+            <Show when={of().ask} fallback={<NotesSettings pushes={pushes} friend={of().friend} name={name()} onClose={() => setNotesDialog(null)} />}>
+              <NotesAsk pushes={pushes} name={name()} onClose={() => setNotesDialog(null)} />
+            </Show>
+          );
+        }}</Show>
       </div>
     )}</Show>
   );
 }
 
+/** How long a tapped notification's conversation waits for its messages before it opens without them. */
+const TAPPED_WAIT_MS = 2000;
 /** A friend's face pops in this soon after they came online; later, a face is only moving lines. */
 const ARRIVE_MS = 1500;
 /** The ⚙ menu's width, at most (the window's, less a margin, on a phone). */

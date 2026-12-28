@@ -27,6 +27,7 @@ import { parseUnsent } from './unsent';
 import { parseStoredChanges, parseUnsentChanges } from './change';
 import { parseCounts, parseOpenCalls, parseRoomThemes } from './unread';
 import { parsePairKeys } from './pairs';
+import { parsePushInbox, parsePushOpen, parsePushPlace, parsePushSetup, parsePushSub } from './push';
 import { parseAudioSettings, parseNoiseRemovalPick, parsePartyVolume, parseShareSettings, parseViewerSettings, parseVolumes } from './settings';
 
 /** A stored key: what it holds, the parser every read goes through, and stored values from the wild. */
@@ -258,6 +259,12 @@ export const LOCAL = {
     parse: flag,
     fixtures: { '2026-12-10, switched on': 'true', '2026-12-10, switched off again': 'false' },
   },
+  pushAsked: { about: 'I answered the question about notifications of private messages, either way: it is not asked again (ADR 0017, client/push.ts).', parse: flag, fixtures: { '2026-12-27, answered': 'true' } },
+  pushSub: {
+    about: "This browser's push subscription as last seen, and the name it goes by in the passes friends have (core/push.ts, `Given`): another endpoint is another subscription, and they get new passes (client/push.ts).",
+    parse: parsePushSub,
+    fixtures: { '2026-12-27, subscribed': '{"gen":"0a1b2c3d4e5f6071","endpoint":"https://fcm.googleapis.com/fcm/send/abc"}' },
+  },
 } satisfies Record<string, StoredKey<string | null>>;
 export type LocalKey = keyof typeof LOCAL;
 
@@ -368,6 +375,42 @@ export const IDB = {
       ],
     },
   },
+  pushSetup: {
+    about: 'What the service worker needs to make a notification of a private message (ADR 0017): my choices (on or off by my own word, or none; how much one says; the friends muted, by key), and each conversation with its keys, none while they are off. Written by the app, and the one place it has those choices (core/push.ts, client/push.ts). Its text keys are non-extractable CryptoKeys, stood for by {} here.',
+    parse: parsePushSetup,
+    fixtures: {
+      '2026-12-27, two friends, one muted': {
+        on: true, preview: 'full', muted: ['pkB'],
+        pairs: [
+          { friend: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Annie', picture: '🦕' }, roomId: 'roomA', authKey: 'authA', textKey: {} },
+          { friend: { publicKey: 'pkB', fingerprint: 'DEF456', name: 'Ben' }, roomId: 'roomB', authKey: 'authB', textKey: {} },
+        ],
+      },
+    },
+  },
+  'pushPlace:<roomId>': {
+    about: "Where the app stands in a private conversation, by the Room's clock, for the service worker: has everything up to `synced`, its history starts after `from`, read up to `read`. Written after the history it speaks of (core/push.ts, client/history.ts).",
+    parse: parsePushPlace,
+    fixtures: { '2026-12-27, notifications': { synced: 1766800000000, from: 0, read: 1766790000000 } },
+  },
+  'pushInbox:<roomId>': {
+    about: 'What the service worker fetched of a private conversation for a notification, still sealed, and between when and when it is all there is. The app takes it as a sync of its own and lets it go (core/push.ts, client/room.ts).',
+    parse: parsePushInbox,
+    fixtures: {
+      '2026-12-27, notifications': {
+        since: 1766799700000, upTo: 1766800100000, ahead: -300,
+        entries: [
+          { t: 'sealed', from: { publicKey: 'pkA', fingerprint: 'ABC123', profile: 'c2VhbGVk' }, sealed: 'c2VhbGVk', at: 1766800050000, id: '0a1b2c3d4e5f60718293a4b5' },
+          { t: 'change', from: { publicKey: 'pkA', fingerprint: 'ABC123' }, sealed: 'c2VhbGVk', at: 1766800060000, id: '1a1b2c3d4e5f60718293a4b5' },
+        ],
+      },
+    },
+  },
+  pushOpen: {
+    about: 'The notification I tapped, for the page it opens or finds: whose conversation, and when. Taken by the page at once (core/push.ts, client/push.ts).',
+    parse: parsePushOpen,
+    fixtures: { '2026-12-27, a tap': { friend: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Annie', picture: '🦕' }, at: 1766800070000 } },
+  },
   privateThreads: {
     about: 'My private conversations, most recent first: the friend and when the last text came or went (core/chatlog.ts, client/history.ts).',
     parse: parsePrivateThreads,
@@ -430,7 +473,7 @@ export const IDB = {
     fixtures: { '2026-09-08, before rooms': [{ from: { publicKey: 'pkA', fingerprint: 'ABC123', name: 'Anna' }, text: 'hi', at: 1757500000000 }] },
   },
 } satisfies Record<string, StoredKey<unknown>>;
-export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'reactions:<roomId>' | 'changes:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>'> | `history:${string}` | `reactions:${string}` | `changes:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
+export type IdbKey = Exclude<keyof typeof IDB, 'history:<roomId>' | 'reactions:<roomId>' | 'changes:<roomId>' | 'file:<hash>' | 'partial:<hash>' | 'pieces:<hash>' | 'pairIdentity:<friendKey>' | 'pushPlace:<roomId>' | 'pushInbox:<roomId>'> | `pushPlace:${string}` | `pushInbox:${string}` | `history:${string}` | `reactions:${string}` | `changes:${string}` | `file:${string}` | `partial:${string}` | `pieces:${string}` | `pairIdentity:${string}`;
 
 /**
  * Keys no app reads any more, deleted as the app starts (client/storage.ts, `dropGone`): listed here so the deletes are

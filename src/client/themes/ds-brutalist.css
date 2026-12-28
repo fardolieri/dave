@@ -144,6 +144,8 @@ button.avatar.own .own-edit { padding: 2px; } /* the pencil as large as in the o
 .panel { border: var(--border-width) solid var(--line); }
 .emoji-picker[popover],
 dialog.report, dialog.about { border: 3px solid var(--line); border-radius: 0; }
+/* letters all of one width take more room */
+.note-card { font-size: clamp(8px, 9.6cqi, 12px); }
 .emoji-tabs button, .emoji-grid button { border: 0; border-radius: 0; background: none; }
 /* a line's reaction bar too, its buttons as square as the rest */
 .msg-acts, .msg-acts button { border-radius: 0; }

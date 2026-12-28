@@ -2442,6 +2442,8 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   exposeDevHook();
 
   return {
+    /** In the call, or on the way in: a join not answered yet, a Rejoin that waits for its socket. */
+    wantsIn: (): boolean => joined || (joining && !joinAbandoned) || pendingRejoin !== null,
     inCall, muted: () => muted() || micProblem() !== null, micProblem, views, speakingSelf, joinError, join: () => join(), leave, setMuted, myJoinSeq: () => myJoinSeq, audioBlocked, unblockAudio,
     noiseRemoval, noiseRemovalStop, voiceLevel,
     micTest, hasMicTestClip: hasClip, canRecordMicTest: typeof MediaRecorder !== 'undefined', hearYourself, recordMicTest, playMicTest, stopMicTest,

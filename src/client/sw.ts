@@ -2,7 +2,11 @@
 // every page load and the app's own files from there. vite.config.ts writes the build's file list and its version (the
 // build time, then a hash of the files: core/precache.ts) into __PRECACHE__, so each deploy changes this file's bytes,
 // which is what makes the browser install it as a new version. The new one waits beside the running one until the
-// page's update bar sends SKIP_WAITING. Imports nothing: anything shared with the page would become a chunk both load.
+// page's update bar sends SKIP_WAITING. It is built apart from the page (vite.config.ts) and is one file whatever it
+// imports, so what it shares with the page is in both.
+//
+// It also takes pushes and shows them (ADR 0017), all of it in pushsw.ts.
+import { onNoteClick, onPush, type PushScope } from './pushsw';
 
 /** `sizes[i]` is the byte size of `urls[i]`, for the install's progress (ticket 36). */
 declare const __PRECACHE__: { version: string; urls: string[]; sizes: number[] };
@@ -10,15 +14,16 @@ declare const __PRECACHE__: { version: string; urls: string[]; sizes: number[] }
 // The service worker scope, as much of it as this file uses. The WebWorker lib cannot sit beside DOM in one program.
 type ExtendableEvent = Event & { waitUntil(p: Promise<unknown>): void };
 type FetchEvent = ExtendableEvent & { readonly request: Request; respondWith(r: Promise<Response>): void };
-type Scope = {
+type PushEvent = ExtendableEvent & { readonly data: { text(): string } | null };
+type NoteEvent = ExtendableEvent & { readonly notification: Notification };
+type Scope = PushScope & {
   addEventListener(type: 'install' | 'activate', listener: (e: ExtendableEvent) => void): void;
   addEventListener(type: 'fetch', listener: (e: FetchEvent) => void): void;
   addEventListener(type: 'message', listener: (e: MessageEvent) => void): void;
+  addEventListener(type: 'push', listener: (e: PushEvent) => void): void;
+  addEventListener(type: 'notificationclick', listener: (e: NoteEvent) => void): void;
   skipWaiting(): Promise<void>;
-  readonly clients: {
-    claim(): Promise<void>;
-    matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<{ postMessage(message: unknown): void }[]>;
-  };
+  readonly clients: { claim(): Promise<void> };
   readonly location: Location;
 };
 const sw = self as unknown as Scope;
@@ -95,6 +100,9 @@ sw.addEventListener('activate', (e) => {
 });
 
 sw.addEventListener('message', (e) => { if (e.data === SKIP_WAITING) void sw.skipWaiting(); });
+
+sw.addEventListener('push', (e) => { e.waitUntil(onPush(sw, e.data?.text() ?? '')); });
+sw.addEventListener('notificationclick', (e) => { e.waitUntil(onNoteClick(sw, e.notification)); });
 
 sw.addEventListener('fetch', (e) => {
   const req = e.request;

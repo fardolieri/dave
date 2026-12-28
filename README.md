@@ -14,6 +14,8 @@ When a private message arrives, click the sender above the chat to read it. Each
 
 On a phone (or in a window as narrow) the chat has the screen: a bar with who is online between the menu's button and ⚙; under it the room in one row, its name, the faces of who is in its call and **Join**, or **Mute** and **Leave**, which a tap unfolds, once somebody is in the call, into the call by name and its controls above the chat (they stay, in that room, until another tap on the row, or a game you start, folds them; while you type with little room left for the chat, they make way and come back after); and your rooms and Direct messages in a menu that comes down from the top while the page steps back. While you read another chat, the bar has your call in place of who is online: its room, who is in it, and **Leave**; a tap on it goes back there; **Join**, on the row of the room on screen, is off until you have left.
 
+**Notifications** of private messages: dave asks once, as you open a private conversation, with what they may say; from then on the bell at the top of a conversation has both. They come with dave closed too, one for each conversation, and say who wrote and what, only who, or neither. They can be off for one friend alone. On an iPhone they need dave on the home screen (Share, **Add to Home Screen**).
+
 To rotate a room's secret: start a new room and send everyone its link.
 
 **About**, behind ⚙ (and on the front page), says which version this is: the commit message, when it was committed and deployed, and links to the commit and the GitHub project.
@@ -32,6 +34,16 @@ To rotate a room's secret: start a new room and send everyone its link.
     pnpm typecheck
     pnpm build                        # dist/client and dist/dave
     pnpm e2e                          # Playwright: real browsers against a local e2e build (see below)
+
+### Notifications
+
+Notifications of private messages (ADR 0017) need one secret, `PUSH_KEYS`: the key browsers subscribe with and the one that seals passes. Without it the app offers none, and nothing else changes. For the live site, once, from a checkout:
+
+```sh
+node scripts/push-keys.mjs | gh secret set PUSH_KEYS
+```
+
+The next deploy takes it along (`deploy.yml`). Keep it: another key ends every subscription, and each friend gets notifications again only once they open dave. Taking the secret away does not take it from the Worker: `npx wrangler secret delete PUSH_KEYS --name dave` does, and stops notifications for everyone at once. A pull request's preview makes keys of its own (`preview.yml`), so a phone can try them there: open the preview, say yes, close it, and have a friend write. For `pnpm dev`, `--print` shows a pair for `.dev.vars`; the service worker, and with it the notification itself, is only in a build.
 
 ### One-off events in a call
 

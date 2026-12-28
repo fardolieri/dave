@@ -43,6 +43,9 @@ const PATHS = {
   pencil: 'M4.5 19.5l.9-3.9L16.6 4.4a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L8.4 18.6ZM14.5 6.5l3 3',
   /** Gone for good, once asked again: a bin. */
   bin: 'M4.5 7h15M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M6.5 7l.8 11.6A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7',
+  /** A conversation's notifications: a bell; none, struck through. */
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15ZM10 21h4',
+  'bell-off': 'M8.5 6.1A6 6 0 0 1 18 11v4M6 9.6v6.9L4.5 18H17M10 21h4M4 4l16 16',
   /** Who somebody is, whatever they call themselves: a finger's print. */
   fingerprint: 'M4.5 15v-3a7.5 7.5 0 0 1 15 0v3.5M8.25 18.5V12a3.75 3.75 0 0 1 7.5 0v7M12 12v8.5',
 } as const;

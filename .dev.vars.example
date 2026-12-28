@@ -6,3 +6,6 @@ BUILD_TARGET=local
 # a Cloudflare API token with only Account Analytics: Read, and the account's id. `wrangler types` types them from here.
 RELAY_USAGE_API_TOKEN=
 CLOUDFLARE_ACCOUNT_ID=
+# Notifications of private messages (src/worker/push.ts). Left empty, the app offers none; to try them, a key of your own:
+# `node scripts/push-keys.mjs --print`.
+PUSH_KEYS=

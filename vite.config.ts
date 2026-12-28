@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { join, relative, resolve } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { build as viteBuild, defineConfig, type Plugin, type Rollup } from 'vite';
 import solid from '@solidjs/vite-plugin';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import type { BuildInfo } from './src/client/version';
@@ -29,15 +29,31 @@ function buildInfo(): BuildInfo {
 /** The built worker's first line, which the e2e preview server (`e2eServer`) rewrites: `var __PRECACHE__=<json>;`. */
 const precacheLine = (precache: { version: string; urls: string[]; sizes: number[] }): string => `var __PRECACHE__=${JSON.stringify(precache)};`;
 
+/** src/client/sw.ts and what it imports as one plain script: a service worker that is no module loads no chunks. */
+async function buildWorker(root: string): Promise<{ code: string; map: string }> {
+  const out = await viteBuild({
+    root, configFile: false, publicDir: false, logLevel: 'warn',
+    build: {
+      target: 'esnext', write: false, sourcemap: 'hidden', // named below, once the line in front is there
+      rollupOptions: { input: 'src/client/sw.ts', output: { format: 'iife', entryFileNames: SW_FILE } },
+    },
+  });
+  const files = (Array.isArray(out) ? out : [out as Rollup.RolldownOutput]).flatMap((o) => o.output);
+  const chunks = files.filter((f) => f.type === 'chunk');
+  if (chunks.length !== 1 || !chunks[0]!.map) throw new Error(`the service worker is one file with a map, not ${files.map((f) => f.fileName).join(', ')}`);
+  return { code: chunks[0]!.code, map: chunks[0]!.map.toString() };
+}
+
 /**
- * The service worker (ticket 33): src/client/sw.ts becomes a second entry of the client build, emitted unhashed at the
- * root, and gets the list of the build's files and the build's version (`cacheVersion`: the build time and a hash of
- * the files' contents) written in. The line goes in front of the code, where `__PRECACHE__` is read as a global, so the
- * source map stays right: mappings move down one line, which the map is told, and no column shifts.
+ * The service worker (ticket 33): built from src/client/sw.ts on its own (`buildWorker`), emitted unhashed at the root
+ * beside the client build, with the list of that build's files and the build's version (`cacheVersion`: the build time
+ * and a hash of the files' contents) written in. The line goes in front of the code, where `__PRECACHE__` is read as a
+ * global, so the source map stays right: mappings move down one line, which the map is told, and no column shifts.
  * The dev server never registers it (client/update.ts).
  */
 function serviceWorker(build: BuildInfo): Plugin {
   let publicDir = '';
+  let root = '';
   return {
     name: 'dave:service-worker',
     enforce: 'post',
@@ -46,9 +62,8 @@ function serviceWorker(build: BuildInfo): Plugin {
         client: {
           build: {
             rollupOptions: {
-              input: { index: 'index.html', sw: 'src/client/sw.ts' },
+              input: { index: 'index.html' },
               output: {
-                entryFileNames: (chunk) => (chunk.name === 'sw' ? SW_FILE : 'assets/[name]-[hash].js'),
                 // PostHog's session recorder (client/posthog.ts) under a name of its own: tracker lists block
                 // `/posthog-recorder.js` by name, and one file blocked fails the whole install below, for every browser.
                 chunkFileNames: (chunk) => (chunk.name === 'posthog-recorder' ? 'assets/replay-[hash].js' : 'assets/[name]-[hash].js'),
@@ -58,11 +73,9 @@ function serviceWorker(build: BuildInfo): Plugin {
         },
       },
     }),
-    configResolved: (config) => { publicDir = config.publicDir; },
+    configResolved: (config) => { publicDir = config.publicDir; root = config.root; },
     applyToEnvironment: (environment) => environment.name === 'client',
-    generateBundle(_options, bundle) {
-      const sw = bundle[SW_FILE];
-      if (sw?.type !== 'chunk') return;
+    async generateBundle(_options, bundle) {
       // The public folder is copied next to the bundle as it is, so its files are read from disk.
       const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
       const contents = new Map<string, string | Uint8Array>();
@@ -73,14 +86,11 @@ function serviceWorker(build: BuildInfo): Plugin {
       for (const file of [...contents.keys()].sort()) if (urls.includes(file === 'index.html' ? '/' : `/${file}`)) hash.update(file).update(contents.get(file)!);
       // Each file's size, for the install's progress (ticket 36).
       const sizes = urls.map((url) => { const c = contents.get(url === '/' ? 'index.html' : url.slice(1))!; return typeof c === 'string' ? Buffer.byteLength(c) : c.byteLength; });
-      sw.code = `${precacheLine({ version: cacheVersion(build.builtAt, hash.digest('hex').slice(0, 16)), urls, sizes })}\n${sw.code}`;
+      const { code, map } = await buildWorker(root);
+      this.emitFile({ type: 'asset', fileName: SW_FILE, source: `${precacheLine({ version: cacheVersion(build.builtAt, hash.digest('hex').slice(0, 16)), urls, sizes })}\n${code}\n//# sourceMappingURL=${SW_FILE}.map\n` });
       // An empty first line in the mappings: every generated line is one further down than the map was made for.
-      const map = bundle[`${SW_FILE}.map`];
-      if (map?.type === 'asset' && typeof map.source === 'string') {
-        const parsed = JSON.parse(map.source) as { mappings: string };
-        map.source = JSON.stringify({ ...parsed, mappings: `;${parsed.mappings}` });
-      }
-      if (sw.map) sw.map.mappings = `;${sw.map.mappings}`;
+      const parsed = JSON.parse(map) as { mappings: string };
+      this.emitFile({ type: 'asset', fileName: `${SW_FILE}.map`, source: JSON.stringify({ ...parsed, mappings: `;${parsed.mappings}` }) });
     },
   };
 }

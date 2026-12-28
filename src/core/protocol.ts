@@ -122,9 +122,10 @@ export type ClientMessage =
    * A text sealed for the room (ADR 0005, core/sealed.ts): the Room passes it on without reading it. `text` is what clients
    * sent in plain before; the Room refuses it as from an app out of date.
    */
-  | { t: 'sealed'; sealed: string; id: TextId }
+  /** `ack`: the writer asks to be told once the server keeps it (`saved`, ADR 0017). */
+  | { t: 'sealed'; sealed: string; id: TextId; ack?: true }
   /** A file's announcement, sealed like a text under its own domain (ADR 0006); its bytes never come this way. */
-  | { t: 'file'; sealed: string; id: TextId }
+  | { t: 'file'; sealed: string; id: TextId; ack?: true }
   /**
    * My reactions to a line of the chat (ADR 0015, core/reaction.ts), sealed like a text under its own domain: the Room
    * passes it on and keeps it as it does a text, and learns neither which line nor which emoji. `id`: the reaction's own.
@@ -137,6 +138,13 @@ export type ClientMessage =
    * deleted, and with it, given its `tag`, the pieces of its file. Answered with `changed`.
    */
   | { t: 'change'; id: TextId; on: TextId; sealed: string; text?: string; tag?: string }
+  /**
+   * What a friend's app needs to push to mine (ADR 0017), sealed like a text under its own domain, or that I take it back:
+   * passed on, and kept in the place of my last one. Only to a Room whose welcome said `passes`.
+   */
+  | { t: 'pass'; sealed: string; id: TextId }
+  /** To the writer of a text or file: it came to a page of mine that is on screen, so it needs no push (ADR 0017). */
+  | { t: 'got'; to: string; id: TextId }
   | { t: 'text'; text: string; id?: TextId }
   /**
    * A piece of a file I sent (ADR 0009), sealed with the room's text key (core/sealed.ts, `sealPiece`), for the server to
@@ -156,9 +164,9 @@ export type ClientMessage =
    * clock, ms), oldest first, SYNC_MAX of them at most. Asked after every welcome, and on from where an answer with
    * `more` ended; the answer is one or more `history` frames. `reactions`: the app takes reactions (ADR 0015) too; an app
    * from before them, which would take one for a text it cannot open, gets none. `changes`: the same for edits and
-   * deletes (ADR 0016).
+   * deletes (ADR 0016). `passes`: the answer's last frame brings everyone's last pass (ADR 0017), whatever `since`.
    */
-  | { t: 'sync'; since: number; reactions?: true; changes?: true }
+  | { t: 'sync'; since: number; reactions?: true; changes?: true; passes?: true }
   /** Enter the Call (or re-declare after a server reconnect). */
   /** `sharing` lets a re-join after a server reconnect keep an ongoing share visible to everyone. */
   /** `id` names the request; the answer repeats it (see RequestId). */
@@ -204,11 +212,17 @@ export type KeptEntry = { t: 'sealed' | 'file' | 'react'; from: WireIdentity; se
  */
 export type KeptChange = { t: 'change'; from: { publicKey: string; fingerprint: string }; sealed: string; at: number; id: TextId };
 
+/** Someone's last pass (ADR 0017), as the Room broadcast it and the server keeps it. */
+export type KeptPass = { t: 'pass'; from: { publicKey: string; fingerprint: string }; sealed: string; at: number; id: TextId };
+
 export type ServerMessage =
   /** `fresh`: nobody has entered this room yet, so the answer must carry the auth key derived from the secret. */
   | { t: 'challenge'; nonce: string; fresh?: true }
-  /** Let in. `at`: the Room's clock then, by which a browser new to the room starts its history (ADR 0009). */
-  | { t: 'welcome'; you: WirePerson; at: number }
+  /**
+   * Let in. `at`: the Room's clock then, by which a browser new to the room starts its history (ADR 0009). `passes`: this
+   * Room takes `pass`, `got` and `ack` (ADR 0017); one rolled back to before them would refuse the first two.
+   */
+  | { t: 'welcome'; you: WirePerson; at: number; passes?: true }
   | { t: 'presence'; people: WirePerson[] }
   /**
    * A sealed text, tagged with who sent it (their key, and their profile sealed as it was then) and when the Room got it.
@@ -226,6 +240,11 @@ export type ServerMessage =
    * share of writes is used up, or it failed: the change is to be sent again.
    */
   | { t: 'changed'; id: TextId; done: boolean }
+  | KeptPass
+  /** A text or file of mine sent with `ack` is in what the server keeps, at `at` by the Room's clock (ADR 0017). Not said when it is not. */
+  | { t: 'saved'; id: TextId; at: number }
+  /** A text or file of mine came to a page of this friend's that is on screen (ADR 0017). */
+  | { t: 'got'; from: string; id: TextId }
   /**
    * What the server keeps of this room (ADR 0009), as each frame was broadcast, oldest first: the answer to a `sync`, in
    * frames of at most SYNC_FRAME_BYTES. On the answer's last frame, `upTo`: the Room's clock when it asked; everything
@@ -233,7 +252,7 @@ export type ServerMessage =
    * `upTo` is its last entry's time: there is more after it, to be asked for. `unavailable` instead,
    * with no entries, when the server could not say (its daily share used up, the Store failing): not that nothing came.
    */
-  | { t: 'history'; entries: Array<KeptEntry | KeptChange>; last?: true; upTo?: number; more?: true; unavailable?: true }
+  | { t: 'history'; entries: Array<KeptEntry | KeptChange>; last?: true; upTo?: number; more?: true; unavailable?: true; passes?: KeptPass[] }
   /** A piece of a kept file, as sealed: the answer to a `fetch`. Without `sealed` when the server does not have it (any more). */
   | { t: 'piece'; tag: string; n: number; sealed?: string }
   /**
@@ -320,6 +339,11 @@ export const MAX_SEALED_PARTY_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_PART
 /** The longest sealed game a client writes, as MAX_SEALED_LENGTH: its body is JSON of MAX_GAME_BODY_BYTES at most. */
 export const MAX_SEALED_GAME_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_GAME_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 
+/** What a given pass's JSON is padded to (core/push.ts): a pass or none, it is always as long. */
+export const PASS_BODY_BYTES = 1536;
+/** The length of a sealed pass, as MAX_SEALED_LENGTH. */
+export const MAX_SEALED_PASS_LENGTH = Math.ceil(((12 + Math.ceil((64 + PASS_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
+
 /** Short call events, including the name and any JSON data. */
 export const MAX_EVENT_BODY_BYTES = 1024;
 export const MAX_SEALED_EVENT_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_EVENT_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
@@ -380,7 +404,7 @@ export type RefType = ClientMessage['t'] | 'name' | 'picture' | 'private';
 export type Invalid = { t: 'invalid'; reason: string; ref?: RefType; id?: TextId };
 const invalid = (reason: string): Invalid => ({ t: 'invalid', reason });
 
-const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'change', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game', 'event']);
+const CLIENT_TYPES: ReadonlySet<string> = new Set<ClientMessage['t']>(['auth', 'ping', 'sealed', 'file', 'react', 'change', 'pass', 'got', 'link', 'linkice', 'text', 'join', 'leave', 'mute', 'profile', 'signal', 'ice', 'share', 'subscribe', 'telemetry', 'sync', 'piece', 'fetch', 'forget', 'party', 'game', 'event']);
 /** A file's tag, its hash keyed with the room's secret (core/rooms.ts, `pieceTagOf`): an HMAC-SHA256, base64url. */
 const isFileTag = (v: unknown): v is string => typeof v === 'string' && v.length === 43 && B64URL.test(v);
 const isPieceIndex = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) < KEPT_PIECES_MAX;
@@ -512,11 +536,11 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
     case 'sealed':
       if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed)) return invalid('unrecognised message');
       if (m.sealed.length > MAX_SEALED_LENGTH) return invalid(`message longer than ${MAX_TEXT_LENGTH} characters`);
-      return { t: 'sealed', sealed: m.sealed, id: m.id };
+      return { t: 'sealed', sealed: m.sealed, id: m.id, ...(m.ack === true ? { ack: true as const } : {}) };
     case 'file':
       if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed)) return invalid('unrecognised message');
       if (m.sealed.length > MAX_SEALED_FILE_LENGTH) return invalid('file description too long');
-      return { t: 'file', sealed: m.sealed, id: m.id };
+      return { t: 'file', sealed: m.sealed, id: m.id, ...(m.ack === true ? { ack: true as const } : {}) };
     case 'react':
       if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed) || m.sealed.length > MAX_SEALED_REACTION_LENGTH) return invalid('unrecognised message');
       return { t: 'react', sealed: m.sealed, id: m.id };
@@ -528,6 +552,11 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       if (m.tag !== undefined || typeof m.text !== 'string' || !B64URL.test(m.text) || m.text.length > MAX_SEALED_LENGTH) return invalid('unrecognised message');
       return { ...change, text: m.text };
     }
+    case 'pass':
+      if (!isTextId(m.id) || typeof m.sealed !== 'string' || !B64URL.test(m.sealed) || m.sealed.length > MAX_SEALED_PASS_LENGTH) return invalid('unrecognised message');
+      return { t: 'pass', sealed: m.sealed, id: m.id };
+    case 'got':
+      return isPublicKey(m.to) && isTextId(m.id) ? { t: 'got', to: m.to, id: m.id } : invalid('unrecognised message');
     case 'private':
       // A private text routed to one friend by key: an app from before ADR 0011, whose rooms of two carry them now.
       return { ...invalid(APP_OUT_OF_DATE), ref: 'private' };
@@ -564,7 +593,7 @@ function parseFrame(raw: unknown): ClientMessage | Invalid {
       return Number.isSafeInteger(m.before) && (m.before as number) >= 0 ? { t: 'forget', before: m.before as number } : invalid('unrecognised message');
     case 'sync':
       if (!Number.isSafeInteger(m.since) || (m.since as number) < 0) return invalid('unrecognised message');
-      return { t: 'sync', since: m.since as number, ...(m.reactions === true ? { reactions: true as const } : {}), ...(m.changes === true ? { changes: true as const } : {}) };
+      return { t: 'sync', since: m.since as number, ...(m.reactions === true ? { reactions: true as const } : {}), ...(m.changes === true ? { changes: true as const } : {}), ...(m.passes === true ? { passes: true as const } : {}) };
     case 'text':
       return invalid(OUT_OF_DATE);
     default:

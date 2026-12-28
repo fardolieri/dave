@@ -44,6 +44,18 @@ The room a private conversation is in underneath: its secret derived by the two 
 _Avoid_: DM room, pair room (in UI copy)
 _Avoid_: DM, thread (in UI copy), chat
 
+**Notification**:
+What a browser shows of a private conversation while dave is closed or out of sight: one for all of its unread texts (ADR 0017). Asked for once, set and muted behind the bell in the conversation's head.
+_Avoid_: Push (in UI copy, but for the one question), alert
+
+**Pass**:
+What a friend's app is given to push to mine: my browser's push subscription, sealed so that only the Worker can use it and nobody can tell whose it is. One for each friend, none while notifications are off or that friend is muted (ADR 0017).
+_Avoid_: Token, subscription (the browser's own, inside it)
+
+**Hint**:
+All that a push says: a time, sealed for the conversation. The service worker asks the conversation's Room for the rest (ADR 0017).
+_Avoid_: Payload, preview
+
 **Private text key**:
 The second keypair of a browser, next to its identity, that its rooms of two are derived from. Published in presence, signed by the identity, so the server cannot slip in its own.
 _Avoid_: Encryption key, DM key

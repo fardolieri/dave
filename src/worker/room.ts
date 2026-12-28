@@ -5,8 +5,9 @@ import { ICE_TTL_SECONDS } from '../core/mesh';
 import { mintIceServers, revokeIce } from './turn';
 import { logRejected } from './telemetry';
 import { STORE_NAME } from './store';
-import type { KeptEntry } from '../core/protocol';
-import { fromBase64Url, toBase64Url } from '../core/identity';
+import type { KeptEntry, KeptPass } from '../core/protocol';
+import { fromBase64Url, toBase64Url, verifyAnswer } from '../core/identity';
+import { PUSH_SYNC_EVERY_MS, PUSH_SYNC_SKEW_MS, pushSyncBytes, type PushSync, type PushSynced } from '../core/push';
 
 /** A socket whose last sign of life is older than this is dropped by the sweep (spec §4). */
 export const SILENT_TIMEOUT_MS = 90_000;
@@ -69,8 +70,8 @@ function logEnd(event: 'close' | 'error', code: number | null, state: SocketStat
 // One Room per room id (ADR 0004). Uses the WebSocket Hibernation API so the object can be
 // evicted while sockets stay attached. The per-socket state machine lives in
 // the attachment (16 KB cap); this class deliberately has no fields of its own,
-// so nothing is lost when the object is evicted and re-created. One exception, `keeping`: work under way, which keeps
-// the object awake until it is done.
+// so nothing is lost when the object is evicted and re-created. Two exceptions: `keeping`, work under way, which keeps
+// the object awake until it is done, and `pushSyncs`, which may be lost.
 export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -112,13 +113,16 @@ export class Room extends DurableObject<Env> {
       now: Date.now(),
       others: others.flatMap((s) => (s && s.stage === 'attached' ? [s.person] : [])),
       mintIce: (ttlSeconds) => mintIceServers(this.env, ttlSeconds),
-      history: async (since) => {
+      history: async (since, passes) => {
         const room = this.roomId();
         if (room === undefined) return null;
         // After this room's own keeps under way: a text broadcast a moment ago is in the answer, or comes live.
         await this.keeping;
         try {
-          return await this.store().since(room, since);
+          if (!passes) return await this.store().since(room, since);
+          // A deploy reaches the Store, in use all the time, minutes after a Room that slept, and one of the version before
+          // knows no passes: what was written meanwhile all the same, and the passes with a later sync.
+          return await this.store().sinceWithPasses(room, since).catch(() => this.store().since(room, since));
         } catch (e) {
           console.log('history not served', JSON.stringify({ reason: String(e) }));
           return null;
@@ -243,7 +247,8 @@ export class Room extends DurableObject<Env> {
     for (const user of outcome.revokeTurn ?? []) this.ctx.waitUntil(revokeIce(this.env, user));
     if (outcome.close) this.end(ws, outcome.close.code, outcome.close.reason);
     if (outcome.rejected) logRejected(this.env, this.ctx, outcome.rejected);
-    if (outcome.keep) this.keep(outcome.keep);
+    if (outcome.keep) this.keep(outcome.keep, outcome.ack ? ws : undefined);
+    if (outcome.keepPass) this.keepPass(outcome.keepPass);
     if (outcome.after) {
       // State is already stored; other messages may interleave with this I/O safely, a Leave or the close among them.
       const { replies, minted } = await outcome.after();
@@ -329,28 +334,75 @@ export class Room extends DurableObject<Env> {
    * name this object was made from, its room id. Should the Store throw, it is asked again after each of KEEP_RETRY_MS (a
    * keep is kept once per writer and id, so one that got through all the same is no second entry). Should it still not
    * take it (the free plan's daily writes used up, say), the room goes on as before: friends online have it, and only
-   * those away miss it.
+   * those away miss it. `writer`: whoever asked to be told that it is kept (ADR 0017), and is not when it is not.
    */
-  private keep(entry: KeptEntry): void {
+  private keep(entry: KeptEntry, writer?: WebSocket): void {
     const room = this.roomId();
     if (room === undefined) { console.log('history not kept', JSON.stringify({ reason: 'no room id' })); return; }
-    const kept = this.keeping.then(() => this.keepNow(room, entry));
+    const kept = this.keeping.then(() => this.keepNow(room, entry)).then((ok) => {
+      if (ok && writer) this.trySend(writer, JSON.stringify({ t: 'saved', id: entry.id, at: entry.at } satisfies ServerMessage));
+    });
     this.keeping = kept;
     this.ctx.waitUntil(kept);
   }
-  private async keepNow(room: string, entry: KeptEntry): Promise<void> {
+  private async keepNow(room: string, entry: KeptEntry): Promise<boolean> {
     for (let tried = 0; ; tried++) {
       try {
         // A stub of its own each try: one that threw may be broken for good.
-        if (!(await this.store().keep(room, entry))) console.log('history not kept', JSON.stringify({ reason: 'daily share used up' }));
-        else if (tried) console.log('history kept on a try again', JSON.stringify({ tries: tried + 1 }));
-        return;
+        if (!(await this.store().keep(room, entry))) { console.log('history not kept', JSON.stringify({ reason: 'daily share used up' })); return false; }
+        if (tried) console.log('history kept on a try again', JSON.stringify({ tries: tried + 1 }));
+        return true;
       } catch (e) {
         const wait = KEEP_RETRY_MS[tried];
-        if (wait === undefined) { console.log('history not kept', JSON.stringify({ reason: String(e), tries: tried + 1 })); return; }
+        if (wait === undefined) { console.log('history not kept', JSON.stringify({ reason: String(e), tries: tried + 1 })); return false; }
         console.log('history keep failed, trying again', JSON.stringify({ reason: String(e), in_ms: wait }));
         await new Promise((r) => setTimeout(r, wait));
       }
+    }
+  }
+
+  /** Hands a pass to the server (ADR 0017), after the keeps under way, so the last given is the one kept. */
+  private keepPass(pass: KeptPass): void {
+    void this.afterKeeps(false, 'pass not kept', (room) => this.store().keepPass(room, pass));
+  }
+
+  /**
+   * The last sync each friend's service worker was given (`pushSync`), by public key: `at` as she signed it, and `took`, when
+   * by this Room's clock. In memory alone: a phone back online asks for all its conversations in one moment, and times kept
+   * would say that they are one person's (ADR 0011). An ask played again once this object slept brings what it brought before,
+   * sealed, for PUSH_SYNC_SKEW_MS at most.
+   */
+  private readonly pushSyncs = new Map<string, { at: number; took: number }>();
+
+  /**
+   * What this browser missed of the room, asked by its service worker over HTTP (ADR 0017, worker/push.ts): a socket's
+   * `sync`, with no socket, so it shows nobody online. Whoever asks proves the room's secret and their key as a socket's
+   * auth does, over the ask itself; one asked already, or an older one, is not answered, nor one so soon after another.
+   */
+  async pushSync(ask: PushSync): Promise<{ status: 200; synced: PushSynced } | { status: 403 | 409 | 429 | 503 }> {
+    const authKey = await this.ctx.storage.get<string>(AUTH_KEY);
+    const room = this.roomId();
+    const [publicKeyRaw, hmac, signature] = [fromBase64Url(ask.publicKey), fromBase64Url(ask.hmac), fromBase64Url(ask.signature)];
+    // Checked against the room this object is: a proof made for another opens nothing here.
+    if (!authKey || room === undefined || !publicKeyRaw || !hmac || !signature) return { status: 403 };
+    if (!(await verifyAnswer({ authKey, nonce: pushSyncBytes(room, ask), publicKeyRaw, hmac, signature }))) return { status: 403 };
+    const now = Date.now();
+    if (Math.abs(now - ask.at) > PUSH_SYNC_SKEW_MS) return { status: 403 };
+    // Read and written with no await between: two of the same ask at once are one answered.
+    for (const [key, s] of this.pushSyncs) if (now - s.took > 2 * PUSH_SYNC_SKEW_MS) this.pushSyncs.delete(key); // too old to be played again
+    const last = this.pushSyncs.get(ask.publicKey);
+    if (last && ask.at <= last.at) return { status: 409 };
+    if (last && now - last.took < PUSH_SYNC_EVERY_MS) return { status: 429 };
+    this.pushSyncs.set(ask.publicKey, { at: ask.at, took: now });
+    await this.keeping;
+    try {
+      const got = await this.store().since(room, ask.since);
+      if (!got) return { status: 503 };
+      const last = got.more ? got.entries.at(-1) : undefined;
+      return { status: 200, synced: { entries: got.entries, upTo: last ? last.at : now, more: !!last, now } };
+    } catch (e) {
+      console.log('history not served', JSON.stringify({ reason: String(e) }));
+      return { status: 503 };
     }
   }
 

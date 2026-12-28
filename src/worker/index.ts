@@ -8,11 +8,12 @@ import { CLOSE_USED_UP } from '../core/protocol';
 import { HISTORY_USAGE_PATH, historyUsage } from './historyusage';
 import { VIDEO_SEARCH_PATH, videoSearch } from './ytsearch';
 import { GIF_SEARCH_PATH, gifSearch } from './gifsearch';
+import { PUSH_PREFIX, push } from './push';
 
 // Static assets are served by the platform before this code runs (see wrangler.jsonc),
 // so the Worker only ever sees the WebSocket upgrade, what goes to PostHog (worker/posthog.ts), the relay's usage for the
 // About dialog (worker/relayusage.ts), how full the server's history is (worker/historyusage.ts), `/yt`'s and `/gif`'s
-// searches (worker/ytsearch.ts, worker/gifsearch.ts) and true 404s.
+// searches (worker/ytsearch.ts, worker/gifsearch.ts), notifications (worker/push.ts) and true 404s.
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
@@ -21,6 +22,7 @@ export default {
     if (url.pathname === HISTORY_USAGE_PATH && request.method === 'GET') return historyUsage(env);
     if (url.pathname === VIDEO_SEARCH_PATH && request.method === 'POST') return videoSearch(request, env);
     if (url.pathname === GIF_SEARCH_PATH && request.method === 'POST') return gifSearch(request, env);
+    if (url.pathname.startsWith(PUSH_PREFIX)) return push(request, env, (call) => ctx.waitUntil(call));
     // One Durable Object per room, named by the room id derived from the invite secret (ADR 0004).
     const roomId = url.pathname.startsWith('/ws/') ? url.pathname.slice(4) : null;
     if (roomId !== null && isRoomId(roomId)) {

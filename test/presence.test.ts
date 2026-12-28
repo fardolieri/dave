@@ -142,8 +142,8 @@ describe('presence', () => {
       const fresh = new Room(state, env);
       return {
         // `keeping`, `pieceKeeps`: the server history's keeps under way (ADR 0009), which keep the object awake until done:
-        // nothing to lose.
-        ownKeys: Object.keys(instance).filter((k) => k !== 'ctx' && k !== 'env' && k !== 'keeping' && k !== 'pieceKeeps'),
+        // nothing to lose. `pushSyncs`: the times of the last service workers' syncs (ADR 0017), lost with no harm.
+        ownKeys: Object.keys(instance).filter((k) => k !== 'ctx' && k !== 'env' && k !== 'keeping' && k !== 'pieceKeeps' && k !== 'pushSyncs'),
         fromLiveInstance: names(instance.currentPresence()),
         fromFreshInstance: names(fresh.currentPresence()),
       };

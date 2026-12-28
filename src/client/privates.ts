@@ -15,8 +15,8 @@ type Room = ReturnType<typeof createRoom>;
 /** Rooms of two made at once as a browser starts, and the gap between the rest (`slot`). */
 const PAIRS_AT_ONCE = 8;
 const PAIR_GAP_MS = 1500;
-/** What a room of two needs to be made: the rest (my name and picture, the hold) the caller adds. */
-export type PairRoomOptions = { identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; shown: () => boolean };
+/** What a room of two needs to be made: the rest (my name and picture, the hold) the caller adds. `friend`: whose it is, by their own key. */
+export type PairRoomOptions = { friend: string; identity: LocalIdentity; roomId: string; authKey: string; textKey: CryptoKey; pieceKey: CryptoKey; shown: () => boolean };
 
 /** My room of two with a friend (ADR 0011): the room, the key I go by in it, and the friend's fingerprint to show them by. */
 type Pair = { friend: string; room: Room; mine: string; fingerprint: string; key: string };
@@ -52,7 +52,7 @@ export function createPrivates(opts: {
   const pairs = new Map<string, Pair>();
   const [pairsChanged, setPairsChanged] = createSignal(0);
   const pairOf = (friend: string): Pair | undefined => { pairsChanged(); return pairs.get(friend); };
-  /** Friends whose room of two is being made. */
+  /** Friends whose room of two is being made: known here, so nothing is said to be missing meanwhile (`blocked`, `opened`). */
   const making = new Map<string, string>();
   /**
    * Rooms of two connect one every PAIR_GAP_MS at most, after the first few: a browser that knows many friends opens a
@@ -60,10 +60,11 @@ export function createPrivates(opts: {
    */
   let nextStart = 0;
   let started = 0;
-  /** Pairs waiting for their slot, by friend: the one whose conversation is opened goes at once (`open`). */
+  /** Pairs waiting for their slot, by friend: the one whose conversation is opened, or about to be, goes at once (`open`, `expect`). */
   const queued = new Map<string, () => void>();
+  let expected: string | null = null;
   const slot = async (friend: string): Promise<void> => {
-    if (started++ < PAIRS_AT_ONCE || untrack(openWith) === friend) return;
+    if (started++ < PAIRS_AT_ONCE || untrack(openWith) === friend || expected === friend) return;
     const now = Date.now();
     const at = Math.max(now, nextStart);
     nextStart = at + PAIR_GAP_MS;
@@ -76,16 +77,17 @@ export function createPrivates(opts: {
     if (!privateTexts || friend === me || pairs.get(friend)?.key === k.key || making.get(friend) === k.key) return;
     making.set(friend, k.key);
     try {
-      const secret = await pairSecret({ mine: privateTexts.keys.privateKey, theirs: k.key, me, them: friend });
+      // The key I go by is read meanwhile: with a notification tapped, this is what its conversation waits for.
+      const [secret, identity] = await Promise.all([pairSecret({ mine: privateTexts.keys.privateKey, theirs: k.key, me, them: friend }), pairIdentity(friend)]);
       if (!secret) return;
-      const [identity, roomId, authKey, textKey, pieceKey] = await Promise.all([pairIdentity(friend), roomIdOf(secret), authKeyOf(secret), textKeyOf(secret), pieceKeyOf(secret)]);
+      const [roomId, authKey, textKey, pieceKey] = await Promise.all([roomIdOf(secret), authKeyOf(secret), textKeyOf(secret), pieceKeyOf(secret)]);
       if (disposed || making.get(friend) !== k.key) return;
       await slot(friend);
       if (disposed || making.get(friend) !== k.key) return;
       disposers.get(friend)?.();
       const room = runWithOwner(owner, () => createRoot((dispose) => {
         disposers.set(friend, dispose);
-        const room = opts.makeRoom({ identity, roomId, authKey, textKey, pieceKey, shown: () => openWith() === friend });
+        const room = opts.makeRoom({ friend, identity, roomId, authKey, textKey, pieceKey, shown: () => openWith() === friend });
         watch(friend, room);
         return room;
       }));
@@ -100,11 +102,10 @@ export function createPrivates(opts: {
       }
       const pair = { friend, room, mine: identity.publicKey, fingerprint: k.fingerprint, key: k.key };
       pairs.set(friend, pair);
-      setPairsChanged((n) => n + 1);
     } catch (e) {
       console.warn('room of two not made', e);
     } finally {
-      if (making.get(friend) === k.key) making.delete(friend);
+      if (making.get(friend) === k.key) { making.delete(friend); setPairsChanged((n) => n + 1); }
     }
   }
 
@@ -139,7 +140,7 @@ export function createPrivates(opts: {
    * room of two's lines from before it; a text after it does.
    */
   const forgotten = new Map<string, number>();
-  void loadPrivateThreads().then((kept) => {
+  const loaded = loadPrivateThreads().then((kept) => {
     const now = threadList;
     commitThreads([...now.map((n) => ({ ...n, at: Math.max(n.at, kept.find((k) => k.friend.publicKey === n.friend.publicKey)?.at ?? 0) })), ...kept.filter((t) => !now.some((n) => n.friend.publicKey === t.friend.publicKey) && !forgotten.has(t.friend.publicKey))]);
   }, (e: unknown) => console.warn('private conversation list read failed', e));
@@ -151,15 +152,15 @@ export function createPrivates(opts: {
     if (at > 0) void touchPrivateThread(friend, Math.max(at, was?.at ?? 0));
   };
 
-  /** A friend as shown: as a room of mine lists them now, else as the conversation list had them, else from our room of two. */
+  /** A friend as shown: as a room of mine lists them now, else as the conversation list had them, else as our room of two does, else `fallback`. */
   const friendNow = (friend: string, fallback?: Identity): Identity => {
     const listed = whereIs(friend)[0]?.person;
     if (listed) return identityOf(listed);
     const thread = threadList.find((t) => t.friend.publicKey === friend)?.friend;
     if (thread) return thread;
-    if (fallback) return fallback;
     const pair = pairs.get(friend);
     const there = pair ? pair.room.people().find((p) => p.publicKey !== pair.mine) : undefined;
+    if (fallback && (!there || there.name === there.fingerprint)) return fallback; // there, and their name not opened yet
     return { publicKey: friend, fingerprint: pair?.fingerprint ?? known[friend]?.fingerprint ?? '', name: there?.name ?? 'Friend', ...(there?.picture ? { picture: there.picture } : {}) };
   };
 
@@ -237,8 +238,15 @@ export function createPrivates(opts: {
     /** From where the conversation was unread as it was read, this time on screen: its log folds nothing from there on. */
     readFrom: (friend: string): number | null => pairOf(friend)?.room.readFrom() ?? null,
     openWith, conversation,
+    /** Resolves once the kept conversation list is in: a friend is known by it, should no room list them yet. */
+    loaded,
+    /** The friends whose room of two is made, by key, and one of them as shown now. */
+    friends: (): string[] => { pairsChanged(); return [...pairs.keys()]; },
+    friendNow: (friend: string, fallback?: Identity): Identity => { threads(); return friendNow(friend, fallback); },
     /** The rooms of two made so far, as they are now: for what a time hidden did to them (client/away.ts). */
     rooms: () => [...pairs.values()].map((p) => p.room),
+    /** The conversation with this friend is to open as soon as it can: its room of two waits for no other. */
+    expect: (friend: string): void => { expected = friend; queued.get(friend)?.(); },
     /** Puts the conversation with this friend on screen: it is read, and listed from now on. With myself there is none: my own page. */
     open: (friend: Identity): void => {
       const key = friend.publicKey;
@@ -275,6 +283,8 @@ export function createPrivates(opts: {
     deleteLine: (friend: string, line: string): void => { pairs.get(friend)?.room.deleteLine(line); },
     /** Whether a text to this friend would go out now: our room of two is connected. */
     connected: (friend: string): boolean => pairOf(friend)?.room.status().kind === 'connected',
+    /** Whether the conversation shows what this browser has of it: a moment after the page opened it only looks empty. */
+    opened: (friend: string): boolean => { const pair = pairOf(friend); return pair ? pair.room.opened() : !making.has(friend); },
     /** Our room of two, if made: its state is the conversation's. */
     via: (friend: string): Room | null => pairOf(friend)?.room ?? null,
     /**
@@ -307,6 +317,7 @@ export function createPrivates(opts: {
         const status = pair.room.status().kind;
         return status === 'elsewhere' ? 'open in another tab of this browser' : status === 'refused' ? 'the server refused this conversation' : null;
       }
+      if (making.has(friend)) return null; // a text sent now stays in the composer (`send`)
       const there = whereIs(friend);
       if (there.length && !there.some((w) => w.person.privateTexts)) return "their app can't take private texts (out of date?)";
       if (there.length) return 'getting ready…';

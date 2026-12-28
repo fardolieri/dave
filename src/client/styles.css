@@ -372,9 +372,11 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 .private-where.on { color: var(--fg); }
 .private-where.on::before { background: var(--ok); }
 /* Across from the way back, and quiet: it is asked again before anything goes */
-.private-head > .forget { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--dim); }
-.private-head > .forget .icon { width: 19px; height: 19px; }
+.private-head > :is(.forget, .notes-bell) { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--dim); }
+.private-head > .notes-bell { right: 40px; }
+.private-head > :is(.forget, .notes-bell) .icon { width: 19px; height: 19px; }
 .private-head > .forget:is(:hover, :focus-visible) { color: var(--bad); background: var(--panel2); }
+.private-head > .notes-bell:is(:hover, :focus-visible) { color: var(--fg); background: var(--panel2); }
 .private-head .emoji-picker { text-align: start; }
 /* A glow of their picture's colours round it: the emoji itself, blurred past telling, twice, the second a mirror image, so
    none leans to a side. Gone before the line under the head. Still. */
@@ -1027,8 +1029,34 @@ dialog.report .warn { margin: 10px 0 0; }
 dialog.report .row, dialog.about .row { display: flex; gap: 6px; margin-top: 12px; }
 dialog.report .row button:first-child { flex: 1; }
 dialog.clear p { margin: 0 0 10px; }
-dialog.clear .check { display: block; margin: 0; }
-dialog.clear .check input { margin: 0 6px 0 0; vertical-align: -1px; }
+dialog.clear .check, dialog.notes .check { display: block; margin: 0; }
+dialog.notes p { margin: 0 0 10px; text-wrap: balance; }
+dialog.notes { width: min(400px, 92vw); }
+/* Enable while a choice is being written: a moment as a rule, too short to be seen. */
+dialog.notes .on:disabled { transition: opacity 0s .2s; }
+/* How much a notification says: three phones that fade out at the foot, on each the notification it would get, wider than
+   the phone so that it can be read, its letters as large as let "Pizza tonight?" fit. The radio button lies over its
+   phone, unseen; a phone's own flash on a tap would hide the picture as it is chosen. */
+.note-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0 6px; padding: 0; border: 0; min-width: 0; }
+.note-looks label { position: relative; display: block; padding: 0 8px; container-type: inline-size; }
+.note-looks input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.note-phone { --edge: var(--line); --glow: 14%; position: relative; display: block; height: 112px; }
+.note-phone::before { content: ""; position: absolute; inset: 0; border: 2px solid var(--edge); border-bottom: 0; border-radius: 18px 18px 0 0;
+  background: radial-gradient(circle at 50% 13px, color-mix(in srgb, var(--fg) 30%, transparent) 2.5px, transparent 3px), linear-gradient(color-mix(in srgb, var(--acc) var(--glow), var(--panel2)), var(--panel2));
+  mask-image: linear-gradient(#000 55%, transparent); }
+.note-card { position: absolute; top: 36px; left: -8px; right: -8px; display: block; padding: 8px 7px; border: 1px solid var(--edge); border-radius: 11px; background: var(--panel); color: var(--fg); box-shadow: 0 5px 14px rgba(0,0,0,.3); font-size: clamp(9px, 10.8cqi, 13px); line-height: 1.35; text-align: start; }
+.note-card > :is(b, span) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-card > b { font-size: 1.08em; }
+.note-card > img { position: absolute; top: -9px; right: 8px; width: 18px; height: 18px; }
+.note-looks input:checked + .note-phone { --edge: var(--acc); --glow: 45%; }
+.note-looks input:not(:checked):hover + .note-phone { --edge: color-mix(in srgb, var(--fg) 30%, var(--line)); }
+.note-looks input:focus-visible + .note-phone > .note-card { outline: 2px solid var(--acc); outline-offset: 2px; }
+/* The one chosen arrives, as it would on the phone */
+@media (prefers-reduced-motion: no-preference) {
+  .note-looks input:checked + .note-phone > .note-card { animation: note-in .35s cubic-bezier(.3, 1.5, .5, 1); }
+  @keyframes note-in { from { translate: 0 -12px; scale: .94; opacity: .4; } }
+}
+:is(dialog.clear, dialog.notes) .check input { margin: 0 6px 0 0; vertical-align: -1px; }
 
 /* Phone rules come last so they override every desktop placement above. */
 /* Phone width (spec §7.3): one column, presence never clips, shares stack above the chat. The composer is the last

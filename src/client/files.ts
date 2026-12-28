@@ -296,7 +296,8 @@ export const big = {
         await idbDelete(`partial:${hash}`);
         await idbDelete(`pieces:${hash}`);
       }
-      await idbSet('bigFiles', index.filter((f) => complete.has(f.hash)));
+      const left = index.filter((f) => complete.has(f.hash));
+      if (left.length < index.length) await idbSet('bigFiles', left);
     }).catch(() => undefined);
   },
 };

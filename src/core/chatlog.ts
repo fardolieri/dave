@@ -43,6 +43,14 @@ export function foldedCount(lines: ReadonlyArray<{ at: number }>, cutoff: number
  * from before reads one as a text to the whole room, in this browser only: nothing is sent again.
  */
 export type StoredText = { from: Identity; text: string; at: number; id?: TextId; file?: FileMeta; to?: Identity };
+/** De-duplication key: sender plus server timestamp, for texts kept before they had an id. The wire format stays untouched. */
+export const textKey = (m: { from: Identity; at: number }): string => `${m.from.publicKey}:${m.at}`;
+/**
+ * A line's key: its writer and id, else (a text from before ids, 2026-10-14) its writer and time. Never the time alone: a
+ * text sent with a file comes back with the file's time to the millisecond, as Cloudflare's clock stands still between
+ * I/O, and two lines of one key were one (report of 2026-11-14: a YouTube link gone from under its card).
+ */
+export const lineKey = (m: { from: Identity; at: number; id?: string }): string => (m.id !== undefined ? `${m.from.publicKey}:${m.id}` : textKey(m));
 /**
  * My private conversations (ADR 0007), by friend, most recent first, as the sidebar lists them (IndexedDB
  * `privateThreads`): the friend as I last saw them, and when the last text came or went.

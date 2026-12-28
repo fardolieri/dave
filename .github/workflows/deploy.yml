@@ -40,15 +40,18 @@ jobs:
           command: deploy
           # The About dialog's relay usage (src/worker/relayusage.ts) needs a token that can only read the account's analytics.
           # Named only when the repository has it: wrangler-action fails on a named secret without a value, and the dialog
-          # leaves the line out without it.
+          # leaves the line out without it. So with PUSH_KEYS (src/worker/push.ts): without it the app offers no notifications
+          # (README.md, "Notifications"). Changing it ends every subscription made with the one before.
           secrets: |
             TURN_KEY_API_TOKEN
             ${{ secrets.RELAY_USAGE_API_TOKEN != '' && 'RELAY_USAGE_API_TOKEN' || '' }}
             ${{ secrets.RELAY_USAGE_API_TOKEN != '' && 'CLOUDFLARE_ACCOUNT_ID' || '' }}
+            ${{ secrets.PUSH_KEYS != '' && 'PUSH_KEYS' || '' }}
         env:
           TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}
           RELAY_USAGE_API_TOKEN: ${{ secrets.RELAY_USAGE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PUSH_KEYS: ${{ secrets.PUSH_KEYS }}
       # The deploy is done when the edge serves this commit's page and files together (ticket 64), not when wrangler returns.
       - name: The live site serves this commit
         run: |

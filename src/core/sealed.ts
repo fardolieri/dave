@@ -26,6 +26,9 @@
 // A change of a line (ADR 0016, core/change.ts), an edit or a delete, is sealed the same way, under `dave change v1` and
 // an id of its own.
 //
+// A pass (ADR 0017, core/webpush.ts), what a friend's app needs to push to mine, is sealed the same way under `dave push
+// pass v1`: whether there is one or it is taken back, the server sees the same length.
+//
 // WebCrypto only; runs unchanged in browsers, workerd and Node.
 import { fromBase64Url, importPublicKey, signBytes, toBase64Url, verifyBytes } from './identity';
 import { MAX_EVENT_BODY_BYTES, MAX_TEXT_LENGTH, normaliseName, normalisePicture } from './protocol';
@@ -34,6 +37,7 @@ import { parseParty, partyText, type Party } from './party';
 import { gameText, parseGame, type Game } from './game';
 import { parseReaction, reactionText, type Reaction } from './reaction';
 import { changeText, parseChange, type Change } from './change';
+import { givenText, parseGiven, type Given } from './push';
 
 const DOMAIN = 'dave text v1';
 const FILE_DOMAIN = 'dave file v1';
@@ -49,6 +53,7 @@ const GAME_ID = 'game';
 const EVENT_DOMAIN = 'dave call event v1';
 const REACTION_DOMAIN = 'dave reaction v1';
 const CHANGE_DOMAIN = 'dave change v1';
+const GIVEN_DOMAIN = 'dave push pass v1';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const SIGNATURE_BYTES = 64; // ECDSA P-256 as WebCrypto writes it: r || s
@@ -117,6 +122,17 @@ export async function openChange(input: { key: CryptoKey; roomId: string; id: st
   if (!opened.ok) return { ok: false, reason: opened.reason === 'invalid text' ? 'invalid change' : opened.reason };
   const change = parseChange(opened.text);
   return change ? { ok: true, change } : { ok: false, reason: 'invalid change' };
+}
+
+/** Writer side: the pass I give a friend (ADR 0017), or that I take it back, sealed for this room, signed by `from`. */
+export function sealGiven(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; given: Given }): Promise<string> {
+  return seal({ ...input, text: givenText(input.given) }, GIVEN_DOMAIN);
+}
+
+/** Reader side: the pass a friend gave me, or took back; null for anything the app would not send. */
+export async function openGiven(input: { key: CryptoKey; roomId: string; id: string; from: string; sealed: string }): Promise<Given | null> {
+  const opened = await open(input, GIVEN_DOMAIN);
+  return opened.ok ? parseGiven(opened.text) : null;
 }
 
 async function seal(input: { key: CryptoKey; privateKey: CryptoKey; roomId: string; id: string; from: string; to?: string; text: string }, domain: string): Promise<string> {

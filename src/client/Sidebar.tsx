@@ -247,12 +247,16 @@ export function ProfileHead(props: { person: Identity; me: string; label: (id: I
  * they are now, the rooms we share, or why I cannot write to them. The friend's own profile, at the top of the page,
  * is what tells a conversation from a room at a glance.
  */
-export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void }) {
+export function PrivateHead(props: { friend: Identity; me: string; label: (id: Identity) => Label; where: string[]; blocked: string | null; back: string; onBack: () => void; onForget: () => void; /** Whether their messages notify me; null where this browser shows no notifications. */ notes: boolean | null; onNotes: () => void }) {
   return (
     <ProfileHead person={props.friend} me={props.me} label={props.label} back={props.back} onBack={props.onBack} onRenameSelf={() => {}} onPictureSelf={() => {}}
       where={<span class={['private-where', { on: props.where.length > 0 && !props.blocked }]}>
         {props.blocked ? `Can't write now: ${props.blocked}` : props.where.length ? `In ${props.where.join(', ')}` : 'Your rooms with them are reconnecting'}
       </span>}>
+      {/* Its notifications, where this browser shows any (ADR 0017) */}
+      <Show when={props.notes !== null}>
+        <button type="button" class="notes-bell" aria-haspopup="dialog" title={props.notes ? 'Notifications' : 'Notifications off'} aria-label={props.notes ? 'Notifications' : 'Notifications off'} onClick={() => props.onNotes()}><Icon name={props.notes ? 'bell' : 'bell-off'} /></button>
+      </Show>
       <button type="button" class="forget" title="Delete conversation" aria-label="Delete conversation" onClick={() => props.onForget()}><Icon name="bin" /></button>
     </ProfileHead>
   );

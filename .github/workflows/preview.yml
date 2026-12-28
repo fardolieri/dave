@@ -200,6 +200,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           RELAY_USAGE_API_TOKEN: ${{ secrets.RELAY_USAGE_API_TOKEN }}
+      # Notifications of private messages (src/worker/push.ts) with keys of this preview's own, never the live site's: made
+      # here the first time, seen by nobody, and left alone after that, so a phone that took notifications from this PR
+      # keeps them over its pushes. They go with the Worker.
+      - name: Push keys of the preview's own
+        shell: bash
+        run: |
+          have=$(pnpm exec wrangler secret list --name "$WORKER" --format json)
+          if jq -e 'any(.[]; .name == "PUSH_KEYS")' <<<"$have" >/dev/null; then echo "The preview has its keys."; exit 0; fi
+          node scripts/push-keys.mjs | pnpm exec wrangler secret put PUSH_KEYS --name "$WORKER"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Link the preview on the PR
         env:
           GH_TOKEN: ${{ github.token }}

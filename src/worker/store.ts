@@ -2,7 +2,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { HISTORY_BUDGET_BYTES, HISTORY_KEEP_MS, KEPT_PIECES_MAX, SYNC_BYTES_MAX, SYNC_MAX, historyShares, nextPrune, SYNCS_PER_WRITE, entryBytes, pieceBytes, pieceId, type HistoryToday, type HistoryUsage } from '../core/kept';
 import { SIDE_SHARES } from '../core/relayusage';
 import { sideOfWorker } from './relayusage';
-import type { KeptChange, KeptEntry } from '../core/protocol';
+import { PASS_KEEP_MS } from '../core/webpush';
+import { GIVE_AGAIN_MS } from '../core/push';
+import type { KeptChange, KeptEntry, KeptPass } from '../core/protocol';
 import type { LineChange } from '../core/room';
 
 /** The one Store there is: every room's history in one window (ADR 0009). */
@@ -13,6 +15,8 @@ const dayOf = (now: number): string => new Date(now).toISOString().slice(0, 10);
 
 /** `written`: rows written today, what keeps drop from the window's tail included (the column `kept`). */
 type Totals = { bytes: number; entries: number; day: string; written: number; read: number; syncs: number };
+/** How many friends' passes a room keeps (`keepPass`), each no longer than the protocol lets in (MAX_SEALED_PASS_LENGTH). */
+export const PASSES_KEPT = 8;
 /** The writer the pieces of files were kept under before they were kept under their sender's key (`piece`). */
 const PIECES = '';
 /**
@@ -77,6 +81,8 @@ export class Store extends DurableObject<Env> {
     sql.exec('CREATE INDEX IF NOT EXISTS pieces_by_id ON entries (room, id) WHERE piece = 1');
     sql.exec(`CREATE TABLE IF NOT EXISTS totals (one INTEGER PRIMARY KEY CHECK (one = 1), bytes INTEGER NOT NULL, entries INTEGER NOT NULL, day TEXT NOT NULL, kept INTEGER NOT NULL, read INTEGER NOT NULL, syncs INTEGER NOT NULL)`);
     sql.exec(`INSERT OR IGNORE INTO totals (one, bytes, entries, day, kept, read, syncs) VALUES (1, 0, 0, '', 0, 0, 0)`);
+    // Everyone's last pass in a room (ADR 0017): apart from the window, which would let one go long before it runs out.
+    sql.exec('CREATE TABLE IF NOT EXISTS passes (room TEXT NOT NULL, writer TEXT NOT NULL, at INTEGER NOT NULL, entry TEXT NOT NULL, PRIMARY KEY (room, writer)) WITHOUT ROWID');
     // The daily prune (`alarm`): set once, and again by every run.
     void ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(nextPrune(Date.now()));
@@ -91,6 +97,7 @@ export class Store extends DurableObject<Env> {
   async alarm(): Promise<void> {
     try {
       this.prune();
+      this.prunePasses();
     } finally {
       await this.ctx.storage.setAlarm(nextPrune(Date.now()));
     }
@@ -122,6 +129,54 @@ export class Store extends DurableObject<Env> {
       t.written += dropped.rowsWritten + 1; // and the totals
       this.setTotals(t);
       return rows.length;
+    });
+  }
+
+  /**
+   * Keeps a pass (ADR 0017) in the place of its writer's last. False when today's share of writes is used up: their app
+   * sees at its next sync that it is not here, and gives it again. A room keeps PASSES_KEPT at most: two are all a
+   * room of two has, and a room's sync brings every one of them.
+   *
+   * Dated back by up to GIVE_AGAIN_MS, at random: a browser gives all its friends theirs in one moment, and rows of one
+   * time would say which conversations are one person's, which nothing kept here may (ADR 0011). Their apps read it only
+   * as the pass's age, and give a new one that much sooner.
+   */
+  keepPass(room: string, given: KeptPass, now = Date.now()): boolean {
+    const pass: KeptPass = { ...given, at: given.at - Math.floor(Math.random() * GIVE_AGAIN_MS) };
+    const sql = this.ctx.storage.sql;
+    return this.ctx.storage.transactionSync(() => {
+      const t = this.totals(now);
+      if (t.written >= this.shares.written) return false;
+      t.written += sql.exec('INSERT OR REPLACE INTO passes (room, writer, at, entry) VALUES (?, ?, ?, ?)', room, pass.from.publicKey, pass.at, JSON.stringify(pass)).rowsWritten + 1; // and the totals
+      const over = sql.exec('DELETE FROM passes WHERE room = ? AND writer NOT IN (SELECT writer FROM passes WHERE room = ? ORDER BY at DESC, writer LIMIT ?)', room, room, PASSES_KEPT);
+      over.toArray();
+      t.read += over.rowsRead;
+      t.written += over.rowsWritten;
+      this.setTotals(t);
+      return true;
+    });
+  }
+
+  /** What a socket's sync brings: `since`, and everyone's last pass in the room (ADR 0017), asked for in one request. */
+  sinceWithPasses(room: string, since: number, now = Date.now()): { entries: Array<KeptEntry | KeptChange>; more: boolean; passes: KeptPass[] } | null {
+    const got = this.since(room, since, now);
+    if (!got) return null;
+    const cursor = this.ctx.storage.sql.exec<{ entry: string }>('SELECT entry FROM passes WHERE room = ?', room);
+    const passes = cursor.toArray().map((r) => JSON.parse(r.entry) as KeptPass);
+    this.count(now, 0, cursor.rowsRead);
+    return { ...got, passes };
+  }
+
+  /** Drops the passes that have run out (core/webpush.ts, PASS_KEEP_MS), within today's share of writes. */
+  private prunePasses(now = Date.now()): void {
+    this.ctx.storage.transactionSync(() => {
+      const t = this.totals(now);
+      if (t.written >= this.shares.written) return;
+      const dropped = this.ctx.storage.sql.exec('DELETE FROM passes WHERE at < ?', now - PASS_KEEP_MS);
+      dropped.toArray();
+      t.read += dropped.rowsRead;
+      t.written += dropped.rowsWritten + 1; // and the totals
+      this.setTotals(t);
     });
   }
 
