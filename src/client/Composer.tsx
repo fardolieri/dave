@@ -165,8 +165,13 @@ export function Composer(props: {
     // that wraps (the longer one while connecting, on a phone) in the field's height.
     const scrolled = input.scrollTop;
     if (input.value) {
+      // The composer keeps its height meanwhile: one line tall for a moment, it made the chat's log taller, and the browser
+      // moved a log at its newest line up by the draft's other lines. Its rows keep theirs (`align-content`, styles.css):
+      // stretched to fill it, the field would never get lower again.
+      form.style.minHeight = `${form.offsetHeight}px`;
       input.style.height = 'auto';
       input.style.height = `${input.scrollHeight + outside}px`;
+      form.style.minHeight = '';
     } else input.style.height = `${oneLine - borders + outside}px`;
     input.style.overflowY = input.value && input.scrollHeight > input.clientHeight + 1 ? 'auto' : 'hidden';
     input.scrollTop = scrolled;

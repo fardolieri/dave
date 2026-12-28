@@ -527,7 +527,8 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
 dialog.viewer { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96dvh; cursor: zoom-out; }
 dialog.viewer::backdrop { background: rgba(0,0,0,.85); }
 dialog.viewer img { display: block; max-width: 96vw; max-height: 96dvh; object-fit: contain; }
-.chat-input { grid-column: 2; grid-row: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 14px; }
+/* Its rows no taller than they need to be, also while it is held at its height to measure the field (Composer.tsx, fit) */
+.chat-input { grid-column: 2; grid-row: 4; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px 14px 14px; }
 /* Files waiting for Send: one row above the field, each with its picture (a GIF moves), name and size. More than fit
    scroll sideways, so the composer grows by one row however many there are (a phone's chat keeps its height). */
 .staged { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; }
