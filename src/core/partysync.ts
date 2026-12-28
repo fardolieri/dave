@@ -192,8 +192,12 @@ export function createPartySync(video: string) {
       else { cuedAt = to; load(loaded, to, false); }
       return;
     }
+    // Near its video's end: the browser pauses a video that ends, and one sought back as it does may tell of that pause
+    // after the seek (ticket 119). Asked to play as well, so that it is not the friend's, and is answered with a play.
+    const ending = playing && state === PLAYING && last!.duration > 0 && now(t) > last!.duration - DRIFT_S - 1;
     wantTime = seekMore(wantTime, to, now(t), t.now);
     send({ do: 'seek', to });
+    if (ending) ask(true, t);
     // An ended player plays on a seek (YouTube's way): paused again, as the party is.
     if (!playing && state === ENDED) ask(false, t);
   };

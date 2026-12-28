@@ -1,6 +1,6 @@
 # 119 · A party pauses for everyone when the same video goes on again as it ends
 
-Status: open, cause known, not fixed
+Status: fixed 2026-12-28
 Type: bug (seen as a flake)
 
 On 2026-12-23 UTC in the preview gate of #302 at e962c574, run 51397658225 attempt 1, Chromium shard 4
@@ -37,11 +37,12 @@ app's.
   opens no game.
 - **Ticket 101** (same test file, same matcher): there the players were too far apart, playing.
 
-## To do
+## Fix
 
-Where the app seeks a playing player back from near its video's end, ask it to play as well, so that a pause coming with
-that seek is answered with a play and not declared. A friend's own pause after that must still count. Start with the
-sequence above as a unit test.
+Where the app seeks a playing player back from the last seconds of its video, it asks it to play as well (`seek` in
+`src/core/partysync.ts`). The pause that comes with that seek is then the app's: not declared, and answered with a play a
+second later. Once the player has said it plays, a pause is the friend's own again. The sequence above is a unit test in
+`test/partysync.test.ts`; it has not been seen in a browser since, being one run in many.
 
 ## Comments
 
