@@ -1,0 +1,46 @@
+name: cut-pr-343
+# Cuts the film from a shoot's footage: edit/render.mjs draws it picture by picture, in four parts side by side.
+on:
+  push:
+    branches: ['media/pr-343']
+    paths: ['edit/**', '.github/workflows/cut.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cut-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: edit
+    env:
+      FOOTAGE: '52387523898'
+      RAW: raw
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          npm init -y > /dev/null && npm install --no-audit --no-fund playwright-core@1.64.1 ffmpeg-static
+          echo "$PWD/bin" >> "$GITHUB_PATH"; mkdir -p bin; ln -s "$(node -p "require('ffmpeg-static')")" bin/ffmpeg
+      - run: gh run download "$FOOTAGE" -R "$GITHUB_REPOSITORY" -n footage -D raw
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: The recordings as pictures, once for all parts
+        run: node render.mjs "$PWD/plan.mjs" 0 1 0.5,3.9,7.9,12,14.9,21.5,24,29,33.4,36,40.6,45.9,48.9,51,55.5
+      - run: |
+          for p in 0 1 2 3; do node render.mjs "$PWD/plan.mjs" $p 4 & done; wait
+          ls -la out-*.mp4
+          for p in 0 1 2 3; do echo "file 'out-$p.mp4'"; done > list.txt
+          mkdir -p done
+          ffmpeg -loglevel error -y -f concat -safe 0 -i list.txt -c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p -movflags +faststart done/dms-with-dave-closed.mp4
+          ffmpeg -hide_banner -i done/dms-with-dave-closed.mp4 -f null - 2>&1 | tail -4
+          ffmpeg -loglevel error -y -i done/dms-with-dave-closed.mp4 -filter_complex "[0]split[a][b];[a]trim=5.3:9.9,setpts=PTS-STARTPTS[p];[b]trim=18.6:26,setpts=PTS-STARTPTS[q];[p][q]concat=n=2,fps=12,scale=400:-1:flags=lanczos,split[c][d];[c]palettegen=max_colors=128:stats_mode=diff[e];[d][e]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" done/push.gif
+          cp still-*.png done/; ls -la done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film
+          path: edit/done/

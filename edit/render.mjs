@@ -1,6 +1,6 @@
 // Draws the film picture by picture: film.html set to each moment, a screenshot, and all of them to ffmpeg.
 // node render.mjs <plan.mjs> <part> <parts> [from to]   (seconds; parts are drawn side by side and joined after)
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright-core';
 import { mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -21,7 +21,7 @@ const bobs = bobFrames ? readdirSync(`${RAW}/bob`).map((f) => +f.split('.')[0]).
 const bobAt = (ms) => { let lo = 0; for (let i = 0; i < bobs.length && bobs[i] <= ms; i++) lo = i; return `${HERE}/${RAW}/bob/${bobs[lo]}.jpg`; };
 /** A clip's own time to its footage's: `keys` of [film s, footage s], straight lines between. */
 const along = (keys, t) => { for (let i = keys.length - 1; i >= 0; i--) if (t >= keys[i][0]) { const a = keys[i], b = keys[i + 1]; return b ? a[1] + ((t - a[0]) / (b[0] - a[0])) * (b[1] - a[1]) : a[1] + (t - a[0]); } return keys[0][1]; };
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
 await page.goto(url(`${HERE}/film.html`)); await page.evaluate(() => document.fonts.ready);
 const out = `out-${part}.mp4`;
@@ -39,7 +39,7 @@ for (const T of times) {
     s.phone = { src: url(frameAt(sc, src)), zoom: c.phone.zoom ?? null, dots: (c.phone.taps ?? []).map((k) => ({ ...k, age: t - k.at })) };
   }
   if (c.bob) s.bob = { ...c.bob, src: url(bobAt(along(c.bob.keys, t))) };
-  if (c.variants) s.variants = c.variants.map((v) => ({ ...v, src: url(`${HERE}/${v.file}`) }));
+  if (c.variants) s.variants = c.variants.map((v) => ({ ...v, pick: url(`${HERE}/${v.pick}`), src: url(`${HERE}/${v.file}`) }));
   await page.evaluate(async (s) => {
     const $ = (q) => document.querySelector(q);
     const ease = (x) => { x = Math.max(0, Math.min(1, x)); return 1 - (1 - x) ** 3; };
@@ -71,7 +71,7 @@ for (const T of times) {
       [...card.querySelectorAll('[data-at]')].forEach((e) => { const x = ease((s.t - +e.dataset.at) / .5); e.style.opacity = x; e.style.transform = `translateY(${(1 - x) * 30}px)`; });
       card.style.opacity = (s.first ? 1 : ease(s.t / .35)) * (s.last ? 1 : 1 - inout((s.t - s.dur + .35) / .35)); }
     const vs = $('#variants'); vs.style.display = s.variants ? '' : 'none';
-    if (s.variants) { if (!vs.children.length) vs.innerHTML = s.variants.map((v) => `<figure><figcaption>${v.label}</figcaption><img src="${v.src}"></figure>`).join(''); await Promise.all([...vs.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))); [...vs.children].forEach((e, i) => { const x = ease((s.t - s.variants[i].at) / .5); e.style.opacity = x; e.style.transform = `translateY(${(1 - x) * 40}px)`; }); }
+    if (s.variants) { if (!vs.children.length) vs.innerHTML = s.variants.map((v) => `<figure><img class="pick" src="${v.pick}"><i>→</i><img class="real" src="${v.src}"></figure>`).join(''); await Promise.all([...vs.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))); [...vs.children].forEach((e, i) => { const v = s.variants[i]; [...e.children].forEach((c, k) => { const x = ease((s.t - v.at - k * .28) / .45); c.style.opacity = x; c.style.transform = k === 2 ? `translateY(${(1 - x) * -46}px) scale(${.94 + .06 * x})` : `translateX(${(1 - x) * -30}px)`; }); }); }
   }, s);
   const shot = await page.screenshot(only ? { path: `still-${T}.png` } : { type: 'jpeg', quality: 95 });
   if (ff && !ff.stdin.write(shot)) await new Promise((r) => ff.stdin.once('drain', r));
