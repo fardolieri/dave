@@ -157,11 +157,25 @@ adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(3000); await draw
 screen('room');
 note('UA', await evaluate('navigator.userAgent'), await evaluate('Notification.permission'));
 
+/** The page's own movements five times slower, sped back up in the cut: this phone draws few pictures a second. */
+const slowly = async () => { await cdp.send('Animation.enable'); await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.2 }); };
+const FULL = 'Pizza tonight?', SENDER = 'BobNew message', HIDDEN = 'DaveNew message';
+/** A tap on one of the three pictures, until it is the one chosen and has arrived. */
+const pick = async (text, name) => {
+  await tap('dialog.notes[open] .note-looks label', text, name);
+  await until(`${name} chosen`, () => evaluate(`[...document.querySelectorAll('dialog.notes[open] .note-looks label')].find((e) => e.textContent.includes(${JSON.stringify(text)})).querySelector('input').checked`), 8_000);
+  await sleep(2600); screen(name);
+};
+const openBell = async () => { await tap('.private-head .notes-bell', null, 'bell'); await until('the settings', () => evaluate(`!!document.querySelector('dialog.notes[open]')`), 15_000); await drawn(); };
+const closeBell = () => tap('dialog.notes[open] button', 'Close');
+
 await film('1-ask', async () => {
   await tap('button.avatar[aria-label="Bob"]', null, 'Bob');
   await until('the question', () => evaluate(`!!document.querySelector('dialog.notes[open]')`));
-  mark('question'); await drawn(); mark('question drawn'); await sleep(3500); screen('question');
-  await tap('dialog.notes[open] button', 'Enable notifications');
+  mark('question'); await drawn(); mark('question drawn'); await sleep(3000); screen('question');
+  await slowly();
+  for (const [text, name] of [[SENDER, 'pick-sender'], [HIDDEN, 'pick-hidden'], [FULL, 'pick-full']]) await pick(text, name);
+  await tap('dialog.notes[open] button', 'Enable');
   await sleep(1200);
   const allow = await until('Allow', () => onScreen(/^(Allow|ALLOW)\|/), 20_000);
   screen('allow');
@@ -191,8 +205,8 @@ await sleep(3000);
 adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); await sleep(3000); note('lock screen shown', locked()); screen('lock-screen');
 await film('3-push', async () => {
   await sleep(800);
-  await say('are you there?'); await told('are you there?'); await sleep(5000); screen('one');
-  await say('pizza at 8 🍕'); await told('pizza at 8'); await sleep(6500); screen('two');
+  await say('Pizza tonight?'); await told('Pizza tonight?'); await sleep(5000); screen('one');
+  await say('8 at my place 🍕'); await told('8 at my place'); await sleep(6500); screen('two');
 });
 
 await film('4-open', async () => {
@@ -200,22 +214,21 @@ await film('4-open', async () => {
   {
     // By way of the unlocked phone's own list: the lock screen lets no tap of a machine's through.
     mark('unlock'); adb('shell', 'wm', 'dismiss-keyguard'); await sleep(4000); mark('shade'); adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await sleep(5000);
-    const m = await until('the notification in the list', () => onScreen(/pizza at 8|are you there|^Bob\|/), 15_000); screen('shade');
+    const m = await until('the notification in the list', () => onScreen(/8 at my place|Pizza tonight|^Bob\|/), 15_000); screen('shade');
     if (m) { tapAt(m.x, m.y, 'the notification in the list'); await sleep(3000); }
   }
   cdp = await attach(40);
-  if (cdp) await until('the conversation', () => evaluate(`!!document.querySelector('.private-head') && [...document.querySelectorAll('.chat.private .msg-text')].some((e) => e.textContent.includes('pizza'))`), 40_000);
+  if (cdp) await until('the conversation', () => evaluate(`!!document.querySelector('.private-head') && [...document.querySelectorAll('.chat.private .msg-text')].some((e) => e.textContent.includes('my place'))`), 40_000);
   mark('conversation'); if (cdp) await drawn(); await sleep(4000); screen('opened');
 });
 note("dave's pages once tapped", await davesPages()); note('notifications once read', notes());
 await atConversation();
 
 await film('5-settings', async () => {
-  await tap('button.gear', null, 'gear'); await drawn(); await sleep(800);
-  await tap('#side-menu button', 'Notifications'); await drawn(); await sleep(1500); screen('settings');
-  await tap('dialog.notes[open] label', 'Hide sender and message'); await drawn(); await sleep(1000);
-  await tap('dialog.notes[open] label', 'Sender only'); await drawn(); await sleep(1000);
-  await tap('dialog.notes[open] button', 'Close'); await drawn(); await sleep(1000);
+  await openBell(); await sleep(1500); screen('settings');
+  await slowly();
+  await pick(HIDDEN, 'bell-hidden'); await pick(SENDER, 'bell-sender');
+  await closeBell(); await drawn(); await sleep(1000);
 });
 
 /** Locked with dave behind it, Bob writes, and the notification says what `kind` lets it. */
@@ -224,13 +237,15 @@ const variant = async (name, text, expected) => { await lockScreen(); await film
 }); };
 await variant('6-sender', 'bring the good dice', 'New message');
 await atConversation(); note('after reading', notes());
-await tap('button.gear', null, 'gear').then(drawn).then(() => tap('#side-menu button', 'Notifications')).then(drawn).then(() => tap('dialog.notes[open] label', 'Hide sender and message')).then(() => sleep(900)).then(() => tap('dialog.notes[open] button', 'Close')).catch((e) => note(String(e)));
+await openBell().then(() => pick(HIDDEN, 'hidden')).then(closeBell).catch((e) => note(String(e)));
 await sleep(1500);
-await variant('7-private', 'and the snacks', 'New direct message');
+await variant('7-private', 'and the snacks', 'New message');
 await atConversation();
 
 await film('8-mute', async () => {
-  await tap('.private-head .mute-notes', null, 'mute'); await drawn(); await sleep(2500); screen('muted');
+  await openBell(); await sleep(1500);
+  await tap('dialog.notes[open] .note-looks ~ label.check input', null, 'From Bob'); await drawn(); await sleep(1500); screen('from-bob');
+  await closeBell(); await drawn(); await sleep(3000); screen('muted');
 });
 await sleep(500);
 await cast.send('Page.stopScreencast').catch(() => {});
