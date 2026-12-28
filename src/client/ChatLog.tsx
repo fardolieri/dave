@@ -255,50 +255,89 @@ export function ChatLog(props: {
     <Show when={rolls().ids.has(id)}><div class="msg-roll" role="status"><span class="dice" aria-hidden="true">🎲</span> rolling…</div></Show>
   );
   // Lines in reading order, so selecting text works as it reads. The browser measures scroll positions from the
-  // top edge, which is the edge that moves when the share strip comes or goes, so the log keeps its own distance
-  // to the bottom edge and restores it after every size change (ResizeObserver) and every change of the lines:
-  // a reader at the newest line stays there, a reader who scrolled up keeps the lines they were reading in
-  // place. Browser scroll anchoring is off (CSS); it snapped a scrolled-up reader to the bottom.
+  // top edge, which is the edge that moves when the share strip comes or goes, so the log keeps its own place by the
+  // bottom edge and goes back to it whenever it or anything in it changes size (ResizeObserver), and with every change
+  // of the lines: a reader at the newest line stays there, a reader who scrolled up keeps the lines they were reading
+  // in place. Browser scroll anchoring is off (CSS); it snapped a scrolled-up reader to the bottom.
   let top = 0; // the scroll position at the last measurement, from the top edge
   let gap = 0; // distance from the bottom edge at the last measurement; 0 is "at the newest line"
-  let size = ''; // client and scroll height at that measurement: a scroll event under a different size is the browser clamping, not the reader
+  let size = ''; // client and scroll height at that measurement
+  let seen: Array<{ row: Element; y: number }> = []; // up in the older lines: those in view then, and where
+  let away = false; // off the screen since
   const sizeKey = () => `${log?.clientHeight}x${log?.scrollHeight}`;
   const atBottom = () => gap < 8;
   const [unseen, setUnseen] = createSignal(false);
-  // Hidden (display: none), the log has no size to measure or restore by: what it had stays for when it shows again.
-  const measure = () => { if (!log || untrack(() => props.hidden)) return; gap = log.scrollHeight - log.clientHeight - log.scrollTop; size = sizeKey(); top = log.scrollTop; };
-  const restore = () => { if (!log || untrack(() => props.hidden)) return; log.scrollTop = log.scrollHeight - log.clientHeight - gap; size = sizeKey(); top = log.scrollTop; };
-  const onScroll = () => { if (size === sizeKey()) measure(); else restore(); if (atBottom()) setUnseen(false); };
-  const jump = () => { gap = 0; restore(); setUnseen(false); };
+  /**
+   * Where a line begins, from the log's bottom edge: as laid out, in the pixels it scrolls by, not as drawn, which is
+   * smaller while a phone's menu is open. Both count from the same box, as the log has no `position` of its own.
+   */
+  const yOf = (row: Element) => (row as HTMLElement).offsetTop - log!.offsetTop - log!.offsetHeight - log!.scrollTop;
+  /** The lines that begin in view, from the top one on; last, for when none is left of them, the one cut off above. */
+  const inView = () => {
+    const rows = log!.children;
+    const edge = -log!.offsetHeight;
+    let from = 0;
+    for (let to = rows.length; from < to;) { const mid = (from + to) >> 1; if (yOf(rows[mid]!) < edge) from = mid + 1; else to = mid; }
+    const found: typeof seen = [];
+    const add = (row: Element | undefined, y: number) => { if (row?.matches('.msg')) found.push({ row, y }); };
+    for (let i = from; i < rows.length; i++) { const y = yOf(rows[i]!); if (y >= 0) break; add(rows[i], y); }
+    if (from > 0) add(rows[from - 1], yOf(rows[from - 1]!));
+    return found;
+  };
+  // Hidden (display: none), the log has no size to measure or go back by: what it had stays for when it shows again.
+  const measure = () => {
+    if (!log?.clientHeight) return;
+    gap = log.scrollHeight - log.clientHeight - log.scrollTop;
+    size = sizeKey();
+    top = log.scrollTop;
+    away = false;
+    seen = atBottom() ? [] : inView();
+    if (atBottom()) setUnseen(false);
+  };
+  const keep = () => {
+    if (!log) return;
+    if (!log.clientHeight) { away = true; return; }
+    const end = log.scrollHeight - log.clientHeight;
+    // Scrolled since the last measurement: the reader's own move, which stays. Not the browser's: a log too short now for
+    // the place it was at is put at its end, and one that was off the screen may start again from its top.
+    const clamped = end < top - 1 && log.scrollTop >= end - 1;
+    if (!away && !clamped && Math.abs(log.scrollTop - top) >= 1) { measure(); return; }
+    const kept = atBottom() ? undefined : seen.find(({ row }) => row.parentNode === log);
+    const to = kept ? log.scrollTop + yOf(kept.row) - kept.y : end - gap;
+    // Left alone where it is right already: a scroll under way goes on.
+    if (Math.abs(log.scrollTop - to) >= 0.5) log.scrollTop = to;
+    measure();
+  };
+  const onScroll = () => { if (size === sizeKey()) measure(); else keep(); };
+  const jump = () => {
+    gap = 0;
+    if (!log?.clientHeight) return;
+    log.scrollTop = log.scrollHeight - log.clientHeight;
+    measure();
+  };
+  // Told of every line too, not only of the log's own box: a card's title that takes one more line, chips that come or
+  // go under a text, one edited to be longer, a `/yt` that stopped rolling with no line coming.
+  const observer = new ResizeObserver(keep);
+  const watched = new Set<Element>();
+  const watch = () => {
+    for (const row of watched) if (row.parentNode !== log) { observer.unobserve(row); watched.delete(row); }
+    for (const row of log?.children ?? []) if (!watched.has(row)) { observer.observe(row, { box: 'border-box' }); watched.add(row); }
+  };
   onSettled(() => {
     if (!log) return;
-    const observer = new ResizeObserver(restore);
     observer.observe(log);
+    watch();
     return () => observer.disconnect();
   });
-  createEffect(() => ({ n: lines().length, last: lines().at(-1)?.id }), (now, prev) => {
+  // `older`: the button above the lines comes and goes without them, when all the folded ones are deleted.
+  createEffect(() => ({ n: lines().length, last: lines().at(-1)?.id, older: folded() > 0 }), (now, prev) => {
     if (!log) return;
+    watch();
     // Hidden behind a private conversation, it measures nothing: the reader's place is kept for when it shows again.
     if (untrack(() => props.hidden)) return;
-    // A line arrived while the reader was up in the older lines: the browser has left them in place and the
-    // new line waits below, so only the distance to the bottom changes. Otherwise the log stays at the newest line;
-    // lines that came in above it (the history as it loads, the older lines unfolded) leave the reader where they were.
-    if (prev !== undefined && now.n > prev.n && now.last !== prev.last && !atBottom()) { measure(); setUnseen(true); }
-    // One deleted (ADR 0016), most often a newer one than those a reader up in the older lines has before them.
-    else if (prev !== undefined && now.n < prev.n && !atBottom()) { measure(); if (atBottom()) setUnseen(false); }
-    else restore();
-  });
-  // A `/yt` or `/gif` that stopped rolling with no line coming (its time up) takes its row with it: like a line arriving,
-  // the newest line stays in view, and a reader up in the older ones keeps them in place.
-  createEffect(() => rolls().ids, (_now, prev) => {
-    if (!log || prev === undefined || untrack(() => props.hidden)) return;
-    if (atBottom()) restore(); else measure();
-  });
-  // Chips that come or go under the lines change the log's height, as a die that stops rolling does, and so does a text
-  // edited to be longer or shorter.
-  createEffect(() => lines().reduce((n, l) => n + (l.kind === 'system' ? 0 : (props.reactions ? chipsOf(l.id).length : 0) + (l.kind === 'text' ? l.edited ?? 0 : 0)), 0), (_now, prev) => {
-    if (!log || prev === undefined || untrack(() => props.hidden)) return;
-    if (atBottom()) restore(); else measure();
+    keep();
+    // A line arrived while the reader was up in the older lines: it waits below.
+    if (prev !== undefined && now.n > prev.n && now.last !== prev.last && !atBottom()) setUnseen(true);
   });
   createEffect(() => props.jumpToken, (t, prev) => { if (prev !== undefined && t !== prev) jump(); });
   // Hidden behind a private conversation and shown again: back where the reader was, counted from the top, which lines
@@ -318,8 +357,8 @@ export function ChatLog(props: {
     const at = hiddenAt;
     hiddenAt = null;
     if (!at || at.bottom) { jump(); return; }
-    gap = Math.max(0, log.scrollHeight - log.clientHeight - at.top);
-    restore();
+    log.scrollTop = at.top;
+    measure();
     if (untrack(lines).length > at.n) setUnseen(true);
   });
   return (
