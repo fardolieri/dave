@@ -158,6 +158,36 @@ describe('a watch party\'s player (core/partysync.ts)', () => {
     expect(p.ended).toEqual([]);
   });
 
+  it('plays the same video on again as its own ends, though the browser pauses it there: that pause is not the friend\'s', () => {
+    // Ticket 119, from a gate's trace: another friend's player ended first and put the queue's next on, the same video;
+    // this one, 0.1 s before its own end, was sought to the start, and said it was paused there 8 ms later.
+    const p = playingInStep();
+    p.friend({ playing: true, pos: 211 });
+    p.wait(20).report(PLAYING, 211).wait(1960).report(PLAYING, 212.96);
+    const after = p.mark();
+    p.wait(20).friend({ playing: true, pos: 0 });
+    p.wait(8).report(PAUSED, 0.033);
+    expect(p.changes()).toEqual([]);
+    for (let i = 0; i < 2; i++) p.wait(1000).tick();
+    expect(p.changes()).toEqual([]);
+    expect(did(after())[0]).toBe('seek');
+    expect(did(after()).at(-1)).toBe('play');
+    // It plays on: a pause of the friend's own counts from here.
+    p.wait(40).report(BUFFERING, 0.033).wait(200).report(PLAYING, 0.04).wait(500).report(PLAYING, 0.54);
+    p.wait(300).report(PAUSED, 0.84);
+    expect(p.changes()).toEqual([{ playing: false, pos: 0.84, rate: 1 }]);
+  });
+
+  it('takes a friend\'s pause for theirs once the same video plays on from its start, where no pause came with the seek', () => {
+    const p = playingInStep();
+    p.friend({ playing: true, pos: 211 });
+    p.wait(20).report(PLAYING, 211).wait(1500).report(PLAYING, 212.5);
+    p.wait(20).friend({ playing: true, pos: 0 });
+    p.wait(30).report(BUFFERING, 0).wait(150).report(PLAYING, 0.02);
+    p.wait(400).report(PAUSED, 0.42);
+    expect(p.changes()).toEqual([{ playing: false, pos: 0.42, rate: 1 }]);
+  });
+
   it('says its video ended, a while after, once a video is queued: one queued after the end goes on then', () => {
     const p = playingInStep();
     p.friend({ playing: true, pos: 207, queue: [] });
