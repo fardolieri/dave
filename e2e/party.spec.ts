@@ -413,6 +413,38 @@ test('a watch party\'s volume: set under the player, which YouTube\'s own slider
   await expect.poll(() => loudness(alice), { timeout: 10_000 }).toBeCloseTo(0.25 * full, 2);
 });
 
+test('joining a watch party gives a card two buttons for one: the chat keeps the newest line in view, and the first scroll up stays', async ({ crowd }) => {
+  // Ticket 124: the card's title went onto a second line, which nothing told the log: its newest line slipped out of
+  // view, and the first scroll up jumped back down.
+  const alice = await open(crowd, 'Alice');
+  const bob = await open(crowd, 'Bob');
+  await cardFor(alice);
+  await alice.join();
+  await bob.join();
+  await bob.connectedTo('Alice');
+  for (let i = 0; i < 12; i++) await alice.say(`filler line ${i}`);
+  await alice.composer.fill(`https://youtu.be/${RICK}`);
+  await expect(alice.staged.locator('.size')).toHaveText('Rick Astley');
+  await alice.composer.press('Enter');
+  const card = (f: Friend) => f.page.locator('.chat-log .att-video');
+  await card(alice).getByRole('button', { name: 'Watch together' }).click();
+  await expect(tile(bob)).toBeVisible();
+  const log = bob.page.locator('.chat-log');
+  const gap = () => log.evaluate((l) => Math.round(l.scrollHeight - l.clientHeight - l.scrollTop));
+  const height = async () => (await card(bob).boundingBox())!.height;
+  await expect(card(bob).locator('.title')).toHaveText(TITLE);
+  await expect.poll(gap).toBeLessThan(8);
+  const before = await height();
+
+  await tile(bob).click();
+  await expect(card(bob).getByRole('button', { name: 'Play now' })).toBeVisible();
+  await expect.poll(height, { message: 'the title takes one more line' }).toBeGreaterThan(before + 8);
+  await expect.poll(gap, { message: 'the newest line still in view' }).toBeLessThan(8);
+  await log.evaluate((l) => { l.scrollTop -= 60; });
+  await bob.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await gap(), 'the scroll up is not undone').toBeGreaterThanOrEqual(52);
+});
+
 test('a watch party\'s queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now', async ({ crowd }) => {
   test.setTimeout(240_000);
   const ZOO = 'jNQXAC9IVRw';

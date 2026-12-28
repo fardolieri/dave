@@ -826,6 +826,46 @@ test('regression: the chat keeps its place when the share strip comes and goes',
   await expect(bob.page.locator('.chat-new')).toHaveCount(0);
 });
 
+test('a line in the chat that gets taller by itself moves nobody: the newest line stays in view, and a reader further up keeps their lines in place', async ({ crowd }) => {
+  // Ticket 124: nothing told the log of it, so the newest line slipped out of view and the next scroll up was undone.
+  const alice = await crowd.open('Alice', { engine: 'chromium' });
+  const bob = await crowd.open('Bob', { viewport: { width: 1000, height: 420 } });
+  await alice.join();
+  await bob.join();
+  await bob.connectedTo('Alice');
+  await alice.composer.fill(Array.from({ length: 12 }, (_, i) => `first ${i}`).join('\n'));
+  await alice.composer.press('Enter');
+  await alice.say('second');
+  await alice.composer.fill(Array.from({ length: 30 }, (_, i) => `third ${i}`).join('\n'));
+  await alice.composer.press('Enter');
+  const log = bob.page.locator('.chat-log');
+  const gap = () => log.evaluate((l) => Math.round(l.scrollHeight - l.clientHeight - l.scrollTop));
+  await expect(log).toContainText('third 29');
+  await expect.poll(gap).toBeLessThan(8);
+  /** A line that starts with `text` gets taller, as a card does whose title takes one more line. */
+  const taller = (text: string) => log.locator('.msg').filter({ hasText: text }).evaluate((row: HTMLElement) => { row.style.paddingBottom = `${parseFloat(row.style.paddingBottom || '0') + 40}px`; });
+  const settled = () => bob.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  await taller('second');
+  await expect.poll(gap, { message: 'the newest line still in view' }).toBeLessThan(8);
+  await taller('second');
+  await log.evaluate((l) => { l.scrollTop -= 60; });
+  await settled();
+  expect(await gap(), 'the scroll up is not undone').toBeGreaterThanOrEqual(52);
+
+  // Up at the second line, the first one gets taller above it.
+  const second = log.locator('.msg').filter({ hasText: 'second' });
+  await second.evaluate((row) => { const l = row.closest('.chat-log')!; l.scrollTop += row.getBoundingClientRect().top - l.getBoundingClientRect().top - 20; });
+  await settled();
+  const before = (await second.boundingBox())!.y;
+  await taller('first');
+  await settled();
+  expect(Math.abs((await second.boundingBox())!.y - before), 'the line read stays in place').toBeLessThanOrEqual(1);
+  await taller('third');
+  await settled();
+  expect(Math.abs((await second.boundingBox())!.y - before), 'and so with one below it').toBeLessThanOrEqual(1);
+});
+
 test('a room\'s unread count is kept over a reload, and goes once the room is read', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });

@@ -106,6 +106,32 @@ test('an edit and a delete reach everyone: who is there at once, who was away on
   for (const f of [alice, bob, carol, dan]) for (const { frame } of f.wire.log) expect(frame).not.toMatch(/noon/);
 });
 
+test('a line deleted above the ones a friend is reading, or edited to be longer there, leaves those in place', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { engine: 'chromium' });
+  const bob = await crowd.open('Bob', { viewport: { width: 1000, height: 420 } });
+  await alice.join();
+  await bob.join();
+  await bob.connectedTo('Alice');
+  const words = ['gone soon', 'longer soon', ...Array.from({ length: 24 }, (_, i) => `line ${i}`)];
+  for (const w of words) await alice.say(w);
+  await expect.poll(() => texts(bob)).toEqual(words);
+  const read = lineOf(bob, 'line 8');
+  const settled = () => bob.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await read.evaluate((row) => { const l = row.closest('.chat-log')!; l.scrollTop += row.getBoundingClientRect().top - l.getBoundingClientRect().top - 20; });
+  await settled();
+  const y = async () => (await read.boundingBox())!.y;
+  const before = await y();
+
+  await remove(lineOf(alice, 'gone soon'));
+  await expect(lineOf(bob, 'gone soon')).toHaveCount(0);
+  await settled();
+  expect(Math.abs((await y()) - before), 'after the delete').toBeLessThanOrEqual(1);
+  await edit(alice, 'longer soon', Array.from({ length: 6 }, () => 'longer').join('\n'));
+  await expect(bob.page.locator('.chat-log .msg-text.edited')).toHaveCount(1);
+  await settled();
+  expect(Math.abs((await y()) - before), 'after the edit').toBeLessThanOrEqual(1);
+});
+
 test('a text deleted before a friend read it is not unread any more, and neither an edit nor a delete is news', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });

@@ -62,6 +62,37 @@ test('on a phone the chat has the screen under a bar and the call\'s row, the co
   expect(entries.filter((e) => /phone layout/.test(e))).toEqual([]);
 });
 
+test('on a phone a line that arrives while the menu is open leaves a reader further up where they were', async ({ crowd }) => {
+  // The page stands back, smaller, behind the open menu: the chat's lines are nearer to each other on the screen then.
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob');
+  const { page } = alice;
+  await bob.composer.fill(Array.from({ length: 20 }, (_, i) => `first ${i}`).join('\n'));
+  await bob.composer.press('Enter');
+  await bob.say('second');
+  await bob.composer.fill(Array.from({ length: 60 }, (_, i) => `third ${i}`).join('\n'));
+  await bob.composer.press('Enter');
+  const log = page.locator('.chat-log');
+  await expect(log).toContainText('third 59');
+  const second = log.locator('.msg').filter({ hasText: 'second' });
+  const settled = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await second.evaluate((row) => { const l = row.closest('.chat-log')!; l.scrollTop += row.getBoundingClientRect().top - l.getBoundingClientRect().top - 20; });
+  await settled();
+  const before = await log.evaluate((l) => l.scrollTop);
+  await openMenu(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(0.94, 3);
+  await bob.say('while the menu is open');
+  await expect(log).toContainText('while the menu is open');
+  await settled();
+  expect(Math.abs((await log.evaluate((l) => l.scrollTop)) - before)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => scale(page)).toBe(1);
+  await bob.say('and after it');
+  await expect(log).toContainText('and after it');
+  await settled();
+  expect(Math.abs((await log.evaluate((l) => l.scrollTop)) - before)).toBeLessThanOrEqual(1);
+});
+
 test('on a phone: the menu comes down from the top while the page steps back, and a room picked, its cross, Escape, a swipe up or a tap on the page behind puts it away', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other], viewport: PHONE, hasTouch: true });
