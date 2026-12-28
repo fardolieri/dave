@@ -28,7 +28,12 @@ main() {
   # The lock screen passes over touches it takes for a pocket's, a machine's among them: not on a phone under test.
   adb shell setprop persist.sys.test_harness 1
   adb shell pkill -f com.android.systemui
-  sleep 12
+  sleep 15
+  # It comes back locked.
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard
+  sleep 4
+  adb shell getprop persist.sys.test_harness
   # Android's own movements three times slower, played back as fast as they are: more pictures of each.
   for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 3; done
   sleep 5

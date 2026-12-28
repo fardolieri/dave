@@ -132,8 +132,12 @@ const say = async (text) => {
 const told = (text) => until(`a notification: ${text}`, () => notes().some((l) => l.includes(text)), 40_000).then((ok) => { mark(`notified ${text} ${ok}`); note(notes()); return ok; });
 
 // ---- the phone.
+for (let i = 0; i < 5 && locked(); i++) { adb('shell', 'wm', 'dismiss-keyguard'); await sleep(3000); }
+note('locked at the start', locked());
 adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ORIGIN, 'com.android.chrome');
 await sleep(12_000);
+for (let i = 0; i < 3 && locked(); i++) { adb('shell', 'wm', 'dismiss-keyguard'); await sleep(3000); }
+screen('start');
 cdp = await attach(60);
 if (!cdp) { screen('no-page'); note('no page to drive'); await browser.close(); process.exit(0); }
 await cdp.send('Runtime.enable');
