@@ -866,6 +866,52 @@ test('a line in the chat that gets taller by itself moves nobody: the newest lin
   expect(Math.abs((await second.boundingBox())!.y - before), 'and so with one below it').toBeLessThanOrEqual(1);
 });
 
+test('a draft of several lines leaves the newest line in view as it is written, and the next one comes into view', async ({ crowd }) => {
+  // The field was measured one line tall for a moment, the log that much taller, and the browser put the log at its end.
+  const alice = await crowd.open('Alice', { engine: 'chromium' });
+  const bob = await crowd.open('Bob', { viewport: { width: 1000, height: 420 } });
+  await alice.join();
+  await bob.join();
+  await bob.connectedTo('Alice');
+  await alice.composer.fill(Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n'));
+  await alice.composer.press('Enter');
+  const log = bob.page.locator('.chat-log');
+  const gap = () => log.evaluate((l) => Math.round(l.scrollHeight - l.clientHeight - l.scrollTop));
+  await expect(log).toContainText('line 29');
+  await expect.poll(gap).toBeLessThan(8);
+  const settled = () => bob.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await bob.composer.click();
+  for (const key of ['a', 'Shift+Enter', 'b', 'Shift+Enter', 'c', 'd', 'e']) {
+    await bob.page.keyboard.press(key);
+    await settled();
+    expect(await gap(), `after ${key}`).toBeLessThan(8);
+  }
+  await expect(bob.composer).toHaveValue('a\nb\ncde');
+  // Lines taken away again, the field is as low as with those left, also with the row of a line being edited over it.
+  const tall = async () => (await bob.composer.boundingBox())!.height;
+  const three = await tall();
+  await bob.composer.fill('a');
+  await settled();
+  const one = await tall();
+  expect(one, 'one line of three').toBeLessThan(three - 20);
+  expect(await gap(), 'after the shorter draft').toBeLessThan(8);
+  await bob.composer.fill('');
+  await bob.say('mine');
+  await bob.composer.press('ArrowUp');
+  await expect(bob.page.locator('form.chat-input .editing')).toBeVisible();
+  await bob.composer.fill('a\nb\nc');
+  await settled();
+  expect(await tall(), 'three lines in an edit').toBe(three);
+  await bob.composer.fill('a');
+  await settled();
+  expect(await tall(), 'and one').toBe(one);
+  await bob.composer.press('Escape');
+  await alice.say('the next one');
+  await expect(log).toContainText('the next one');
+  await expect.poll(gap).toBeLessThan(8);
+  await expect(bob.page.locator('.chat-new')).toHaveCount(0);
+});
+
 test('a room\'s unread count is kept over a reload, and goes once the room is read', async ({ crowd }) => {
   const other = { secret: newSecret(), name: 'Other' };
   const alice = await crowd.open('Alice', { rooms: [crowd.room, other] });
