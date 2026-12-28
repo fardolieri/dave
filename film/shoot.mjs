@@ -251,3 +251,5 @@ await sleep(500);
 await cast.send('Page.stopScreencast').catch(() => {});
 detach(); await browser.close();
 note('done'); process.exit(0);
+
+// Shot for take seven: the pictures without the phone's own flash on a tap.
