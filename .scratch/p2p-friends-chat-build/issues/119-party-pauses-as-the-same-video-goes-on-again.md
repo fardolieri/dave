@@ -47,3 +47,5 @@ second later. Once the player has said it plays, a pause is the friend's own aga
 ## Comments
 
 The failed job alone ran again under the flake rule. Attempt 2 passed and #302 landed. The ledger's row is linked to this ticket in `causes.json`.
+
+The row's sighting of 2026-12-28 (run 52200769237) is another cause, with the same test and matcher: ticket 124.
