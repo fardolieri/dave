@@ -19,10 +19,12 @@ main() {
   adb shell cmd uimode night yes
   adb shell wm size 720x1600
   adb shell wm density 280
-  # The status bar as in any phone's advertisement: full battery, full signal. The clock stays the phone's.
-  adb shell settings put global sysui_demo_allowed 1
-  adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
-  adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4
+  # A lock screen to swipe away, as on a phone without a PIN; the emulator comes with none.
+  adb shell locksettings set-disabled false
+  adb shell settings put secure lock_screen_lock_after_timeout 0
+  adb shell settings put secure lock_screen_show_notifications 1
+  adb shell settings put secure lock_screen_allow_private_notifications 1
+  adb shell locksettings get-disabled
   sleep 5
   (cd film && timeout 1200 node shoot.mjs)
   echo "shoot.mjs ended with $?"

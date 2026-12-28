@@ -89,9 +89,13 @@ async function film(name, act) {
   screen(`after-${name}`);
   writeFileSync(`${OUT}/marks.json`, JSON.stringify(marks, null, 1));
 }
-const notes = () => adb('shell', 'dumpsys', 'notification', '--noredact').split('\n').filter((l) => /android\.(title|text|bigText|subText)=/.test(l)).map((l) => l.trim()).slice(0, 12);
-const sleepPhone = () => adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
-const wakePhone = () => adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+const notes = () => [...adb('shell', 'dumpsys', 'notification', '--noredact').matchAll(/android\.(title|text)=String \(([\s\S]*?)\)\n/g)].map((m) => `${m[1]}: ${m[2]}`).slice(0, 8);
+const power = () => adb('shell', 'input', 'keyevent', 'KEYCODE_POWER');
+const locked = () => /isKeyguardShowing=true|mKeyguardShowing=true|showing=true/.test(adb('shell', 'dumpsys', 'window', 'policy') + adb('shell', 'dumpsys', 'window'));
+/** The lock screen, lit: the power button, a moment, and the screen on again. */
+async function lockScreen() { power(); await sleep(3000); adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); await sleep(2500); note('lock screen shown', locked()); }
+/** Until the page has drawn what it shows, which this phone without a GPU takes seconds for. */
+const drawn = async () => { await evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => r(1)), 300))))').catch(() => {}); await sleep(1500); };
 
 // ---- Bob, on the runner.
 const secret = randomBytes(16).toString('base64url');
@@ -125,25 +129,30 @@ const seed = SEED('Alice', '🐙', false);
 await evaluate(`(() => { localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(seed)})) localStorage.setItem('dave.' + k, v); location.reload(); return true; })()`).catch(() => {});
 await sleep(4000); detach(); cdp = await attach();
 await until('Alice connected', () => evaluate(`!!document.querySelector('.chat-field > textarea:enabled')`));
-await until('a service worker', () => evaluate('navigator.serviceWorker.controller !== null'));
+await until('a service worker', () => evaluate('navigator.serviceWorker.ready.then(() => true)'));
+await evaluate('location.reload()').catch(() => {}); await sleep(4000); detach(); cdp = await attach();
+await until('Alice connected again', () => evaluate(`!!document.querySelector('.chat-field > textarea:enabled')`));
+note('served by the worker', await evaluate('navigator.serviceWorker.controller !== null').catch(String));
 await until('Bob on the line', () => evaluate(`!!document.querySelector('button.avatar[aria-label="Bob"]')`));
 await sleep(3000);
 await calibrate(); await sleep(1500);
-adb('shell', 'input', 'keyevent', 'KEYCODE_BACK_NOT_USED'); // nothing: the tap opened no keyboard
+// The first look at a person's page takes this phone seconds to draw: her own, which asks nothing, before the film.
+await tap('button.avatar[aria-label="Alice (you)"]', null, 'herself').catch((e) => note(String(e))); await drawn(); await sleep(4000); screen('warm');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(3000); await drawn();
 screen('room');
 note('UA', await evaluate('navigator.userAgent'), await evaluate('Notification.permission'));
 
 await film('1-ask', async () => {
   await tap('button.avatar[aria-label="Bob"]', null, 'Bob');
   await until('the question', () => evaluate(`!!document.querySelector('dialog.notes[open]')`));
-  mark('question'); await sleep(2600); screen('question');
+  mark('question'); await drawn(); mark('question drawn'); await sleep(3500); screen('question');
   await tap('dialog.notes[open] button', 'Enable notifications');
   await sleep(1200);
   const allow = await until('Allow', () => onScreen(/^(Allow|ALLOW)\|/), 20_000);
   screen('allow');
   if (allow) tapAt(allow.x, allow.y, 'Allow');
   await until('subscribed', () => evaluate(`!!localStorage.getItem('dave.pushSub')`), 45_000);
-  mark('subscribed'); await sleep(2500);
+  mark('subscribed'); await drawn(); await sleep(2500);
 });
 note('permission', await evaluate('Notification.permission').catch(String), 'subscribed to', await evaluate(`new URL(JSON.parse(localStorage.getItem('dave.pushSub')).endpoint).host`).catch(String));
 detach();
@@ -151,58 +160,64 @@ await bob.locator('button.avatar[aria-label="Alice"]:visible').first().click();
 await bob.locator('.private-head').waitFor(); await sleep(1500);
 
 await film('2-close', async () => {
-  mark('recents'); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(2200);
-  mark('swipe', { x: W / 2, y: 800, to: 100 }); adb('shell', 'input', 'swipe', '360', '850', '360', '80', '220'); await sleep(2200);
+  mark('recents'); adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(4500);
+  // A finger that takes the card with it and lets go near the top.
+  const flick = `input motionevent DOWN 360 900; for y in 860 780 680 560 430 300 180 90; do input motionevent MOVE 360 $y; done; input motionevent UP 360 60`;
+  for (let i = 0; i < 3; i++) {
+    mark('swipe', { x: W / 2, y: 900, to: 60 }); adb('shell', flick); mark('swiped'); await sleep(2500); screen(`swiped-${i}`);
+    if (!(await targets().catch(() => [])).some((t) => t.type === 'page' && t.url.startsWith(ORIGIN))) break;
+    adb('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH'); await sleep(3500);
+  }
   mark('home'); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500);
-  mark('lock'); sleepPhone(); await sleep(1500);
+  mark('lock'); power(); await sleep(1500);
 });
 note('pages after closing', await targets().then((l) => l.map((t) => `${t.type} ${t.url}`), String), 'Chrome runs:', adb('shell', 'pidof', 'com.android.chrome'));
 await sleep(3000);
 
+adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); await sleep(3000); note('lock screen shown', locked()); screen('lock-screen');
 await film('3-push', async () => {
-  wakePhone(); mark('woken'); await sleep(2500);
+  await sleep(800);
   await say('are you there?'); await told('are you there?'); await sleep(3000); screen('one');
   await say('pizza at 8 🍕'); await told('pizza at 8'); await sleep(4500); screen('two');
 });
 
 await film('4-open', async () => {
   await sleep(1000);
-  const n = await until('the notification', () => onScreen(/pizza at 8|^Bob\|/), 15_000);
+  const n = await until('the notification', () => onScreen(/pizza at 8|are you there|^Bob\|/), 15_000);
   const at = n || { x: W / 2, y: 800 };
   tapAt(at.x, at.y, 'the notification'); await sleep(250); tapAt(at.x, at.y, 'again');
   await sleep(1000); cdp = await attach(40);
   if (cdp) await until('the conversation', () => evaluate(`!!document.querySelector('.private-head') && [...document.querySelectorAll('.chat.private .msg-text')].some((e) => e.textContent.includes('pizza'))`), 40_000);
-  mark('conversation'); await sleep(4000); screen('opened');
+  mark('conversation'); if (cdp) await drawn(); await sleep(4000); screen('opened');
 });
 note('notifications once read', notes());
 if (!cdp) cdp = await attach();
 await calibrate().catch((e) => note(String(e))); await sleep(800);
 
 await film('5-settings', async () => {
-  await tap('button.gear', null, 'gear'); await sleep(1300);
-  await tap('#side-menu button', 'Notifications'); await sleep(2200); screen('settings');
-  await tap('dialog.notes[open] label', 'Sender only'); await sleep(1500);
-  await tap('dialog.notes[open] label', 'Hide sender and message'); await sleep(1800);
-  await tap('dialog.notes[open] label', 'Sender only'); await sleep(800);
-  await tap('dialog.notes[open] button', 'Close'); await sleep(1200);
+  await tap('button.gear', null, 'gear'); await drawn(); await sleep(800);
+  await tap('#side-menu button', 'Notifications'); await drawn(); await sleep(1500); screen('settings');
+  await tap('dialog.notes[open] label', 'Hide sender and message'); await drawn(); await sleep(1000);
+  await tap('dialog.notes[open] label', 'Sender only'); await drawn(); await sleep(1000);
+  await tap('dialog.notes[open] button', 'Close'); await drawn(); await sleep(1000);
 });
 
 /** Locked with dave behind it, Bob writes, and the notification says what `kind` lets it. */
-const variant = (name, text, expected) => film(name, async () => {
-  sleepPhone(); await sleep(2500); wakePhone(); await sleep(2000);
-  await say(text); await told(expected); await sleep(3500); screen(name);
-});
+const variant = async (name, text, expected) => { await lockScreen(); await film(name, async () => {
+  await say(text); await told(expected); await sleep(5000); screen(name);
+}); };
 await variant('6-sender', 'bring the good dice', 'New message');
 adb('shell', 'wm', 'dismiss-keyguard'); await sleep(2500);
 cdp = await attach(10) ?? cdp;
 await sleep(2000);
-await tap('button.gear', null, 'gear').then(() => sleep(1200)).then(() => tap('#side-menu button', 'Notifications')).then(() => sleep(1200)).then(() => tap('dialog.notes[open] label', 'Hide sender and message')).then(() => sleep(900)).then(() => tap('dialog.notes[open] button', 'Close')).catch((e) => note(String(e)));
+await tap('button.gear', null, 'gear').then(drawn).then(() => tap('#side-menu button', 'Notifications')).then(drawn).then(() => tap('dialog.notes[open] label', 'Hide sender and message')).then(() => sleep(900)).then(() => tap('dialog.notes[open] button', 'Close')).catch((e) => note(String(e)));
 await sleep(1500);
 await variant('7-private', 'and the snacks', 'New direct message');
 adb('shell', 'wm', 'dismiss-keyguard'); await sleep(3000);
+cdp = await attach(10) ?? cdp; await drawn();
 
 await film('8-mute', async () => {
-  await tap('.private-head .mute-notes', null, 'mute'); await sleep(2500); screen('muted');
+  await tap('.private-head .mute-notes', null, 'mute'); await drawn(); await sleep(2500); screen('muted');
 });
 await sleep(500);
 await cast.send('Page.stopScreencast').catch(() => {});
