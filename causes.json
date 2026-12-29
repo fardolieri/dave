@@ -112,6 +112,10 @@
   "ticket": "56"
  },
  {
+  "match": "^update\\.spec\\.ts › ticket 33: Reload moves only its own tab.* \\| page\\.waitForEvent: Target page, context or brows",
+  "ticket": "56"
+ },
+ {
   "match": "^resilience\\.spec\\.ts › a friend whose socket drops without a goodbye is shown as lost, then recovers \\| expect\\(locator\\)\\.toBeVisible\\(\\) failed",
   "ticket": "57"
  },
