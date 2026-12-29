@@ -1,4 +1,4 @@
-// The tapped notification alone, some takes of it, for how long its chat is empty. Else as shoot.mjs:
+// The tapped notification alone, some takes of it, for how long its chat is empty (17297578). Else as shoot.mjs:
 // Films the phone scene by scene (adb screenrecord, one file each) and Bob's window all along (CDP screencast, a picture
 // for each change, named by its time). Every tap is a finger's (`adb shell input`), and written down with its time.
 import { execFileSync, spawn } from 'node:child_process';
