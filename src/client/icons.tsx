@@ -17,6 +17,8 @@ const PATHS = {
   /** The call's settings, beside Mute and Share screen: a microphone and a screen, each with the menu's two lines beside it. */
   'mic-settings': 'M8.5 3.5a2.75 2.75 0 0 0-2.75 2.75v4.5a2.75 2.75 0 0 0 5.5 0v-4.5A2.75 2.75 0 0 0 8.5 3.5ZM3 11.5a5.5 5.5 0 0 0 8 4.4M8.5 17v3.5M15 15.5h6M15 20h3.5',
   'screen-settings': 'M10.5 17.5H5A1.5 1.5 0 0 1 3.5 16V6A1.5 1.5 0 0 1 5 4.5h14A1.5 1.5 0 0 1 20.5 6v5M15 15.5h6M15 20h3.5',
+  /** The call's games: a gamepad. */
+  gamepad: 'M7.75 6.5h8.5a4.75 4.75 0 0 1 4.65 3.8l.95 4.75a2.6 2.6 0 0 1-4.5 2.25L15.5 15.25h-7L6.65 17.3a2.6 2.6 0 0 1-4.5-2.25l.95-4.75A4.75 4.75 0 0 1 7.75 6.5ZM8.5 9.4v3M7 10.9h3M14.25 11.9h.01M16.75 9.9h.01',
   /** The emoji picker's: a face that smiles. */
   smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8.4 14.2a4.6 4.6 0 0 0 7.2 0M9 9.75h.01M15 9.75h.01',
   /** A file to send: a paper clip. */

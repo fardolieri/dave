@@ -1,7 +1,7 @@
 import { expect, needHooks, test, type Friend } from './fixtures';
 import { GUST_EVERY_MS, type GameView } from '../src/core/bonk';
 
-// The call's games (client/game.ts, ADR 0014): started from the call in one click, joined from their tiles beside the shares,
+// The call's games (client/game.ts, ADR 0014): started from the card behind Games in the call, joined from their tiles beside the shares,
 // played over game links between the players (client/gamelinks.ts), never through the server.
 
 const tile = (f: Friend) => f.page.locator('.shares .game');
@@ -20,7 +20,7 @@ async function open(crowd: { open: (name: string, options?: { viewport?: { width
 }
 const view = (f: Friend) => f.page.evaluate(() => (window as unknown as { __daveGame?: () => GameView }).__daveGame?.() ?? null);
 
-test('a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides', async ({ crowd }) => {
+test('a game: started from the call, joined from its tile, rounds counted down and played, a bonk felt on both sides', async ({ crowd }) => {
   test.setTimeout(120_000);
   const alice = await open(crowd, 'Alice');
   await needHooks(alice);
@@ -30,7 +30,7 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   await bob.join();
 
   // One click in the call starts it, for Alice; it shows for everyone, as a share does.
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await expect(tile(alice).locator('.bonk')).toBeVisible();
   await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000, message: 'Alice waits for a friend' }).toBe('wait');
   await expect(tile(alice).locator('.bonk-banner')).toContainText('Waiting for a friend');
@@ -104,7 +104,64 @@ test('a game: started from the call in one click, joined from its tile, rounds c
   // Bob leaves the call: the game ends with him.
   await bob.page.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(tile(alice)).toHaveCount(0);
-  await expect(alice.page.getByRole('button', { name: /Play Bonk/ })).toBeVisible();
+  await expect(alice.page.getByRole('button', { name: 'Games', exact: true }), 'no game to join: the button says its name again').toHaveText('Games');
+});
+
+test('the games are behind one button in the call: a card with a cover of each, inside the window on a desktop and a phone, and a game going on is joined from the row in one click', async ({ crowd }) => {
+  const alice = await open(crowd, 'Alice');
+  const bob = await open(crowd, 'Bob');
+  await alice.join();
+  await bob.join();
+  const row = (f: Friend) => f.page.locator('.actions .row.games > button');
+  const covers = (f: Friend) => f.page.locator('.games-card .cover');
+  /** The card and its covers as they are on screen: all in the window, no cover over another, the Games button not covered. */
+  const laidOut = async (f: Friend) => {
+    await expect(covers(f)).toHaveCount(4);
+    await expect.poll(() => covers(f).locator('img').evaluateAll((els) => els.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length), { message: 'every cover has its picture' }).toBe(4);
+    await f.page.locator('.games-card').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    return f.page.evaluate(() => {
+      const rect = (el: Element) => el.getBoundingClientRect();
+      const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+      const card = rect(document.querySelector('.games-card')!);
+      const boxes = [...document.querySelectorAll('.games-card .cover')].map(rect);
+      return {
+        inWindow: [card, ...boxes].every((r) => r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight),
+        apart: boxes.every((a, i) => boxes.slice(i + 1).every((b) => apart(a, b))),
+        clear: apart(card, rect(document.querySelector('[popovertarget="games-card"]')!)),
+        perRow: boxes.filter((b) => Math.abs(b.top - boxes[0]!.top) < 1).length,
+      };
+    });
+  };
+  const good = { inWindow: true, apart: true, clear: true, perRow: 2 };
+
+  // One button for them all, and no game's own until it is pressed. Pressed again, or on Escape, the card goes.
+  await expect(row(alice)).toHaveText(['Games']);
+  await expect(alice.page.getByRole('button', { name: /^Play / })).toHaveCount(0);
+  await alice.gamesCard();
+  expect(await laidOut(alice)).toEqual(good);
+  await row(alice).click();
+  await expect(covers(alice).first()).toBeHidden();
+  await alice.gamesCard();
+  await alice.page.keyboard.press('Escape');
+  await expect(covers(alice).first()).toBeHidden();
+
+  // Alice starts Bonk: for Bob it is on the row, a click away, the button beside it an icon now, and the card says who is at it.
+  await alice.startGame('Bonk');
+  await expect(row(alice), 'playing one, she is offered none').toHaveCount(0);
+  await expect(row(bob)).toHaveText([/Join Bonk$/, '']);
+  await bob.gamesCard();
+  await expect(bob.page.locator('.games-card').getByRole('button', { name: 'Join Bonk' })).toContainText('1 playing');
+  expect(await laidOut(bob)).toEqual(good);
+  await bob.page.keyboard.press('Escape');
+
+  // On a phone the card has the page's width.
+  await bob.page.setViewportSize({ width: 390, height: 780 });
+  await expect(bob.page.locator('.topbar')).toBeVisible(); // the app hears of the width a frame later
+  await bob.gamesCard();
+  expect(await laidOut(bob)).toEqual(good);
+  await bob.page.keyboard.press('Escape');
+  await row(bob).first().click();
+  await expect(tile(bob).locator('.share-faces .face')).toHaveCount(2);
 });
 
 test('a game link opens though its first offer was answered too late: only the newest offer is answered', async ({ crowd }) => {
@@ -118,7 +175,7 @@ test('a game link opens though its first offer was answered too late: only the n
   const bob = await open(crowd, 'Bob');
   await alice.join();
   await bob.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000 }).toBe('wait');
   // Whoever has the greater key answers (client/gamelinks.ts): hold what reaches either until two offers have.
   let offers = 0;
@@ -161,9 +218,9 @@ test('games of different kinds go on side by side, each linking only its own pla
   await carol.join();
 
   // Alice plays Bonk; Bob, with Bonk going on, may join it or start Clink beside it.
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await expect(bob.page.getByRole('button', { name: /Join Bonk/ })).toBeVisible();
-  await bob.page.getByRole('button', { name: /Play Clink/ }).click();
+  await bob.startGame('Clink');
   await expect(of(carol, 'bonk')).toContainText('1 friend plays. Click to play');
   await expect(of(carol, 'clink')).toContainText('1 friend plays. Click to play');
   // Playing one, Alice is offered the other in its tile, not in the call's buttons.
@@ -189,7 +246,8 @@ test('games of different kinds go on side by side, each linking only its own pla
   await of(bob, 'clink').getByRole('button', { name: 'Leave game' }).click();
   await expect(of(alice, 'clink')).toHaveCount(0);
   await expect(of(bob, 'bonk')).toContainText('2 friends play. Click to play');
-  await expect(bob.page.getByRole('button', { name: /Play Clink/ })).toBeVisible();
+  await expect(bob.page.getByRole('button', { name: /Join Bonk/ })).toBeVisible();
+  await expect((await bob.gamesCard()).getByRole('button', { name: 'Play Clink' })).toBeVisible();
 });
 
 test('a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended', async ({ crowd }) => {
@@ -203,7 +261,7 @@ test('a friend back from a gap, moved over to the game of a kind started since, 
   await carol.join();
 
   // Carol and Alice play a Bonk; Alice rolls off the floe, and Carol wins its first round.
-  await carol.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await carol.startGame('Bonk');
   await tile(alice).click();
   for (const f of [alice, carol]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
   const carolWho = (await view(alice))!.others[0]!.key.slice(0, 11);
@@ -221,7 +279,7 @@ test('a friend back from a gap, moved over to the game of a kind started since, 
   await expect(carol.away).toBeVisible();
   await tile(alice).getByRole('button', { name: 'Leave game' }).click();
   await expect(tile(alice)).toHaveCount(0, { timeout: 30_000 }); // the Room forgot Carol's with her socket
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await tile(bob).click();
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
 
@@ -245,7 +303,7 @@ test('Bonk items: a mystery ball pushed off the floe gives what is in it to who 
   const bob = await open(crowd, 'Bob');
   await alice.join();
   await bob.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await tile(bob).click();
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
   const aliceWho = (await view(bob))!.others[0]!.key.slice(0, 11);
@@ -289,7 +347,7 @@ test('a mystery ball falls on smoothly on every screen, between the leader\'s fr
   const bob = await open(crowd, 'Bob');
   await alice.join();
   await bob.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await tile(bob).click();
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
   const a = (await view(alice))!;
@@ -327,7 +385,7 @@ test('Bonk with the mouse: the ball rolls to where it is held and stops there, a
   const alice = await open(crowd, 'Alice');
   await needHooks(alice);
   await alice.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000 }).toBe('wait');
 
   // No toggle: on a desktop the mouse steers beside the keys, from the start.
@@ -367,7 +425,7 @@ test('regression: Bonk in fullscreen on a phone fills the whole screen, not the 
   const phone = { width: 360, height: 755 };
   const alice = await open(crowd, 'Alice', phone);
   await alice.join();
-  await (await alice.callControls()).getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   const game = tile(alice).locator('.bonk');
   await expect(game).toBeVisible();
   await tile(alice).getByRole('button', { name: 'Fullscreen' }).click();
@@ -387,7 +445,7 @@ test('regression: Bonk in fullscreen on a phone is as clear as in the page, not 
   const alice = await open(crowd, 'Alice', { width: 360, height: 755 });
   await needHooks(alice);
   await alice.join();
-  await (await alice.callControls()).getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await expect.poll(async () => (await view(alice))?.phase, { timeout: 30_000 }).toBe('wait');
   // A spot on the floe away from my ball, as the screen shows it: its colour, from a screenshot (the canvas keeps no frame to read).
   const floe = async () => {
@@ -422,7 +480,7 @@ test('Bonk: the last two to fall together share the round, a photo finish on bot
   const bob = await open(crowd, 'Bob');
   await alice.join();
   await bob.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await tile(bob).click();
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
   const aliceWho = (await view(bob))!.others[0]!.key.slice(0, 11);
@@ -455,7 +513,7 @@ test('Bonk: one who fell off blows a wind the way they choose, every ten seconds
   const bob = await open(crowd, 'Bob');
   const carol = await open(crowd, 'Carol');
   for (const f of [alice, bob, carol]) await f.join();
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   for (const f of [bob, carol]) await tile(f).click();
   // Three pages drawing in software are slow to link (see the tests above).
   const all = [alice, bob, carol];
@@ -545,7 +603,7 @@ test('Bonk maps: the first rounds are played on the star, and a hole in it swall
   await bob.join();
   // The maps in turn, as friends play them, with no hole until this test puts one (fixtures.ts plays the floe).
   for (const f of [alice, bob]) await f.page.evaluate(() => { (window as unknown as { __daveArena: unknown }).__daveArena = { hole: false }; });
-  await alice.page.getByRole('button', { name: /Play Bonk/ }).click();
+  await alice.startGame('Bonk');
   await tile(bob).click();
   for (const f of [alice, bob]) await expect.poll(async () => { const v = await view(f); return v?.phase === 'play' && v.round === 1 && v.connected === 1; }, { timeout: 45_000 }).toBe(true);
   for (const f of [alice, bob]) {

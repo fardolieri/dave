@@ -1,4 +1,4 @@
-// The room's games on screen (client/game.ts, ADR 0014): the buttons that start one from the call, and a tile for each
+// The room's games on screen (client/game.ts, ADR 0014): the card to pick one from in the call, and a tile for each
 // game going on beside the shares, which a click puts me in. The game itself is loaded only then (client/bonk.ts, client/clink.ts): three.js
 // is big, and most visits never play.
 import { For, Show, createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
@@ -10,13 +10,22 @@ import { GAME_NAMES, type GameName } from '../core/game';
 import type { GameLinks } from './gamelinks';
 import { canFullscreen, exitFullscreenSafely, fullscreenElement, requestFullscreenSafely } from './fullscreen';
 import { Icon } from './icons';
+import { sidebarMenu } from './Sidebar';
+import bonkCover from './covers/bonk.webp';
+import brawlCover from './covers/brawl.webp';
+import clinkCover from './covers/clink.webp';
+import haulCover from './covers/haul.webp';
 
-/** The games, as the call offers them. */
-const TITLES: Record<GameName, { title: string; icon: string; blurb: string }> = {
-  haul: { title: 'HAUL', icon: '🎣', blurb: 'Cast a line, grow your fleet and haul up the impossible together.' },
-  bonk: { title: 'Bonk', icon: '🧊', blurb: 'Bonk your friends off a shrinking ice floe. Last one on it wins.' },
-  clink: { title: 'Clink', icon: '🪙', blurb: 'A tower of coins, everyone\'s chips on it. Grab before it falls. Most chips after ten climbs wins.' },
-  brawl: { title: 'Puff Puff Pow', icon: '🚬', blurb: 'Pick a fighter (a bong, a lighter, a pack of smokes …) and beat your way through the stages together, boss and all.' },
+/**
+ * The games, as the call offers them. `tag`: what it is, in the few words its cover has room for. `cover`: a shot of the
+ * game itself, 600 by 400, with no name of a player and nothing of a season in it; what counts is in its upper two
+ * thirds, as the words lie over its foot.
+ */
+const TITLES: Record<GameName, { title: string; icon: string; tag: string; cover: string; blurb: string }> = {
+  haul: { title: 'HAUL', icon: '🎣', tag: 'Fish the impossible', cover: haulCover, blurb: 'Cast a line, grow your fleet and haul up the impossible together.' },
+  bonk: { title: 'Bonk', icon: '🧊', tag: 'Knock them off the ice', cover: bonkCover, blurb: 'Bonk your friends off a shrinking ice floe. Last one on it wins.' },
+  clink: { title: 'Clink', icon: '🪙', tag: 'Grab before it falls', cover: clinkCover, blurb: 'A tower of coins, everyone\'s chips on it. Grab before it falls. Most chips after ten climbs wins.' },
+  brawl: { title: 'Puff Puff Pow', icon: '🚬', tag: 'Brawl side by side', cover: brawlCover, blurb: 'Pick a fighter (a bong, a lighter, a pack of smokes …) and beat your way through the stages together, boss and all.' },
 };
 
 /** Each game, as loaded when someone plays it: a chunk of its own, three.js shared. */
@@ -28,21 +37,42 @@ const LOAD: Record<GameName, () => Promise<Mount>> = {
   brawl: () => import('./brawl').then((m) => m.mountBrawl),
 };
 
+/** The games card's width, at most: two covers side by side. */
+const CARD_W = 420;
+
 /**
- * In the call's controls: a game for everyone in the call, in one click; for a kind going on already, a way into it.
- * Games of different kinds go on side by side. None while I play: I play one at a time.
+ * In the call's controls: one button, whatever the number of games, that opens a card with a cover for each; a click on
+ * one starts it for everyone in the call. A game going on already has a way into it on the row, in one click, and the
+ * button beside it is its icon then, as the settings beside Mute are. None while I play: I play one at a time.
  */
 export function GameButtons(props: { game: GameHandle }) {
+  const card = sidebarMenu({ width: CARD_W, beside: true });
+  const going = () => props.game.names().length > 0;
+  const join = (name: GameName) => { props.game.join(name); posthog.capture('game_joined', { game: name }); };
+  const start = (name: GameName) => { props.game.start(name); posthog.capture('game_started', { game: name }); };
   return (
     <Show when={!props.game.playing()}>
       <div class="row games">
-        <For each={[...GAME_NAMES]}>{(name) => (
-          <Show when={props.game.of(name)} fallback={
-            <button class="play" title={TITLES[name].blurb} aria-label={`Play ${TITLES[name].title}`} onClick={() => { props.game.start(name); posthog.capture('game_started', { game: name }); }}>{TITLES[name].icon} {TITLES[name].title}</button>
-          }>
-            <button class="play" title={TITLES[name].blurb} onClick={() => { props.game.join(name); posthog.capture('game_joined', { game: name }); }}>{TITLES[name].icon} Join {TITLES[name].title}</button>
-          </Show>
+        <For each={props.game.names()}>{(name) => (
+          <button class="play" title={TITLES[name].blurb} onClick={() => join(name)}>{TITLES[name].icon} Join {TITLES[name].title}</button>
         )}</For>
+        <button class={{ gear: going() }} ref={card.anchor} popovertarget="games-card" title={going() ? 'Games' : undefined} aria-label="Games">{going() ? <Icon name="gamepad" /> : 'Games'}</button>
+      </div>
+      {/* The card's frame is the room's look's; the covers wear the default one (`data-theme`), whose rules for buttons end at them */}
+      <div class="room-menu games-card" id="games-card" popover="auto" role="group" aria-label="Games" ref={card.menu} onBeforeToggle={card.beforeToggle} onToggle={card.toggle}>
+        <div class="covers" data-theme="default">
+          <For each={[...GAME_NAMES]}>{(name) => {
+            const t = TITLES[name];
+            const on = () => props.game.of(name) !== null;
+            return (
+              <button type="button" class="cover" title={t.blurb} aria-label={`${on() ? 'Join' : 'Play'} ${t.title}`} onClick={() => (on() ? join : start)(name)}>
+                <img src={t.cover} alt="" width="600" height="400" loading="lazy" draggable={false} />
+                <Show when={on()}><span class="cover-on">{props.game.membersOf(name).length} playing</span></Show>
+                <span class="cover-words"><b>{t.title}</b><span>{t.tag}</span></span>
+              </button>
+            );
+          }}</For>
+        </div>
       </div>
     </Show>
   );

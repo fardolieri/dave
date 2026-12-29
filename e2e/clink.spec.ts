@@ -40,7 +40,7 @@ test('clink: practice alone, a match with a friend, a grab and a double seen by 
   await bob.join();
 
   // Alone, the tower goes up all the same: practice.
-  await alice.page.getByRole('button', { name: 'Play Clink' }).click();
+  await alice.startGame('Clink');
   await expect.poll(async () => (await view(alice))?.climb?.c ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
   expect((await view(alice))!.phase).toBe('wait');
   await expect(tile(alice).locator('.bonk-banner')).toContainText('Practice');

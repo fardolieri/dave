@@ -742,7 +742,7 @@ test('on a phone: the keyboard put away with the message box still in focus, the
   // The box folded, a game takes most of the screen by itself.
   await page.locator('.callstrip .strip-who').click();
   await expect(box).toHaveCount(0);
-  await bob.page.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await bob.startGame('Puff Puff Pow');
   await game.click();
   await expect(game.locator('.bonk')).toBeVisible();
   await typeAndPutAway([game, tile], [game, tile]);

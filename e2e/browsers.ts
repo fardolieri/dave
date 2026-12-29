@@ -109,8 +109,9 @@ export function launchOptions(engine: Engine, opts: { autoplay?: Autoplay; pulse
         'media.peerconnection.ice.link_local': true,
         // The local server is plain http on the network address: a secure context by allowlist, so the service worker
         // registers, and the Cache API open to the page as well (the allowlist alone leaves it "insecure"), so a test
-        // can list the versions the worker keeps (update.spec.ts).
-        ...(target ? {} : { 'dom.securecontext.allowlist': new URL(originFor('firefox')).hostname, 'dom.caches.testing.enabled': true }),
+        // can list the versions the worker keeps (update.spec.ts). Taken for secure, the page would have its pictures asked
+        // for over https, which nothing here answers: the games' covers stayed blank (2026-12-29). As they are, then.
+        ...(target ? {} : { 'dom.securecontext.allowlist': new URL(originFor('firefox')).hostname, 'dom.caches.testing.enabled': true, 'security.mixed_content.upgrade_display_content': false }),
       },
     };
   }

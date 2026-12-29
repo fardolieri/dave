@@ -556,6 +556,19 @@ export class Friend {
     return this.stripBox;
   }
 
+  /** The card with a cover of each game, behind Games in the call's controls: opened, or as it is if open already. */
+  async gamesCard(): Promise<Locator> {
+    const controls = await this.callControls();
+    const card = controls.locator('.games-card');
+    if (!(await card.isVisible())) await controls.getByRole('button', { name: 'Games', exact: true }).click();
+    await expect(card).toBeVisible();
+    return card;
+  }
+  /** Into a game from that card: started, or joined where it goes on already. */
+  async startGame(title: 'Bonk' | 'Clink' | 'Puff Puff Pow' | 'HAUL'): Promise<void> {
+    await (await this.gamesCard()).getByRole('button', { name: new RegExp(`^(Play|Join) ${title}$`) }).click();
+  }
+
   async join(): Promise<void> {
     const phone = await this.phone();
     await this.press((phone ? this.strip : this.selectedRoom).locator('button.join'));

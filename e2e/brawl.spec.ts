@@ -33,7 +33,7 @@ test('Puff Puff Pow: fighters picked, one Start for both, a foe down, the arrow,
   await bob.join();
 
   // Alice starts it from the call: nine fighters to pick from.
-  await alice.page.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await alice.startGame('Puff Puff Pow');
   await expect(tile(alice).getByRole('radio')).toHaveCount(9);
   await tile(alice).getByRole('radio', { name: /Bongzilla/ }).click();
   await expect(tile(alice).getByRole('radio', { name: /Bongzilla/ })).toHaveAttribute('aria-checked', 'true');
@@ -130,11 +130,11 @@ test('Puff Puff Pow on a phone: picked and started by touch, the stick and butto
   const alice = await crowd.open('Alice', { viewport: { width: 390, height: 844 }, hasTouch: true });
   await needHooks(alice);
   await alice.join();
-  // Its button is under the audio settings, further down the page than the screen: the game shows from its top all the same.
+  // The Games button is under the audio settings, further down the page than the screen: the game shows from its top all the same.
   const call = await alice.callControls();
   await call.getByRole('button', { name: 'Audio settings' }).click();
   await expect(call.locator('.panel')).toBeVisible();
-  await call.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await alice.startGame('Puff Puff Pow');
   await expect(alice.page.locator('.strip-box'), 'the call folds to give the game the screen').toHaveCount(0);
   await expect.poll(async () => { const [row, game] = [(await alice.page.locator('.callstrip').boundingBox())!, (await tile(alice).boundingBox())!]; return game.y - row.y - row.height; }).toBeGreaterThanOrEqual(0);
   await tile(alice).getByRole('radio', { name: /Cloud Chad/ }).tap();
@@ -194,7 +194,7 @@ test('regression: Puff Puff Pow in fullscreen: the tile\'s buttons take a tap wh
   test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
   const alice = await crowd.open('Alice', { viewport: { width: 414, height: 851 }, hasTouch: true });
   await alice.join();
-  await (await alice.callControls()).getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await alice.startGame('Puff Puff Pow');
   await expect(tile(alice).getByRole('button', { name: 'Start!' })).toBeVisible();
   const full = () => alice.page.evaluate(() => document.fullscreenElement?.matches('.game') ?? false);
   await tile(alice).getByRole('button', { name: 'Fullscreen' }).tap();

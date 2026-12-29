@@ -674,6 +674,26 @@ button.unblock { background: #4a3a12; color: var(--warn); border-color: transpar
 button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .actions .row.games { flex-wrap: wrap; }
 .actions .row.games button.play { flex: 1 1 auto; width: auto; }
+/* The card to pick a game from: a shot of each, its name over the foot of it. Two in a row, on a phone too; in its own
+   lettering and colours whatever the look around it. */
+.games-card .covers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font: 14px system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
+.covers .cover { position: relative; display: block; width: auto; min-width: 0; aspect-ratio: 3 / 2; padding: 0; overflow: hidden; border: 0; border-radius: 7px; background: #1b2838; color: #fff; text-align: left; -webkit-tap-highlight-color: transparent; }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .35s cubic-bezier(.22, 1, .36, 1); }
+.cover::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); transition: box-shadow .15s; }
+.cover-words { position: absolute; inset: auto 0 0; padding: 20px 10px 7px; background: linear-gradient(transparent, rgba(6,10,18,.42) 40%, rgba(6,10,18,.8)); font-size: 12px; line-height: 1.3; text-shadow: 0 1px 3px rgba(6,10,18,.75); }
+.cover-words > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cover-words > b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.cover-words > span { opacity: .85; }
+/* Who is at it already: on the cover, in the call's green */
+.cover-on { position: absolute; top: 7px; left: 7px; display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 7px; border-radius: 999px; background: rgba(6,10,18,.78); font-size: 11px; font-weight: 700; line-height: 16px; }
+.cover-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+@media (hover: hover) { .cover:hover img { scale: 1.06; } .cover:hover::after { box-shadow: inset 0 0 0 2px #fff; } }
+.cover:focus-visible { outline-offset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .games-card:popover-open { animation: games-in .2s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes games-in { from { opacity: 0; translate: 0 6px; scale: .98; } }
+}
+@media (prefers-reduced-motion: reduce) { .cover img { transition: none; } }
 .game .game-title { font-weight: 600; }
 .game .share-head .stop { margin-left: auto; }
 .game .share-head .fs + .stop { margin-left: 0; }

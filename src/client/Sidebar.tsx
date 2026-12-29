@@ -29,8 +29,10 @@ export function Avatar(props: { initial: string; picture?: string; speaking?: bo
  * edges aligned, never past the window. Placed before it shows, so it never paints elsewhere first. Open, it follows its
  * button: a turned phone, the column scrolled, a row added above it (a friend joins the call), a theme picked and its fonts
  * arriving. Placing only sets the menu's own style, which none of these watch, so it cannot loop; once a frame at most.
+ * `beside`: next to the sidebar where the window has room for it, so the sidebar stays in sight, one edge level with its
+ * button's: down from its top, or up from its foot, whichever has more room. Without that room it hangs as the others do.
  */
-export function sidebarMenu(opts: { width: number; onOpen?: () => void }) {
+export function sidebarMenu(opts: { width: number; beside?: boolean; onOpen?: () => void }) {
   let menu: HTMLDivElement | undefined;
   // Its buttons: the one on screen is the one it hangs from (the ⚙ has one for a phone and one for a desktop).
   let anchors: HTMLElement[] = [];
@@ -43,17 +45,22 @@ export function sidebarMenu(opts: { width: number; onOpen?: () => void }) {
     if (!menu || !anchor) return;
     const a = anchor.getBoundingClientRect();
     const width = Math.min(opts.width, innerWidth - 16);
-    const above = a.top - 16;
-    const below = innerHeight - a.bottom - 16;
+    const edge = opts.beside ? anchor.closest('.side')?.getBoundingClientRect().right : undefined;
+    const beside = edge !== undefined && edge + 8 + width + 8 <= innerWidth;
+    // The button's edges the menu keeps clear of; beside the sidebar it may take the button's own height too.
+    const top = beside ? a.bottom + 8 : a.top;
+    const bottom = beside ? a.top - 8 : a.bottom;
+    const above = top - 16;
+    const below = innerHeight - bottom - 16;
     menu.style.width = `${width}px`;
-    menu.style.left = `${Math.max(8, Math.min(a.right - width, innerWidth - width - 8))}px`;
+    menu.style.left = `${beside ? edge + 8 : Math.max(8, Math.min(a.right - width, innerWidth - width - 8))}px`;
     if (above > below) {
       menu.style.top = 'auto';
-      menu.style.bottom = `${Math.max(8, innerHeight - a.top + 8)}px`;
+      menu.style.bottom = `${Math.max(8, innerHeight - top + 8)}px`;
       menu.style.maxHeight = `${Math.max(0, Math.min(above, innerHeight - 16))}px`;
     } else {
       menu.style.bottom = 'auto';
-      menu.style.top = `${Math.max(8, a.bottom + 8)}px`;
+      menu.style.top = `${Math.max(8, bottom + 8)}px`;
       menu.style.maxHeight = `${Math.max(0, Math.min(below, innerHeight - 16))}px`;
     }
   };
@@ -73,7 +80,7 @@ export function sidebarMenu(opts: { width: number; onOpen?: () => void }) {
     addEventListener('scroll', follow, true);
     document.fonts.addEventListener('loadingdone', follow);
     changed = new MutationObserver(follow);
-    const side = shownAnchor()?.closest('.side');
+    const side = shownAnchor()?.closest('.side, .strip-box');
     if (side) changed.observe(side, { childList: true, subtree: true, characterData: true });
     changed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   };
