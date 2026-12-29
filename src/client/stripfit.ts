@@ -1,9 +1,10 @@
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
+import { keyboardWatch } from '../core/keyboard';
 
 // The phone's box under the call's row (App.tsx, `callStrip`), the shares and the chat under them scroll as one page,
 // each with the room it needs. While I type, with what the keyboard leaves of the screen, the box and the shares make way
-// if the chat has too little beside them: the call is its one row, and the two are back once the keyboard is gone or the
-// chat has room again. How I left the box in that room (client/layout.ts) stays as it was, and a share or a game goes on
+// if the chat has too little beside them: the call is its one row, and the two are back once the keyboard is gone, though
+// the message box may keep the focus (core/keyboard.ts), or the chat has room again. How I left the box in that room (client/layout.ts) stays as it was, and a share or a game goes on
 // out of sight: its sound too.
 
 /** The chat's height under the open box, about twelve lines (styles.css, `--chat-least`): with less, the page scrolls. */
@@ -14,6 +15,20 @@ const BACK_PX = 8;
 const BANNER_PX = 60;
 /** Out of the message box for this long, I am done typing: a tap on the row, which takes me out of it, still finds the box folded. */
 const TYPING_ENDS_MS = 300;
+
+/** What is on screen of the page: less by the keyboard, on an iPhone too, where the page itself keeps its height. */
+const shown = window.visualViewport ?? window;
+const watch = keyboardWatch();
+/** The keyboard is away, on a phone that has shown one. Zoomed in with two fingers, the height is as if it were not. */
+const keyboardAway = () => {
+  const v = window.visualViewport;
+  // Beside another app that has the focus, the field here keeps its own, with no keyboard for it
+  const inField = document.hasFocus() && !!document.activeElement?.matches('input, textarea, [contenteditable]');
+  return watch(document.documentElement.clientWidth, v ? v.height * v.scale : innerHeight, inField);
+};
+// From the page's first moment and whatever is on it: the phone layout comes and goes as the phone is turned
+keyboardAway();
+shown.addEventListener('resize', keyboardAway);
 
 /** Something that scrolls is at its end, or has nothing to scroll. */
 export const atEnd = (el: Element): boolean => el.scrollHeight - el.clientHeight - el.scrollTop < 8;
@@ -60,20 +75,26 @@ export function stripFit(app: () => HTMLElement | undefined, open: () => boolean
   });
 
   const isField = (t: EventTarget | null) => t instanceof Element && t.matches('.chat-input :is(textarea, input)');
+  /** In the message box I am typing, unless the keyboard is away. */
+  const inField = () => { clearTimeout(ends); setTyping(!keyboardAway()); };
   const doneTyping = () => { clearTimeout(ends); setTyping(false); };
   createEffect(() => {}, () => {
-    if (isField(document.activeElement)) setTyping(true); // a phone turned as I type
+    if (isField(document.activeElement)) inField(); // a phone turned as I type
     for (const el of app()?.querySelectorAll(':scope > .scroll, :scope > .scroll > .chat') ?? []) sizes.observe(el);
-    const focusIn = (e: FocusEvent) => { if (isField(e.target)) { clearTimeout(ends); setTyping(true); } };
+    const focusIn = (e: FocusEvent) => { if (isField(e.target)) inField(); };
     const focusOut = (e: FocusEvent) => { if (isField(e.target)) { clearTimeout(ends); ends = setTimeout(doneTyping, TYPING_ENDS_MS); } };
     document.addEventListener('focusin', focusIn);
     document.addEventListener('focusout', focusOut);
+    // Out of the message box the keyboard goes too, but there the wait above ends the typing
+    const resized = () => { if (isField(document.activeElement)) inField(); };
+    shown.addEventListener('resize', resized);
     const scroll = page();
     scroll?.addEventListener('scroll', seen, { passive: true });
     return () => {
       scroll?.removeEventListener('scroll', seen);
       document.removeEventListener('focusin', focusIn);
       document.removeEventListener('focusout', focusOut);
+      shown.removeEventListener('resize', resized);
       clearTimeout(ends); cancelAnimationFrame(frame); sizes.disconnect();
     };
   });
