@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-29T00:51 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-29T13:22 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 120, branch 162.
+Runs recorded: preview 118, branch 161.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -19,6 +19,7 @@ Runs recorded: preview 120, branch 162.
 | 2 | 2 | preview 2 | text.spec.ts › ADR 0009: an answer from the server that stops short is asked on from where it stopped, with nothing lost between | expect(locator).toHaveCount(expected) failed | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | 55 |
 | 2 | 2 | preview 2 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state. | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49923986694/attempts/1) | 95 |
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
+| 1 | 1 | branch 1 | settings.spec.ts › noise removal keeps time with the microphone, and stops itself only when friends would hear it go wrong | the worker keeps up with the microphone | [12-29](https://github.com/fardolieri/dave/actions/runs/52528419273/attempts/1) | [12-29](https://github.com/fardolieri/dave/actions/runs/52528419273/attempts/1) | 94 |
 | 1 | 1 | branch 1 | themes.spec.ts › in every look the room open at the top has a box only while another chat is on screen, nothing in it moves with the box, and no ring sticks out of a picture in its call | ds-rams | [12-25](https://github.com/fardolieri/dave/actions/runs/51842502681/attempts/1) | [12-25](https://github.com/fardolieri/dave/actions/runs/51842502681/attempts/1) | 123 |
 | 1 | 1 | branch 1 | brawl.spec.ts › Puff Puff Pow: fighters picked, one Start for both, a foe down, the arrow, the next arena with everyone, a weapon, a special, the boss and the stage cleared | expect(received).toBe(expected) // Object.is equality | [12-25](https://github.com/fardolieri/dave/actions/runs/51792343206/attempts/1) | [12-25](https://github.com/fardolieri/dave/actions/runs/51792343206/attempts/1) | 121 |
 | 1 | 1 | branch 1 | haul.spec.ts › HAUL: cast under shooting stars and reel with Space, a friend can collect the displayed catch | Test timeout of 120000ms exceeded. | [12-24](https://github.com/fardolieri/dave/actions/runs/51496125067/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51496125067/attempts/1) |  |
