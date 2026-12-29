@@ -37,11 +37,11 @@ main() {
   # Android's own movements three times slower, played back as fast as they are: more pictures of each.
   for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 3; done
   sleep 5
-  (cd film && timeout 1200 node shoot.mjs)
+  (cd film && timeout 1200 node "${SHOOT:-shoot.mjs}")
   echo "shoot.mjs ended with $?"
   adb logcat -d -v time | grep -iE "gcm|fcm|push|chromium" | tail -400 > out/logcat.txt
 }
 main > out/run.log 2>&1
-pkill -f shoot.mjs
+pkill -f 'node .*\.mjs'
 tail -150 out/run.log
 exit 0
