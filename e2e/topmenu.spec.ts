@@ -690,6 +690,65 @@ test('on a phone: a share makes way while I type and the chat has little room, a
   await expect(tile).toBeVisible();
 });
 
+test('on a phone: the keyboard put away with the message box still in focus, the call\'s box, a share and a game are back, though they leave the chat little room on the whole screen', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob', { engine: 'chromium' }); // the one engine whose fake capture shares
+  const { page } = alice;
+  const tile = alice.tile('Bob');
+  const box = page.locator('.strip-box');
+  const game = page.locator('.share.game');
+  const tall = (height: number) => page.setViewportSize({ width: PHONE.width, height });
+  /** The keyboard comes for a tap on the message box, and an Android phone's back button puts it away: the box keeps the focus. */
+  const typeAndPutAway = async (gone: Locator[], back: Locator[]) => {
+    await alice.composer.click();
+    await tall(400);
+    for (const one of gone) await expect(one).toBeHidden();
+    await tall(PHONE.height);
+    for (const one of back) await expect(one).toBeVisible();
+    await expect(alice.composer).toBeFocused();
+  };
+  await bob.join();
+  await alice.join();
+  await bob.startShare();
+  await page.locator('.callstrip .strip-who').click();
+  await expect(box.getByRole('button', { name: 'Share screen' })).toBeVisible();
+  await expect(tile).toBeVisible();
+  await typeAndPutAway([box, tile], [box, tile]);
+  await expect(tile, 'in sight, above the chat').toBeInViewport();
+  // Once more, with no new focus: the keyboard comes for a tap on the box that has it.
+  await typeAndPutAway([box, tile], [box, tile]);
+  // Another app and back, or the phone turned and back: the message box has the focus again, and no keyboard comes with it.
+  const stay = async (when: string) => {
+    await expect(alice.composer).toBeFocused();
+    await page.waitForTimeout(500); // longer than it takes to end the typing, or to fold anything (stripfit.ts)
+    for (const one of [box, tile]) await expect(one, when).toBeVisible();
+  };
+  await alice.composer.blur();
+  await page.waitForTimeout(500);
+  await alice.composer.focus();
+  await stay('back from another app');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('.app.topmenu')).toHaveCount(0);
+  await tall(PHONE.height);
+  await expect(page.locator('.app.topmenu')).toBeVisible();
+  await stay('turned and back');
+  // Two apps share the screen: made smaller while the other one has the focus, that is this one's whole height.
+  await page.evaluate(() => { document.hasFocus = () => false; });
+  await tall(400);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => { delete (document as { hasFocus?: unknown }).hasFocus; });
+  await stay('beside another app');
+  await tall(PHONE.height);
+  // The box folded, a game takes most of the screen by itself.
+  await page.locator('.callstrip .strip-who').click();
+  await expect(box).toHaveCount(0);
+  await bob.page.getByRole('button', { name: /Play Puff Puff Pow/ }).click();
+  await game.click();
+  await expect(game.locator('.bonk')).toBeVisible();
+  await typeAndPutAway([game, tile], [game, tile]);
+  await expect(game).toBeInViewport();
+});
+
 test('on a phone: the faces on the call\'s row are in the box\'s order and go down into their rows as it opens, and back up as it shuts, the buttons staying on the row; at once with less motion asked for', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   const bob = await crowd.open('Bob');
