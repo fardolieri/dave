@@ -34,7 +34,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: SHOOT=open.mjs bash film/run.sh
+          script: SHOOT=promo.mjs bash film/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
