@@ -3409,3 +3409,34 @@ test('HAUL: whoever does not look round has the ghost in their face and its shee
   if (seen) await expect.poll(async () => (await ghost(a)).seen).toEqual({ ghosts: [], sheets: [], ship: false });
   await expect(button(a, 'Look behind you')).toBeHidden();
 });
+
+// How many pixels wide the harbour is drawn, for every pixel of the page it is wide.
+const sharpness = (f: Friend) => tile(f).locator('.haul-world').evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.clientWidth);
+
+test('regression: HAUL stays as sharp as it was, however many of its pictures come late', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 640 }, deviceScaleFactor: 2, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  // The runners have no GPU, and HAUL knows that by the renderer's name: here it has another. And every picture comes 40 ms
+  // after the one before by the clock it is given, however long it took.
+  await a.page.evaluate(() => {
+    const { prototype } = WebGL2RenderingContext, ask = prototype.getParameter, next = window.requestAnimationFrame.bind(window);
+    prototype.getParameter = function (this: WebGL2RenderingContext, what: number) {
+      const answer: unknown = ask.call(this, what);
+      return typeof answer === 'string' && /SwiftShader|llvmpipe|softpipe|Software/i.test(answer) ? 'A GPU' : answer;
+    };
+    const late = window as unknown as { pictures: number };
+    late.pictures = 0;
+    let at = performance.now();
+    window.requestAnimationFrame = then => next(() => { late.pictures++; then(at += 40); });
+  });
+  await a.startGame('HAUL');
+  await expect(button(a, 'Cast')).toBeVisible();
+  test.skip(await a.page.evaluate(() => (window as unknown as { __daveHaulLamps: () => number | null }).__daveHaulLamps()) === null, 'no WebGL here, so nothing is drawn');
+  await expect.poll(() => sharpness(a)).toBeGreaterThan(1.5);
+  const from = await a.page.evaluate(() => (window as unknown as { pictures: number }).pictures);
+  await a.page.waitForFunction(n => (window as unknown as { pictures: number }).pictures > n, from + 80, { timeout: 90000 });
+  expect(await sharpness(a)).toBeGreaterThan(1.5);
+});
