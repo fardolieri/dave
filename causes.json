@@ -482,5 +482,13 @@
  {
   "match": "^themes\\.spec\\.ts › in every look the room open at the top has a box only while another chat is on screen, .* \\| ds-rams",
   "ticket": "123"
+ },
+ {
+  "match": "^invariants\\.spec\\.ts › a badge left on .* is reported \\(conn_transport\\) \\| expect\\(received\\)\\.toEqual\\(expected\\)",
+  "ticket": "70"
+ },
+ {
+  "match": "^settings\\.spec\\.ts › noise removal keeps time with the microphone.* \\| the worker keeps up with the microphone",
+  "ticket": "94"
  }
 ]
