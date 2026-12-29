@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8">
+<style>
+  @font-face { font-family: Figtree; src: url(figtree.woff2); font-weight: 300 900; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1920px; overflow: hidden; position: relative; font-family: Figtree, 'Noto Color Emoji', sans-serif; color: #fff; background: #0b2840; }
+  .full { position: absolute; inset: 0; }
+  #cap { position: absolute; left: 40px; right: 40px; top: 70px; height: 220px; display: flex; flex-wrap: wrap; gap: 0 26px; align-items: center; justify-content: center; align-content: center; text-align: center; font-size: 104px; line-height: 1.08; font-weight: 800; letter-spacing: -3px; text-shadow: 0 4px 24px #0004; }
+  #cap span { display: inline-block; white-space: pre; }
+  #phone { position: absolute; left: 184px; top: 318px; width: 712px; height: 1562px; border-radius: 74px; background: #05060a; border: 3px solid #3a4050; padding: 15px; box-shadow: 0 50px 110px #0007; }
+  #screen { width: 100%; height: 100%; border-radius: 56px; overflow: hidden; position: relative; background: #000; }
+  #screen img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #card { position: absolute; background-repeat: no-repeat; box-shadow: 0 40px 90px #000a; transform-origin: 50% 50%; }
+  .dot { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: #ffffff66; border: 4px solid #fff; opacity: 0; }
+  .rain { position: absolute; font-size: 110px; line-height: 1; }
+  #end { color: #0b2840; text-align: center; }
+  #logo { position: absolute; left: 270px; top: 330px; width: 540px; height: 540px; }
+  #bell { position: absolute; left: 720px; top: 300px; font-size: 190px; line-height: 1; transform-origin: 50% 8%; }
+  #end h1 { position: absolute; left: 40px; right: 40px; top: 960px; font-size: 122px; line-height: 1.04; font-weight: 800; letter-spacing: -4px; }
+  #cta { position: absolute; left: 90px; right: 90px; top: 1320px; padding: 42px 20px 46px; border-radius: 60px; background: #5a7bff; color: #fff; font-size: 60px; font-weight: 700; letter-spacing: -1px; box-shadow: 0 24px 60px #5a7bff66; }
+  #small { position: absolute; left: 60px; right: 60px; top: 1530px; font-size: 42px; font-weight: 500; color: #46607a; }
+</style>
+<div id="bg" class="full"></div><div id="wipe" class="full"></div><div id="rain" class="full"></div>
+<div id="cap"></div>
+<div id="phone"><div id="screen"><img id="shot"><img id="shot2"><img id="shot3"></div></div>
+<div id="card"></div><div class="dot"></div>
+<div id="over" class="full" style="background:#fff3dc"></div>
+<div id="end" class="full"><img id="logo" src="icon-512.png"><div id="bell">🔔</div><h1>Dave can ping<br>you now</h1><div id="cta">Open a private chat, tap Enable</div><div id="small">iPhone: add Dave to your Home Screen first</div></div>
+<script>
+const $ = (q) => document.querySelector(q), cl = (x) => Math.max(0, Math.min(1, x));
+const out = (x) => 1 - (1 - cl(x)) ** 3, io = (x) => { x = cl(x); return x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; }, inn = (x) => cl(x) ** 3;
+/** Comes in past its place and settles. */
+const back = (x, s = 1.9) => { x = cl(x); return 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2; };
+const mix = (a, b, k) => a + (b - a) * k;
+const NAVY = '#0b2840', ORANGE = '#f0801c', TEAL = '#15857f', PURPLE = '#5442c8';
+const rain = Array.from({ length: 16 }, (_, i) => { const e = $('#rain').appendChild(document.createElement('div')); e.className = 'rain'; e.textContent = '🍕'; const r = (n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5; return x - Math.floor(x); }; return { e, x: (i % 8) * 135 + r(1) * 60 - 20, y0: -200 - r(2) * 1500, v: 1050 + r(3) * 500, a: r(4) * 360, w: (r(5) - .5) * 260, s: .7 + r(6) * .8 }; });
+let said = null;
+const say = (text, since, gone = 1) => {
+  const c = $('#cap'); if (said !== text) { said = text; c.replaceChildren(...text.split(' ').map((w) => { const s = document.createElement(w === '/' ? 'i' : 'span'); if (w === '/') s.style.flexBasis = '100%'; else s.textContent = w; return s; })); }
+  [...c.querySelectorAll('span')].forEach((s, i) => { const k = (since - i * .09) / .38; s.style.opacity = cl(k * 4) * gone; s.style.transform = `translateY(${(1 - back(k)) * 60}px) scale(${mix(.7, 1, back(k))})`; });
+};
+const circle = (x, y, r) => `circle(${Math.max(0, r)}px at ${x}px ${y}px)`;
+const load = async (img, src) => { if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; await img.decode(); } };
+/** Where a point of the phone's screen (720 by 1600) is in the picture, with the phone at rest. */
+const at = (x, y) => [184 + 18 + x * 676 / 720, 318 + 18 + y * 1526 / 1600];
+window.ready = () => Promise.all([document.fonts.load('800 100px Figtree', 'D'), document.fonts.load('500 40px Figtree', 'D'), $('#logo').decode()]);
+/** The picture at `t`: `s.src` on the phone, `s.next` over it from a tap. `o`: the plan's times and places. */
+window.draw = async (t, s, o) => {
+  const T = o.T; await load($('#shot'), s.src); if (s.next) await load($('#shot2'), s.next); if (s.board) await load($('#shot3'), s.board);
+  const phone = $('#phone'), card = $('#card'), dot = $('.dot'), wipe = $('#wipe'), over = $('#over');
+  // The ground, and the next one growing over it.
+  const [px, py] = at(o.card.x + o.card.w / 2, o.card.y + o.card.h / 2);
+  let bg = NAVY, next = null;
+  if (t >= T.look - .25) { bg = TEAL; next = [PURPLE, 540, 2100, (t - (T.look - .25)) / .55]; } else if (t >= T.tap + .1) { bg = ORANGE; next = [TEAL, o.tap.x, o.tap.y, (t - T.tap - .1) / .6]; } else if (t >= T.buzz + .1) next = [ORANGE, px, py, (t - T.buzz - .1) / .6];
+  $('#bg').style.background = bg; wipe.style.background = next?.[0] ?? 'none'; wipe.style.clipPath = next ? circle(next[1], next[2], io(next[3]) * 2400) : circle(0, 0, 0);
+  for (const r of rain) { const k = t - T.tune; r.e.style.display = k > 0 && t < T.tap + .7 ? '' : 'none'; r.e.style.opacity = 1 - cl((t - T.tap - .1) / .35); r.e.style.transform = `translate(${r.x}px, ${r.y0 + r.v * k}px) rotate(${r.a + r.w * k}deg) scale(${r.s})`; }
+  // What it says.
+  if (t < T.buzz + .1) say('Dave is closed 😴', t + .75); else if (t < T.tap + .1) say('Bob has pizza 🍕', t - T.pizza + .15); else if (t < T.look - .1) say("Tap. You're in.", t - T.chat, 1 - cl((t - T.zoom - .1) / .3)); else say('You pick / what it shows 🤫', t - T.look - .1);
+  // The phone.
+  let x = 0, y = (1 - out((t + .42) / .95)) * 700, k = 1, rot = 0, origin = '50% 50%';
+  const b = t - T.buzz; for (const [from, len] of [[0, .2], [.3, .24]]) if (b >= from && b < from + len) { x = Math.sin(b * 2 * Math.PI * 14) * 11; rot = Math.sin(b * 2 * Math.PI * 11 + 1) * 1.1; }
+  if (t >= T.zoom && t < T.look) { origin = '50% 50%'; k = mix(1, o.Z.chat, io((t - T.zoom) / .6)); }
+  if (t >= T.look - .3 && t < T.look) y = inn((t - T.look + .3) / .3) * 2100;
+  if (t >= T.look) { y = (1 - back((t - T.look) / .55, .9)) * 1900; origin = `50% ${o.Z.lookY * 100}%`; k = mix(1, o.Z.look, io((t - T.look - .25) / .55)); }
+  phone.style.transformOrigin = origin; phone.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg) scale(${k})`;
+  const two = $('#shot2'); two.style.display = s.next ? '' : 'none';
+  if (s.next) { const f = 676 / 720; two.style.clipPath = circle((o.card.x + o.card.w * .5) * f, (o.card.y + o.card.h * .5) * f, io((t - T.tap - .12) / .5) * 1900); }
+  // The keyboard pushes the chat up.
+  const three = $('#shot3'); three.style.display = s.board ? '' : 'none';
+  if (s.board) { three.style.clipPath = 'inset(37.2% 0 0 0)'; three.style.transform = `translateY(${(1 - out((t - T.board) / .26)) * 62}%)`; }
+  // The notification comes out of the phone, and takes the tap.
+  const c = back((t - T.card) / .45, 1.5), gone = out((t - T.tap - .12) / .28), f = 676 / 720;
+  card.style.display = t >= T.card && gone < 1 ? '' : 'none';
+  const w = o.card.w * f, h = o.card.h * f, press = t >= T.tap - .02 ? 1 - .05 * cl((t - T.tap + .02) / .08) : 1, big = mix(1, 1010 / w, c) * press * mix(1, 1.25, gone), hover = Math.sin((t - T.card) * 3.2) * 5 * cl((t - T.card) / .5);
+  Object.assign(card.style, { left: `${px - w / 2}px`, top: `${py - h / 2}px`, width: `${w}px`, height: `${h}px`, borderRadius: `${o.card.r * f}px`, backgroundImage: `url(${o.card.src})`, backgroundSize: '100% 100%', opacity: 1 - gone, transform: `translateY(${mix(0, o.card.up, c) + hover}px) rotate(${Math.sin((t - T.card) * 2.3) * .8 * c}deg) scale(${big})` });
+  // Fingers.
+  let d = null; for (const p of o.dots) if (t > p.at - .35 && t < p.at + .5) d = p;
+  dot.style.opacity = 0;
+  if (d) { const a = t - d.at; dot.style.opacity = a < 0 ? cl((a + .35) / .2) : a < .12 ? 1 : 1 - (a - .12) / .3; dot.style.left = `${d.x + (1 - out((a + .35) / .33)) * 60}px`; dot.style.top = `${d.y + (1 - out((a + .35) / .33)) * 110}px`; dot.style.transform = `scale(${a < 0 ? 1.15 : a < .12 ? .8 : 1 + (a - .12) * 1.6})`; }
+  // The end, out of the last tap.
+  const e = t - T.enable - .05, last = o.dots.at(-1); over.style.clipPath = circle(last.x, last.y, io(e / .55) * 2300); over.style.display = e > 0 ? '' : 'none';
+  const end = $('#end'), q = t - T.end; end.style.display = q > -.05 ? '' : 'none';
+  const show = (sel, from, len, extra = '') => { const k = (q - from) / len, el = $(sel); el.style.opacity = cl(k * 5); el.style.transform = `translateY(${(1 - back(k)) * 70}px) scale(${mix(.8, 1, back(k))}) ${extra}`; };
+  const l = back((q + .02) / .5, 2.4); $('#logo').style.opacity = cl((q + .02) * 12); $('#logo').style.transform = `scale(${mix(.2, 1, l)}) rotate(${(1 - l) * -30 + (q > .5 ? Math.sin((q - .5) * 9) * 3 * Math.exp(-(q - .5) * 2) : 0)}deg)`;
+  const ring = q > .45 ? Math.sin((q - .45) * 26) * 24 * Math.exp(-(q - .45) * 2.4) : 0; show('#bell', .3, .35, `rotate(${ring + 12}deg)`);
+  show('#end h1', .18, .45); show('#cta', T.cta - T.end, .45); show('#small', T.cta - T.end + .3, .4);
+  const beat = q - 1.75; if (beat > 0) $('#cta').style.transform += ` scale(${1 + .025 * Math.sin(beat * Math.PI * 2) * Math.exp(-beat * .6)})`;
+};
+</script>
