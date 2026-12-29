@@ -1,6 +1,6 @@
 # 110 · Reactions: emoji under a text or a file
 
-Status: in review
+Status: live since 2026-12-11 (#246)
 Type: feature (owner, 2026-12-10)
 
 **What was built** (ADR 0015):

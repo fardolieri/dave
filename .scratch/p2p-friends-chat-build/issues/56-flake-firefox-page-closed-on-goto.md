@@ -1,6 +1,7 @@
 # 56 · Flake: Firefox's page was closed under the first page.goto of a call test
 
-Status: open, cause not known
+Status: closed 2026-12-29, cause never found: seen 2026-10-15 and likely once more on 2026-11-10 (see Comments), not again in
+some 280 full Firefox runs since. A new sighting reopens it
 Seen 2026-10-15: the preview run of PR #64 (38778973142, head fad7c40, against `dave-pr-64`), Firefox, shard 1, passed
 on the retry: `call.spec.ts:16` "a mesh of three: every pair connects, a visitor sees the call without being in it"
 failed after 2.9 s with `page.goto: Target page, context or browser has been closed`.
@@ -19,3 +20,10 @@ real failures of that branch (`themes.spec.ts`, sideways scrolling at phone widt
 - Firefox's own stderr is not kept: run with `DEBUG=pw:browser` in e2e.yml (or keep the browser log as an artifact) so a
   next sighting says why the page closed.
 - Count how often `page.goto` fails like this across e2e and preview runs of the last week.
+
+## Comments
+
+2026-12-29: the ledger had a second row with this message, linked to no ticket: 2026-11-10, a branch run against a local build
+(42872632962, Firefox shard 8), passed on its retry. `update.spec.ts:66` "ticket 33: Reload moves only its own tab; …" failed
+after 9.7 s with `page.waitForEvent: Target page, context or browser has been closed`, waiting for the load after a click on
+Reload: again the page went away under a navigation, in Firefox. That it is the same cause is likely, not proven.

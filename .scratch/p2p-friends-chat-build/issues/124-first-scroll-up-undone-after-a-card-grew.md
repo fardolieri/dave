@@ -1,6 +1,6 @@
 # 124 · The first scroll up in the chat is undone after a card in it grew
 
-Status: open, cause known, not fixed
+Status: fixed 2026-12-28 (#345): the log watches the height of every line in it, and keeps a reader further up by the lines in view
 Type: bug (seen as a flake)
 
 On 2026-12-28 UTC in the preview gate of #343 at 24e40c0d, run 52200769237 attempt 1, Chromium shard 5

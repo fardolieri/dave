@@ -1,6 +1,7 @@
 # 65 · Flake: the update bar never shows when the deploy is staged right after a second tab opened
 
-Status: open, cause likely (not proven); the test's, not the app's
+Status: closed 2026-12-29, the test's and not the app's (cause likely, not proven): last seen 2026-10-21, not again in some 330 local Chromium runs since.
+The test was not changed, so a new sighting reopens it
 Seen 5 times in 30 days, all branch runs against a local build, each passed on the retry: `update.spec.ts:69` "ticket 33:
 Reload moves only its own tab; a tab waiting behind it is asked once it takes over". Chromium on 2026-10-16 (files/retry,
 run 38923099129) and twice on 2026-10-21 (feature/private-threads, runs 39573928882 and 39576350056); both engines on

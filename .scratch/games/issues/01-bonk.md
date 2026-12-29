@@ -1,6 +1,6 @@
 # 01 · A first game in the call: Bonk
 
-Status: in review
+Status: live since 2026-11-21 (#178)
 Raised by: the owner, 2026-11-21
 
 **Why:** "Make a fun little multiplayer game in three-js. Surprise me. I think I want to make some more smaller games in

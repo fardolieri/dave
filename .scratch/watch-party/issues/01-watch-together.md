@@ -1,6 +1,6 @@
 # 01 · Watch a YouTube video of the chat together, in step
 
-Status: in review
+Status: live since 2026-11-15 (#145)
 Raised by: the owner, 2026-11-14
 
 **Why:** friends want to watch a video together in the call, each seeing the same moment, and talk about it.

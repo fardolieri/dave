@@ -1,6 +1,6 @@
 # 06 · Bonk lags on phones
 
-Status: in review
+Status: live since 2026-11-22 (#188)
 Raised by: the owner, 2026-11-22 ("The Bonk game is laggy on phones. Lets optimize it!")
 
 **What was measured:** Bonk mounted by itself with three friends rolling round the floe, in headless Chromium dressed as

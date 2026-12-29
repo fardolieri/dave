@@ -1,6 +1,6 @@
 # 72 · Flake: Firefox says the service worker's install failed in a test that ends within seconds of opening
 
-Status: open, cause suspected, not proven
+Status: closed 2026-12-29, cause suspected, not proven: seen once (2026-10-30), not again in some 330 full Firefox runs since. A new sighting reopens it
 Type: flake
 
 Seen 2026-10-30: the preview run of PR #114 at 8c1593b (run 41114344125), Firefox, shard 5, passed on its retry, so the

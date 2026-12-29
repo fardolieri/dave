@@ -1,6 +1,6 @@
 # 03 · Private conversations as rooms of two, kept and synced like any room
 
-Status: in review (ADR 0011)
+Status: live since 2026-11-09 (#126; ADR 0011)
 Blocked by: 01
 
 **Why:** a private text (ADR 0007) goes only to a friend attached to a room both share, and is never kept: sent while

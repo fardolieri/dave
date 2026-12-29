@@ -1,6 +1,6 @@
 # 01 · Texts and file announcements kept on the server, synced on connect, in one 4 GB window
 
-Status: in review
+Status: live since 2026-11-09 (#126)
 Blocked by: none
 Decision: [ADR 0009](../../../docs/adr/0009-one-store-keeps-every-rooms-sealed-texts-in-one-window.md)
 

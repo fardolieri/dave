@@ -1,6 +1,7 @@
 # 87 · Flake: a theme picked in the themes card did not show as picked, in Firefox
 
-Status: open; cause not looked for
+Status: closed 2026-12-29, cause never looked for: seen once (2026-11-17), not again in some 220 full Firefox runs since, its theme gone since 2026-11-21. A
+new sighting reopens it
 Type: flake
 
 Seen 2026-11-17, the preview run of #157 at 7e97f8a (run 44167146579, Firefox shard 5), passed on its retry:

@@ -1,6 +1,6 @@
 # 94 · Flake: the noise removal worker dropped 10 ms of the microphone in a 5 s window
 
-Status: open, cause unknown
+Status: closed 2026-12-29, cause never found: seen once (2026-11-22), not again in some 170 full Chromium runs since. A new sighting reopens it
 Type: flake
 
 Seen 2026-11-22, the gate of #190 at 5f50f6e (run 45070532200, `e2e-local`, Chromium shard 2), first try only:

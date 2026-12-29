@@ -1,6 +1,6 @@
 # 104 · Light noise removal, the default for everyone
 
-Status: built 2026-12-06 on `voice/light-noise-removal`; not landed (Daniel's call)
+Status: live since 2026-12-06 (#229); its filter gave way to ticket 106's on 2026-12-07 (#233)
 Type: feature
 
 Amended 2026-12-07 (Daniel's call): Full is everyone's default again, and every friend moved back to it once

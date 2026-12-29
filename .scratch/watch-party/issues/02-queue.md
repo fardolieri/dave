@@ -1,6 +1,6 @@
 # 02 · A queue for the watch party: Play next and Add to queue on a YouTube card
 
-Status: in review
+Status: live since 2026-11-17 (#156)
 Raised by: the owner, 2026-11-17
 
 **Why:** in a watch party, the next video meant someone pressing Watch together on another card, which cut off the one

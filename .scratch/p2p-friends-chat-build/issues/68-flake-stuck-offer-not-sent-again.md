@@ -1,6 +1,6 @@
 # 68 · Flake: after a friend reloads, the offer stuck for them is not sent again
 
-Status: open, cause suspected, not proven
+Status: closed 2026-12-29, cause suspected, not proven: last seen 2026-10-28, not again in some 360 full Chromium runs since. A new sighting reopens it
 Type: flake
 
 Seen, "… sends the stuck offer again" (`resilience.spec.ts`, "an offer stuck for a friend who then reloads leaves their
@@ -22,3 +22,9 @@ connection is left alone and the call comes back.
 ## To do
 Read the failing try's wire log (the `e2e-flaky-chromium-*-40762088318-1` artifact, 14 days): which came first at the
 offerer, the presence or the fresh offer. Then fix the test or the app accordingly.
+
+## Comments
+
+2026-12-29: the same test failed once more, at a later step, so not this: 2026-11-09 (run 42654887559, Chromium shard 5), the
+variant "the polite side reloads, the last to join". The stuck offer was sent again, but the reloaded friend's badge said
+"connecting…" and was then gone for the rest of the 20 s. No ticket holds it; ticket 52's missing badge looks alike.

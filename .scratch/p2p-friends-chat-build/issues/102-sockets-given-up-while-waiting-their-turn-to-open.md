@@ -1,6 +1,6 @@
 # 102 · Sockets given up while they wait their turn to open: phones with many rooms close them with 4008
 
-Status: open
+Status: fixed 2026-12-06 (#225); what it leaves is under "Not fixed here"
 Type: bug
 
 ## What the field shows

@@ -1,6 +1,6 @@
 # 90 · Flake: a host of YouTube's videos refused one connection, a console line the party tests did not expect
 
-Status: fixed in the test (party.spec.ts `open`); fixed once its ledger row stops growing
+Status: fixed 2026-12-09 in the test (#239, party.spec.ts `open`): not seen again in some 120 full Chromium runs since
 Type: flake
 
 Seen 2026-11-18, the gate of #158 at ddf8f62 (run 44274021733, `e2e-local`, Chromium shard 4), both tries:

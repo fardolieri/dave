@@ -1,6 +1,6 @@
 # 106 · Light is RNNoise on its 8-bit weights
 
-Status: built 2026-12-07 on `rnnoise/arm-builds`
+Status: live since 2026-12-07 (#233), everyone's default since 2026-12-09 (#235)
 Type: feature (Daniel, 2026-12-07)
 
 ## Why

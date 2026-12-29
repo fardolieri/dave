@@ -1,6 +1,6 @@
 # 08 · `/gif rick roll`: the first GIF Tenor finds, sent after the text
 
-Status: in review
+Status: live since 2026-11-18 (#172)
 Raised by: the owner, 2026-11-18
 
 **Why:** as `/yt` (ticket 07), for GIFs: "a /gif command similar to the /yt command where we do a giphy or tenor gif

@@ -1,6 +1,6 @@
 # 02 · File bytes kept on the server, encrypted, in the same window
 
-Status: in review (PR #126)
+Status: live since 2026-11-09 (#126)
 Blocked by: 01
 
 **Why:** the server keeps a file's announcement (01), but its bytes still come only from a friend who is online and has

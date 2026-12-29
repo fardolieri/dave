@@ -1,6 +1,6 @@
 # 77 · Flake: once, a sync after the reconnect asked from the live text, not from where the first asked
 
-Status: fixed in the test 2026-11-27 (the test's race: it counted the room of two's syncs, see Cause); fixed once its ledger row stops growing
+Status: fixed 2026-11-27 in the test (the test's race: it counted the room of two's syncs, see Cause): not seen again in some 150 full runs of each engine since
 Type: flake
 
 Seen 2026-11-10: the preview run of #131 at 33bc20f (run 42721836657), Chromium, shard 7, passed on its retry.

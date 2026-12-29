@@ -1,6 +1,6 @@
 # 06 · A YouTube link's card, with its player a tap away
 
-Status: in review
+Status: live since 2026-11-13 (#140)
 Raised by: the owner, 2026-11-13
 
 **Why:** a YouTube link in the chat is a bare link. Friends want to see what it is, and play it in place.

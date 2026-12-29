@@ -1,6 +1,7 @@
 # 83 · Flake: the outsider's cue test failed on a socket the network dropped, not on a cue
 
-Status: open; the test is wrong (outcome 1 of ticket 35), the drop itself is ticket 51's
+Status: closed 2026-12-29, the test's and not the app's (outcome 1 of ticket 35): seen once (2026-11-16), not again in some 240 full Chromium runs since. The
+test was not changed, so a socket the network drops at that moment would fail it again and reopen this; the drop itself is ticket 51's
 Type: flake
 
 Seen 2026-11-16, the preview run of #151 at 682bdcc (run 43891354222, Chromium shard 2), passed on its retry:

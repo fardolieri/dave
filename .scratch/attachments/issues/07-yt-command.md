@@ -1,6 +1,6 @@
 # 07 · `/yt rick roll`: the first video YouTube finds, sent after the text
 
-Status: in review
+Status: live since 2026-11-17 (#155)
 Raised by: the owner, 2026-11-17
 
 **Why:** fun. Typing `/yt rick roll` sends whatever YouTube finds first for "rick roll", and nobody knows what that is

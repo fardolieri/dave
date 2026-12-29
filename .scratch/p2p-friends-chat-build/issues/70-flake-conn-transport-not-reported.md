@@ -1,6 +1,6 @@
 # 70 · Flake: a badge left on "direct" over a closed connection was not reported within 30 s
 
-Status: open, cause not known
+Status: closed 2026-12-29, cause never found: seen once (2026-10-29), not again in some 340 full Chromium runs since. A new sighting reopens it
 Type: flake
 
 Seen 2026-10-29: the preview run of PR #104 at 65e0191 (run 40953129959), Chromium, shard 3, passed on its retry, so the

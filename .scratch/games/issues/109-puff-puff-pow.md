@@ -1,6 +1,6 @@
 # 109 · Puff Puff Pow: a beat 'em up for the call, nine smoking fighters, weapons from the sky, a boss a stage
 
-Status: in review
+Status: live since 2026-12-10 (#241)
 Raised by: a friend of the owner's, through the owner, 2026-12-09 ("Erstelle ein Spiel für Dave im Stil von Little
 Fighter 2, wo man sich von links nach rechts durch die Level kloppt. Neun spielbare Charaktere … alle mit Rauchwaren
 u./o. Cannabis assoziiert … jede Runde ca. 3–4 Minuten, mit einem Bosskampf … erst wenn man z.B. fünf Gegner besiegt

@@ -1,6 +1,6 @@
 # 07 · Bonk: a photo finish, and wind from who fell off
 
-Status: in review
+Status: live since 2026-11-26 (#202)
 Raised by: the owner, 2026-11-26
 
 **Why:** "Lets add a tie condition when the last to balls fall almost at the same time." Then, of the ideas offered

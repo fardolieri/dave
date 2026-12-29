@@ -1,6 +1,6 @@
 # 05 · Clink, in Splotch's place: a game of chance and nerve, and a check of how fun it is
 
-Status: in review
+Status: live since 2026-11-22 (#182)
 Raised by: the owner, 2026-11-22 ("Lets remove the splotch game. And replace it with a new fun game. Maybe something a
 gambler addict would enjoy. Do some research around incremental games and create the best game you can think of. create
 some verification system that lets you verfy the game and how fun it is")

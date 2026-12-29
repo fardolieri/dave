@@ -1,8 +1,8 @@
 # 81 · Flake: a picture coming from the server asked for one of its pieces twice
 
-Status: cause found 2026-11-22 (the test's claim): a socket the network dropped under Bob's first `fetch`, asked again
-on the next, as the app should; fixed in the test; fixed once its ledger row stops growing. The picture that never
-showed (11-17) is another cause: ticket 92
+Status: fixed 2026-11-22 in the test (#183): a socket the network dropped under Bob's first `fetch`, asked again on the next, as
+the app should. Not seen again in some 170 full runs of each engine since. The picture that never showed (11-17) is another
+cause: ticket 92
 Type: flake
 
 Seen 2026-11-13, the preview run of #142 at 25f334f (run 43480133149, Firefox shard 2), passed on its retry:

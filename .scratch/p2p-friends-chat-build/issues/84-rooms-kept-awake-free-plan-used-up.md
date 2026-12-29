@@ -1,8 +1,8 @@
 # 84 · No room let anyone in: the day's Durable Object time was used up by Rooms kept awake
 
-Status: fix shipped 2026-11-16 21:08 UTC (cdc03ea, PR #152; its gate status set by hand on the owner's word, the suite
-having passed on a local build in CI, run 43954317539, while no preview could run); our own limit and the watch on the
-free plan's use in review (PR "The live site closes its rooms itself…")
+Status: fixed 2026-11-16 21:08 UTC (cdc03ea, #152; its gate status set by hand on the owner's word, the suite having passed on a
+local build in CI, run 43954317539, while no preview could run); our own limit and the watch on the free plan's use live since
+2026-11-17 (#153)
 Type: bug, outage (reported by the owner, 2026-11-16 19:05 UTC: "is dave down? I cant reach prod")
 
 ## The outage

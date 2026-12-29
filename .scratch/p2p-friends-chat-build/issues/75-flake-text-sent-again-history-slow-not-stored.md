@@ -1,6 +1,6 @@
 # 75 · Flake: a text sent again while the history is still being read was not stored within 20 s
 
-Status: open, cause not found
+Status: closed 2026-12-29, cause never found: seen once (2026-11-05), not again in some 300 full Firefox runs since. A new sighting reopens it
 Type: flake
 
 Seen 2026-11-05: the preview run of #126 at 807c058 (run 42079021936), Firefox, shard 7, passed on its retry.

@@ -1,6 +1,6 @@
 # 122 · Edit and delete my own messages
 
-Status: in review
+Status: live since 2026-12-26 (#341)
 Type: feature (owner, 2026-12-10 and 2026-12-25)
 
 **What was built** (ADR 0016):

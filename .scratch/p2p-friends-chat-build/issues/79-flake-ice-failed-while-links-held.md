@@ -1,6 +1,7 @@
 # 79 · Flake: once, Firefox logged "ICE failed" for Alice while the test held her links
 
-Status: open; the cause is likely known, not confirmed
+Status: closed 2026-12-29, cause likely known, not confirmed: seen once (2026-11-10), not again in some 280 full Firefox runs since. The test was not changed,
+so a new sighting reopens it
 Type: flake
 
 Seen 2026-11-10: the preview run of #134 at e74bb3e (run 42857212958), Firefox, shard 2, passed on its retry.

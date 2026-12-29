@@ -1,6 +1,6 @@
 # 06 · Bonk: the ball follows the mouse held
 
-Status: in review (the toggle landed 2026-11-22, PR #186; replaced the same day)
+Status: live since 2026-11-22 (the toggle, #186, replaced the same day by #191)
 Raised by: the owner, 2026-11-22
 
 **Why:** "Maybe we can have a toggle that changes the controls on phones. the alternative control should be that the
