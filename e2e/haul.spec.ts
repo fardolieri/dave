@@ -3440,3 +3440,48 @@ test('regression: HAUL stays as sharp as it was, however many of its pictures co
   await a.page.waitForFunction(n => (window as unknown as { pictures: number }).pictures > n, from + 80, { timeout: 90000 });
   expect(await sharpness(a)).toBeGreaterThan(1.5);
 });
+
+test('HAUL: the graphics are the ones the skipper chose, at once and the next time too', async ({ crowd }) => {
+  const a = await crowd.open('Alice', { viewport: { width: 390, height: 640 }, deviceScaleFactor: 2, hasTouch: true });
+  await needHooks(a);
+  warnings(a);
+  await a.join();
+  await sail(a);
+  const play = async () => {
+    await a.startGame('HAUL');
+    await expect(button(a, 'Cast')).toBeVisible();
+  };
+  const choose = async (name: string) => {
+    await button(a, new RegExp(`^${name}`)).tap();
+    await expect(tile(a).locator('.haul-row[aria-pressed="true"]')).toContainText(name);
+  };
+  await play();
+  if (await gnomeless(a)) {
+    // Nothing is drawn here, so there is nothing to choose.
+    await expect(button(a, 'Graphics')).toBeHidden();
+    return;
+  }
+  await button(a, 'Graphics').tap();
+  await choose('High');
+  await shot(a, 'graphics');
+  await expect.poll(() => sharpness(a)).toBeGreaterThan(1.6);
+  await choose('Low');
+  await expect.poll(() => sharpness(a)).toBeLessThan(1.05);
+  await choose('Medium');
+  await expect.poll(() => sharpness(a)).toBeGreaterThan(1.2);
+  expect(await sharpness(a)).toBeLessThan(1.45);
+  // The keys are still the game's once a row was pressed.
+  await a.page.keyboard.press('Escape');
+  await expect(button(a, 'Cast')).toBeVisible();
+  // Out of the game and into it again: it starts with Medium, whatever this device would have had by itself.
+  await tile(a).getByRole('button', { name: 'Leave game' }).tap();
+  await play();
+  await expect.poll(() => sharpness(a)).toBeGreaterThan(1.2);
+  expect(await sharpness(a)).toBeLessThan(1.45);
+  await button(a, 'Graphics').tap();
+  await expect(tile(a).locator('.haul-row[aria-pressed="true"]')).toContainText('Medium');
+  // A bar goes over its place while a boss is on the line, so it makes way for every fish, as the horn does.
+  await button(a, 'Back').tap();
+  await button(a, 'Cast').tap();
+  await expect(button(a, 'Graphics')).toBeHidden();
+});

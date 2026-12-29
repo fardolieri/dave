@@ -252,6 +252,10 @@ _Avoid_: Dwarf, elf, mascot
 What every boat has out from dusk to sunrise, and in a storm. Its windows are lit then too, and the lighthouse of the first waters shines.
 _Avoid_: Lantern (those are the glowing jellyfish that rise out of the sea)
 
+**Graphics** (in HAUL):
+How finely the harbour is drawn, and how often: High, Medium or Low, behind the gear. The skipper chooses it for this browser, and the game never changes it by itself, however slow the device.
+_Avoid_: Quality (that is the voice's), lite mode, performance mode
+
 **Tune** (in HAUL):
 The old song that belongs to a water. Every good pull plays its next note, a perfect one two, and the more of it is played the more fish come to listen. In the end they are the **choir**, and sing the whole of it on every screen. It is only for fun: it earns nothing.
 _Avoid_: Song, melody, concert

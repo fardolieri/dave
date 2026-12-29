@@ -47,6 +47,7 @@ import { berth, BORED, hopping, LIES, WAKES } from '../core/haulnap';
 import { acting, BACK, SNEAKS, soaking, SOAKS, starred, STARTLED } from '../core/haulshove';
 import { freed, GOLDEN, POSE, SINKS, stoneAt, TUG as HEAVES, wields, type Claim } from '../core/haulstone';
 import { AIR, BANG, burns, ends, since as bangAt, sooty, ticks, victim, type Bomb } from '../core/haulbomb';
+import { every, sharpness, type Graphics } from '../core/haulgraphics';
 import { whoOf } from '../core/rounds';
 import { FLIGHT as TOSS, lacks, rainbow } from '../core/haulpaint';
 import { comingUp, FALL, FLIGHT, FULL, toppled, type drifterAt } from '../core/hauldrift';
@@ -345,7 +346,8 @@ function contextOf(canvas: HTMLCanvasElement) {
   return canvas.getContext('webgl2', { antialias });
 }
 
-export function harbour(canvas: HTMLCanvasElement) {
+// `picked`: the graphics chosen (core/haulgraphics.ts), if any were.
+export function harbour(canvas: HTMLCanvasElement, picked: Graphics | null) {
   const context = contextOf(canvas);
   if (!context) return null;
   let renderer: T.WebGLRenderer;
@@ -480,9 +482,7 @@ export function harbour(canvas: HTMLCanvasElement) {
   let rehearsed = 0, shine = 0;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
-  let width = 0, height = 0, last = 0;
-  // Without a GPU, from the start. Nothing changes it later: pictures that come late do not say why, and they come on any device.
-  const lite = software;
+  let width = 0, height = 0, last = 0, graphics = picked ?? (software ? 'low' : 'high');
   // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
   function drift(view: Picture, w: number, h: number, scale: number) {
     const d = view.drifter, t = view.age;
@@ -1220,20 +1220,20 @@ export function harbour(canvas: HTMLCanvasElement) {
     const dt = now - last;
     // With no GPU the readback alone can stall input on both players' screens. Keep the meter in the DOM,
     // ticking independently of how often the scene can draw.
-    if (pace ? !pace.ready(performance.now()) : dt < (lite ? 31 : 15)) return;
+    if (pace ? !pace.ready(performance.now()) : dt < every(graphics)) return;
     const began = performance.now();
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     if (width !== w || height !== h) {
       width = w; height = h;
-      const ratio = Math.min(devicePixelRatio, lite ? 1 : 1.65, Math.sqrt((software ? 150000 : lite ? 360000 : 2200000) / (w * h)));
+      const ratio = sharpness(graphics, w, h, devicePixelRatio, software);
       renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
     if (view.run) {
-      underwater ??= reef(lite);
+      underwater ??= reef(graphics === 'low');
       underwater.show(view, w / h, renderer);
       pace?.drawn(began);
       return;
@@ -1296,7 +1296,7 @@ export function harbour(canvas: HTMLCanvasElement) {
     const night = sea.draw(t, rough, view.depth, w / h, view.starfall, view.lanterns, view.hue, flash, Math.max(evening, merry), shine = view.tank ? 1 : view.prize >= 0 ? Math.min(1, view.raised / .25) : Math.max(0, shine - dt / 400), view.tank);
     // The slopes at which the settled picture ends, from the camera's angles above.
     rockets.draw(view.tank ? [] : flying, camera, { rise: reduced ? .14 : .306, reach: (reduced ? .384 : .466) * Math.min(1.9, w / h),
-      pixels: renderer.domElement.height, lite, still: reduced }, sea.lights);
+      pixels: renderer.domElement.height, lite: graphics === 'low', still: reduced }, sea.lights);
     sea.beast.z = 0;
     bolt.mesh.visible = strike >= 0;
     school.position.set((t * 0.93 % 23) - 11.5, 0.062, 2 + Math.sin(t * 0.52));
@@ -1806,6 +1806,6 @@ export function harbour(canvas: HTMLCanvasElement) {
     return [...fleet.values()].flatMap(o => o.group.visible && o.duck?.group.visible ? [o.duck.glasses.visible] : []);
   }
   // Without a GPU there are too few pictures in a second for a camera that moves.
-  return { draw, smooth: !software, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, surf: () => ({ high: crest?.high ?? 0, up: leapers }),
+  return { draw, smooth: !software, graphics: () => graphics, setGraphics(to: Graphics) { graphics = to; width = 0; }, lens: () => camera.position.toArray(), portrait: album.portrait, airborne: () => airborne, catches, buddies, chicks, ducks, lamps, outfits, runs, crowns, piles, spot: () => spot, nest: () => nest, docks: () => docks, storm, shadow, mugs, out, show, sings, heroes, courtly: () => court.here, teeth: () => teeth, toy: () => toy, toys, perch: () => perch, antics, hotspot: () => hotspot, soot, grip: () => grip, lore, present: () => present, jolly, peeper: () => peeper, thought: () => thought, shoved, dozers, surf: () => ({ high: crest?.high ?? 0, up: leapers }),
     spooks: () => ({ ghosts: [...fleet].flatMap(([key, o]) => o.ghost ? [key] : []), sheets: [...fleet].flatMap(([key, o]) => o.sheet ? [key] : []), ship: !!wraith?.mesh.visible }), lair: (key: string) => lairs.get(key), close() { if (underwater) dispose(underwater.scene); coins.dispose(); spat.close(); album.close(); twister.close(); rockets.close(); dispose(scene); for (const { suit } of fleet.values()) scrap(suit); renderer.dispose(); } };
 }

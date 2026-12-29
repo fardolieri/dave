@@ -34,6 +34,7 @@ import { director, opening, POSES, RUNS, posing, staring, type Shot } from '../c
 import { current as standingTree, DROPPED, FLY, follow as trimmed, FULL as LADEN, hang, HOPS, LATE, LIT, share as fishOn, shining, SUIT, suited, yule, type Tree } from '../core/haultree';
 import { AIRS, COMES, DAZED, FAIR, graded, HEARD, OPENS as SWELLS, SHUTS as SPENT, SPOT_ON, told as leapt, waveAt, worth as leapWorth, type Leap } from '../core/haulwave';
 import { comes as setsOut, CREEPS, dropped, eerie, gone, hides, nightOf, reaches, RESTS as CALM, spooking, TOLD, type Haunt } from '../core/haulghost';
+import { GRAPHICS } from '../core/haulgraphics';
 import { harbour } from './haulview';
 import { icon } from './haulicons';
 import { exposeHooks } from './hooks';
@@ -71,7 +72,7 @@ function markedButton(mark: 'yard' | 'book', name: string, press: () => void) {
   return b;
 }
 
-type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart' | 'Voyage';
+type Panel = 'Shipyard' | 'Logbook' | 'Crew' | 'Chart' | 'Voyage' | 'Graphics';
 // What I have grabbed out of the latest fishnado. Whoever leaves the game and comes back does not find it all up there again.
 const plunder = { storm: '', got: new Set<number>() };
 // Up to which hit I was paid for a volley of the beach ball. A friend's late hit can still save it, and whoever leaves is
@@ -163,7 +164,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
 
   const root = el('div', 'haul');
   const canvas = el('canvas', 'haul-world');
-  const view = harbour(canvas);
+  const view = harbour(canvas, local.read('haulGraphics'));
   const top = el('div', 'haul-top');
   const wallet = el('div', 'haul-wallet');
   const money = el('b', ''), rate = el('small', '');
@@ -190,11 +191,15 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
   horn.append(icon('horn'));
   const dayButton = button('haul-horn haul-day', '', () => open('Voyage'));
   dayButton.append(icon('sun'));
+  const graphics = button('haul-horn haul-graphics', '', () => open('Graphics'));
+  graphics.title = 'Graphics';
+  graphics.setAttribute('aria-label', graphics.title);
+  graphics.append(icon('gear'));
   // A friend's catch worth a fuss can be cheered for a few seconds: the heart takes the horn's place meanwhile.
   const cheer = button('haul-horn haul-cheer', '', applaud);
   cheer.append(icon('heart'));
   cheer.hidden = true;
-  top.append(wallet, chart, crew, horn, cheer, dayButton);
+  top.append(wallet, chart, crew, horn, cheer, dayButton, graphics);
   const beacon = button('haul-beacon', '', toggleTow);
   const join = el('span', ''), clock = el('span', 'haul-clock'), together = el('span', 'haul-pips');
   beacon.append(icon('wreck'), join, together, clock);
@@ -2587,6 +2592,21 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
           entry.prepend(el('span', 'haul-sr', 'New discovery'));
         }
       });
+    } else if (p === 'Graphics') {
+      const about = { high: 'Sharpest', medium: 'Softer', low: 'Softest, half the frames' };
+      for (const g of GRAPHICS) {
+        const on = view!.graphics() === g;
+        row(g[0]!.toUpperCase() + g.slice(1), about[g], on ? 'On' : 'Choose', () => {
+          local.set('haulGraphics', g);
+          view!.setGraphics(g);
+          play('upgrade');
+          open(p);
+          // The row that was pressed is gone, and the keys with it, Escape too.
+          body.querySelector<HTMLElement>('[aria-pressed="true"]')!.focus({ preventScroll: true });
+        }).setAttribute('aria-pressed', String(on));
+      }
+      // `smooth`: there is a GPU.
+      body.append(el('p', '', view!.smooth ? 'If the picture is jerky, go down a step.' : 'This browser draws without a GPU: more than Low is slow.'));
     } else {
       for (const [key, f] of [[me, frame()] as const, ...others]) {
         const own = key === me, found = f.pin >= 0;
@@ -2736,6 +2756,7 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
     const busy = !!cast || towing || !!guardian && !!atlas.sea;
     horn.hidden = busy || !!fuss;
     dayButton.hidden = busy;
+    graphics.hidden = busy || !view;
     const dawn = today() > s.day, picking = due(s) > 0;
     const dayName = dawn ? 'A new day has begun' : picking ? 'Today’s voyage · a charm is waiting' : 'Today’s voyage';
     if (dayButton.title !== dayName) { dayButton.title = dayName; dayButton.setAttribute('aria-label', dayName); }

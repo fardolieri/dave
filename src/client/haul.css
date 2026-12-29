@@ -110,6 +110,7 @@
 .haul-cheers { position: absolute; left: 50%; top: 45%; translate: -50% 0; width: max-content; max-width: 92%; pointer-events: none; padding: 4px 12px; border-radius: 18px;
   background: #5a1230e0; color: #ffe3ea; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .haul .haul-day { left: 52px; }
+.haul .haul-graphics { left: 104px; }
 .haul-shells { display: grid; justify-items: center; gap: 4px; width: min(100%, 410px); padding: 0 13px 10px; background: #092639f7; }
 .haul-shell { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 13px; border-radius: 18px; background: #5b2f56ee;
   border: 1px solid #ffb9ab; color: #ffeae0; font-size: 13px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -213,6 +214,7 @@
 .haul-line strong { color: var(--gold); white-space: nowrap; }
 .haul-line.todo > .haul-icon { opacity: .55; }
 .haul-line.done span { color: var(--foam); }
+.haul .haul-row[aria-pressed="true"] { border-color: var(--gold); background: #265462; }
 .haul .haul-row:disabled { opacity: 1; background: #0e3245; box-shadow: none; border-color: transparent; }
 .haul .haul-row:disabled strong { color: #b4c7cf; }
 .haul-unknown { text-align: center; color: #87c2c9; background: #ffffff0a; border-radius: 8px; margin: 4px 0; padding: 4px; }
@@ -549,8 +551,10 @@
 .haul-cups { display: flex; align-items: center; gap: 4px; }
 .haul-cups .haul-icon { width: 14px; height: 14px; }
 /* Wider than the beacon with four in it, so the buttons under it move down on more tiles, and a low one has two. */
-@container (height > 235px) and (width < 700px) {
+@container (height > 235px) and (width < 800px) {
   .haul:has(.haul-derby:not([hidden])) .haul-horn { top: 104px; }
+}
+@container (height > 235px) and (width < 700px) {
   .haul:has(.haul-derby:not([hidden])) .haul-plunge { top: 108px; }
 }
 @container (236px <= height < 405px) and (width < 830px) {
