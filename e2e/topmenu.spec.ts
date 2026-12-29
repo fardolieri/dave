@@ -649,6 +649,47 @@ test('on a phone: the call\'s box makes way while I type and the chat has little
   await expect(box).toBeVisible();
 });
 
+test('on a phone: a share makes way while I type and the chat has little room, as the call\'s box does, and is back after', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { viewport: PHONE });
+  const bob = await crowd.open('Bob', { engine: 'chromium' }); // the one engine whose fake capture shares
+  const { page } = alice;
+  const tile = alice.tile('Bob');
+  const tall = (height: number) => page.setViewportSize({ width: PHONE.width, height });
+  await bob.join();
+  await bob.say('hello');
+  await bob.startShare();
+  await expect(tile).toBeVisible();
+  // Room for both: typing hides nothing, once measured (stripfit.ts, on the next frame).
+  await alice.composer.click();
+  await expect(alice.composer).toBeFocused();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(tile).toBeVisible();
+  // The keyboard comes: the share makes way, and the chat has the rest.
+  await tall(400);
+  await expect(tile).toBeHidden();
+  await expect(page.locator('.chat-log').getByText('hello', { exact: true })).toBeInViewport();
+  // The keyboard goes, the message box still in focus: the share is back.
+  await tall(PHONE.height);
+  await expect(tile).toBeVisible();
+  // Out again, then done typing with no change of the window: back too.
+  await tall(400);
+  await expect(tile).toBeHidden();
+  await alice.composer.blur();
+  await expect(tile).toBeVisible();
+  // Over a private conversation, which has no call's box, the same.
+  await tall(PHONE.height);
+  await openMenu(page);
+  await menu(page).locator('.callers').getByRole('button', { name: 'Bob', exact: true }).click();
+  await expect(page.locator('.chat.private')).toBeVisible();
+  await expect(tile).toBeVisible();
+  await alice.composer.click();
+  await tall(400);
+  await expect(tile).toBeHidden();
+  await expect(page.locator('.private-head')).toBeInViewport();
+  await alice.composer.blur();
+  await expect(tile).toBeVisible();
+});
+
 test('on a phone: the faces on the call\'s row are in the box\'s order and go down into their rows as it opens, and back up as it shuts, the buttons staying on the row; at once with less motion asked for', async ({ crowd }) => {
   const alice = await crowd.open('Alice', { viewport: PHONE });
   const bob = await crowd.open('Bob');
