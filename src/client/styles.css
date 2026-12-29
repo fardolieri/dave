@@ -1133,6 +1133,7 @@ dialog.notes .on:disabled { transition: opacity 0s .2s; }
 .app.topmenu > .scroll:has(> .strip-box) { --chat-least: 280px; overscroll-behavior: contain; }
 .app.topmenu .strip-box { grid-area: 1 / 1; }
 .app.topmenu .shares { grid-row: 2; }
+.app.topmenu .shares.making-way { display: none; } /* while I type, the chat has the room (client/stripfit.ts); kept, so a share or a game goes on */
 .app.topmenu .chat { grid-row: 3; }
 .app.topmenu > .chat-input { grid-row: 5; }
 /* At the top of what scrolls, staying there as it scrolls, over the rows of all of it, where it takes no room of its own.

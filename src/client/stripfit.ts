@@ -1,9 +1,10 @@
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 
-// The phone's box under the call's row (App.tsx, `callStrip`) and the chat under it scroll as one page, each with the
-// room it needs. While I type, with what the keyboard leaves of the screen, the box makes way if the chat has too little
-// beside it: the call is its one row, and the box is back once the keyboard is gone or the chat has room again. How I
-// left the box in that room (client/layout.ts) stays as it was.
+// The phone's box under the call's row (App.tsx, `callStrip`), the shares and the chat under them scroll as one page,
+// each with the room it needs. While I type, with what the keyboard leaves of the screen, the box and the shares make way
+// if the chat has too little beside them: the call is its one row, and the two are back once the keyboard is gone or the
+// chat has room again. How I left the box in that room (client/layout.ts) stays as it was, and a share or a game goes on
+// out of sight: its sound too.
 
 /** The chat's height under the open box, about twelve lines (styles.css, `--chat-least`): with less, the page scrolls. */
 const CHAT_MIN_PX = 280;
@@ -17,13 +18,15 @@ const TYPING_ENDS_MS = 300;
 /** Something that scrolls is at its end, or has nothing to scroll. */
 export const atEnd = (el: Element): boolean => el.scrollHeight - el.clientHeight - el.scrollTop < 8;
 
-export function stripFit(app: () => HTMLElement | undefined) {
+/** `open`: the box is unfolded as I left it, when it is not making way. */
+export function stripFit(app: () => HTMLElement | undefined, open: () => boolean) {
   const [typing, setTyping] = createSignal(false);
   const [crowded, setCrowded] = createSignal(false);
-  /** The box is out of the way of what I type. */
+  /** The box and the shares are out of the way of what I type. */
   const makesWay = createMemo(() => typing() && crowded());
   let box: HTMLElement | undefined;
   let whole = 0; // the box's height, as last seen
+  let shares = 0; // the shares', as last seen
   let frame = 0;
   let ends: ReturnType<typeof setTimeout> | undefined;
   /** What scrolls: the box, the shares, the chat. */
@@ -34,7 +37,9 @@ export function stripFit(app: () => HTMLElement | undefined) {
     const scroll = page();
     if (!scroll) return;
     if (box?.isConnected) whole = box.offsetHeight;
-    const chat = scroll.clientHeight - whole - sharesIn(scroll); // with the box open
+    const on = scroll.querySelector<HTMLElement>(':scope > .shares');
+    if (on?.offsetHeight) shares = on.offsetHeight;
+    const chat = scroll.clientHeight - (open() ? whole : 0) - (on ? shares : 0); // with them on the page
     scroll.style.setProperty('--banner-at', `${Math.max(0, Math.min(whole, scroll.clientHeight - BANNER_PX))}px`);
     setCrowded(chat < CHAT_MIN_PX + (makesWay() ? BACK_PX : 0));
   };
@@ -72,6 +77,8 @@ export function stripFit(app: () => HTMLElement | undefined) {
       clearTimeout(ends); cancelAnimationFrame(frame); sizes.disconnect();
     };
   });
+  // The box folded or unfolded by itself, out of the way meanwhile, as the call empties: nothing changes size for it.
+  createEffect(open, () => soon());
   /** Asked for while it is out of the way, the box comes back with the page at its top, not where I wrote. */
   let asked = false;
   const toTop = () => { const scroll = page(); if (scroll) scroll.scrollTop = 0; seen(); };

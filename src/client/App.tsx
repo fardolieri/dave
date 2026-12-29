@@ -993,7 +993,7 @@ function Workspace(props: WorkspaceProps) {
    * faces, brighter while they talk, and the one thing to do next: Join, or Mute and Leave, which stay on the row. A tap
    * on the row unfolds the box under it, and another folds it: who is in the call by name, and the rest of the controls, as
    * the desktop's top room has them. Nothing else folds it but a game I start; it makes way only while I type and the chat has little
-   * room left (stripfit.ts). The faces go down into it, each to its row there, and come back up as it shuts (stripmove.ts):
+   * room left (stripfit.ts), and so do the shares. The faces go down into it, each to its row there, and come back up as it shuts (stripmove.ts):
    * the row shows nobody the box has, and its faces are in the order of the box's rows, so none crosses another.
    * With nobody in the call there is nothing to unfold: the name alone, with no arrow, and the box only for an invite link.
    * The row stays where it is; the box is the first of what scrolls under it, as tall as what is in it (owner, 2026-12-25).
@@ -1002,10 +1002,11 @@ function Workspace(props: WorkspaceProps) {
     const call = callOf(l);
     const inThis = () => l.call.inCall();
     const { row, inCall, vt, line } = facesBeside(l, call, true);
-    const fit = stripFit(() => app);
     /** The call has somebody in it, or somebody the server lost. How I left the box waits for them. */
     const anybody = createMemo(() => inThis() || inCall().length > 0 || call.lost().length > 0);
-    const unfolded = createMemo(() => (anybody() ? stripOpen() : inviteFor() === l.saved.secret) && !fit.makesWay());
+    const open = createMemo(() => (anybody() ? stripOpen() : inviteFor() === l.saved.secret));
+    const fit = stripFit(() => app, open);
+    const unfolded = createMemo(() => open() && !fit.makesWay());
     const toggle = () => { const open = !unfolded(); moveStrip(open, () => { if (open) fit.show(); setStripOpen(open); }); };
     // The invite link is at the head of the box, which may be scrolled away or out of the way of what I type.
     createEffect(() => inviteFor() === l.saved.secret, (shown) => { if (shown) fit.show(); });
@@ -1042,12 +1043,15 @@ function Workspace(props: WorkspaceProps) {
         </div>
       </Show>
     );
-    return { strip, box };
+    return { strip, box, makesWay: fit.makesWay };
   };
   /** The room whose call the phone layout has under the bar: the one on screen; none in a private conversation. */
   const roomOnPhone = createMemo(() => (topMenu() && privates.openWith() === null ? current() : null));
   /** Its row, and the box, which is further down the page. */
   const callOnPhone = createMemo(() => { const l = roomOnPhone(); return l && untrack(() => callStrip(l)); });
+  /** A conversation on the phone has no call's box; the shares of my call above it make way alone while I type. */
+  const privateOnPhone = createMemo(() => topMenu() && privates.openWith() !== null);
+  const privateFit = createMemo(() => (privateOnPhone() ? untrack(() => stripFit(() => app, () => false)) : null));
   // A conversation, or my own page, has the page without the call's box. Back from it in the same room, the page is where
   // it was, as the room's log is (ChatLog): at its end if it was there, whatever came above the chat meanwhile. Noted with
   // the page still as it was.
@@ -1265,7 +1269,7 @@ function Workspace(props: WorkspaceProps) {
           <Banner status={bannerStatus((() => { const k = privates.openWith(); return (k ? privates.via(k) : null) ?? cur().room; })())} onTakeOver={() => { for (const l of links()) l.room.takeOver(); privates.takeOver(); }} />
           <Show when={callOnPhone()} keyed>{(call) => call.box()}</Show>
           <Show when={(sharers().length > 0 || stage()?.party.now() || (stage()?.game.names().length ?? 0) > 0) && stage()}>{(s) => (
-            <section class="shares" style={`grid-template-columns: repeat(${sharers().length + (s().party.now() ? 1 : 0) + s().game.names().length}, 1fr)`}>
+            <section class={['shares', { 'making-way': !!(callOnPhone() ?? privateFit())?.makesWay() }]} style={`grid-template-columns: repeat(${sharers().length + (s().party.now() ? 1 : 0) + s().game.names().length}, 1fr)`}>
               <For each={s().game.names()}>{(name) => (
                 <GameTile name={name} game={s().game} inCall={s().call.inCall()}
                           faceOf={(k) => { if (k === me) return { name: props.name, picture: getPicture() }; const f = present(k); const l = f && labelOf(f); return { name: l?.shown ?? 'A friend', picture: l?.picture ?? null }; }}
