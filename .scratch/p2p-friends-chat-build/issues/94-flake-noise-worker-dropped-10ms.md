@@ -1,6 +1,6 @@
 # 94 · Flake: the noise removal worker dropped 10 ms of the microphone in a 5 s window
 
-Status: closed 2026-12-29, cause never found: seen once (2026-11-22), not again in some 170 full Chromium runs since. A new sighting reopens it
+Status: open; reopened 2026-12-29 by a second sighting (first: 2026-11-22), cause not found
 Type: flake
 
 Seen 2026-11-22, the gate of #190 at 5f50f6e (run 45070532200, `e2e-local`, Chromium shard 2), first try only:
@@ -18,3 +18,8 @@ To look at: whether Chromium's fake microphone on a busy runner skips a frame no
 the worker did not cause), in which case the test claims more than a runner can hold, or the worker really fell behind.
 
 ## Comments
+
+**2026-12-29, second sighting.** The gate of #347 at 83ab0ec (run 52528419273, `e2e-local`, Chromium shard 4), first try
+only: the same assertion, now `settings.spec.ts:185`, read `droppedMs: 10` again, one frame. The retry passed, and so did
+the one re-run of the failed jobs (attempt 2). Not #347's change: it hides the shares on a phone while I type, in code
+that runs only in the phone layout (700px or narrower), and this test's windows are 1200px wide.
