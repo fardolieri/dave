@@ -480,7 +480,9 @@ export function harbour(canvas: HTMLCanvasElement) {
   let rehearsed = 0, shine = 0;
   // Where on the canvas the paint I have could go, and on whose boat.
   let docks: { key: string; x: number; y: number }[] = [];
-  let width = 0, height = 0, last = 0, slow = 0, busy = false, lite = software;
+  let width = 0, height = 0, last = 0;
+  // Without a GPU, from the start. Nothing changes it later: pictures that come late do not say why, and they come on any device.
+  const lite = software;
   // They bob along behind my boat and in front of the others, and leap with a twirl when somebody pokes them.
   function drift(view: Picture, w: number, h: number, scale: number) {
     const d = view.drifter, t = view.age;
@@ -1220,9 +1222,6 @@ export function harbour(canvas: HTMLCanvasElement) {
     // ticking independently of how often the scene can draw.
     if (pace ? !pace.ready(performance.now()) : dt < (lite ? 31 : 15)) return;
     const began = performance.now();
-    // One that was late because a singer was built says nothing about the machine.
-    if (!lite && !busy && dt > 32 && dt < 500 && ++slow > 35) { lite = true; width = 0; }
-    busy = false;
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -1329,9 +1328,9 @@ export function harbour(canvas: HTMLCanvasElement) {
     const back = -9.6 - 5.2 * Math.max(0, Math.ceil((view.boats.length - 1) / 3) - 1);
     const { tune, second } = view.choir, singing = second !== null && second >= 0 && second < tune.lasts;
     choir.group.visible = !view.tank;
-    busy = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
+    const built = !view.tank && choir.draw(view.choir, { now, dt, z: back, wide: Math.tan(camera.fov * Math.PI / 360) * (11 - back) * w / h, idle, still: reduced });
     // Everything of a rescue is made ahead as well.
-    if (idle && !busy && now - rehearsed > 400) { rehearsed = now; busy = !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || !!view.raids.length && pocket() || mistAt(t + 20) > 0 && conjure() || view.boats.some(({ cocoa, nap }) => cocoa >= 0 || nap !== undefined) && plump() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew() || pocket(); }
+    if (idle && !built && now - rehearsed > 400) { rehearsed = now; !!(emperorAt(t) ?? emperorAt(t + 25)) && robe() || !!(sharkAt(t) ?? sharkAt(t + 25)) && sharpen() || !!(stoneAt(t) ?? stoneAt(t + 25)) && hew() || !!view.raids.length && pocket() || mistAt(t + 20) > 0 && conjure() || view.boats.some(({ cocoa, nap }) => cocoa >= 0 || nap !== undefined) && plump() || pack(view.gnome.antic) || pack(view.gnome.next) || !!view.tree && (grow() || sew(view.tree, t)) || stock() || rehearse() || inflate() || robe() || sharpen() || hew() || pocket(); }
     // And they dance for a shark that has no toothache any more.
     const healed = !!shark?.end && !bite && sated >= 0 && sated < 3;
     view.boats.forEach((v, i) => {
