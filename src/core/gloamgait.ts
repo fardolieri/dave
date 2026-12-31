@@ -1,0 +1,251 @@
+// How a wayfarer of GLOAM carries themself. A foot that is down stays where it is while the body goes over it, and the
+// other one is on its way to where the body will be: nothing here slides. Hips, shoulders and arms follow from where the
+// feet are, so they start, stop and turn with them. In numbers only; client/gloamfolk.ts hangs the parts on them.
+import { mix, smooth } from './gloam';
+
+const { PI, sin, cos, min, max, hypot, sqrt, exp, atan2, abs } = Math;
+const clamp = (v: number, a: number, b: number) => min(b, max(a, v));
+const spin = (a: number) => a - Math.round(a / (2 * PI)) * 2 * PI;
+
+/** Metres of a wayfarer: how high the legs hang, how far apart, thigh and shin, the ankle over the sole and the ball of the foot before it. */
+export const LEG = { high: 0.88, apart: 0.095, thigh: 0.42, shin: 0.38, ankle: 0.08, ball: 0.12 } as const;
+const REACH = LEG.thigh + LEG.shin - 0.004;
+
+export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean };
+/** An ankle: where it is, how far the toes are up, and which way they point. */
+export type Ankle = { x: number; y: number; z: number; pitch: number; yaw: number };
+/** `swing`: forward from hanging down, `out` from the body, `turn`: the elbow's hollow inward, `bend`: the elbow. */
+export type Arm = { swing: number; out: number; turn: number; bend: number };
+export type Turned = { pitch: number; yaw: number; roll: number };
+/** All of it from the spot between the feet, `y` high in the world: right is x, ahead is -z. The first foot and arm are the right ones. */
+export type Pose = {
+  y: number;
+  /** `high`: of the legs' joints. */
+  hips: { x: number; high: number; z: number } & Turned;
+  /** From the hips, and from the shoulders. */
+  chest: Turned; head: Turned;
+  feet: [Ankle, Ankle]; arms: [Arm, Arm];
+};
+/** A foot that came down: where, and how hard, 0 to 1. */
+export type Fall = { x: number; y: number; z: number; right: boolean; hard: number };
+
+type Foot = Ankle & {
+  /** On its way: from where, since when in its round, and how much of the way is behind it. */
+  up: boolean; from: Ankle; since: number; last: number; gone: number;
+  /** While it is down: where, flat. */
+  at: { x: number; y: number; z: number }; slope: number;
+  /** By how much its leg is too short for it there. */
+  short: number;
+};
+/** How long two steps are at a speed, and how much of that a foot is down. */
+const strideOf = (v: number) => 0.7 + 0.52 * v - 0.008 * v * v;
+const downOf = (v: number) => mix(0.6, 0.33, smooth(1.2, 3, v)) - 0.08 * smooth(3.6, 7, v);
+/** From 0 up to 1, soon, and back to 0. */
+const hump = (q: number) => 2.35 * q ** 0.85 * (1 - q) ** 1.25;
+
+/** `floor`: how high the ground is at a spot. `own`: any number, so that no two stand about alike. */
+export function createGait(floor: (x: number, z: number) => number, own = 0) {
+  const ankle = (): Ankle => ({ x: 0, y: 0, z: 0, pitch: 0, yaw: 0 });
+  const foot = (): Foot => ({ ...ankle(), up: false, from: ankle(), since: 0, last: 0, gone: 1, at: { x: 0, y: 0, z: 0 }, slope: 0, short: 0 });
+  const feet: [Foot, Foot] = [foot(), foot()];
+  const pose: Pose = {
+    y: 0, hips: { x: 0, high: LEG.high, z: 0, pitch: 0, yaw: 0, roll: 0 }, chest: { pitch: 0, yaw: 0, roll: 0 }, head: { pitch: 0, yaw: 0, roll: 0 },
+    feet: [ankle(), ankle()], arms: [{ swing: 0, out: 0, turn: 0, bend: 0 }, { swing: 0, out: 0, turn: 0, bend: 0 }],
+  };
+  const falls: Fall[] = [];
+  let known = false, px = 0, py = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, vy = 0, push = 0, spun = 0;
+  let round = 0, goes = false, flew = false, fell = 0, sinks = 0, sinking = 0, split = 0, high: number = LEG.high, stroke = 0;
+
+  /** The ground under a foot; where it breaks off or stands up steeper than one can walk, the more nearly as high as the body is. */
+  const under = (x: number, z: number, w: Goer) => { const d = floor(x, z) - w.y, most = 0.4 + 1.25 * hypot(x - w.x, z - w.z); return w.y + d * clamp((1.6 * most - abs(d)) / (0.6 * most), 0, 1); };
+  const rest = (k: number, w: Goer, out: { x: number; z: number }) => {
+    const side = k ? -0.115 : 0.115, ahead = k ? 0.05 : -0.04;
+    out.x = w.x + cos(w.yaw) * side - sin(w.yaw) * ahead; out.z = w.z - sin(w.yaw) * side - cos(w.yaw) * ahead;
+  };
+  const plant = (f: Foot, k: number, w: Goer, hard: number) => {
+    const y = under(f.x, f.z, w);
+    f.at.x = f.x; f.at.z = f.z; f.at.y = y; f.up = false; f.gone = 1;
+    const a = under(f.x - sin(f.yaw) * 0.12, f.z - cos(f.yaw) * 0.12, w), b = under(f.x + sin(f.yaw) * 0.08, f.z + cos(f.yaw) * 0.08, w);
+    f.slope = clamp(atan2(a - b, 0.2), -0.6, 0.6);
+    if (hard > 0) falls.push({ x: f.x, y, z: f.z, right: k === 0, hard });
+  };
+  const lift = (f: Foot, since: number) => { f.up = true; f.gone = f.short = 0; f.since = since; Object.assign(f.from, { x: f.x, y: f.y, z: f.z, pitch: f.pitch, yaw: f.yaw }); };
+  const stand = (w: Goer) => { feet.forEach((f, k) => { rest(k, w, f); f.yaw = w.yaw; f.pitch = 0; plant(f, k, w, 0); f.y = f.at.y + LEG.ankle; }); goes = false; };
+  const near = { x: 0, z: 0 };
+  /** The body went off so that this foot cannot stay. */
+  const left = (f: Foot, w: Goer, dx: number, dz: number) => { const off = hypot(f.at.x - w.x, f.at.z - w.z), on = (f.at.x - w.x) * dx + (f.at.z - w.z) * dz; return off > 0.74 ? on < 0.3 : off > 0.5 && on > -0.6 * off && on < 0.3; };
+
+  return {
+    pose,
+    /** The feet as they are in the world. */
+    feet: feet as readonly [Readonly<Foot>, Readonly<Foot>],
+    /** Those that came down since the last time. */
+    falls,
+    /** They are somewhere else next: nothing is carried over. */
+    drop(): void { known = false; },
+    /** On to where they are now. `looks`: which way they look, from the way they stand, and how far up. */
+    go(w: Goer, dt: number, time: number, looks: { yaw: number; pitch: number } | null = null): Pose {
+      falls.length = 0;
+      if (!known || hypot(w.x - px, w.z - pz) > 2.5 || abs(w.y - py) > 4) {
+        known = true; px = w.x; py = pose.y = w.y; pz = w.z; pyaw = w.yaw; vx = vz = vy = push = spun = sinks = sinking = split = fell = 0; flew = false;
+        stand(w);
+      }
+      dt = max(dt, 1e-4);
+      const soon = (rate: number) => 1 - exp(-rate * dt);
+      const was = hypot(vx, vz);
+      vx += ((w.x - px) / dt - vx) * soon(22); vz += ((w.z - pz) / dt - vz) * soon(22); vy = (w.y - py) / dt;
+      const v = hypot(vx, vz), turned = spin(w.yaw - pyaw);
+      push += (clamp((v - was) / dt, -14, 14) - push) * soon(9);
+      spun += (clamp(turned / dt, -7, 7) - spun) * soon(9);
+      px = w.x; py = w.y; pz = w.z; pyaw = w.yaw;
+      const free = w.air || w.swims;
+      // A step or a kerb is taken by the legs, not by the whole body at once.
+      pose.y = free || abs(w.y - pose.y) > 1 ? w.y : pose.y + (w.y - pose.y) * soon(15);
+      const jog = smooth(1.3, 2.8, v), run = smooth(3.6, 7, v), go = smooth(0.25, 1.3, v), long = strideOf(v), down = downOf(v), ahead = down * long * mix(0.4, 0.28, jog);
+      const c = cos(w.yaw), n = sin(w.yaw), dx = v > 0.1 ? vx / v : -n, dz = v > 0.1 ? vz / v : -c;
+
+      if (free) { fell = max(0, -vy); goes = false; }
+      else if (flew) {
+        // Down again: both feet stay where they touch, and the knees take it.
+        sinking -= min(9, fell) * 0.5;
+        feet.forEach((f, k) => plant(f, k, w, clamp(0.35 + fell / 9, 0, 1)));
+      }
+      flew = free;
+      if (!free) {
+        if (!goes && v > 0.35) {
+          // The foot that is up, or else the one farther behind, goes first.
+          goes = true;
+          const behind = (f: Foot) => (f.x - w.x) * dx + (f.z - w.z) * dz, k = feet[0].up ? 0 : feet[1].up ? 1 : behind(feet[0]) < behind(feet[1]) ? 0 : 1, f = feet[k]!;
+          round = (f.up ? mix(down, 1, 0.4 * f.gone) : 0.5) - k * 0.5 + 1;
+          // One already on its way sets out again from there.
+          feet.forEach((o, i) => { if (o.up) { const q = (round + i * 0.5) % 1; lift(o, q); o.last = q; } });
+        } else if (goes && v < 0.2) { goes = false; for (const f of feet) if (f.up) lift(f, 0); }
+        if (goes) round = (round + (v * dt) / long) % 1;
+        feet.forEach((f, k) => {
+          const q = (round + k * 0.5) % 1;
+          if (goes) {
+            // A new round begins with it down. It may have been lifted before its time, where it was left behind in a sharp turn.
+            if (f.up && q < f.last - 0.5) { f.gone = 1; plant(f, k, w, 0.3 + 0.7 * run); }
+            else if (!f.up && (q >= down || (f.short > 0.06 && (f.at.x - w.x) * dx + (f.at.z - w.z) * dz < 0.15) || left(f, w, dx, dz))) lift(f, q);
+          } else if (!f.up && !feet[1 - k]!.up) {
+            // Standing, one foot after the other comes under the body.
+            rest(k, w, near);
+            const off = hypot(f.x - near.x, f.z - near.z), other = feet[1 - k]!;
+            rest(1 - k, w, near);
+            if ((off > 0.13 || abs(spin(w.yaw - f.yaw)) > 0.55) && off >= hypot(other.x - near.x, other.z - near.z) - 1e-6) lift(f, 0);
+          }
+          f.last = q;
+          if (f.up) {
+            f.gone = goes ? max(f.gone, clamp((q - f.since) / (1 - f.since), 0, 1)) : min(1, f.gone + dt / 0.27);
+            // At a run it leaves the ground slowly and comes down still going forward, or it would reach out far too much on either side.
+            const g = f.gone, e = g * g * (3 - 2 * g) + (goes ? jog * (0.35 * g * (1 - g) ** 2 - 0.4 * g * g * (1 - g)) : 0), till = goes ? ((1 - q) * long) / max(v, 0.3) : 0, side = (k ? -1 : 1) * mix(0.1, 0.06, jog);
+            if (goes) { near.x = w.x + clamp(vx * till, -2.5, 2.5) + dx * ahead - dz * side; near.z = w.z + clamp(vz * till, -2.5, 2.5) + dz * ahead + dx * side; } else rest(k, w, near);
+            f.x = mix(f.from.x, near.x, e); f.z = mix(f.from.z, near.z, e);
+            const to = under(near.x, near.z, w) + LEG.ankle, high = goes ? mix(0.09, 0.27, jog) + 0.15 * run : 0.07;
+            const y = max(mix(f.from.y, to, e) + high * hump(g), under(f.x, f.z, w) + LEG.ankle * 0.9);
+            f.y += clamp(y - f.y, -11 * dt, 11 * dt);
+            const drop = goes ? mix(0.45, 1.05, jog) + 0.25 * run : 0.25, lands = goes ? mix(0.32, 0.12, jog) : 0;
+            f.pitch = g < 0.35 ? mix(f.from.pitch, -drop, smooth(0, 0.35, g)) : mix(-drop, lands, smooth(0.35, 0.95, g));
+            f.yaw = f.from.yaw + spin(w.yaw - (k ? -0.1 : 0.1) * (1 - jog) - f.from.yaw) * e;
+            if (g >= 1 && !goes) plant(f, k, w, 0.15);
+          }
+        });
+      }
+
+      // The hips. They sink when a foot takes the weight and rise between two steps of a run; at a walk it is the other way round.
+      sinking += (-sinks * 190 - 2 * 0.72 * 13.8 * sinking) * dt; sinks = clamp(sinks + sinking * dt, -0.34, 0.12);
+      const beat = cos(4 * PI * (round - down / 2)), breath = sin(time * 1.7 + own * 9), about = sin(time * 0.37 + own * 5) + 0.5 * sin(time * 0.23 + own * 11);
+      const stands = 1 - go;
+      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.016, 0.034, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks;
+      const sway = free ? 0 : 0.032 * clamp(about, -1, 1) * stands + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * mix(0.028, 0.012, jog) * go;
+      const h = pose.hips;
+      h.x += (sway - h.x) * soon(8);
+      h.z = 0;
+      // As low as the lower foot needs them.
+      if (!free) for (const f of feet) if (!f.up) { const ox = f.at.x - w.x - c * h.x, oz = f.at.z - w.z + n * h.x, flat = hypot(ox, oz) - (ox * dx + oz * dz > 0 ? 0.02 : 0.15 + 0.17 * jog); up = min(up, max(up - 0.2, f.at.y + LEG.ankle - pose.y + sqrt(max(0.2, REACH * REACH - max(0, flat) ** 2)))); }
+      high += (up - high) * soon(free ? 14 : up < high ? 45 : 24);
+      h.high = high;
+
+      const target = clamp(((feet[1].x - feet[0].x) * dx + (feet[1].z - feet[0].z) * dz) / (0.4 * long + 0.1), -1, 1) * go;
+      split += ((free ? 0 : target) - split) * soon(24);
+      const hurry = clamp(push * 0.016, -0.16, 0.16), bank = clamp(spun * v * 0.016, -0.24, 0.24);
+      const to = (now: number, want: number, rate = 14) => now + (want - now) * soon(rate);
+      const { chest, head } = pose, arms = pose.arms;
+      if (w.swims) {
+        // With the arms ahead, out and back under the chest, and the legs after them; where they do not go, upright and treading.
+        const far = smooth(0.3, 1.6, v);
+        const past = stroke;
+        stroke += dt * mix(0.55, 0.82, far);
+        if (far > 0.3 && Math.floor(stroke + 0.35) !== Math.floor(past + 0.35)) falls.push({ x: w.x + dx * 0.5, y: w.y, z: w.z + dz * 0.5, right: true, hard: 0.6 });
+        const t = stroke % 1, pull = smooth(0.12, 0.5, t) * (1 - smooth(0.62, 0.95, t)), under2 = smooth(0.34, 0.58, t) * (1 - smooth(0.66, 0.92, t)), kick = smooth(0.42, 0.66, t) * (1 - smooth(0.66, 0.86, t));
+        h.pitch = to(h.pitch, mix(-0.22, -1.22 + 0.2 * under2, far), 5); h.yaw = to(h.yaw, 0); h.roll = to(h.roll, bank); h.high = high = to(high, 0.86);
+        chest.pitch = to(chest.pitch, 0.14 * far + 0.2 * under2 * far); chest.yaw = to(chest.yaw, 0); chest.roll = to(chest.roll, 0);
+        head.pitch = to(head.pitch, mix(0.12, 0.86, far)); head.yaw = to(head.yaw, clamp(looks?.yaw ?? 0, -0.9, 0.9), 6); head.roll = 0;
+        const tread = sin(time * 4.2 + own);
+        for (const [k, a] of arms.entries()) {
+          a.swing = to(a.swing, mix(0.75 + 0.12 * tread, 2.75 - 1.5 * under2, far)); a.out = to(a.out, mix(0.75 + 0.35 * tread, 0.1 + 1.15 * pull * (1 - 0.7 * under2), far)); a.turn = to(a.turn, mix(0.5, 0.2 + 0.6 * under2, far)); a.bend = to(a.bend, mix(0.7 - 0.2 * tread, 0.12 + 1.7 * under2, far));
+          // From the hips back along the body when they swim, down when they tread water.
+          const f = pose.feet[k]!, side = k ? -1 : 1, circle = time * 4.4 + k * PI, p = h.pitch, deep = mix(0.62 + 0.07 * sin(circle), 0.76 - 0.36 * kick, far), out = mix(0.17 + 0.08 * cos(circle), 0.1 + 0.2 * kick, far), fore = mix(0.14, 0.02 + 0.12 * kick, far);
+          f.x = to(f.x, side * out, 11); f.y = to(f.y, high - cos(p) * deep + sin(p) * -fore, 11); f.z = to(f.z, -sin(p) * deep - cos(p) * fore, 11); f.pitch = to(f.pitch, p - mix(0.5, 1, far), 8); f.yaw = to(f.yaw, -side * 0.25, 8);
+        }
+      } else {
+        h.pitch = to(h.pitch, -(0.03 * go + 0.05 * jog + 0.09 * run) - 0.5 * hurry + 0.9 * min(0, sinks) + (w.air ? 0.04 : 0));
+        h.yaw = -split * mix(0.1, 0.17, jog); h.roll = to(h.roll, 0.55 * bank + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * 0.045 * go + 0.02 * clamp(about, -1, 1) * stands);
+        chest.pitch = to(chest.pitch, -(0.02 + 0.03 * jog + 0.1 * run) - 0.6 * hurry + 0.7 * min(0, sinks) + 0.014 * breath * stands + (w.air ? -0.05 : 0));
+        chest.yaw = split * mix(0.2, 0.36, jog) + clamp(spun * 0.03, -0.18, 0.18) + 0.03 * clamp(about, -1, 1) * stands; chest.roll = to(chest.roll, 0.45 * bank - 0.6 * h.roll * (1 - jog));
+        // The head keeps level, and looks where they look; left alone, about.
+        const seeks = looks ? clamp(abs(spin(looks.yaw)) > 2.4 ? 0 : spin(looks.yaw), -1.15, 1.15) : clamp(spun * 0.12, -0.5, 0.5) + 0.35 * clamp(sin(time * 0.31 + own * 7) * 2.2 + sin(time * 0.17 + own * 3), -1, 1) * stands;
+        head.yaw = to(head.yaw, seeks * 0.75 - (chest.yaw + h.yaw) * 0.8, 7); head.pitch = to(head.pitch, -(h.pitch + chest.pitch) * 0.85 + clamp(looks?.pitch ?? 0, -0.5, 0.5) * 0.6, 9); head.roll = to(head.roll, -(h.roll + chest.roll) * 0.6);
+        const falls2 = w.air ? smooth(-2, -8, vy) : 0, rises = w.air ? 1 - falls2 : 0;
+        for (const [k, a] of arms.entries()) {
+          const ahead2 = (k ? -1 : 1) * split, far = mix(0.42, 0.62, jog) + 0.2 * run;
+          a.swing = w.air ? to(a.swing, mix(k ? 0.75 : 0.2, 0.5, falls2), 9) : to(a.swing, ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.1 * jog - 0.15 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks), 30);
+          a.out = to(a.out, 0.09 + 0.05 * jog + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks), 12);
+          a.turn = to(a.turn, 0.12 + 0.3 * jog + 0.12 * run, 12);
+          a.bend = to(a.bend, w.air ? 0.75 : 0.2 + 0.72 * jog + 0.45 * run + (0.16 + 0.3 * jog) * ahead2 * go - 0.8 * min(0, sinks), 24);
+        }
+        if (w.air) {
+          // The legs go apart in a jump, the one that was last up before, and reach down for the ground.
+          const first = feet[0].up || !feet[1].up ? 0 : 1, falling = smooth(2.5, -5, vy);
+          for (const [k, f] of pose.feet.entries()) {
+            const lead = k === first, side = k ? -0.11 : 0.11;
+            f.x = to(f.x, side, 12); f.y = to(f.y, high - mix(lead ? 0.5 : 0.7, lead ? 0.74 : 0.7, falling), 12); f.z = to(f.z, mix(lead ? -0.3 : 0.34, lead ? -0.16 : 0.14, falling), 12); f.pitch = to(f.pitch, mix(lead ? -0.15 : -0.9, -0.3, falling), 12); f.yaw = to(f.yaw, 0, 12);
+          }
+        }
+      }
+
+      feet.forEach((f, k) => {
+        const p = pose.feet[k]!;
+        if (free) {
+          // What the body does with them is where they are.
+          f.x = w.x + c * p.x + n * p.z; f.z = w.z - n * p.x + c * p.z; f.y = pose.y + p.y; f.pitch = p.pitch; f.yaw = w.yaw + p.yaw; f.up = true; f.gone = 0.5;
+          return;
+        }
+        if (!f.up) {
+          // The heel comes up when the body is past it, and as far as the leg needs it to.
+          const q = goes ? ((round + k * 0.5) % 1) / down : 0, lean = f.pitch > f.slope ? f.pitch - (f.pitch - f.slope) * soon(22) : f.slope;
+          const fx = -sin(f.yaw), fz = -cos(f.yaw), hx = w.x + c * (h.x + (k ? -1 : 1) * LEG.apart), hz = w.z - n * (h.x + (k ? -1 : 1) * LEG.apart), hy = pose.y + high;
+          let heel = goes ? mix(0.35, 0.6, jog) * smooth(0.5, 1, q) : 0;
+          for (let i = 0; i < 30; i++) {
+            const back = LEG.ball * (1 - cos(heel)) + LEG.ankle * sin(heel);
+            f.x = f.at.x + fx * back; f.z = f.at.z + fz * back; f.y = f.at.y + LEG.ankle * cos(heel) + LEG.ball * sin(heel);
+            // One ahead of the body stays flat, and the hips come down to it.
+            if (heel >= 1.25 || (f.x - hx) * fx + (f.z - hz) * fz > 0 || hypot(f.x - hx, f.y - hy, f.z - hz) <= REACH) break;
+            heel += 0.05;
+          }
+          f.short = hypot(f.x - hx, f.y - hy, f.z - hz) - REACH;
+          f.pitch = heel > 0 ? min(lean, f.slope) - heel : lean;
+        }
+        else {
+          // On its way it is never farther off than its leg is long.
+          const hx = w.x + c * (h.x + (k ? -1 : 1) * LEG.apart), hz = w.z - n * (h.x + (k ? -1 : 1) * LEG.apart), hy = pose.y + high, off = hypot(f.x - hx, f.y - hy, f.z - hz);
+          if (off > REACH) { const by = REACH / off; f.x = hx + (f.x - hx) * by; f.y = hy + (f.y - hy) * by; f.z = hz + (f.z - hz) * by; }
+        }
+        const ox = f.x - w.x, oz = f.z - w.z;
+        p.x = c * ox - n * oz; p.z = n * ox + c * oz; p.y = f.y - pose.y; p.pitch = f.pitch; p.yaw = spin(f.yaw - w.yaw);
+      });
+      return pose;
+    },
+  };
+}
+export type Gait = ReturnType<typeof createGait>;

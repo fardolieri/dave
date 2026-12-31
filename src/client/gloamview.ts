@@ -13,7 +13,8 @@ import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharb
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
-import { HAND, THING_SKINS, growModels } from './gloammodels';
+import { createFolk, type Step, type Walker } from './gloamfolk';
+import { THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
 import type { Model, Tree } from './gloamtypes';
@@ -29,8 +30,6 @@ const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near:
 };
 const NEAR_REACH = 32, FAR_REACH = 150;
 
-/** A wayfarer as drawn. `way`: metres walked so far, which moves the legs. */
-export type Walker = { key: string; x: number; y: number; z: number; yaw: number; speed: number; way: number; lamp: boolean; air: boolean; swims: boolean; colour: THREE.Color; /** Which seat of the boat: its first stands at the helm. */ seat?: number };
 export type Scene = {
   /** Seconds, for all that moves by itself. */
   time: number;
@@ -261,83 +260,25 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   spare.push(fauna);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
-  // The wayfarers: a body, a head, two arms, two legs and a lamp each, around their joints.
-  const F = models.folk, J = F.joints;
-  type Puppet = { root: THREE.Group; hips: THREE.Group; head: THREE.Mesh; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; lamp: THREE.Group; glow: { value: number }; looks: Look[]; trail: THREE.Vector3; steps: number; yaw: number; y: number; at: number };
-  const puppets = new Map<string, Puppet>();
-  const puppet = (w: Walker): Puppet => {
-    const glow = { value: 0 };
-    const trail = new THREE.Vector3(), cloak = modelLook(lit, { own: w.colour, soft, glow: { value: 0 }, trails: { value: trail } }), cloth = modelLook(lit, { own: w.colour, soft, glow: { value: 0 } }), plain = modelLook(lit, { soft, glow: { value: 0 } }), lampLit = modelLook(lit, { soft, glow });
-    const root = new THREE.Group(), hips = new THREE.Group();
-    root.add(hips);
-    hips.position.y = J.hip;
-    const part = (model: Model, look: Look, into: THREE.Object3D) => { const m = new THREE.Mesh(model, look.seen); into.add(m); casts(m, look); return m; };
-    const joint = (into: THREE.Object3D, p: readonly [number, number, number], side: number, from: number) => { const g = new THREE.Group(); g.position.set(p[0] * side, p[1] - from, p[2]); g.scale.x = side; into.add(g); return g; };
-    part(F.body, cloak, hips);
-    const neck = joint(hips, J.neck, 1, J.hip), head = part(F.head, plain, neck);
-    const arms: [THREE.Group, THREE.Group] = [joint(hips, J.arm, 1, J.hip), joint(hips, J.arm, -1, J.hip)], legs: [THREE.Group, THREE.Group] = [joint(root, J.leg, 1, 0), joint(root, J.leg, -1, 0)];
-    for (const a of arms) part(F.arm, cloth, a);
-    for (const l of legs) part(F.leg, plain, l);
-    const lamp = new THREE.Group();
-    lamp.position.set(...HAND);
-    arms[1].add(lamp);
-    part(F.lamp, lampLit, lamp);
-    scene.add(root);
-    return { root, hips, head, arms, legs, lamp, glow, looks: [cloak, cloth, plain, lampLit], trail, steps: 0, yaw: w.yaw, y: w.y, at: -1 };
-  };
-  const drop = (key: string, p: Puppet) => {
-    scene.remove(p.root);
-    const mine = new Set<THREE.Object3D>();
-    p.root.traverse((o) => { mine.add(o); });
-    for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1);
-    for (const l of p.looks) { l.seen.dispose(); l.cast.dispose(); }
-    puppets.delete(key);
-  };
   /** How high the sea carries what swims or drifts in it at a spot. */
   const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
-  const pose = (p: Puppet, w: Walker, time: number) => {
-    const go = Math.min(1, w.speed / 3), run = Math.min(1, Math.max(0, (w.speed - 3.6) / 3.4)), step = w.way * (2.5 - 0.75 * run);
-    const beat = Math.sin(step), idle = Math.sin(time * 1.6 + w.x);
-    p.root.position.set(w.x, w.y + (w.swims ? afloat(w.x, w.z, time) : 0), w.z);
-    const stride = go * (0.55 + 0.42 * run);
-    p.legs[0].rotation.x = w.air ? 0.5 : beat * stride;
-    p.legs[1].rotation.x = w.air ? -0.35 : -beat * stride;
-    p.arms[0].rotation.x = w.swims ? -2.2 + beat * 0.6 : -beat * stride * 0.8 + idle * 0.03;
-    // The left one holds the lamp out, and keeps it steadier.
-    p.arms[1].rotation.x = w.swims ? -2.2 - beat * 0.6 : (w.lamp ? 0.85 : 0) + beat * stride * (w.lamp ? 0.2 : 0.8) - idle * 0.02;
-    p.lamp.rotation.x = -p.arms[1].rotation.x + Math.sin(step * 1.0 + 0.8) * 0.16 * go;
-    p.hips.position.y = J.hip + Math.abs(Math.cos(step)) * 0.05 * go + idle * 0.008;
-    p.hips.rotation.x = w.swims ? -1.0 : -(0.05 * go + 0.2 * run);
-    p.hips.rotation.z = beat * 0.035 * go;
-    p.head.rotation.x = -p.hips.rotation.x * 0.7;
-    if (w.seat !== undefined) {
-      // On the boat one goes with it: the first stands with a hand on the tiller, the others sit.
-      const helm = w.seat === 0, at = boat.seats[w.seat]!;
-      p.root.position.set(at[0], at[1] - (helm ? 0 : J.hip - 0.1), at[2]).applyMatrix4(ship.matrixWorld);
-      p.root.quaternion.copy(ship.quaternion).multiply(turnBy.setFromAxisAngle(UP, helm ? 0 : w.seat === 1 ? Math.PI : w.seat === 2 ? -0.7 : 0.7));
-      for (const [i, l] of p.legs.entries()) l.rotation.x = helm ? (i ? -0.12 : 0.16) : 1.32 + 0.06 * i;
-      p.arms[0].rotation.x = helm ? -0.55 : 0.5; p.arms[1].rotation.x = w.lamp ? 0.85 : 0.45;
-      p.lamp.rotation.x = -p.arms[1].rotation.x;
-    } else p.root.rotation.set(0, w.yaw, 0);
-    // The cloak hangs behind what the body does: out to the side in a turn, up in a fall, back in a run.
-    const dt = p.at < 0 ? 0 : Math.min(0.1, Math.max(0, time - p.at)), turned = w.yaw - p.yaw, soon = 1 - Math.exp(-7 * dt);
-    const side = dt > 0 ? Math.sin(turned) / dt : 0, fell = dt > 0 ? (p.y - w.y) / dt : 0;
-    p.trail.x += (Math.max(-0.3, Math.min(0.3, side * 0.09)) - p.trail.x) * soon;
-    p.trail.y += (Math.max(-0.05, Math.min(0.62, go * 0.13 + run * 0.3 + (w.air ? fell * 0.05 : 0))) - p.trail.y) * (p.at < 0 ? 1 : soon);
-    p.trail.z = 0.012 + 0.03 * go + 0.045 * run + (w.air ? 0.04 : 0);
-    // Each time a foot comes down it throws up what it lands on.
-    const steps = Math.floor(step / Math.PI);
-    if (steps !== p.steps && go > 0.25 && !w.air && w.seat === undefined && jettyAt(w.x, w.z) === null) {
-      const side = steps % 2 ? 0.12 : -0.12, x = w.x + Math.cos(w.yaw) * side, z = w.z - Math.sin(w.yaw) * side, y = groundAt(land, x, z);
-      if (w.swims || y < 0) feet.puff('water', x, Math.max(y, afloat(x, z, time)) + 0.02, z, 0.3 + 0.7 * run, time);
-      else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (snowyAt(x, z, y)) { feet.puff('snow', x, y, z, 0.3 + 0.7 * run, time); prints.print(x, z, w.yaw, side < 0, true, time); } else if (y < 1.8) { feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); prints.print(x, z, w.yaw, side < 0, false, time); } else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
+  const wayfarers = createFolk({
+    scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, afloat, casts,
+    forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
+  });
+  /** What a foot throws up where it comes down, and the print it leaves. */
+  const lands = ({ x, y, z, yaw, right, hard }: Step, time: number) => {
+    if (jettyAt(x, z) !== null) return;
+    const deep = groundAt(land, x, z);
+    if (deep < 0) feet.puff('water', x, Math.max(deep, afloat(x, z, time)) + 0.02, z, hard, time);
+    else if (!housed(x, y + 0.5, z)) {
+      const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5;
+      if (snowyAt(x, z, y)) { feet.puff('snow', x, y, z, hard, time); prints.print(x, z, yaw, !right, true, time); }
+      else if (y < 1.8) { feet.puff('sand', x, y, z, hard, time); prints.print(x, z, yaw, !right, false, time); }
+      else if (worn) feet.puff('dust', x, y, z, hard, time); else if (hard > 0.4) feet.puff('grass', x, y + 0.1, z, hard, time);
     }
-    p.steps = steps;
-    p.yaw = w.yaw; p.y = w.y; p.at = time;
-    p.glow.value = w.lamp ? 1 + 0.08 * Math.sin(time * 9 + w.x) : 0.02;
   };
 
-  const turnBy = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
   const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42);
   type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
@@ -348,8 +289,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.72 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
     for (const w of s.walkers) {
       if (!w.lamp) continue;
-      const p = puppets.get(w.key);
-      if (p) p.lamp.getWorldPosition(lampAt).add(spot.set(0, -0.2, 0)); else lampAt.set(w.x, w.y + 0.8, w.z);
+      if (!wayfarers.lampOf(w.key, lampAt)) lampAt.set(w.x, w.y + 0.8, w.z);
       all.push({ x: lampAt.x, y: lampAt.y, z: lampAt.z, reach: 13, colour: LAMP, much: 0.25 + 0.75 * light.night, home: at(lampAt.x, lampAt.y, lampAt.z) });
     }
     if (light.night > 0.02) for (const t of wood.lanterns) if (Math.abs(t.x - camera.position.x) < 40 && Math.abs(t.z - camera.position.z) < 40) all.push({ x: t.x, y: t.y + 3.6 * t.size, z: t.z, reach: 12, colour: POD, much: light.night, home: 0 });
@@ -400,19 +340,13 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       context.deleteSync(mark);
     },
     /** One picture. The camera is where it was put before. */
-    draw(s: Scene): void {
+    /** Draws it, and tells which feet came down since the last time. */
+    draw(s: Scene): readonly Step[] {
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
       float(s);
-      const here = new Set(s.walkers.map((w) => w.key));
-      for (const [key, p] of puppets) if (!here.has(key)) drop(key, p);
-      for (const w of s.walkers) {
-        let p = puppets.get(w.key);
-        if (!p) { p = puppet(w); puppets.set(w.key, p); }
-        pose(p, w, s.time);
-        // With the eye pushed right up to one's own head one looks out of it.
-        p.root.visible = w.key !== s.follows || Math.hypot(w.x - camera.position.x, w.y + 1.5 - camera.position.y, w.z - camera.position.z) > 0.75;
-      }
+      const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position);
+      for (const f of steps) lands(f, s.time);
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
@@ -476,6 +410,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // In the hall it is as dark by day as by night, but for the fire.
       air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.25, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
       drawn++;
+      return steps;
     },
     /** Where a spot is on the picture, 0 to 1 from its upper left, and how far away; null behind the eye. */
     project(x: number, y: number, z: number): { x: number; y: number; far: number } | null {
@@ -488,7 +423,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     dispose(): void {
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
-      for (const [key, p] of [...puppets]) drop(key, p);
+      wayfarers.dispose();
       for (const l of [crown, crownFar, low, marks, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();

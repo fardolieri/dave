@@ -486,8 +486,8 @@ type LookOptions = {
   /** A colour laid over it. */
   own?: THREE.Color;
   glow?: { value: number };
-  /** A cloak down its back (z > 0) that trails: to the side, back, and how much it flutters. */
-  trails?: { value: THREE.Vector3 };
+  /** A limb that hangs down (-y) and bends around x in two places: how high its knee or elbow is and how far that bends, and the same of its ankle or wrist. */
+  bends?: { value: THREE.Vector4 };
   /** Cloth tied at its edges (`trait.x` 1 in its middle): how far it bellies toward -z, and how much it flutters. */
   bellies?: { value: THREE.Vector2 };
   /** It gives way to the eye, so many metres around. */
@@ -500,12 +500,13 @@ type LookOptions = {
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uTrail: opts.trails ?? { value: new THREE.Vector3() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
-    uniform vec3 uTrail;
+    uniform vec4 uBend;
     uniform vec2 uBelly;
+    vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
     attribute vec4 trait;
     attribute vec3 color, tile;
     varying vec3 vAt, vNormal2, vColor2, vTile;
@@ -515,14 +516,15 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       #ifdef USE_INSTANCING
         m = m * instanceMatrix;
       #endif
-      vec3 at = position;
-      ${opts.sways ? '' : `float hem = smoothstep(0.42, -0.6, at.y); hem *= hem * smoothstep(0.1, 0.24, length(at.xz)) * smoothstep(-0.16, 0.12, at.z);
-      at += hem * vec3(uTrail.x + 0.6 * uTrail.z * sin(uTime * 5.0 + at.y * 4.0), 0.36 * uTrail.y, uTrail.y + uTrail.z * sin(uTime * 7.3 - at.y * 5.0 + at.x * 5.0));
+      vec3 at = position, up = normal;
+      ${opts.sways ? '' : `float near = uBend.y * (1.0 - smoothstep(uBend.x - 0.06, uBend.x + 0.06, at.y)), end = uBend.w * (1.0 - smoothstep(uBend.z - 0.03, uBend.z + 0.03, at.y));
+      at.y -= uBend.z; at = folded(at, end); at.y += uBend.z - uBend.x; at = folded(at, near); at.y += uBend.x;
+      up = folded(up, near + end);
       at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));`}
       vec4 p = m * vec4(at, 1.0);
       ${opts.sways ? 'p.xyz = sway(p.xyz, m[3].xyz, trait.x, 1.0);' : ''}
       vAt = p.xyz; vOff = length(m[3].xz - uEye.xz);
-      vNormal2 = normalize(mat3(m) * normal);
+      vNormal2 = normalize(mat3(m) * up);
       float vary = fract(sin(dot(floor(m[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0))' : ''};
       vTile = tile;
@@ -553,7 +555,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
         vec3 albedo = vColor2 * uOwn * paint.rgb;
-        ${opts.own || opts.trails || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
+        ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
         vec3 c = shadeAll(vAt, n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;

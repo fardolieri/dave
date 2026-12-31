@@ -444,8 +444,10 @@ export function bodyAt(land: Land, x: number, z: number, yaw = 0): Body {
 
 /** A step of `dt` seconds. `wish` is which way to go, at most 1 long. Changes `b`. */
 export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt: number): void {
-  const pace = b.swims ? SWIM : wish.run ? RUN : WALK;
-  const grip = 1 - Math.exp(-(b.ground || b.swims ? 11 : 2.2) * dt);
+  // Uphill it goes slower. They have a weight: it takes a few steps to be at a run, or out of one.
+  const rises = b.ground && (wish.x || wish.z) ? Math.max(0, groundAt(land, b.x + wish.x * 0.6, b.z + wish.z * 0.6) - groundAt(land, b.x, b.z)) / 0.6 : 0;
+  const pace = b.swims ? SWIM : (wish.run ? RUN : WALK) / (1 + 0.45 * Math.min(1.3, rises)), fast = Math.hypot(b.vx, b.vz);
+  const grip = 1 - Math.exp(-(b.ground || b.swims ? 9 - 4 * smooth(2.5, 6, Math.max(fast, wish.run && !b.swims ? 5 : 0)) : 2.2) * dt);
   b.vx += (wish.x * pace - b.vx) * grip;
   b.vz += (wish.z * pace - b.vz) * grip;
   let x = b.x + b.vx * dt, z = b.z + b.vz * dt;
@@ -486,6 +488,8 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
 
 /** What a player tells the others of themself, many times a second. `t`: their clock, ms, which orders the frames. */
 export type Frame = { t: number; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean;
+  /** Which way they look, and how far up: some six degrees are one. */
+  looks?: { yaw: number; pitch: number };
   /** Which seat of the boat they are on, the first at its helm. */
   seat?: number;
   /** The boat, told by whoever keeps it. `at`: when its helm was taken, by the Room's clock; the newest holds. */
@@ -493,7 +497,7 @@ export type Frame = { t: number; x: number; y: number; z: number; yaw: number; s
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
 export const frameText = (f: Frame): string =>
-  JSON.stringify(['w', Math.round(f.t), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw % (Math.PI * 2)), r2(f.speed), (f.lamp ? 1 : 0) | (f.air ? 2 : 0) | (f.swims ? 4 : 0),
+  JSON.stringify(['w', Math.round(f.t), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw % (Math.PI * 2)), r2(f.speed), (f.lamp ? 1 : 0) | (f.air ? 2 : 0) | (f.swims ? 4 : 0) | (f.looks ? (1 + 16 * (Math.round(((f.looks.yaw / (Math.PI * 2)) % 1) * 64 + 64) % 64) + clamp(Math.round(f.looks.pitch * 10 + 8), 0, 15)) << 3 : 0),
     ...(f.ship ? [f.seat ?? -1, Math.round(f.ship.at), r2(f.ship.x), r2(f.ship.z), Math.round(f.ship.yaw * 1000) / 1000, r2(f.ship.v), f.ship.gear, r2(f.ship.rudder)] : f.seat === undefined ? [] : [f.seat])]);
 /** A frame as a friend's app sent it, or null for anything off. */
 export function parseFrame(text: unknown): Frame | null {
@@ -505,7 +509,9 @@ export function parseFrame(text: unknown): Frame | null {
   if (Math.abs(x) > 2 * LAND || Math.abs(z) > 2 * LAND || Math.abs(y) > 500 || Math.abs(yaw) > 100) return null;
   const more = v.slice(8, 16) as number[], fine = more.every((n) => typeof n === 'number' && Number.isFinite(n)), [seat, at, sx, sz, turn, pace, gear, rudder] = more as [number, number, number, number, number, number, number, number];
   const sits = fine && Number.isInteger(seat) && seat >= 0 && seat < 4, told = fine && more.length === 8 && Math.abs(sx) < 2 * LAND && Math.abs(sz) < 2 * LAND;
+  const eyes = (bits >> 3) - 1;
   return { t, x, y, z, yaw, speed: clamp(speed, 0, 20), lamp: (bits & 1) !== 0, air: (bits & 2) !== 0, swims: (bits & 4) !== 0,
+    ...(eyes >= 0 && eyes < 1024 ? { looks: { yaw: ((eyes >> 4) / 64) * Math.PI * 2, pitch: ((eyes & 15) - 8) / 10 } } : {}),
     ...(sits ? { seat } : {}), ...(told ? { ship: { at, x: sx, z: sz, yaw: turn % (Math.PI * 2), v: clamp(pace, -10, 20), gear: clamp(Math.round(gear), -1, 3), rudder: clamp(rudder, -1, 1) } } : {}) };
 }
 

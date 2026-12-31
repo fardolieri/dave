@@ -1,0 +1,244 @@
+// The wayfarers of GLOAM as they are drawn. How they carry themselves is core/gloamgait.ts, their cloaks are
+// core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
+// lamp swinging from its hand, and where they sit in the boat.
+import * as THREE from 'three';
+import { floorAt, housed, type Land } from '../core/gloam';
+import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
+import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
+import { modelLook, type Lit, type Look } from './gloamlight';
+import { HAND } from './gloammodels';
+import type { Folk, Model, Sheet } from './gloamtypes';
+
+/** A wayfarer as drawn. */
+export type Walker = {
+  key: string; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean; colour: THREE.Color;
+  /** Their place on the boat, the first at its helm; where they are then follows from it. */
+  seat?: number;
+  /** Where their eyes go, which way in the world and how far up. */
+  looks?: { yaw: number; pitch: number };
+};
+/** A foot that came down. */
+export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number };
+export type FolkOptions = {
+  scene: THREE.Scene; lit: Lit; folk: Folk; land: Land; soft: boolean;
+  /** Told of every mesh that throws a shadow, and of a wayfarer who is gone. */
+  casts: (mesh: THREE.Mesh, look: Look) => void; forget: (root: THREE.Object3D) => void;
+  ship: THREE.Object3D; seats: readonly (readonly [number, number, number])[]; afloat: (x: number, z: number, time: number) => number;
+};
+
+const { PI, acos, atan2, min, max, sin, cos, hypot } = Math;
+const clamp = (v: number, a: number, b: number) => min(b, max(a, v));
+const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
+type Puppet = {
+  root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
+  lamp: THREE.Group; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number;
+  /** Where they were in the last picture. */
+  stood: { x: number; y: number; z: number; yaw: number };
+  /** The lamp's own weight: where it hangs now and hung before. */
+  bob: THREE.Vector3; bobbed: THREE.Vector3;
+};
+
+/** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
+const CLOAK = { firm: [0, 80, 38, 20, 9, 5.5, 3.6, 2.6], light: 0.1 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
+
+export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, seats, afloat }: FolkOptions) {
+  const J = folk.joints, puppets = new Map<string, Puppet>(), steps: Step[] = [];
+
+  const drape = (sheet: Sheet, how: typeof CLOAK, look: Look, on: THREE.Object3D): Drape => {
+    // Its corners are its own; what its skin is and how it takes the light it shares with all others.
+    const own = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(sheet.of.length * 3), 3), facing = new THREE.BufferAttribute(new Float32Array(sheet.of.length * 3), 3);
+    for (const name of ['color', 'tile', 'trait']) own.setAttribute(name, sheet.model.getAttribute(name));
+    at.setUsage(THREE.DynamicDrawUsage); facing.setUsage(THREE.DynamicDrawUsage);
+    own.setAttribute('position', at); own.setAttribute('normal', facing); own.setIndex(sheet.model.getIndex());
+    const mesh = new THREE.Mesh(own, look.seen);
+    mesh.frustumCulled = false;
+    casts(mesh, look);
+    return { cloth: createCloth({ rest: sheet.rest, rows: sheet.rows, cols: sheet.cols, closed: sheet.closed, ...how }), mesh, sheet, at, facing, on };
+  };
+  const make = (w: Walker): Puppet => {
+    const limb = (joints: readonly [number, number]) => new THREE.Vector4(joints[0], 0, joints[1], 0), glow = { value: 0 }, dark = { value: 0 };
+    const bends: Puppet['bends'] = { arms: [limb(folk.bends.arm), limb(folk.bends.arm)], legs: [limb(folk.bends.leg), limb(folk.bends.leg)] };
+    const cloth = modelLook(lit, { own: w.colour, soft, glow: dark }), plain = modelLook(lit, { soft, glow: dark }), lit2 = modelLook(lit, { soft, glow });
+    const sleeves = bends.arms.map((value) => modelLook(lit, { own: w.colour, soft, glow: dark, bends: { value } })), trousers = bends.legs.map((value) => modelLook(lit, { soft, glow: dark, bends: { value } }));
+    const root = new THREE.Group(), lamp = new THREE.Group();
+    const part = (model: Model, look: Look, into: THREE.Object3D) => { const m = new THREE.Mesh(model, look.seen); into.add(m); casts(m, look); return m; };
+    const joint = (into: THREE.Object3D, x = 0, y = 0, z = 0, side = 1) => { const g = new THREE.Group(); g.position.set(x * side, y, z); g.scale.x = side; into.add(g); return g; };
+    const hips = joint(root, 0, LEG.high), chest = joint(hips, 0, J.waist - LEG.high), head = joint(chest, J.neck[0], J.neck[1] - J.waist, J.neck[2]);
+    part(folk.hips, plain, hips); part(folk.chest, cloth, chest); part(folk.head, plain, head);
+    const arms: Puppet['arms'] = [joint(chest, J.arm[0], J.arm[1] - J.waist, J.arm[2]), joint(chest, J.arm[0], J.arm[1] - J.waist, J.arm[2], -1)], legs: Puppet['legs'] = [joint(root), joint(root, 0, 0, 0, -1)];
+    arms.forEach((a, k) => part(folk.arm, sleeves[k]!, a));
+    legs.forEach((l, k) => part(folk.leg, trousers[k]!, l));
+    part(folk.lamp, lit2, lamp);
+    scene.add(root, lamp);
+    const drapes = [drape(folk.cloak, CLOAK, cloth, chest), drape(folk.skirt, SKIRT, cloth, hips)];
+    for (const d of drapes) scene.add(d.mesh);
+    let own = 0;
+    for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
+    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V() };
+  };
+  const drop = (key: string, p: Puppet) => {
+    for (const o of [p.root, p.lamp, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
+    for (const d of p.drapes) d.mesh.geometry.dispose();
+    for (const l of p.looks) { l.seen.dispose(); l.cast.dispose(); }
+    puppets.delete(key);
+  };
+
+  const hip = V(), to = V(), ahead = V(), pole = V(), hinge = V(), thigh = V(), back = V(), knee = V(), foot = V(), basis = new THREE.Matrix4();
+  /** A leg from its joint to where its ankle is, the knee toward where the toes point. */
+  const leg = (p: Puppet, pose: Pose, k: 0 | 1) => {
+    const side = k ? -1 : 1, f = pose.feet[k], g = p.legs[k], bend = p.bends.legs[k], a = LEG.thigh, b = LEG.shin;
+    hip.set(side * LEG.apart, 0, 0).applyQuaternion(p.hips.quaternion).add(p.hips.position);
+    to.set(f.x, f.y, f.z).sub(hip);
+    // Nearly straight it gives, or the knee would snap.
+    const full = a + b - 0.028, far = to.length(), l = max(0.24, far < full ? far : full + 0.026 * (1 - Math.exp((full - far) / 0.026))), yaw = 0.6 * f.yaw + 0.4 * pose.hips.yaw;
+    to.normalize();
+    pole.set(-sin(yaw), 0.45, -cos(yaw)); pole.addScaledVector(to, -pole.dot(to)).normalize();
+    const lean = (a * a + l * l - b * b) / (2 * a * l);
+    thigh.copy(to).multiplyScalar(lean).addScaledVector(pole, Math.sqrt(max(0, 1 - lean * lean)));
+    hinge.crossVectors(to, pole).normalize();
+    ahead.copy(thigh).negate(); back.crossVectors(hinge, ahead);
+    g.position.copy(hip); g.quaternion.setFromRotationMatrix(basis.makeBasis(hinge, ahead, back));
+    const folds = PI - acos(clamp((a * a + b * b - l * l) / (2 * a * b), -1, 1));
+    foot.set(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch));
+    bend.y = -folds; bend.w = clamp(atan2(foot.dot(ahead), -foot.dot(back)) + folds, -1.2, 0.8);
+  };
+  const how = new THREE.Euler();
+  const arm = (p: Puppet, a: Arm, k: 0 | 1) => { const side = k ? -1 : 1; p.arms[k].quaternion.setFromEuler(how.set(a.swing, a.turn * side, a.out * side, 'XZY')); p.bends.arms[k].y = a.bend; };
+  /** Where a spot on a limb, given as if it hung straight, is in the world. */
+  const on = (g: THREE.Object3D, bend: THREE.Vector4, x: number, y: number, z: number, out: THREE.Vector3) => {
+    if (y < bend.x) { const s = sin(bend.y), c = cos(bend.y), h = y - bend.x; y = bend.x + c * h - s * z; z = s * h + c * z; }
+    return out.set(x, y, z).applyMatrix4(g.matrixWorld);
+  };
+
+  const a = V(), b = V(), n = V(), dressed = V();
+  const dress = (p: Puppet, d: Drape, dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number) => {
+    const { sheet, cloth } = d, { rows, cols, rest, of, side } = sheet, m = d.on.matrixWorld, held = cloth.held, now = cloth.now, at = d.at.array as Float32Array, facing = d.facing.array as Float32Array;
+    for (let i = 0; i < rest.length; i += 3) { a.fromArray(rest, i).applyMatrix4(m); held[i] = a.x; held[i + 1] = a.y; held[i + 2] = a.z; }
+    cloth.go(dt, time, wind, p.rods, floor);
+    // Kept near the wayfarer in numbers too, so that none are lost far out on the island.
+    const o = p.root.position;
+    d.mesh.position.copy(o);
+    for (let v = 0; v < of.length; v++) {
+      const i = of[v]!, r = (i / cols) | 0, c = i % cols, l = c ? i - 1 : sheet.closed ? i + cols - 2 : i, e = c + 1 < cols ? i + 1 : sheet.closed ? i - cols + 2 : i, u = r ? i - cols : i, w = r + 1 < rows ? i + cols : i;
+      a.set(now[e * 3]! - now[l * 3]!, now[e * 3 + 1]! - now[l * 3 + 1]!, now[e * 3 + 2]! - now[l * 3 + 2]!); b.set(now[w * 3]! - now[u * 3]!, now[w * 3 + 1]! - now[u * 3 + 1]!, now[w * 3 + 2]! - now[u * 3 + 2]!);
+      n.crossVectors(a, b).normalize().multiplyScalar(sheet.closed ? 1 : -1);
+      const in2 = side[v]! < 0 ? 0.014 : 0;
+      at[v * 3] = now[i * 3]! - n.x * in2 - o.x; at[v * 3 + 1] = now[i * 3 + 1]! - n.y * in2 - o.y; at[v * 3 + 2] = now[i * 3 + 2]! - n.z * in2 - o.z;
+      n.multiplyScalar(side[v]!).toArray(facing, v * 3);
+    }
+    d.at.needsUpdate = d.facing.needsUpdate = true;
+  };
+  const rod = (r: Rod, from: THREE.Vector3, till: THREE.Vector3, thick: number) => { r.ax = from.x; r.ay = from.y; r.az = from.z; r.bx = till.x; r.by = till.y; r.bz = till.z; r.r = thick; };
+
+  /** The way out from the trunk to the middle of an arm's part. */
+  const outward = (r: Rod, trunk: Rod) => { const x = (r.ax + r.bx - trunk.ax - trunk.bx) / 2, z = (r.az + r.bz - trunk.az - trunk.bz) / 2, d = hypot(x, z) || 1; r.ox = x / d; r.oz = z / d; };
+
+  /** On the boat one goes with it: the first stands with a hand on the tiller, the others sit on its benches, their feet on its floor. */
+  const seated = (p: Puppet, w: Walker, seat: number, time: number): Pose => {
+    const { pose } = p.gait, helm = seat === 0, at = seats[seat]!, floor = seats[0]![1], own = time * 1.1 + seat * 2.3, breath = sin(time * 1.7 + seat);
+    p.root.quaternion.copy(ship.quaternion).multiply(turn.setFromAxisAngle(UP, helm ? 0 : seat === 1 ? PI : seat === 2 ? -0.7 : 0.7));
+    p.root.position.set(at[0], at[1] - (helm ? 0 : LEG.high - 0.1), at[2]).applyMatrix4(ship.matrixWorld);
+    // Against the roll of the sea they hold themselves upright, half of the way.
+    keel.set(0, 1, 0).applyQuaternion(inv.copy(p.root.quaternion).invert());
+    const roll = -clamp(keel.x, -0.5, 0.5), pitch = clamp(keel.z, -0.5, 0.5);
+    Object.assign(pose.hips, { x: helm ? 0.03 * sin(own * 0.6) : 0, high: helm ? 0.84 : LEG.high, z: 0, pitch: (helm ? -0.03 : 0.06) + 0.4 * pitch, yaw: helm ? 0.12 : 0, roll: 0.5 * roll });
+    Object.assign(pose.chest, { pitch: (helm ? -0.04 : -0.1) + 0.35 * pitch + 0.014 * breath, yaw: helm ? -0.1 : 0.06 * sin(own * 0.4), roll: 0.35 * roll });
+    const seeks = w.looks ? clamp(((w.looks.yaw - w.yaw + 3 * PI) % (2 * PI)) - PI - (helm ? 0 : seat === 1 ? PI : seat === 2 ? -0.7 : 0.7), -1.1, 1.1) : 0.4 * clamp(sin(own * 0.31) * 2, -1, 1);
+    Object.assign(pose.head, { pitch: 0.06, yaw: seeks * 0.8, roll: 0 });
+    pose.feet.forEach((f, k) => { const s = k ? -1 : 1; Object.assign(f, helm ? { x: s * 0.16, y: LEG.ankle, z: k ? 0.12 : -0.12 } : { x: s * 0.14, y: floor - at[1] + LEG.high - 0.1 + LEG.ankle, z: -0.44 + 0.05 * k }, { pitch: 0, yaw: -s * 0.18 }); });
+    Object.assign(pose.arms[0], helm ? { swing: -0.5, out: 0.25, turn: -0.2, bend: 0.5 } : { swing: 0.5, out: 0.12, turn: 0.5, bend: 0.75 });
+    Object.assign(pose.arms[1], { swing: 0.45, out: 0.12, turn: 0.45, bend: 0.8 });
+    p.gait.drop();
+    return pose;
+  };
+  const turn = new THREE.Quaternion(), inv = new THREE.Quaternion(), keel = V(), hand = V(), hang = V(), wind = { x: 0, y: 0, z: 0 }, looking = { yaw: 0, pitch: 0 };
+
+  const move = (p: Puppet, w: Walker, time: number) => {
+    const dt = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.1), sat = w.seat !== undefined;
+    let pose: Pose;
+    if (sat) pose = seated(p, w, w.seat!, time);
+    else {
+      if (w.looks) { looking.yaw = w.looks.yaw - w.yaw; looking.pitch = w.looks.pitch; }
+      // Where pictures are few, by the steps they took between two of them, or a foot would come down far behind.
+      const gap = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.5), times = max(1, Math.ceil(gap / 0.1 - 1e-6)), { x, y, z, yaw } = p.stood;
+      pose = p.gait.pose;
+      for (let i = 1; i <= times; i++) {
+        const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
+        pose = p.gait.go(then, gap / times, time - gap * (1 - q), w.looks ? looking : null);
+        for (const f of p.gait.falls) steps.push({ key: w.key, ...f, yaw: then.yaw });
+      }
+      p.root.position.set(w.x, pose.y + (w.swims ? afloat(w.x, w.z, time) : 0), w.z);
+      p.root.quaternion.setFromAxisAngle(UP, w.yaw);
+    }
+    p.stood.x = w.x; p.stood.y = w.y; p.stood.z = w.z; p.stood.yaw = w.yaw;
+    if (p.seat !== (w.seat ?? -1)) { p.seat = w.seat ?? -1; for (const d of p.drapes) d.cloth.drop(); }
+    p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
+    for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
+    if (w.lamp && !w.swims) {
+      // The left hand holds the lamp out, and steadier than the other goes.
+      const l = pose.arms[1], calm = l.swing * 0.22;
+      arm(p, { swing: 0.5 + calm, out: 0.16 + 0.3 * l.out, turn: 0.12, bend: 0.8 + 0.1 * (l.bend - 0.9) }, 1);
+    } else arm(p, pose.arms[1], 1);
+    arm(p, pose.arms[0], 0);
+    leg(p, pose, 0); leg(p, pose, 1);
+    p.root.updateMatrixWorld(true);
+
+    // The lamp hangs from the hand by its own weight.
+    on(p.arms[1], p.bends.arms[1], HAND[0], HAND[1], HAND[2], hand);
+    if (dt === 0 || p.bob.distanceToSquared(hand) > 2) { p.bob.copy(hand).y -= 0.25; p.bobbed.copy(p.bob); }
+    else for (let left = dt; left > 1e-4; left -= 1 / 60) {
+      const h = min(left, 1 / 60);
+      hang.copy(p.bob).sub(p.bobbed).multiplyScalar(Math.exp(-3.6 * h));
+      p.bobbed.copy(p.bob);
+      p.bob.add(hang); p.bob.y -= 9.8 * h * h;
+      hang.copy(p.bob).sub(hand).normalize();
+      // It does not swing over the hand.
+      if (hang.y > -0.45) { hang.y = -0.45; hang.normalize(); }
+      p.bob.copy(hand).addScaledVector(hang, 0.25);
+    }
+    p.lamp.position.copy(hand);
+    p.lamp.quaternion.setFromUnitVectors(UP, hang.copy(hand).sub(p.bob).normalize()).multiply(turn.setFromAxisAngle(UP, w.yaw));
+    p.lamp.updateMatrixWorld(true);
+
+    // What the cloth lies on: the trunk, the thighs, the shins, the arms.
+    const inside = !sat && housed(w.x, w.y + 1, w.z), blows = inside ? 0 : 0.4 + 6.5 * lit.uWind.value.z;
+    wind.x = lit.uWind.value.x * blows; wind.z = lit.uWind.value.y * blows;
+    // The trunk is broader than it is deep: two side by side, with belt and strap on them.
+    for (const k of [0, 9] as const) { const x = k ? -0.045 : 0.045; rod(p.rods[k]!, a.set(x, 0, 0.01).applyMatrix4(p.hips.matrixWorld), b.set(x, 0.22, 0.01).applyMatrix4(p.chest.matrixWorld), 0.185); }
+    for (const k of [0, 1] as const) {
+      const l = p.legs[k], q = p.bends.legs[k], r = p.arms[k], s = p.bends.arms[k];
+      on(l, q, 0, -0.04, 0, a); on(l, q, 0, -LEG.thigh, 0, knee); rod(p.rods[1 + k * 4]!, a, knee, 0.1);
+      on(l, q, 0, -LEG.thigh - LEG.shin, 0, b); rod(p.rods[2 + k * 4]!, knee, b, 0.085);
+      on(r, s, 0.012, -0.17, 0, a); on(r, s, 0.013, s.x, 0, dressed); rod(p.rods[3 + k * 4]!, a, dressed, 0.09);
+      on(r, s, 0.012, -0.66, -0.035, b); rod(p.rods[4 + k * 4]!, dressed, b, 0.095);
+      outward(p.rods[3 + k * 4]!, p.rods[0]!); outward(p.rods[4 + k * 4]!, p.rods[0]!);
+    }
+    const floor = sat ? p.root.position.y + (w.seat ? 0.72 : 0.05) : w.swims ? -99 : w.y + 0.03;
+    for (const d of p.drapes) dress(p, d, dt, time, wind, floor);
+    p.glow.value = w.lamp ? 1 + 0.08 * sin(time * 9 + w.x) : 0.02;
+    p.at = time;
+  };
+
+  return {
+    /** All of them as they are now. Tells which feet came down since the last picture. */
+    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3): readonly Step[] {
+      steps.length = 0;
+      const here = new Set(walkers.map((w) => w.key));
+      for (const [key, p] of puppets) if (!here.has(key)) drop(key, p);
+      for (const w of walkers) {
+        let p = puppets.get(w.key);
+        if (!p) { p = make(w); puppets.set(w.key, p); }
+        move(p, w, time);
+        // With the eye pushed right up to one's own head one looks out of it.
+        const seen = w.key !== follows || hypot(w.x - eye.x, w.y + 1.5 - eye.y, w.z - eye.z) > 0.75;
+        p.root.visible = p.lamp.visible = seen;
+        for (const d of p.drapes) d.mesh.visible = seen;
+      }
+      return steps;
+    },
+    /** Where somebody's lamp glows. */
+    lampOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.copy(p.bob); return !!p; },
+    dispose(): void { for (const [key, p] of [...puppets]) drop(key, p); },
+  };
+}

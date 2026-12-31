@@ -44,17 +44,25 @@ export type Tree = { near: Model; far: Model };
 
 /** A wayfarer's body in parts, each a model around its own joint, so the view can move them. */
 export type Folk = {
-  /** Cloak and all, from the hips up; its joint is at the hips. */
-  body: Model;
+  /** Belt and pouch, from where the legs hang. */
+  hips: Model;
+  /** Tunic, mantle and what they carry on the back, from the waist. */
+  chest: Model;
+  /** What hangs from the hips and from the shoulders, each in the metres of the part it hangs on. */
+  skirt: Sheet;
+  cloak: Sheet;
   head: Model;
-  /** One arm, one leg, hanging down from the joint; the other is its mirror image. */
+  /** One arm, one leg, hanging down from the joint, that bend where `bends` says: elbow and wrist, knee and ankle; the other is its mirror image. */
   arm: Model;
   leg: Model;
   /** What they carry in the left hand, hanging from its handle; its `trait.z` glows. */
   lamp: Model;
   /** Where the joints are, in the body's own metres, the feet at y = 0; `arm` and `leg` are the right ones (x > 0). */
-  joints: { hip: number; neck: [number, number, number]; arm: [number, number, number]; leg: [number, number, number] };
+  joints: { waist: number; neck: [number, number, number]; arm: [number, number, number] };
+  bends: { arm: readonly [number, number]; leg: readonly [number, number] };
 };
+/** Cloth: a model whose corners are the points of a sheet (core/gloamcloth.ts), row after row from where it hangs. */
+export type Sheet = { model: Model; rest: Float32Array; rows: number; cols: number; closed: boolean; /** The point each corner of the model is, and the side of the cloth it is on: 1 outside, -1 its lining. */ of: Uint16Array; side: Int8Array };
 
 /** What grows. Three of each: `Thing.kind` says which. At `size` 1. */
 export type Flora = {

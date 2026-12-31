@@ -4,8 +4,9 @@
 // from both sides with the normal they have.
 import * as T from 'three';
 import { hash, mix, smooth } from '../core/gloam';
+import { LEG } from '../core/gloamgait';
 import { blend, dot as spot, grain, grains, ink as pot, steps, type Ink } from './gloamskins';
-import { SKIN, SKINS, type Folk, type Model, type Models, type Painter, type Skin } from './gloamtypes';
+import { SKIN, SKINS, type Folk, type Model, type Models, type Painter, type Sheet, type Skin } from './gloamtypes';
 
 const { cos, sin, PI, min, max, sqrt, round, abs } = Math;
 export type V3 = readonly [x: number, y: number, z: number];
@@ -819,7 +820,7 @@ function shelter(): Model {
 
 // The wayfarer, the feet at 0: where the parts hang together. `HAND` is where the lamp's handle goes, from the left
 // arm's joint in that arm's own mirrored metres.
-const HIP = .9, NECK: V3 = [0, 1.47, 0], ARM: V3 = [.215, 1.4, 0], LEG: V3 = [.095, .88, 0];
+const HIP = LEG.high, WAIST = 1.02, NECK: V3 = [0, 1.47, 0], ARM: V3 = [.205, 1.4, 0], ELBOW = -.28, WRIST = -.6;
 export const HAND: readonly [number, number, number] = [.012, -.67, -.035];
 // Cloth has finer texels than wood. Cloak, mantle, tunic and sleeves are nearly white and take the wayfarer's own colour
 // from the view; the tunic and the cloak's lining are the same cloth in shade.
@@ -828,43 +829,56 @@ const leather = (tint: V3, laps = 1): Look => ({ skin: 'leather', fit: [0, 0, la
 
 function folk(): Folk {
   // Rings around the body from below upward, each [how high, half as wide, half as deep], `folds` of them at the hem.
-  const robe = (rings: (readonly [number, number, number])[], cols: number, folds: number, deep: number, hang = 0) => skin((u, v) => {
+  const robe = (from: number, rings: (readonly [number, number, number])[], cols: number, folds: number, deep: number, hang = 0) => skin((u, v) => {
     const k = u * (rings.length - 1), i = min(rings.length - 2, floor(k)), f = k - i, [y, w, d] = [0, 1, 2].map(n => mix(rings[i]![n]!, rings[i + 1]![n]!, f)) as [number, number, number];
     const a = 2 * PI * v, hem = (1 - u) ** 1.5, wave = 1 + deep * hem * sin(a * folds + 1.3);
-    return [w * wave * cos(a), y - HIP - hang * hem * (.5 + .5 * sin(a)), d * wave * sin(a)];
+    return [w * wave * cos(a), y - from - hang * hem * (.5 + .5 * sin(a)), d * wave * sin(a)];
   }, rings.length - 1, cols, WHITE, u => [.12 * (1 - u), .05, 0, .15]);
-  const body = model();
-  // The tunic, to the middle of the thigh, and the belt over it with a pouch.
-  body.add(robe([[.55, .235, .2], [.72, .2, .165], [.98, .165, .125], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, .07), { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
-  body.add(robe([[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
-  body.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
-  body.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
+  // A sheet's corners, each told which of its points it is; its rows are counted from the top, the part's from the hem.
+  const sheet = (m: ReturnType<typeof model>, parts: readonly Part[], rows: number, cols: number, closed: boolean): Sheet => {
+    const made = m.finish(), at = made.getAttribute('position'), of = new Uint16Array(at.count), side = new Int8Array(at.count), rest = new Float32Array(rows * cols * 3);
+    const point = (i: number) => (rows - 1 - floor(i / cols)) * cols + i % cols;
+    parts[0]!.p.forEach((p, i) => rest.set(p, point(i) * 3));
+    for (let i = 0; i < at.count; i++) {
+      let least = 9;
+      parts.forEach((part, k) => part.p.forEach((p, j) => { const d = abs(p[0] - at.getX(i)) + abs(p[1] - at.getY(i)) + abs(p[2] - at.getZ(i)); if (d < least - 1e-6) { least = d; of[i] = point(j); side[i] = k ? -1 : 1; } }));
+    }
+    return { model: made, rest, rows, cols, closed, of, side };
+  };
+  // The tunic to the middle of the thigh, its skirt a sheet of its own, and the belt over it with a pouch.
+  const under = robe(HIP, [[.55, .25, .215], [.69, .22, .19], [.84, .19, .155], [.99, .165, .125]], 12, 5, .07), skirt = model();
+  skirt.add(under, { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
+  const hips = model(), body = model();
+  body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
+  hips.add(robe(HIP, [[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
+  hips.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
+  hips.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
   // The cloak: from the shoulders down the back and around the sides to the calf, open in front, in deep folds, longest
   // behind. The skin's seam runs down the middle of its back. A lining inside it, in shade.
   const cloak = (off: number) => {
     const part = skin((u, v) => {
       const a = mix(-2.05, 2.05, v), hem = (1 - u) ** 1.25, fold = 1 + (.2 * hem + .03) * sin(a * 4.6 + .6 + 1.2 * u) + .04 * hem * sin(a * 11);
       const w = mix(.232, .43, hem) * fold - off, d = mix(.155, .46, hem) * fold - off, y = mix(1.435, .34 + .12 * (1 - cos(a)) / 2 + .025 * sin(a * 4.6 + 2), hem ** .9);
-      return [w * sin(a), y - HIP, d * cos(a) + .02 * hem];
+      return [w * sin(a), y - WAIST, d * cos(a) + .02 * hem];
     }, 7, 16, WHITE, u => [.25 * (1 - u), .08, 0, .15], false);
     return part;
   };
-  const outer = cloak(0), wide = outer.uv!.reduce((m, uv) => max(m, uv[0]), 0);
-  body.add(outer, { from: [0, 1 - HIP, 0], skin: 'cloth', size: WOVEN, shift: [-wide / 2 / WOVEN, 0] });
+  const outer = cloak(0), wide = outer.uv!.reduce((m, uv) => max(m, uv[0]), 0), cape = model();
+  cape.add(outer, { from: [0, 1 - WAIST, 0], skin: 'cloth', size: WOVEN, shift: [-wide / 2 / WOVEN, 0] });
   const lining = cloak(.014);
   lining.f = lining.f.map(([a, b, c]) => [a, c, b]);
-  body.add(lining, { from: [0, 1 - HIP, 3], skin: 'cloth', size: WOVEN, shift: [.11, .3], tint: () => [.45, .45, .47] });
+  cape.add(lining, { from: [0, 1 - WAIST, 3], skin: 'cloth', size: WOVEN, shift: [.11, .3], tint: () => [.45, .45, .47] });
   // The mantle over the shoulders, its own hem trimmed, a stand of collar, a clasp where it closes.
-  body.add(robe([[1.15, .325, .245], [1.3, .29, .2], [1.41, .245, .155], [1.475, .1, .095], [1.52, .09, .092]], 14, 6, .06, .07), { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
-  body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - HIP, -.158, -PI / 2 + .2)), metal(BRASS));
+  body.add(robe(WAIST, [[1.15, .325, .245], [1.3, .29, .2], [1.41, .245, .155], [1.475, .1, .095], [1.52, .09, .092]], 14, 6, .06, .07), { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
+  body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - WAIST, -.158, -PI / 2 + .2)), metal(BRASS));
   // What they carry: a rolled blanket across the back in two straps, and the strap that holds it, over the right
   // shoulder and under the left arm.
-  const high: V3 = [.2, 1.37 - HIP, .2], low: V3 = [-.21, 1.05 - HIP, .235], along = unit(less(low, high));
+  const high: V3 = [.2, 1.37 - WAIST, .2], low: V3 = [-.21, 1.05 - WAIST, .235], along = unit(less(low, high));
   const roll = tube([high, between(high, low, .33), between(high, low, .67), low], [.066, .074, .074, .066], 7, WHITE, CLOTH);
   body.add(roll, { skin: 'felt', size: FINE * .7, tint: () => BEDROLL });
   for (const k of [0, 3]) { const ring = roll.p.slice(k * 8, k * 8 + 7); body.add(sawn(ring, plus(k ? low : high, times(along, k ? .012 : -.012)), .3), { how: 'flat', skin: 'logEnd', wrap: 'raw', from: between(high, low, .5), tint: () => dim(BEDROLL, 1.1) }); }
   for (const k of [.22, .78]) { const at = between(high, low, k); body.add(tube([plus(at, times(along, -.022)), plus(at, times(along, .022))], [.08, .08], 7, WHITE, CLOTH), leather(STRAP, 1.5)); }
-  const strap = [[.2, 1.3, .17], [.21, 1.44, .04], [.15, 1.4, -.14], [0, 1.22, -.165], [-.17, 1.06, -.13], [-.215, 1, .03], [-.17, 1.04, .19]].map(([x, y, z]): V3 => [x!, y! - HIP, z!]);
+  const strap = [[.2, 1.3, .17], [.21, 1.44, .04], [.15, 1.4, -.14], [0, 1.22, -.165], [-.17, 1.06, -.13], [-.215, 1, .03], [-.17, 1.04, .19]].map(([x, y, z]): V3 => [x!, y! - WAIST, z!]);
   body.add(tube(strap, strap.map(() => .026), 4, WHITE, CLOTH, .55), leather(STRAP, 3));
 
   // The head: a face with a nose of its own, hair as the skin paints it, and the wide soft hat, its brim down at the
@@ -884,13 +898,13 @@ function folk(): Folk {
 
   // An arm: a sleeve wide at the cuff, and a glove.
   const arm = model();
-  arm.add(tube([[.012, -.585, -.03], [.012, -.5, -.025], [.014, -.28, -.006], [0, 0, 0], [0, .045, 0]], [.064, .06, .054, .064, .04], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.8, .8, .8] });
+  arm.add(tube([[.012, -.585, -.03], [.012, -.48, -.022], [.013, -.35, -.01], [.014, ELBOW, -.006], [.012, -.21, -.004], [0, 0, 0], [0, .045, 0]], [.064, .058, .053, .056, .057, .064, .04], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.8, .8, .8] });
   arm.add(ball([HAND[0], -.645, HAND[2]], [.04, .062, .046], 4, 6, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
   arm.add(ball([HAND[0] - .026, -.63, HAND[2] - .042], [.02, .034, .022], 3, 5, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
 
   // A leg: a thick trouser, and a boot with its top turned down.
   const leg = model();
-  leg.add(tube([[0, .03, 0], [0, -.2, 0], [0, -.42, -.012], [0, -.58, 0]], [.094, .084, .066, .06], 7, WHITE, CLOTH), { skin: 'felt', size: FINE * .8, tint: () => TROUSER });
+  leg.add(tube([[0, .03, 0], [0, -.2, 0], [0, -.35, -.006], [0, -.42, -.014], [0, -.49, -.004], [0, -.58, 0]], [.094, .084, .07, .07, .064, .06], 7, WHITE, CLOTH), { skin: 'felt', size: FINE * .8, tint: () => TROUSER });
   leg.add(tube([[0, -.49, 0], [0, -.555, 0], [0, -.57, 0], [0, -.74, .006], [0, -.84, .012]], [.082, .08, .066, .058, .066], 7, WHITE, [0, 0, 0, .4]), { skin: 'leather', size: FINE, tint: () => BOOT });
   leg.add(ball([0, -.835, -.055], [.066, .05, .135], 4, 7, WHITE, [0, 0, 0, .4], p => [p[0], max(p[1], -.9), p[2]]), { skin: 'leather', size: FINE, wrap: 'box', shift: [.3, .4], tint: p => dim(BOOT, p[1] < -.87 ? .45 : 1) });
 
@@ -905,7 +919,10 @@ function folk(): Folk {
   lamp.add(lathe([[0, -.3], [.058, -.302], [.05, -.325], [0, -.33]], 8, WHITE, METAL), brass);
   lamp.add(lathe([[0, -.128], [.036, -.15], [.064, -.215], [.05, -.275], [0, -.3]], 8, u => u < .2 ? HUSK : POD, u => [0, .5, u < .2 ? .2 : 1, .3]));
 
-  return { body: body.finish(), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(), joints: { hip: HIP, neck: [...NECK], arm: [...ARM], leg: [...LEG] } };
+  return {
+    hips: hips.finish(), chest: body.finish(), skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 17, false), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(),
+    joints: { waist: WAIST, neck: [...NECK], arm: [...ARM] }, bends: { arm: [ELBOW, WRIST], leg: [-LEG.thigh, -LEG.thigh - LEG.shin] },
+  };
 }
 
 export function growModels(): Models {
