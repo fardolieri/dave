@@ -491,7 +491,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const at = isle!.boat.seats[seated]!, [x, z] = fromShip(ship, at[0], at[2]);
       Object.assign(body, { x, z, y: at[1] - (seated ? 0.6 : 0), vx: 0, vy: 0, vz: 0, yaw: ship.yaw, ground: true, swims: false });
     }
-    boardButton.classList.toggle('near', seated >= 0 || byBoat());
+    // It has seats once the island is grown.
+    boardButton.classList.toggle('near', isle !== null && (seated >= 0 || byBoat()));
     const speed = Math.hypot(body.vx, body.vz);
     way += speed * dt;
     const stepped = Math.floor((way * (2.5 - 0.75 * Math.min(1, Math.max(0, (speed - 3.6) / 3.4)))) / Math.PI);
