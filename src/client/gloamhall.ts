@@ -650,6 +650,10 @@ function things(): Model {
   return merge(all);
 }
 
+const HUNG = [[0, .45, 1.1], [1, -.55, .7], [2, .5, 1.25], [3, .55, .8], [4, -.5, 1], [5, -.5, .75], [6, -.45, 1.2], [7, .6, .9]] as const;
+/** Where the pods over one's head glow, from the middle of the hall's floor. */
+export const HUNG_AT: readonly V3[] = HUNG.map(([k, by, string]) => plus(at(k, 3, by, k % 2 ? 4.4 : 4.26), [0, -string - .24, 0]));
+
 // What always glows: the fire's wood where it burns and the embers under it, and the lantern pods: one under every
 // corner of the eaves, and those that hang from the ring beam over the heads of whoever sits by the fire.
 function lamps(): Model {
@@ -663,10 +667,10 @@ function lamps(): Model {
   for (let i = 0; i < 6; i++) { const a = roll() * 2 * PI, r = .1 + .26 * roll(); m.add(ball([r * cos(a), .12, r * sin(a)], [.08, .05, .07], 2, 4, EMBER, [0, 0, 1, 0]), { how: 'flat' }); }
   const pod = (top: V3, string: number) => {
     m.add(tube([top, plus(top, [0, -string, 0])], [.008, .008], 3, HUSK, [0, 0, 0, .2]));
-    m.add(lathe([[0, 0], [.1, -.1], [.12, -.27], [0, -.44]], 5, POD, u => [0, .5, u < .2 ? .12 : 1, .2], p => plus(p, plus(top, [0, -string, 0]))), { skin: 'pod', fit: [0, 1, 2, 0] });
+    m.add(lathe([[0, 0], [.1, -.1], [.12, -.27], [0, -.44]], 5, u => [POD[0], POD[1] * (1 - .3 * u), POD[2] * (1 - .55 * u)], u => [0, .5, u < .2 ? .12 : 1.1, .2], p => plus(p, plus(top, [0, -string, 0]))), { skin: 'pod', fit: [0, 1, 2, 0] });
   };
   for (let k = 0; k < 8; k++) pod(onHip(k, -.55, .5), .1);
-  for (const [k, by, string] of [[0, .45, 1.1], [1, -.55, .7], [2, .5, 1.25], [3, .55, .8], [4, -.5, 1], [5, -.5, .75], [6, -.45, 1.2], [7, .6, .9]] as const) pod(at(k, 3, by, k % 2 ? 4.4 : 4.26), string);
+  for (const [k, by, string] of HUNG) pod(at(k, 3, by, k % 2 ? 4.4 : 4.26), string);
   return m.finish();
 }
 

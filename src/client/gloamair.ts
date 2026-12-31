@@ -2,6 +2,7 @@
 // maps at hand, so light falls in shafts between the trees and a fire has a halo; then the bloom, and the picture's last
 // colours. The scene is drawn into a target of its own first, brighter than a screen can show, with its depths.
 import * as THREE from 'three';
+import { HALL } from '../core/gloam';
 import { COMMON, SHADOW, SKY, bare, type Lit } from './gloamlight';
 
 const FULL = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -46,6 +47,11 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       float low = 1.0 - smoothstep(uHaze.z - uHaze.w, uHaze.z + uHaze.w, p.y + (n - 0.5) * uHaze.w * 1.6);
       return high + uHaze.y * low * smoothstep(0.24, 0.74, n);
     }
+    /* The smoke in the hall gathers under its roof and drifts there. */
+    float smoke(vec3 p) {
+      float high = smoothstep(1.7, 5.0, p.y - ${(HALL.ground + HALL.floor).toFixed(2)}), n = texture2D(uNoise, p.xz * 0.045 + vec2(uTime * 0.004, p.y * 0.05 - uTime * 0.006)).r;
+      return 0.016 + 0.2 * high * smoothstep(0.3, 0.75, n);
+    }
     void main() {
       float z = texture2D(uDepth, vUv).r;
       vec3 v = viewAt(vUv, z);
@@ -72,14 +78,14 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         float step1 = next - was; was = next;
         vec3 p = uEye + d * at;
         // In the hall hangs its fire's smoke, and no sky lights it but what the door lets in.
-        float home = housed(p), t = mix(thick(p), 0.03, home), gone = 1.0 - exp(-t * step1);
+        float home = housed(p), t = home > 0.0 ? mix(thick(p), smoke(p), home) : thick(p), gone = 1.0 - exp(-t * step1);
         // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
         vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.2, 0.25, 0.38);
         sum += left * gone * light;
         for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;
           float far2 = dot(to, to), r = uFire[f].w;
-          sum += left * uFireCol[f] * (1.0 - abs(home - uFireIn[f])) * (0.0016 + mix(0.35, 0.12, home) * t) * step1 * sq(max(1.0 - far2 / (r * r), 0.0)) / (1.2 + far2);
+          sum += left * uFireCol[f] * (1.0 - abs(home - uFireIn[f])) * (0.0016 + mix(0.35, 0.055, home) * t) * step1 * sq(max(1.0 - far2 / (r * r), 0.0)) / (1.2 + far2);
         }
         left *= 1.0 - gone;
       }

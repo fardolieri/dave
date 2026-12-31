@@ -11,7 +11,7 @@ import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { FLORA_SKINS, growFlora } from './gloamflora';
-import { HALL_SKINS, growHall } from './gloamhall';
+import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
 import { HAND, THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
@@ -191,7 +191,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   flames.mesh.position.set(CAMP.x, groundAt(land, CAMP.x, CAMP.z) + 0.12, CAMP.z);
   // The hall, a fire of its own in it, whose smoke leaves by the hole in the roof.
   const indoors = flameMesh(lit, 0.12), boards = HALL.ground + HALL.floor;
-  const shell = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 1 } });
+  const shell = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 0.55 } });
   for (const [model, look] of [[hall.shell, shell], [hall.things, solid], [hall.lamps, shine]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(HALL.x, boards, HALL.z);
@@ -199,6 +199,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     casts(mesh, look, look === shell);
   }
   indoors.burn.value = 0.9;
+  HUNG_AT.forEach(([x, y, z], i) => lit.uHung.value[i]!.set(HALL.x + x, boards + y, HALL.z + z));
   indoors.mesh.position.set(HALL.x, boards + 0.2, HALL.z);
   scene.add(flames.mesh, smokeMesh(26, flames.mesh.position, 7, lit), indoors.mesh, smokeMesh(18, new THREE.Vector3(HALL.x, boards + ROOF.at(-1)![1] - 0.3, HALL.z), 6, lit));
 
@@ -326,13 +327,13 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   const turnBy = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
-  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(26, 10.5, 2.9), POD = new THREE.Color(2.6, 1.5, 0.42);
+  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42);
   type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
   const fires = (s: Scene): Fire[] => {
     const y = groundAt(land, CAMP.x, CAMP.z), wet = 1 - 0.35 * s.weather.rain;
     const flick = 0.82 + 0.1 * Math.sin(s.time * 11.3) + 0.08 * Math.sin(s.time * 17.9 + 1.3) + 0.07 * Math.sin(s.time * 5.1);
     const at = (x: number, y: number, z: number) => (housed(x, y, z) ? 1 : 0);
-    const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.92 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
+    const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.72 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
     for (const w of s.walkers) {
       if (!w.lamp) continue;
       const p = puppets.get(w.key);
@@ -460,7 +461,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       within = mix(home, within, Math.exp(-gone * 1.3));
       was = s.time;
       // In the hall it is as dark by day as by night, but for the fire.
-      air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.5, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
+      air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.25, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
       drawn++;
     },
     /** Where a spot is on the picture, 0 to 1 from its upper left, and how far away; null behind the eye. */

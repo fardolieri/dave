@@ -119,6 +119,8 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uFireIn: u(new Array<number>(FIRES).fill(0)),
     /** How much of the light of the one that throws shadows goes through the hall's door: eased, as another takes over. */
     uSpill: u(0),
+    /** The lamps that hang in the hall. */
+    uHung: u(Array.from({ length: 8 }, () => new THREE.Vector3(0, -999, 0))),
     /** Which of them throws shadows, or -1; what it sees, six ways, and how a spot is found there. */
     uThrows: u(-1), uFireSees: u<THREE.Texture | null>(null), uFireAt: u(Array.from({ length: 6 }, () => new THREE.Matrix4())),
   };
@@ -145,6 +147,7 @@ uniform mat4 uNearAt, uFarAt;
 uniform vec4 uFire[${FIRES}];
 uniform vec3 uFireCol[${FIRES}];
 uniform float uFireIn[${FIRES}], uSpill;
+uniform vec3 uHung[8];
 float sq(float v) { return v * v; }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float landAt(vec2 xz) {
@@ -169,12 +172,14 @@ float housed(vec3 p) {
   float roof = ${ROOF.slice(1).reduceRight((rest, [a, h], i) => { const [b, k] = ROOF[i]!; return `off > ${a.toFixed(2)} ? mix(${h.toFixed(2)}, ${k.toFixed(2)}, (off - ${a.toFixed(2)}) / ${(b - a).toFixed(2)}) : (${rest})`; }, ROOF.at(-1)![1].toFixed(2))};
   return smoothstep(${(HALL.half + HALL.thick * 0.7).toFixed(2)}, ${(HALL.half + HALL.thick * 0.3).toFixed(2)}, off) * smoothstep(0.02, -0.12, up - roof);
 }
-/* What the hall leaves a spot in it of the light outside: a little through the smoke hole, more the nearer the door. n is which way it faces, 0 for the air. */
+/* What the hall leaves a spot in it of the light outside: a beam through the smoke hole, more the nearer the door. n is which way it faces, 0 for the air. */
 float byDoor(vec3 p, vec3 n) {
   vec3 to = vec3(${(HALL.x - HALL.half - HALL.thick).toFixed(2)}, ${(HALL.ground + HALL.floor + HALL.lintel * 0.5).toFixed(2)}, ${HALL.z.toFixed(1)}) - p;
   float far = dot(to, to);
   to /= sqrt(max(far, 1e-3));
-  return 0.012 + max(-to.x, 0.0) * 1.25 / (1.0 + far) * (dot(n, n) > 0.0 ? 0.25 + 0.75 * max(dot(n, to), 0.0) : 1.0);
+  vec2 mid = p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)});
+  float deep = max(${(HALL.ground + HALL.floor + ROOF.at(-1)![1]).toFixed(1)} - p.y, 0.0), beam = exp(-dot(mid, mid) / (0.22 + 0.05 * deep)) / (1.0 + 0.09 * deep);
+  return 0.014 + beam * (dot(n, n) > 0.0 ? 0.3 * max(n.y, 0.0) : 0.9) + max(-to.x, 0.0) * 1.25 / (1.0 + far) * (dot(n, n) > 0.0 ? 0.25 + 0.75 * max(dot(n, to), 0.0) : 1.0);
 }
 /* What stands over a spot: x, the crowns, thinner the higher one is among them; y, how much of the sky it sees. */
 vec2 shelterAt(vec3 p) {
@@ -431,11 +436,22 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
     float fall = sq(1.0 - sq(sq(far / uFire[i].w))) / (0.6 + far * far);
     float apart = abs(home - uFireIn[i]);
 #ifndef BARE
-    if (i == uThrows) { fall *= fireOn(p, n, uFire[i].xyz, turn) * mix(1.0, uSpill, apart); apart = 0.0; }
+    if (i == uThrows) {
+      // The walls throw some of it back, so that in the hall no shadow of it is black.
+      c += albedo * uFireCol[i] * home * uFireIn[i] * (0.005 - 0.002 * n.y);
+      fall *= mix(0.06 * home, 1.0, fireOn(p, n, uFire[i].xyz, turn)) * mix(1.0, uSpill, apart); apart = 0.0;
+    }
 #endif
     fall *= 1.0 - apart;
     c += albedo * uFireCol[i] * fall * (max((dot(n, l) + 0.2) / 1.2, 0.0) + through * 0.35);
   }
+#ifndef BARE
+  if (home > 0.0) for (int i = 0; i < 8; i++) {
+    vec3 to = uHung[i] - p;
+    float far2 = dot(to, to);
+    c += albedo * vec3(1.5, 0.82, 0.3) * home * sq(max(1.0 - far2 / 7.0, 0.0)) / (0.25 + far2) * max((dot(n, to / sqrt(far2 + 1e-3)) + 0.3) / 1.3, 0.0);
+  }
+#endif
   return c;
 }
 `;
