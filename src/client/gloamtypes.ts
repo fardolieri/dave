@@ -21,6 +21,8 @@ export const SKINS = [
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).
   'weed', 'barnacle', 'reeds',
+  // The old places (client/gloamplaces.ts).
+  'ashlar', 'ivy',
 ] as const;
 export type Skin = (typeof SKINS)[number];
 /** Texels along a skin's side. */
@@ -196,6 +198,23 @@ export type Boat = {
   seats: readonly [Joint, Joint, Joint, Joint];
 };
 
+/** Old places of stone, each with its foot at y = 0. */
+export type Places = {
+  /**
+   * The beacon on the cape (core `BEACON`, `beaconAt`): a round tower, `wide` to its wall, `high` to its top, going on
+   * down 1.5 m into the ground. Its stair of solid stone starts at angle 0 (+x) and climbs toward +z, once around, as
+   * `beaconAt` has it: flat for 0.06 of the turn, at the top from 0.92 on. Around the top a low broken wall, open where
+   * the stair comes in (0.9 to 1), and in its middle an iron basket with wood in it (no flame), its rim 1 m up.
+   */
+  beacon: Model;
+  /** What is left of a house of stone deep in the wood (core `RUIN`), within 7 m of its middle: its walls, broken, an arch still up. */
+  ruin: Model;
+  /** What glows in them at night: `trait.z`. */
+  glows: Model;
+  /** What stops one at the ruin: [x, z, r] from its middle, and whether the eye passes over it. */
+  stands: readonly (readonly [number, number, number, boolean])[];
+};
+
 /** What the sound hears of the world. */
 export type Heard = {
   /** Seconds since the last. */
@@ -208,7 +227,7 @@ export type Heard = {
   speed: number;
   ground: boolean;
   swims: boolean;
-  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards' | 'needles' | 'snow';
+  floor: 'grass' | 'sand' | 'rock' | 'stone' | 'water' | 'boards' | 'needles' | 'snow';
   /** 0 outside, 1 in the hall: wood all around, the weather shut out but for the door and the roof it drums on. */
   home: number;
   wood: number;
@@ -221,6 +240,12 @@ export type Heard = {
   fire: number;
   /** Which way the fire is from where I look: -1 left, 1 right. */
   firePan: number;
+  /** Nearness to the beacon fire, height above the surf, how far inside the ruin, nearness to the sea stacks.
+   * Each 0 to 1. The two directions run from -1 on the left to 1 on the right, like firePan. */
+  beacon?: number; beaconPan?: number;
+  aloft?: number;
+  ruin?: number;
+  stacks?: number; stacksPan?: number;
   /** The nearest hart: metres, which way, and how fast it goes, 0 grazing to 1 in flight. */
   hart: number; hartPan: number; hartRuns: number;
   /** The jetty and the boat that lies at it: metres, 0 on it, and which way. On it the `floor` is 'boards' with `home` 0. */

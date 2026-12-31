@@ -466,6 +466,33 @@ export function fallMesh(count: number, lit: Lit): THREE.Mesh {
   return mesh;
 }
 
+/** The light of a fire that is seen from far off, by night most of all: a glow around it, the size of a thumb from anywhere. */
+export function haloMesh(lit: Lit, at: THREE.Vector3): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { ...lit, uSpot: { value: at } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+      ${COMMON}
+      uniform vec3 uSpot; varying vec2 vUv2; varying float vMuch;
+      void main() {
+        vec3 to = uEye - uSpot; float far = length(to); to /= far;
+        vec3 side = normalize(vec3(to.z, 0.0, -to.x)), top = cross(to, side);
+        vUv2 = position.xy;
+        vMuch = smoothstep(14.0, 60.0, far) * (0.12 + 0.88 * uNight) * exp(-far * (uHaze.x + 0.4 * uHaze.y));
+        gl_Position = projectionMatrix * viewMatrix * vec4(uSpot + to * 1.6 + (side * position.x + top * position.y) * (0.9 + 0.045 * far), 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      ${COMMON}
+      varying vec2 vUv2; varying float vMuch;
+      void main() {
+        float r = length(vUv2), flick = 0.86 + 0.14 * texture2D(uNoise, vec2(uTime * 0.21, 0.7)).b * 1.6;
+        gl_FragColor = vec4(vec3(3.2, 1.35, 0.42) * vMuch * flick * (exp(-r * r * 60.0) * 2.4 + 0.22 * sq(max(1.0 - r, 0.0))), 1.0);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 6;
+  return mesh;
+}
+
 /** Smoke over a fire: puffs that swell as they rise, bend with the wind, and glow from below. `foot` is where it burns. */
 export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit: Lit): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry();
@@ -537,7 +564,7 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
       void main() {
         vUv2 = uv; vec3 foot = modelMatrix[3].xyz, to = uEye - foot;
         vec3 side = normalize(vec3(to.z, 0.0, -to.x));
-        vec3 p = foot + side * position.x + vec3(0.0, position.y, 0.0) + normalize(vec3(to.x, 0.0, to.z)) * 0.15;
+        vec3 p = foot + (side * position.x + vec3(0.0, position.y, 0.0)) * length(modelMatrix[0].xyz) + normalize(vec3(to.x, 0.0, to.z)) * 0.15;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`

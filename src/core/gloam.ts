@@ -102,6 +102,15 @@ export const WRECK = { x: -199, z: -46, turn: 0.55 } as const;
 /** The tarn in the middle of the wood. */
 export const TARN = { x: 34, z: 62, r: 30 } as const;
 
+/**
+ * The old beacon on the cape in the north-west: a round tower of `wide` metres from its middle to its wall, standing at
+ * `ground`, its top `high` over that, where a fire burns. Around it goes a stair of `stair` metres, once, from the ground
+ * at `from` (an angle, x toward z) to its top.
+ */
+export const BEACON = { x: -194, z: -86, ground: 8.6, wide: 2.7, stair: 1.35, high: 9, from: 0.95 } as const;
+/** What is left of an old house of stone, deep in the wood south of the tarn: `r` metres around it nothing big grows. */
+export const RUIN = { x: -4, z: 112, r: 9, ground: 6.4, turn: 0.35 } as const;
+
 /** The land as it grew, before the places on it were made: metres over the sea. */
 function wild(x: number, z: number): number {
   // An island whose coast wanders: how far in from it, 1 in the middle, below 0 out at sea.
@@ -150,6 +159,10 @@ function grown(x: number, z: number): number {
   }
   // What fell from the rocks before the coast lies around their feet, up to the water: the sea breaks on it.
   for (const s of STACK_FEET) { const off = d(s); if (off < 2.9 * s.r) h = Math.max(h, mix(0.7, h, smooth(0.5 * s.r, 2.9 * s.r, off))); }
+  // The cape under the beacon is a knoll, steeper toward the sea.
+  const cape = d(BEACON);
+  if (cape < 26) h = mix(BEACON.ground, h, smooth(5.5, 15 + 8 * smooth(-0.6, 0.8, (x - BEACON.x) / Math.max(cape, 1)), cape + 5 * (noise(x / 7, z / 7, SEED + 95) - 0.5) * smooth(6, 10, cape)));
+  h = mix(RUIN.ground, h, smooth(6, 15, d(RUIN)));
   const tarn = d(TARN);
   h = mix(-3.4 + 5.4 * smooth(6, TARN.r, tarn), h, smooth(TARN.r - 2, TARN.r + 30, tarn));
   return h;
@@ -183,9 +196,25 @@ export function jettyAt(x: number, z: number): number | null {
   if (out < 0 || out > JETTY.long || side > (out > JETTY.long - JETTY.head ? JETTY.broad : JETTY.half)) return null;
   return JETTY.top * Math.min(1, 0.35 + (0.65 * out) / JETTY.ramp);
 }
-/** How high one stands there: on the ground, on the jetty, on the hall's boards, or on the step at its door. */
+/** How high the beacon's stones are there, over its foot: its stair, once around it, and its top; or null beside it. */
+export function beaconAt(x: number, z: number): number | null {
+  const u = x - BEACON.x, v = z - BEACON.z, off = Math.sqrt(u * u + v * v);
+  if (off > BEACON.wide + BEACON.stair) return null;
+  if (off < BEACON.wide) return BEACON.high;
+  const turn = (Math.atan2(v, u) - BEACON.from) / (Math.PI * 2);
+  // It starts with a flat stone, and ends in a landing where one steps onto the top.
+  return BEACON.high * clamp((turn - Math.floor(turn) - 0.06) / 0.86, 0, 1);
+}
+/** What stops one up there: the low wall around its top, but for where the stair comes in, and the fire's basket. */
+export function beaconPosts(): Post[] {
+  const out: Post[] = [{ x: BEACON.x, z: BEACON.z, r: 0.55, over: true }];
+  for (let i = 0; i < 28; i++) { const t = (i + 0.5) / 28, a = BEACON.from + t * Math.PI * 2; if (t < 0.9) out.push({ x: BEACON.x + Math.cos(a) * (BEACON.wide - 0.15), z: BEACON.z + Math.sin(a) * (BEACON.wide - 0.15), r: 0.15, over: true }); }
+  return out;
+}
+/** How high one stands there: on the ground, on the jetty, on the beacon, on the hall's boards, or on the step at its door. */
 export function floorAt(land: Land, x: number, z: number): number {
-  const y = groundAt(land, x, z), planks = jettyAt(x, z);
+  const y = groundAt(land, x, z), planks = jettyAt(x, z), stones = beaconAt(x, z);
+  if (stones !== null) return Math.max(y, BEACON.ground + stones);
   if (planks !== null) return Math.max(y, planks);
   const off = hallOff(x, z), up = HALL.ground + HALL.floor;
   if (off < HALL.half + HALL.thick) return Math.max(y, up);
@@ -241,6 +270,8 @@ const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   [[-99, 27], [-118, 33], [-141, 29], [-166, 31], [-178, 30]],
   [[-93, 23], [-78, 9], [-58, 2], [-40, -10], [-22, -29], ...[...CLIMB].reverse().map(([x, z]): readonly [number, number] => [x, z])],
   [[-40, -10], [-24, 8], [-9, 21], [2, 37], [9, 47]],
+  [[-141, 29], [-151, 4], [-162, -28], [-174, -57], [-184, -73], [-189.5, -79]],
+  [[2, 37], [-5, 50], [-9, 68], [-6, 88], [-3, 101]],
 ];
 /** Whether a path may come within `near` metres of a spot: quickly told, for whoever asks for a whole land of spots. */
 export const pathBy = (x: number, z: number, near: number): boolean => {
@@ -275,6 +306,8 @@ function straight(u: number, v: number): number {
 export const snowyAt = (x: number, z: number, y: number): boolean => y > SNOW - 1 && (y > SNOW + 22 || pathAt(x, z) > 1.1);
 /** How thick the wood is at a spot, 0 open meadow to 1. */
 export const woodAt = (x: number, z: number): number => smooth(0.42, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
+/** How far it is to where the beacon or the ruin stands; below 0 at it. */
+const placeBy = (x: number, z: number): number => Math.min(Math.hypot(x - BEACON.x, z - BEACON.z) - BEACON.wide - BEACON.stair, Math.hypot(x - RUIN.x, z - RUIN.z) - RUIN.r);
 /** How deep in it one is: 0 at its edge to 1 where it is old, the trees tall and far apart. */
 export const deepAt = (x: number, z: number): number => smooth(0.54, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
 
@@ -315,13 +348,15 @@ export function growWood(land: Land): Wood {
   for (let gx = -LAND / 2; gx < LAND / 2; gx += step) for (let gz = -LAND / 2; gz < LAND / 2; gz += step) {
     const i = gx / step, j = gz / step;
     const x = gx + hash(i, j, 1) * step, z = gz + hash(i, j, 2) * step, y = groundAt(land, x, z), steep = steepAt(land, x, z);
-    if (hallOff(x, z) < 11.5) continue;
+    if (hallOff(x, z) < 11.5 || placeBy(x, z) < 2) continue;
     const roll = hash(i, j, 3), turn = hash(i, j, 4) * Math.PI * 2, kind = Math.floor(hash(i, j, 5) * 3), s = hash(i, j, 6), pick = hash(i, j, 7);
     const camp = Math.hypot(x - CAMP.x, z - CAMP.z), tor = Math.hypot(x - TOR.x, z - TOR.z), path = pathAt(x, z);
     // Woods come in patches, with glades between; none on the tor, on the sand, or between the fire and the sunset.
     const thick = woodAt(x, z), deep = deepAt(x, z), edge = 4 * thick * (1 - thick);
     const west = x < CAMP.x && Math.abs(z - CAMP.z) < 16 + 0.5 * (CAMP.x - x), big = 0.3 + s * s * 1.3;
-    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > TOR.foot - 26 && !west && path > 2.2;
+    // The tower stands free on its cape, and the ruin in a glade.
+    const open = Math.hypot(x - BEACON.x, z - BEACON.z) < 30 || Math.hypot(x - RUIN.x, z - RUIN.z) < 14.5;
+    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > TOR.foot - 26 && !west && !open && path > 2.2;
     if (steep > 0.72 && y > 0.5 && tor > 20 && path > 5.5 && roll < (tor < TOR.foot ? 0.2 : 0.34)) {
       const e = CELL, dx = groundAt(land, x - e, z) - groundAt(land, x + e, z), dz = groundAt(land, x, z - e) - groundAt(land, x, z + e);
       wood.crags.push({ x, y, z, turn: Math.atan2(-dx, -dz) + (s - 0.5) * 0.7, kind, size: 0.7 + pick * pick * 1.3 });
@@ -346,7 +381,7 @@ export function growWood(land: Land): Wood {
   const dead: ((t: { x: number; z: number }) => number)[] = [];
   for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
     const x = (i + 0.2 + 0.6 * hash(i, j, 21)) * 34, z = (j + 0.2 + 0.6 * hash(i, j, 22)) * 34, y = groundAt(land, x, z), turn = hash(i, j, 23) * Math.PI * 2, kind = hash(i, j, 24) < 0.6 ? 0 : 1;
-    if (deepAt(x, z) < 0.7 || y < 3 || steepAt(land, x, z) > 0.45 || pathAt(x, z) < 8 || Math.hypot(x - CAMP.x, z - CAMP.z) < 18 || hallOff(x, z) < 14) continue;
+    if (deepAt(x, z) < 0.7 || y < 3 || steepAt(land, x, z) > 0.45 || pathAt(x, z) < 8 || Math.hypot(x - CAMP.x, z - CAMP.z) < 18 || hallOff(x, z) < 14 || placeBy(x, z) < 7) continue;
     const by = (t: { x: number; z: number }) => { const a = (t.x - x) * Math.cos(turn) - (t.z - z) * Math.sin(turn), b = (t.x - x) * Math.sin(turn) + (t.z - z) * Math.cos(turn); return Math.hypot(Math.max(0, Math.abs(a) - (kind ? 0 : 5.5)), b); };
     for (const l of [wood.pines, wood.spires, wood.rocks, wood.logs, wood.shrubs]) for (let k = l.length - 1; k >= 0; k--) if (by(l[k]!) < 2.6) l.splice(k, 1);
     // The one that lies does so along the ground: it leans as that rises from its foot to its end.
@@ -363,7 +398,7 @@ export function growWood(land: Land): Wood {
     const drift = smooth(0.58, 0.72, noise(x / 17 + 90, z / 17, SEED + 40)), fern = 0.3 * smooth(0.25, 0.7, thick) * smooth(0.35, 0.6, noise(x / 13, z / 13 + 40, SEED + 41));
     // In the deep wood every spot between the ferns has something on it, one kind to a patch.
     const low = deep > 0.3 && wood.pines.some((t) => Math.abs(t.x - x) < 9 && Math.hypot(t.x - x, t.z - z) < 9) ? 0.4 * smooth(0.3, 0.8, deep) : 0;
-    if (roll > Math.max(0.42 * drift * (1 - thick), fern, low) || pathAt(x, z) < 1.3 || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 || hallOff(x, z) < 7.4) continue;
+    if (roll > Math.max(0.42 * drift * (1 - thick), fern, low) || pathAt(x, z) < 1.3 || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 || hallOff(x, z) < 7.4 || placeBy(x, z) < (deep > 0.3 ? -4 : 0.4)) continue;
     const y = groundAt(land, x, z);
     if (y < 2.6 || y > SNOW - 12 || steepAt(land, x, z) > 0.8 || dead.some((by) => by({ x, z }) < 1.1)) continue;
     const turn = hash(i, j, 14) * Math.PI * 2, s = hash(i, j, 15);
@@ -466,6 +501,8 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), r = p.r + 0.35;
     if (d < r && d > 1e-6) { x = p.x + (dx / d) * r; z = p.z + (dz / d) * r; }
   }
+  // What stops one pushes aside, never up: not through the tower's door onto its landing.
+  if (floorAt(land, x, z) - Math.max(b.y, floorAt(land, b.x, b.z)) > 0.7) { x = b.x; z = b.z; }
   const held = Math.min(1, SEA / Math.max(1, Math.hypot(x, z)));
   b.x = x * held; b.z = z * held;
   const floor = floorAt(land, b.x, b.z);

@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, FLOATS, HALL, JETTY, TARN, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACK_FEET, TOR, WRECK,
+  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -75,7 +75,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   for (const s of STACK_FEET) post(s.x, s.z, s.r);
   for (const s of ringStones()) post(s.x, s.z, 0.85 * s.size);
   for (const p of campPlaces()) if (p.r > 0) post(p.x, p.z, p.r);
-  for (const p of hallPosts()) post(p.x, p.z, p.r, p.over);
+  for (const p of [...hallPosts(), ...beaconPosts()]) post(p.x, p.z, p.r, p.over);
   const near: Post[] = [];
   const postsBy = (x: number, z: number): Post[] => {
     near.length = 0;
@@ -184,7 +184,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
   hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F';
   root.classList.add('loading');
-  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); build(); });
+  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r); build(); });
   names4gear();
   resize.observe(root);
 
@@ -402,6 +402,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
   /** What is underfoot at a spot in the open, its ground `y` metres up. */
   const floorOf = (x: number, z: number, y: number): Heard['floor'] => y < 0.05 ? 'water' : y < (Math.hypot(x - TARN.x, z - TARN.z) < TARN.r + 8 ? 0.6 : 2) ? 'sand' : snowyAt(x, z, y) ? 'snow' : old(x, z) > 0.5 ? 'needles' : 'grass';
+  /** On the beacon or its stairs, or on what is left of the ruin's floor. */
+  const stonesAt = (x: number, y: number, z: number) => (beaconAt(x, z) !== null && y > BEACON.ground + 0.2) || Math.hypot(x - RUIN.x, z - RUIN.z) < 5;
   const listen = (dt: number, hour: number, lit: number) => {
     if (performance.now() - looked > 400) {
       looked = performance.now();
@@ -417,7 +419,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // Through the doorway it changes over two steps.
     heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
     const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
-    heard.floor = home || planks ? 'boards' : y > 0.05 && steepAt(land, body.x, body.z) > 0.7 ? 'rock' : floorOf(body.x, body.z, y);
+    heard.floor = home || planks ? 'boards' : stonesAt(body.x, body.y, body.z) ? 'stone' : y > 0.05 && steepAt(land, body.x, body.z) > 0.7 ? 'rock' : floorOf(body.x, body.z, y);
     // The same patches the wood grows in (core `growWood`).
     heard.deep = old(body.x, body.z);
     heard.high = smooth(SNOW - 12, TOR.bowl - 4, y);
@@ -426,6 +428,14 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     heard.shore = shore; heard.fire = far;
     heard.firePan = far < 0.5 ? 0 : (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / far;
     const pan = (x: number, z: number) => { const far2 = Math.hypot(x - body.x, z - body.z); return far2 < 0.5 ? 0 : ((x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw)) / far2; };
+    // The big fire on its tower, how high up one is in the wind there, the ruin, the rocks the sea breaks on.
+    const toBeacon = Math.hypot(BEACON.x - body.x, BEACON.ground + BEACON.high - body.y, BEACON.z - body.z);
+    heard.beacon = smooth(46, 5, toBeacon); heard.beaconPan = pan(BEACON.x, BEACON.z);
+    heard.aloft = beaconAt(body.x, body.z) === null ? 0 : smooth(BEACON.ground + 1.5, BEACON.ground + BEACON.high, body.y);
+    heard.ruin = smooth(26, 6, Math.hypot(RUIN.x - body.x, RUIN.z - body.z));
+    let near = 1e9;
+    for (const s of STACKS) { const d = Math.hypot(s.x - body.x, s.z - body.z) / s.size; if (d < near) { near = d; heard.stacksPan = pan(s.x, s.z); } }
+    heard.stacks = smooth(60, 12, near);
     heard.hart = 200;
     harts.forEach((h, i) => {
       const far2 = Math.hypot(h.x - body.x, h.z - body.z);
@@ -447,7 +457,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (f.key === me) { sound.step(Math.min(1, 0.4 + 0.6 * f.hard)); return; }
     const far = Math.hypot(f.x - body.x, f.z - body.z);
     if (far > 40) return;
-    const floor = housed(f.x, f.y + 1, f.z) || jettyAt(f.x, f.z) !== null ? 'boards' : floorOf(f.x, f.z, groundAt(land, f.x, f.z));
+    const floor = housed(f.x, f.y + 1, f.z) || jettyAt(f.x, f.z) !== null ? 'boards' : stonesAt(f.x, f.y, f.z) ? 'stone' : floorOf(f.x, f.z, groundAt(land, f.x, f.z));
     sound.foot({ floor, hoof: false, metres: far, pan: far < 0.5 ? 0 : ((f.x - body.x) * Math.cos(yaw) - (f.z - body.z) * Math.sin(yaw)) / far, hard: Math.min(1, 0.4 + 0.6 * f.hard) });
   };
 

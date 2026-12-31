@@ -12,14 +12,14 @@ function tread(c: BaseAudioContext, floor: Heard['floor']) {
   const b = c.createBuffer(1, 4800, 24000), data = b.getChannelData(0);
   const [pitch, grain, decay] = ({
     grass: [142, .29, 22], needles: [103, .14, 28], sand: [125, .17, 15], rock: [246, .52, 48],
-    boards: [182, .23, 35], water: [112, .36, 14], snow: [116, .33, 18],
+    boards: [182, .23, 35], water: [112, .36, 14], snow: [116, .33, 18], stone: [381, .69, 57],
   } as const)[floor];
   let low = 0, high = 0;
   for (let i = 0; i < data.length; i++) {
     const t = i / b.sampleRate, sample = between(-1, 1);
     low += .061 * (sample - low);
     high += grain * (sample - high);
-    const knock = Math.sin(2 * Math.PI * pitch * t) * (floor === 'boards' ? .35 : .14);
+    const knock = Math.sin(2 * Math.PI * pitch * t) * (floor === 'boards' ? .35 : floor === 'stone' ? .24 : .14);
     const scuff = (high - low) * (floor === 'water' ? smooth(0, .04, t) : .6);
     const press = floor === 'snow' ? smooth(.021, .084, t) : 0;
     const squeak = press ? press * .082 * Math.sin(2 * Math.PI * t * (636 + 735 * t)) : 0;
@@ -105,7 +105,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   roof.gain.value = 0;
   roof.connect(mix);
   outside.connect(walls).connect(mix);
-  // Two short, dark returns from the timber in place of the long echo outdoors.
+  // Two short returns, darker off the timber than off the stone in the ruin.
   const room = keep(c.createGain()), timber = keep(filter('lowpass', 1180, -3));
   room.gain.value = 0;
   mix.connect(room).connect(timber);
@@ -235,6 +235,12 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
         rush(at, 740 * pitch, .16, .134 * strength, .012, foot);
         ring(at, 295 * pitch, 254 * pitch, .15, .017 * strength, foot, .013);
         rush(toe, 480 * pitch, .19, .069 * strength, .015, foot);
+        break;
+      case 'stone':
+        // A short, hollow knock under the heel. The toe catches on the edge of the next slab.
+        rush(at, 2040 * pitch, .105, .096 * strength, .009, foot);
+        ring(at + .004, 382 * pitch, 345 * pitch, .21, .023 * strength, foot, .009);
+        rush(toe, 1010 * pitch, .112, .067 * strength, .011, foot);
         break;
       case 'boards':
         if (!indoors) {
@@ -429,8 +435,9 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     graze = at + between(3.4, 8.6);
   }
 
-  let gull = c.currentTime + between(3, 12), slap = 0, rope = 0, stroke = 0, hand = .45;
+  let gull = c.currentTime + between(3, 12), breaker = 0, slap = 0, rope = 0, stroke = 0, hand = .45;
   function water(at: number, h: Heard, wave: number, gust: number) {
+    const { stacks = 0, stacksPan = 0 } = h;
     if (h.swims && h.speed > .18 && at >= stroke) {
       const pace = smooth(0, 2.4, h.speed), pull = .8 + .5 * pace;
       hand = -hand;
@@ -438,13 +445,21 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       rush(at + .23, 410, .94, .058 * pull, .19, -hand * .48);
       stroke = at + between(.72, .91) / pull;
     }
-    if (h.shore < 60 && h.high < .8 && at >= gull && h.hour >= .25 && h.hour < 19 / 24 && h.weather.rain < .1) {
-      const pan = between(-.85, .85), hz = between(950, 1510);
-      const gain = .018 * (1 - smooth(5, 60, h.shore)) * (1 - .92 * h.deep) * (1 - smooth(0, .8, h.high));
+    // At a stack the blow comes first, then spray, then the water pouring back down the rock.
+    if (stacks > .06 && at >= breaker) {
+      const force = stacks * between(.63, 1) * (.71 + .58 * gust), pan = stacksPan * .87;
+      rush(at, between(117, 204), 1.13, .22 * force, .076, pan, outside);
+      rush(at + .12, between(1430, 2480), 1.81, .066 * force, .24, pan, outside);
+      rush(at + between(.56, 1.02), between(486, 876), 2.45, .076 * force, .48, .68 * pan, outside);
+      breaker = at + between(1.95, 6.7) / (.86 + .47 * gust);
+    }
+    if ((stacks > .16 || h.shore < 60) && h.high < .8 && at >= gull && h.hour >= .25 && h.hour < 19 / 24 && h.weather.rain < .1) {
+      const pan = stacks > .16 ? .78 * stacksPan + between(-.21, .21) : between(-.85, .85), hz = between(950, 1510);
+      const gain = .018 * Math.max(stacks, 1 - smooth(5, 60, h.shore)) * (1 - .92 * h.deep) * (1 - smooth(0, .8, h.high));
       ring(at, hz * 1.27, hz * .76, .93, gain, pan, .165, outside);
       ring(at, hz * 2.53, hz * 1.52, .75, .32 * gain, pan, .13, outside);
       if (Math.random() < .38) ring(at + between(.86, 1.53), hz, hz * .68, .69, .66 * gain, pan * .74, .11, outside);
-      gull = at + between(14, 41);
+      gull = at + between(14, 41) / (1 + stacks);
     }
     if (h.aboard || h.jetty >= 20) return;
     const pan = h.jettyPan, force = (1 - smooth(1, 20, h.jetty)) * (.5 + .55 * wave + .35 * gust);
@@ -560,6 +575,58 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }
   }
 
+  let iron = 0, flare = 0;
+  function basket(at: number, t: number, hour: number, near: number, gust: number) {
+    // At the foot of the stair only the low flutter carries. The flames lift in the same gusts as the grass.
+    const lit = .49 + .51 * (smooth(.66, .76, hour) + smooth(.32, .22, hour));
+    const lift = (.68 + .56 * noise(t * 3.8, 12)) * (.67 + .59 * gust);
+    const strength = near * lit * lift, close = near * strength;
+    flame(at, 104 + near * (93 + 63 * lift), .05 * strength);
+    if (near < .24) return;
+    if (at >= flare) {
+      rush(at, between(380, 660), .83, .048 * close, .094, 0, fire);
+      rush(at + between(.07, .19), between(1070, 1870), .43, .026 * close, .05, 0, fire);
+      flare = at + between(.49, 1.86) / (.63 + gust);
+    }
+    if (!iron) iron = at + between(3, 8);
+    if (at >= iron) {
+      const hz = between(956, 1110), gain = .018 * near * near;
+      ring(at, hz, hz * .99, .42, gain, 0, .006, fire);
+      ring(at, hz * 2.73, hz * 2.71, .19, gain * .58, 0, .004, fire);
+      iron = at + between(5, 16);
+    }
+  }
+
+  let beyond = false, visit = 0, dripAt = 0, whisper = 0;
+  function ruins(at: number, ruin: number, hour: number) {
+    if (ruin < .2) beyond = true;
+    if (ruin < .64) return;
+    if (beyond && at >= visit) {
+      // Start on the wood's A and leave the last step back to it unplayed.
+      note(at, { at: 0, hz: 110, seconds: 6.7, gain: .31, bow: true });
+      note(at + 1.73, { at: 0, hz: 329.63, seconds: 4.3, gain: .25, bow: false });
+      note(at + 3.6, { at: 0, hz: 246.94, seconds: 4.6, gain: .19, bow: false });
+      if (!notes.length) music = Math.max(music, at + 16);
+      returnAt = Math.max(returnAt, at + 12);
+      visit = at + between(290, 460);
+    }
+    if (beyond || !dripAt) {
+      dripAt = Math.max(dripAt, at + between(3, 9));
+      whisper = Math.max(whisper, at + between(12, 28));
+    }
+    beyond = false;
+    if (at >= dripAt) {
+      const pan = between(-.74, .74), hz = between(580, 930), gain = .011 * ruin;
+      ring(at, hz, hz * 1.54, .118, gain, pan, .007);
+      ring(at + .067, hz, hz * 1.54, .15, gain * .28, -.61 * pan, .012);
+      dripAt = at + between(6, 21);
+    }
+    if (at >= whisper && (hour < .2 || hour > .81) && !notes.length && music - at > 7) {
+      ring(at, 466, 459, 6.8, .0019 * ruin, between(-.36, .36), 2.66);
+      whisper = at + between(63, 139);
+    }
+  }
+
   let below = false, arrival = 0, raven = 0;
   function summit(at: number, high: number) {
     if (high < .65) below = true;
@@ -618,6 +685,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   let soaked = 0, lastRain = c.currentTime;
   function hear(h: Heard) {
     const at = c.currentTime, t = at + phase, { weather, home, aboard, high } = h;
+    const { beacon = 0, beaconPan = 0, aloft = 0, ruin = 0, stacks = 0 } = h;
     const deep = h.deep * (1 - home) * (1 - aboard) * (1 - high), wood = Math.max(h.wood * (1 - high), deep);
     indoors = home > 0;
     const hill = smooth(10, 37, h.y), shore = (1 - smooth(0, 68, h.shore)) * (1 - .89 * deep) * (1 - high);
@@ -629,10 +697,11 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     const breath = .58 + noise(t * 1.18, 5) * .72;
     // At the horn each gust takes several seconds to build. The low moan rises with it.
     const sweep = high ? (.19 + .81 * weather.wind) * (.22 + .96 * noise(t * .105, 10) + .23 * noise(t * .32, 11)) : 0;
-    const breeze = (.047 + gust * .057) * (1 + .12 * hill - .68 * wood) * (1 - .68 * deep);
+    const shelter = 1 - .48 * beacon - .24 * stacks;
+    const breeze = (.047 + gust * .057) * (1 + .12 * hill - .68 * wood) * (1 - .68 * deep) * shelter;
     wind(at, (136 + gust * 136) * (1 - high) + high * (88 + 61 * sweep),
       breeze * (1 - high) + high * (.02 + .064 * sweep), 1.25 + 2.85 * high);
-    const rustle = (.016 + .036 * gust) * (.68 + .62 * noise(t * 2.6, 6)) * (1 - .5 * weather.rain);
+    const rustle = (.016 + .036 * gust) * (.68 + .62 * noise(t * 2.6, 6)) * (1 - .5 * weather.rain) * shelter;
     // At ground level the air is nearly still. The wind moves through the crowns in long swells.
     const crown = deep ? weather.wind * (.21 + .89 * noise(t * .089, 8) + .23 * noise(t * .24, 9)) : 0;
     const treble = (980 + 2310 * wood) * (.84 + gust * .37) * (1 - deep) + deep * (1850 + 1050 * crown);
@@ -642,18 +711,22 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     leaves(at, aboard ? 159 + 51 * gust + 32 * way : treble * (1 - high) + high * (2060 + 1360 * sweep),
       aboard ? draw * (.031 + .018 * gust) : rustling * (1 - high) + high * (.004 + .018 * sweep), 1.12 + .85 * high);
     // The low roll reaches shore first. The water runs back down the sand as it subsides.
-    sea(at, 145 + shore * (136 + wave * 280), (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust) * (1 - .31 * aboard - .68 * deep) * (1 - .78 * high));
-    foam(at, aboard ? 365 + way * 785 + 280 * wash : 910 + 1640 * wash,
-      aboard ? aboard * (.009 + .037 * way) * (.87 + .37 * wash) : shore * (.006 + .021 * wash));
+    // The hiss of the shallows falls away faster than the roll as the stair climbs.
+    const swellGain = (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust) * (1 - .31 * aboard - .68 * deep);
+    sea(at, 145 + shore * (136 + wave * 280) * (1 - .67 * aloft), swellGain * (1 - .78 * high) * (1 - .61 * aloft));
+    const wake = aboard ? aboard * (.009 + .037 * way) * (.87 + .37 * wash) : shore * (.006 + .021 * wash) * (1 - .74 * aloft);
+    foam(at, aboard ? 365 + way * 785 + 280 * wash : (910 + 1640 * wash) * (1 - .6 * aloft), wake * (1 - .45 * stacks));
     rain(at, 4200 - wood * 2700 - 480 * deep, weather.rain * (.025 - .011 * deep));
     thatch(at, 520 + 260 * gust, weather.rain * (.046 + .024 * noise(t * 3, 7)));
-    flame(at, 168 + breath * 96 - 83 * home, heat * breath * (.056 + .009 * home));
-    fire.pan.setTargetAtTime(h.firePan, at, .07);
+    if (beacon > heat) basket(at, t, h.hour, beacon, gust);
+    else flame(at, 168 + breath * 96 - 83 * home, heat * breath * (.056 + .009 * home));
+    fire.pan.setTargetAtTime(beacon > heat ? beaconPan : h.firePan, at, .07);
     const open = c.sampleRate / 2;
     walls.frequency.setTargetAtTime(open * (550 / open) ** home, at, .105);
-    outside.gain.setTargetAtTime(1 - .74 * home, at, .14);
+    outside.gain.setTargetAtTime((1 - .74 * home) * (1 - .47 * ruin), at, .14);
     roof.gain.setTargetAtTime(home, at, .14);
-    room.gain.setTargetAtTime(.17 * home + .12 * deep, at, .16);
+    room.gain.setTargetAtTime(.17 * home + .12 * deep + .074 * ruin, at, .16);
+    timber.frequency.setTargetAtTime(1180 + 1810 * ruin, at, .16);
     wet.gain.setTargetAtTime((.17 + .22 * weather.mist + .17 * hill) * (1 - .62 * wood) * (1 - home), at, .28);
     // Keep footsteps under -12 dB. Give thunder its headroom back without changing the quiet sounds.
     const headroom = calm + (1 - calm) * smooth(.6, 1, weather.rain);
@@ -690,6 +763,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     deer(at, h);
     water(at, h, wave, gust);
     boat(at, h, wave, wash, gust, way);
+    ruins(at, ruin, h.hour);
     pines(at, deep, h.hour, weather.rain);
     summit(at, high);
     shimmer(at, h.lights);

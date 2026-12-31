@@ -2,12 +2,13 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { CAMP, HALL, JETTY, ROOF, STACKS, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
-import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
+import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
+import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { SHORE_SKINS, growShore } from './gloamshore';
@@ -52,7 +53,7 @@ export type Isle = { land: Land; wood: Wood } & Awaited<ReturnType<typeof grow>>
 async function grow(land: Land, wood: Wood) {
   // In slices, so that the page goes on meanwhile.
   const rest = () => new Promise((done) => setTimeout(done));
-  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS, SHORE_SKINS);
+  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS, PLACE_SKINS, SHORE_SKINS);
   await rest();
   const shelter = shelterMap(land, wood);
   await rest();
@@ -68,9 +69,11 @@ async function grow(land: Land, wood: Wood) {
   await rest();
   const hall = growHall();
   await rest();
+  const places = growPlaces();
+  await rest();
   const noise = noiseTexture();
   await rest();
-  return { skins, shelter, models, flora, beasts, harbour, boat, shore, hall, noise, heights: landTexture(land) };
+  return { skins, shelter, models, flora, beasts, harbour, boat, shore, hall, places, noise, heights: landTexture(land) };
 }
 export const growIsle = async (land: Land, wood: Wood): Promise<Isle> => ({ land, wood, ...await grow(land, wood) });
 
@@ -85,7 +88,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   renderer.info.autoReset = false;
   renderer.setClearColor(0, 1);
 
-  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, shore, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
+  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, shore, hall, places } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
   const soft = spend.samples > 0, plain = quality === 'bare';
   const near = shadowMap(spend.near, NEAR_REACH, 1), far = shadowMap(spend.far, FAR_REACH, 2);
   lit.uNear.value = near.target.depthTexture;
@@ -202,7 +205,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   flames.mesh.position.set(CAMP.x, groundAt(land, CAMP.x, CAMP.z) + 0.12, CAMP.z);
   // The hall, a fire of its own in it, whose smoke leaves by the hole in the roof.
   const indoors = flameMesh(lit, 0.12), boards = HALL.ground + HALL.floor;
-  const shell = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 0.55 } });
+  const shell = modelLook(lit, { soft }), glowing = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 0.55 } });
   for (const [model, look] of [[hall.shell, shell], [hall.things, solid], [hall.lamps, shine]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(HALL.x, boards, HALL.z);
@@ -214,6 +217,16 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   indoors.mesh.position.set(HALL.x, boards + 0.2, HALL.z);
   scene.add(flames.mesh, smokeMesh(26, flames.mesh.position, 7, lit), indoors.mesh, smokeMesh(18, new THREE.Vector3(HALL.x, boards + ROOF.at(-1)![1] - 0.3, HALL.z), 6, lit));
 
+  // The beacon, whose fire is seen from the sea and half the island, and the ruin.
+  const beacon = flameMesh(lit), over = new THREE.Vector3(BEACON.x, BEACON.ground + BEACON.high + 0.85, BEACON.z);
+  for (const [model, look, at] of [[places.beacon, shell, BEACON], [places.ruin, solid, RUIN], [places.glows, glowing, RUIN]] as const) {
+    const mesh = new THREE.Mesh(model, look.seen);
+    mesh.position.set(at.x, at.ground, at.z); mesh.rotation.y = at === BEACON ? -BEACON.from : -RUIN.turn;
+    scene.add(mesh);
+    casts(mesh, look, true);
+  }
+  beacon.mesh.position.copy(over); beacon.mesh.scale.setScalar(1.9);
+  scene.add(beacon.mesh, smokeMesh(26, over, 12, lit), haloMesh(lit, over.clone().setY(over.y + 0.9)));
   for (const [model, look] of [[harbour.jetty, shell], [harbour.gear, solid], [harbour.lamps, shine]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     // Modelled with the boat on its other side.
@@ -280,13 +293,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
 
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
-  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42);
+  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42), MOSS = new THREE.Color(0.55, 2.5, 2.0);
   type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
   const fires = (s: Scene): Fire[] => {
     const y = groundAt(land, CAMP.x, CAMP.z), wet = 1 - 0.35 * s.weather.rain;
     const flick = 0.82 + 0.1 * Math.sin(s.time * 11.3) + 0.08 * Math.sin(s.time * 17.9 + 1.3) + 0.07 * Math.sin(s.time * 5.1);
     const at = (x: number, y: number, z: number) => (housed(x, y, z) ? 1 : 0);
     const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.72 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
+    if (Math.hypot(camera.position.x - over.x, camera.position.z - over.z) < 70) all.push({ home: 0, x: over.x, y: over.y + 0.8, z: over.z, reach: 30, colour: FLAME, much: flick * wet });
     for (const w of s.walkers) {
       if (!w.lamp) continue;
       if (!wayfarers.lampOf(w.key, lampAt)) lampAt.set(w.x, w.y + 0.8, w.z);
@@ -294,6 +308,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     }
     if (light.night > 0.02) for (const t of wood.lanterns) if (Math.abs(t.x - camera.position.x) < 40 && Math.abs(t.z - camera.position.z) < 40) all.push({ x: t.x, y: t.y + 3.6 * t.size, z: t.z, reach: 12, colour: POD, much: light.night, home: 0 });
     if (light.night > 0.02) { helmLamp.getWorldPosition(lampAt); all.push({ x: lampAt.x, y: lampAt.y - 0.2, z: lampAt.z, reach: 13, colour: LAMP, much: light.night, home: 0 }); for (const [x, y, z] of HARBOUR_LAMPS) all.push({ x: JETTY.x + x, y: y - 0.3, z: JETTY.z - z, reach: 13, colour: LAMP, much: light.night, home: 0 }); }
+    // What grows in the ruin, at the basin and under the arch, slowly brighter and dimmer.
+    if (light.night > 0.02 && Math.hypot(RUIN.x - camera.position.x, RUIN.z - camera.position.z) < 60) for (const [out, up, reach, n] of [[0, 1.3, 13, 0], [5.6, 1.8, 9, 2.4]] as const) all.push({ x: RUIN.x - Math.sin(RUIN.turn) * -out, y: RUIN.ground + up, z: RUIN.z - Math.cos(RUIN.turn) * out, reach, colour: MOSS, much: light.night * (0.85 + 0.15 * Math.sin(s.time * 0.7 + n)), home: 0 });
     // The pods in a hart's crown.
     if (light.night > 0.02) for (const h of s.harts) if (h.crown && Math.abs(h.x - camera.position.x) < 45 && Math.abs(h.z - camera.position.z) < 45) all.push({ x: h.x - Math.sin(h.yaw) * 1.1 * h.size, y: h.y + (2.6 - 1.4 * h.graze) * h.size, z: h.z - Math.cos(h.yaw) * 1.1 * h.size, reach: 9, colour: POD, much: 0.8 * light.night, home: 0 });
     const off = (f: Fire) => Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach;
@@ -359,7 +375,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
       lit.uHaze.value.set(light.haze, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
-      flames.burn.value = 1 - 0.35 * s.weather.rain;
+      flames.burn.value = beacon.burn.value = 1 - 0.35 * s.weather.rain;
       const burning = fires(s);
       for (let i = 0; i < FIRES; i++) {
         const f = burning[i];
