@@ -2249,9 +2249,10 @@ export function mountHaul(host: HTMLElement, { game, faceOf }: { game: GameHandl
       newsUntil = 0; trophy = null; stroke = '';
       play('cast', 0.98 + Math.random() * 0.04);
     } else {
-      // Judge the marker the player actually saw, unless the page has been asleep.
+      // Judge the marker the player actually saw, on a machine that takes long over a picture too, unless the page has
+      // been asleep.
       const before = line.stars;
-      const hit = now - paintedAt < 100 ? painted : aim(now);
+      const hit = now - paintedAt < 500 ? painted : aim(now);
       const n = line.strike(hit);
       catches.pull();
       // Of the whole fish, how much was in before this pull.
