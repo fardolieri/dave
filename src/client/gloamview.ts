@@ -106,7 +106,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
   for (const s of ground.squares) casts(s, ground, true);
-  const sea = seaMesh(lit), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
+  const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
   scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
@@ -280,10 +280,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     for (const l of p.looks) { l.seen.dispose(); l.cast.dispose(); }
     puppets.delete(key);
   };
+  /** How high the sea carries what swims or drifts in it at a spot. */
+  const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
   const pose = (p: Puppet, w: Walker, time: number) => {
     const go = Math.min(1, w.speed / 3), run = Math.min(1, Math.max(0, (w.speed - 3.6) / 3.4)), step = w.way * (2.5 - 0.75 * run);
     const beat = Math.sin(step), idle = Math.sin(time * 1.6 + w.x);
-    p.root.position.set(w.x, w.y, w.z);
+    p.root.position.set(w.x, w.y + (w.swims ? afloat(w.x, w.z, time) : 0), w.z);
     const stride = go * (0.55 + 0.42 * run);
     p.legs[0].rotation.x = w.air ? 0.5 : beat * stride;
     p.legs[1].rotation.x = w.air ? -0.35 : -beat * stride;
@@ -314,7 +316,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     const steps = Math.floor(step / Math.PI);
     if (steps !== p.steps && go > 0.25 && !w.air && w.seat === undefined && jettyAt(w.x, w.z) === null) {
       const side = steps % 2 ? 0.12 : -0.12, x = w.x + Math.cos(w.yaw) * side, z = w.z - Math.sin(w.yaw) * side, y = groundAt(land, x, z);
-      if (w.swims || y < 0) feet.puff('water', x, Math.max(y, 0) + 0.02, z, 0.3 + 0.7 * run, time);
+      if (w.swims || y < 0) feet.puff('water', x, Math.max(y, afloat(x, z, time)) + 0.02, z, 0.3 + 0.7 * run, time);
       else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (snowyAt(x, z, y)) { feet.puff('snow', x, y, z, 0.3 + 0.7 * run, time); prints.print(x, z, w.yaw, side < 0, true, time); } else if (y < 1.8) { feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); prints.print(x, z, w.yaw, side < 0, false, time); } else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
     }
     p.steps = steps;

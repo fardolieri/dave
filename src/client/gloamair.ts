@@ -74,7 +74,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         // In the hall hangs its fire's smoke, and no sky lights it but what the door lets in.
         float home = housed(p), t = mix(thick(p), 0.03, home), gone = 1.0 - exp(-t * step1);
         // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
-        vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.5, 0.6, 0.9);
+        vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.2, 0.25, 0.38);
         sum += left * gone * light;
         for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;

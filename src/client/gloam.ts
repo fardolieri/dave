@@ -8,7 +8,7 @@ import {
   CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, TOR,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
-import { SEATS, atBerth, fromShip, holds, sail, toShip, windOver, type Ship } from '../core/gloamboat';
+import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
 import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
@@ -325,6 +325,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const sound = createSound();
   let flash = 0, nextFlash = 0, lastStep = 0, lastSent = 0, lastTurn = 0;
   const eyeAt = { x: body.x, y: body.y, z: body.z };
+  /** How high the sea stands at a spot just now, as the view draws it. */
+  const sea = (x: number, z: number) => swellAt(x, z, (performance.now() / 1000) % 3600, weather.wind, groundAt(land, x, z));
   const aim = () => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55;
@@ -340,7 +342,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     backNow = room < backNow ? room : mix(backNow, room, 0.08);
     const c = view!.camera;
     c.position.set(eyeAt.x + cy * beside(backNow) - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * beside(backNow) - fz * backNow);
-    c.position.y = Math.max(c.position.y, 0.45, floorAt(land, c.position.x, c.position.z) + 0.28);
+    c.position.y = Math.max(c.position.y, 0.45 + Math.max(0, sea(c.position.x, c.position.z)), floorAt(land, c.position.x, c.position.z) + 0.28);
     c.rotation.set(pitch, yaw, 0, 'YXZ');
   };
 
@@ -486,7 +488,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (stepped !== lastStep) { if (body.ground && speed > 0.6) sound.step(Math.min(1, 0.35 + speed / 12)); lastStep = stepped; }
     // The eye follows a little behind, more so up and down.
     const f = 1 - Math.exp(-16 * dt), fy = 1 - Math.exp(-9 * dt);
-    eyeAt.x = mix(eyeAt.x, body.x, f); eyeAt.z = mix(eyeAt.z, body.z, f); eyeAt.y = mix(eyeAt.y, body.y, fy);
+    // Afloat, the sea lifts and drops it too.
+    const lifts = seated >= 0 ? sea(ship.x, ship.z) : body.swims ? sea(body.x, body.z) : 0;
+    eyeAt.x = mix(eyeAt.x, body.x, f); eyeAt.z = mix(eyeAt.z, body.z, f); eyeAt.y = mix(eyeAt.y, body.y + lifts, fy);
 
     // A turned sky comes round quickly, but is seen coming.
     // Whole days are skipped unseen and the rest takes its time, so day and night never flicker by.

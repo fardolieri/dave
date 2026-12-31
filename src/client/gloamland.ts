@@ -2,7 +2,8 @@
 // what drifts in the air. Grass, rain and motes are thrown around the eye by the graphics card itself: each has a fixed
 // place in a square that repeats, so nothing is moved from here as one walks.
 import * as THREE from 'three';
-import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
+import { CAMP, LAND, SNOW, TARN, hash, type Land } from '../core/gloam';
+import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
 import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
 
@@ -139,28 +140,37 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
   return { squares, seen, cast };
 }
 
-export function seaMesh(lit: Lit): THREE.Mesh {
-  // Fine where one stands on the shore, wide enough to reach the horizon.
-  const g = new THREE.RingGeometry(0.1, 1900, 72, 40);
-  const p = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y) / 1900, s = r * r; p.setXYZ(i, x * s, 0, -y * s); }
+export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ coarse: boolean): THREE.Mesh {
+  // Rings around the eye, close where one stands on the shore, wide enough to reach the horizon.
+  const grows = coarse ? 0.16 : 0.05, around = coarse ? 40 : 104, rings = [0];
+  while (rings.at(-1)! < 1900) rings.push(rings.at(-1)! + Math.max(coarse ? 2 : 0.8, rings.at(-1)! * grows));
+  const place = new Float32Array(rings.length * (around + 1) * 3), index: number[] = [];
+  rings.forEach((r, j) => { for (let i = 0; i <= around; i++) { const a = (i / around) * Math.PI * 2, k = j * (around + 1) + i; place[k * 3] = Math.cos(a) * r; place[k * 3 + 2] = Math.sin(a) * r; if (j && i) index.push(k, k - 1, k - around - 2, k, k - around - 2, k - around - 1); } });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+  g.setIndex(index);
+  // The same sum as core `swellAt`, spelled out, with its slope and how near a crest it is. A train of waves is only as
+  // long drawn as the rings are close enough for it; how it is lit goes on beyond.
+  const n = (v: number) => v.toFixed(5), swell = (part: (w: typeof WAVES[number]) => string) => WAVES.map((w) => `{ float a = ${n(w.calm)} + ${n(w.storm)} * rough, p = xz.x * ${n(w.x)} + xz.y * ${n(w.z)} - uTime * ${n(w.runs)}, e = exp(sin(p) - 1.0); ${part(w)} }`).join('\n        ');
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: lit, transparent: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
-      varying vec3 vAt;
+      varying vec3 vAt; varying float vOut;
       void main() {
         vec3 p = position + vec3(uEye.x, 0.0, uEye.z);
-        float far = length(position.xz);
-        // A swell that is low by the shore and long and high farther out.
-        float out2 = max(abs(p.x), abs(p.z)) < ${(LAND / 2 - 1).toFixed(1)} ? smoothstep(0.6, 9.0, -landAt(p.xz)) : 1.0;
-        p.y = (sin(p.x * 0.16 + uTime * 0.9) + sin(p.z * 0.21 - uTime * 0.75 + p.x * 0.05) + 1.5 * sin(dot(p.xz, uWind.xy) * 0.085 - uTime * 0.8)) * mix(0.05, 0.17, out2) * (0.6 + 1.2 * uWind.z) * (1.0 - smoothstep(60.0, 380.0, far));
+        vec2 xz = p.xz; float far = length(position.xz), rough = pow(uWind.z, 1.6), y = 0.0;
+        // Low by the shore, long and high farther out.
+        vOut = ${n(SHOAL)} + ${n(1 - SHOAL)} * mix(smoothstep(0.6, 9.0, -landAt(xz)), 1.0, smoothstep(${n(OUT[0])}, ${n(OUT[1])}, max(abs(xz.x), abs(xz.y))));
+        vOut *= mix(${n(POND)}, 1.0, smoothstep(${n(TARN.r + 2)}, ${n(TARN.r + 14)}, distance(xz, vec2(${n(TARN.x)}, ${n(TARN.z)}))));
+        ${swell((w) => `y += a * 1.9 * (e - 0.4658) * (1.0 - smoothstep(${n(w.long * (coarse ? 1.2 : 3))}, ${n(w.long * (coarse ? 2.5 : 7))}, far));`)}
+        p.y = y * vOut;
         vAt = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
       ${COMMON} ${SKY} ${SHADOW}
-      varying vec3 vAt;
+      varying vec3 vAt; varying float vOut;
       uniform vec4 uShip; uniform vec2 uShipGoes;
       void main() {
         // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
@@ -174,7 +184,10 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         vec2 s1 = vec2(texture2D(uNoise, w1 + vec2(e, 0.0)).g - texture2D(uNoise, w1 - vec2(e, 0.0)).g, texture2D(uNoise, w1 + vec2(0.0, e)).g - texture2D(uNoise, w1 - vec2(0.0, e)).g);
         vec2 s2 = vec2(texture2D(uNoise, w2 + vec2(e, 0.0)).b - texture2D(uNoise, w2 - vec2(e, 0.0)).b, texture2D(uNoise, w2 + vec2(0.0, e)).b - texture2D(uNoise, w2 - vec2(0.0, e)).b);
         vec2 s3 = (texture2D(uNoise, w3).ba - 0.5) * 0.1;
-        vec2 slope = (s1 * 2.4 + s2 * 1.1 + s3 * calm) * (0.55 + 0.9 * uWind.z);
+        vec2 slope = (s1 * 2.4 + s2 * 1.1 + s3 * calm) * (0.55 + 0.9 * uWind.z), xz = vAt.xz, rides = vec2(0.0);
+        float rough = pow(uWind.z, 1.6), crest = 0.0, tall = 0.0;
+        ${swell((w) => `rides += vec2(${n(w.x)}, ${n(w.z)}) * a * 1.9 * cos(p) * e * (1.0 - smoothstep(${n(w.long * 12)}, ${n(w.long * 40)}, far)); crest += a * e; tall += a;`)}
+        slope += rides * vOut; crest /= tall;
         // Rings run out from whoever wades or swims, and from every drop of rain.
         float stirred = 0.0;
         for (int i = 0; i < ${FEET}; i++) {
@@ -207,16 +220,18 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
         vec3 r = reflect(d, n); r.y = abs(r.y) + 0.015; r = normalize(r);
         float facing = clamp(dot(-d, n), 0.0, 1.0), mirror = 0.025 + 0.975 * pow(1.0 - facing, 5.0);
-        bool inLand = max(abs(vAt.x), abs(vAt.z)) < ${(LAND / 2 - 1).toFixed(1)};
-        float deep = inLand ? vAt.y - landAt(vAt.xz) : 14.0;
+        // Beyond the land's square there is no ground to see through the water.
+        float deep = mix(vAt.y - landAt(vAt.xz), 14.0, smoothstep(${n(OUT[0])}, ${n(LAND / 2 - 1)}, max(abs(vAt.x), abs(vAt.z))));
         float sun = sunOn(vAt, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), ign(gl_FragCoord.xy)) * cloudShade(vAt);
         vec3 lit = uKey * max(uDir.y, 0.0) * sun * 0.5 + uShade * 0.9 + uUp * 0.3;
         vec3 water = mix(vec3(0.05, 0.2, 0.19), vec3(0.008, 0.05, 0.075), smoothstep(0.5, 9.0, deep)) * lit;
         // Low sun shines through the swell.
         water += vec3(0.02, 0.14, 0.1) * uKey * sun * pow(max(dot(d, uDir), 0.0), 4.0) * 0.12;
+        // A crest is thin: light comes through it, green, from the sky and from the sun behind it.
+        water += vec3(0.05, 0.3, 0.26) * smoothstep(0.5, 0.95, crest) * smoothstep(0.02, 0.5, rough * vOut) * (uShade * 0.8 + uUp * 0.5 + uKey * sun * (0.1 + 0.4 * pow(max(dot(d, uDir), 0.0), 3.0)));
         vec3 c = mix(water, skyIn(r, 0.0), mirror);
         vec3 h = normalize(uDir - d);
-        c += uKey * sun * (pow(max(dot(n, h), 0.0), 420.0) * 16.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.55) * (0.3 + 0.7 * mirror + 0.2);
+        c += uKey * sun * (pow(max(dot(n, h), 0.0), 420.0) * 16.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.55 + pow(max(dot(n, h), 0.0), 18.0) * 0.16 * (1.0 - smoothstep(0.1, 0.6, uSun.y))) * (0.3 + 0.7 * mirror + 0.2);
         // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
         // crests break.
         float lace = texture2D(uNoise, vAt.xz * 0.16 + uTime * 0.012).a * 0.6 + texture2D(uNoise, vAt.xz * 0.05 - uTime * 0.01).b * 0.4;
@@ -227,6 +242,13 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         }
         foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace);
         foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
+        // In a strong wind the crests break, and what they leave is drawn out along it in streaks.
+        float blows = smoothstep(0.4, 0.95, uWind.z) * vOut;
+        if (blows > 0.01) {
+          vec2 along = vec2(dot(xz, uWind.xy), dot(xz, vec2(-uWind.y, uWind.x)));
+          float torn = texture2D(uNoise, along * vec2(0.035, 0.16) - vec2(uTime * 0.05, 0.0)).a, streak = texture2D(uNoise, along * vec2(0.006, 0.07) + slow * 0.2).b;
+          foam += blows * (smoothstep(0.66, 0.92, crest + 0.5 * (torn - 0.5) + 0.35 * (lace - 0.5)) * 1.1 + 0.55 * smoothstep(0.6, 0.78, streak * 0.75 + torn * 0.35) * smoothstep(120.0, 20.0, far));
+        }
         c = mix(c, vec3(0.86, 0.92, 0.92) * (uKey * max(uDir.y, 0.12) * sun * 0.55 + uShade * 1.4), clamp(foam, 0.0, 1.0) * 0.85);
         for (int i = 0; i < ${2}; i++) {
           vec3 q = uFire[i].xyz - vAt; float l = length(q);
@@ -321,10 +343,10 @@ export function rainMesh(count: number, lit: Lit): THREE.Mesh {
         vec3 along = normalize(fall), side = normalize(cross(along, p - uEye));
         float far = length(p - uEye);
         vA = step(seat.w, uRain) * smoothstep(0.6, 2.2, far) * smoothstep(13.0, 7.0, far) * step(landAt(p.xz), p.y) * step(housed(p), 0.5);
-        p += side * position.x * 0.0055 * (0.6 + far * 0.13) - along * position.y * 0.62;
+        p += side * position.x * 0.007 * (0.6 + far * 0.13) - along * position.y * (0.5 + 0.4 * seat.w);
         gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
-    fragmentShader: `${COMMON} varying float vA; void main() { gl_FragColor = vec4(uShade * 1.9 + uRim * 0.55 + uKey * 0.04, 0.34 * vA); }`,
+    fragmentShader: `${COMMON} varying float vA; void main() { gl_FragColor = vec4(uShade * 1.9 + uRim * 0.55 + uKey * 0.04, 0.46 * vA); }`,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;

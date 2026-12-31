@@ -1,6 +1,6 @@
 // The boat of GLOAM: one for everybody. Whoever took its helm last moves it, in their own app, and tells the others where
 // it is with every frame of theirs; the newest helm holds. With nobody left who moves it, the next one keeps it.
-import { JETTY, SEA, groundAt, smooth, type Land } from './gloam';
+import { JETTY, LAND, SEA, TARN, groundAt, mix, smooth, type Land } from './gloam';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Which way the wind blows, always: from the open sea toward the island. */
@@ -70,9 +70,24 @@ export function sail(land: Land, s: Ship, helm: number, wind: number, dt: number
 }
 
 /**
- * How high the sea is at a spot, as it is drawn (client/gloamland.ts, `seaMesh`: the same sum), near the eye. `ground`: how
- * high the ground is there.
+ * The trains of waves that make the sea, longest first: how long each is in metres, how far its way is turned from the
+ * wind's, how high it stands in a calm, and how much higher in a storm. The farther apart its crests the faster it runs,
+ * as in deep water. Each goes round a whole number of times in the hour the view's clock runs before it starts anew.
  */
-export const swellAt = (x: number, z: number, time: number, wind: number, ground: number): number =>
-  (Math.sin(x * 0.16 + time * 0.9) + Math.sin(z * 0.21 - time * 0.75 + x * 0.05) + 1.5 * Math.sin((x * WIND.x + z * WIND.z) * 0.085 - time * 0.8))
-  * (0.05 + 0.12 * smooth(0.6, 9, -ground)) * (0.6 + 1.2 * wind);
+export const WAVES = ([[62, 0, 0.06, 1.7], [34, 0.55, 0.07, 0.75], [19, -0.7, 0.05, 0.25], [41, 2, 0.09, 0.1]] as const).map(([long, turn, calm, storm]) => {
+  const k = (Math.PI * 2) / long, c = Math.cos(turn), s = Math.sin(turn);
+  return { long, x: (WIND.x * c - WIND.z * s) * k, z: (WIND.x * s + WIND.z * c) * k, runs: (Math.round((Math.sqrt(9.81 * k) * 3600) / (Math.PI * 2)) * Math.PI * 2) / 3600, calm, storm };
+});
+/** How much of the waves is left by the shore, and on the tarn; and between how far out from the island's middle, east or north, the sea is deep whatever the ground is, which nobody made beyond its square. */
+export const SHOAL = 0.2, POND = 0.12, OUT = [LAND / 2 - 16, LAND / 2 + 70] as const;
+/**
+ * How high the sea is at a spot, as it is drawn (client/gloamland.ts, `seaMesh`: the same sum), near the eye. `ground`: how
+ * high the ground is there. A wave's crest is narrow and its trough wide.
+ */
+export function swellAt(x: number, z: number, time: number, wind: number, ground: number): number {
+  const rough = wind ** 1.6;
+  let y = 0;
+  for (const w of WAVES) y += (w.calm + w.storm * rough) * 1.9 * (Math.exp(Math.sin(x * w.x + z * w.z - time * w.runs) - 1) - 0.4658);
+  const stands = SHOAL + (1 - SHOAL) * mix(smooth(0.6, 9, -ground), 1, smooth(OUT[0], OUT[1], Math.max(Math.abs(x), Math.abs(z))));
+  return y * stands * mix(POND, 1, smooth(TARN.r + 2, TARN.r + 14, Math.hypot(x - TARN.x, z - TARN.z)));
+}
