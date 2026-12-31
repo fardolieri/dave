@@ -87,6 +87,18 @@ export const CLIMB: readonly (readonly [x: number, z: number, y: number])[] = ((
   }
   return out;
 })();
+/** Rocks the sea left standing before the coast. */
+export const STACKS = [
+  { x: -214, z: 80, size: 1.05, turn: 0.4, kind: 0 }, { x: -223, z: 90, size: 0.65, turn: 2.1, kind: 1 }, { x: -228, z: -14, size: 0.9, turn: 1.2, kind: 2 },
+  { x: -141, z: -156, size: 1, turn: 3, kind: 1 }, { x: 22, z: -181, size: 1.15, turn: 0.9, kind: 0 }, { x: 33, z: -188, size: 0.7, turn: 0.3, kind: 2 },
+  { x: 163, z: 120, size: 1.75, turn: 0.86, kind: 2 }, { x: 12, z: 202, size: 0.85, turn: 2.6, kind: 0 }, { x: 226, z: -66, size: 1.1, turn: 0.2, kind: 1 },
+] as const;
+/** Where each of them stands in the water, and how thick it is there: one is a tower, one a needle, and one a gate, wide enough to sail through. A boat goes round them (core/gloamboat.ts). */
+export const STACK_FEET: readonly { x: number; z: number; r: number }[] = STACKS.flatMap((s) =>
+  ([[[0, 0, 2.5], [2.9, 1.2, 1.7]], [[0, 0, 1.7], [3.5, 0.5, 1.4], [-2.6, 1.9, 1.3]], [[-3.5, 0, 2], [3.9, 0.3, 1.4]]] as const)[s.kind].map(([a, b, r]) =>
+    ({ x: s.x + (Math.cos(s.turn) * a + Math.sin(s.turn) * b) * s.size, z: s.z + (Math.cos(s.turn) * b - Math.sin(s.turn) * a) * s.size, r: r * s.size })));
+/** An old boat, half in the sand. */
+export const WRECK = { x: -199, z: -46, turn: 0.55 } as const;
 /** The tarn in the middle of the wood. */
 export const TARN = { x: 34, z: 62, r: 30 } as const;
 
@@ -136,6 +148,8 @@ function grown(x: number, z: number): number {
     m = mix(high, m, smooth(2.2, 7.5, Math.sqrt(near)));
     h = mix(m, h, smooth(TOR.foot - 22, TOR.foot + 12, tor));
   }
+  // What fell from the rocks before the coast lies around their feet, up to the water: the sea breaks on it.
+  for (const s of STACK_FEET) { const off = d(s); if (off < 2.9 * s.r) h = Math.max(h, mix(0.7, h, smooth(0.5 * s.r, 2.9 * s.r, off))); }
   const tarn = d(TARN);
   h = mix(-3.4 + 5.4 * smooth(6, TARN.r, tarn), h, smooth(TARN.r - 2, TARN.r + 30, tarn));
   return h;
@@ -218,6 +232,8 @@ export type Wood = {
   under: Thing[];
   /** Loose stones, rock that breaks out of a slope (`turn`: its face looks down it), and what fell in the wood. */
   rocks: Thing[]; crags: Thing[]; logs: Thing[];
+  /** What the sea left on the sand, the reeds of the tarn, and the piles of stones by the way up the mountain. */
+  drift: Thing[]; weed: Thing[]; bits: Thing[]; reeds: Thing[]; cairns: Thing[];
 };
 /** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, and down to the tarn. */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
@@ -262,8 +278,39 @@ export const woodAt = (x: number, z: number): number => smooth(0.42, 0.62, noise
 /** How deep in it one is: 0 at its edge to 1 where it is old, the trees tall and far apart. */
 export const deepAt = (x: number, z: number): number => smooth(0.54, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
 
+/** The shore: driftwood and weed lie along the water's edge as it left them, and reeds stand in the tarn. */
+function strew(land: Land, wood: Wood): void {
+  /** Which way a thing that is long in x lies along the shore. */
+  const along = (x: number, z: number) => Math.atan2(groundAt(land, x - 3, z) - groundAt(land, x + 3, z), groundAt(land, x, z - 3) - groundAt(land, x, z + 3));
+  const free = (x: number, z: number) => Math.hypot(x - WRECK.x, z - WRECK.z) > 7 && !(Math.abs(z - JETTY.z) < 9 && x < JETTY.x + 14) && STACK_FEET.every((s) => Math.hypot(x - s.x, z - s.z) > 2 * s.r + 1.2);
+  const step = 2.4;
+  for (let gx = -LAND / 2 + 8; gx < LAND / 2 - 8; gx += step) for (let gz = -LAND / 2 + 8; gz < LAND / 2 - 8; gz += step) {
+    const i = Math.round(gx / step), j = Math.round(gz / step), x = gx + hash(i, j, 31) * step, z = gz + hash(i, j, 32) * step, y = groundAt(land, x, z);
+    if (y < -0.6 || y > 2.5) continue;
+    const roll = hash(i, j, 33), turn = hash(i, j, 34) * Math.PI * 2, s = hash(i, j, 35), pick = hash(i, j, 36), tarn = Math.hypot(x - TARN.x, z - TARN.z);
+    if (tarn < TARN.r + 8) {
+      if (y < 0.1 && noise(x / 9, z / 9 + 60, SEED + 50) > 0.4) for (let k = 0; k < 5; k++) {
+        const a = x + (hash(i, j, 137 + k) - 0.5) * step, b = z + (hash(i, j, 147 + k) - 0.5) * step, deep = groundAt(land, a, b);
+        if (deep < 0.12 && deep > -0.6) wood.reeds.push({ x: a, y: 0, z: b, turn: hash(i, j, 157 + k) * Math.PI * 2, kind: Math.floor(hash(i, j, 167 + k) * 3), size: 0.75 + 0.45 * hash(i, j, 177 + k) });
+      }
+      continue;
+    }
+    if (steepAt(land, x, z) > 0.4 || y < 0.25 || !free(x, z)) continue;
+    // In the lee of a bay more of it is left.
+    const left = smooth(0.35, 0.7, noise(x / 38, z / 38, SEED + 51));
+    if (y < 0.75 && roll < 0.2 + 0.6 * left) wood.weed.push({ x, y, z, turn: along(x, z) + (s - 0.5) * 0.7, kind: pick < 0.8 ? 0 : 1, size: 0.7 + s * 0.6 });
+    else if (y > 0.5 && y < 2.2 && roll > 0.975 - 0.02 * left) wood.drift.push({ x, y, z, turn: along(x, z) + (s - 0.5) * 1.2, kind: pick < 0.22 ? 0 : pick < 0.6 ? 1 : 2, size: 0.8 + s * 0.45 });
+    else if (y < 1.8 && roll > 0.8 && roll < 0.86) wood.bits.push({ x, y, z, turn, kind: Math.floor(pick * 3), size: 0.8 + s * 0.5 });
+  }
+  // On the path's outer side, where one sees the next from each.
+  for (let k = CLIMB.length - 3, n = 0; k > 8; k -= 7, n++) {
+    const [px, pz] = CLIMB[k]!, out = Math.hypot(px - TOR.x, pz - TOR.z), x = px + ((px - TOR.x) / out) * 2.5, z = pz + ((pz - TOR.z) / out) * 2.5;
+    wood.cairns.push({ x, y: groundAt(land, x, z), z, turn: hash(k, 1, 56) * Math.PI * 2, kind: n % 3, size: 0.9 + 0.25 * hash(k, 2, 56) });
+  }
+}
+
 export function growWood(land: Land): Wood {
-  const wood: Wood = { spires: [], broads: [], lanterns: [], pines: [], giants: [], shrubs: [], ferns: [], blooms: [], under: [], rocks: [], crags: [], logs: [] };
+  const wood: Wood = { spires: [], broads: [], lanterns: [], pines: [], giants: [], shrubs: [], ferns: [], blooms: [], under: [], rocks: [], crags: [], logs: [], drift: [], weed: [], bits: [], reeds: [], cairns: [] };
   const step = 5;
   for (let gx = -LAND / 2; gx < LAND / 2; gx += step) for (let gz = -LAND / 2; gz < LAND / 2; gz += step) {
     const i = gx / step, j = gz / step;
@@ -325,6 +372,7 @@ export function growWood(land: Land): Wood {
     // One drift is of one kind.
     else wood.blooms.push({ x, y, z, turn, kind: Math.floor(noise(x / 60, z / 60 + 7, SEED + 42) * 5.999) % 3, size: 0.75 + s * 0.5 });
   }
+  strew(land, wood);
   return wood;
 }
 

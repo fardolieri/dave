@@ -1,6 +1,6 @@
 // The boat of GLOAM: one for everybody. Whoever took its helm last moves it, in their own app, and tells the others where
 // it is with every frame of theirs; the newest helm holds. With nobody left who moves it, the next one keeps it.
-import { JETTY, LAND, SEA, TARN, groundAt, mix, smooth, type Land } from './gloam';
+import { JETTY, LAND, SEA, STACK_FEET, TARN, groundAt, mix, smooth, type Land } from './gloam';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Which way the wind blows, always: from the open sea toward the island. */
@@ -29,6 +29,13 @@ export const toShip = (s: { x: number; z: number; yaw: number }, x: number, z: n
 };
 
 const HULL: readonly (readonly [number, number])[] = [[0, -3.6], [0.85, -2], [-0.85, -2], [1.25, 0], [-1.25, 0], [0.95, 2], [-0.95, 2], [0, 3.5]];
+/** How far one of the rocks before the coast stands in it, which are thinner than it is long; bow and stern are rounded. */
+function rockIn(s: { x: number; z: number; r: number }, x: number, z: number, yaw: number): number {
+  if (Math.abs(s.x - x) > 8 + s.r || Math.abs(s.z - z) > 8 + s.r) return 0;
+  const [side, along] = toShip({ x, z, yaw }, s.x, s.z);
+  return Math.max(0, s.r + 1.25 - Math.hypot(side, Math.max(0, Math.abs(along) - 2.4)));
+}
+
 /** How badly it lies there: 0 with water under all of it, more the more it is on the sand, in the jetty or too far out. */
 function stuck(land: Land, x: number, z: number, yaw: number): number {
   let sum = Math.max(0, Math.hypot(x, z) - SEA + 8);
@@ -38,6 +45,7 @@ function stuck(land: Land, x: number, z: number, yaw: number): number {
     const into = Math.max(Math.min(JETTY.half - side, out, JETTY.long - out), Math.min(JETTY.broad - side, out - JETTY.long + JETTY.head, JETTY.long - out)) + 0.12;
     if (into > 0) sum += into;
   }
+  for (const s of STACK_FEET) sum += rockIn(s, x, z, yaw);
   return sum;
 }
 
@@ -57,6 +65,14 @@ export function sail(land: Land, s: Ship, helm: number, wind: number, dt: number
   s.v += (goal - s.v) * ease(goal > s.v ? 0.32 : 0.45);
   s.rudder += (clamp(helm, -1, 1) - s.rudder) * ease(4);
   s.turn += (-s.rudder * (s.v < -0.05 ? -1 : 1) * (0.1 + 0.085 * Math.min(4.5, Math.abs(s.v))) - s.turn) * ease(1.7);
+  // A boat that comes to be in the midst of the rocks (it cannot sail there) goes out of them, straight away from their middle.
+  if (STACK_FEET.some((r) => rockIn(r, s.x, s.z, s.yaw) > 0.1)) {
+    let mx = 0, mz = 0, n = 0;
+    for (const r of STACK_FEET) if (Math.hypot(r.x - s.x, r.z - s.z) < 14) { mx += r.x; mz += r.z; n++; }
+    const dx = s.x - mx / n, dz = s.z - mz / n + 1e-4, by = (2 * dt) / Math.hypot(dx, dz);
+    s.x += dx * by; s.z += dz * by; s.v = 0;
+    return;
+  }
   const yaw = s.yaw + s.turn * dt, x = s.x - Math.sin(yaw) * s.v * dt, z = s.z - Math.cos(yaw) * s.v * dt, was = stuck(land, s.x, s.z, s.yaw) + 1e-5;
   const to = (nx: number, nz: number, ny: number) => { if (stuck(land, nx, nz, ny) > was) return false; s.x = nx; s.z = nz; s.yaw = ny; return true; };
   if (to(x, z, yaw)) return;

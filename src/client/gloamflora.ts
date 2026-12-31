@@ -12,8 +12,8 @@ const { cos, sin, PI, min, max, sqrt, round, floor, ceil, abs, hypot } = Math;
 const N = SKIN;
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 // The same numbers every time: the `n`th of a row.
-const dice = (row: number) => { let n = 0; return () => hash(n++, row, 7411); };
-type Roll = () => number;
+export const dice = (row: number) => { let n = 0; return () => hash(n++, row, 7411); };
+export type Roll = () => number;
 const pick = <T>(roll: Roll, from: readonly T[]): T => from[min(from.length - 1, floor(roll() * from.length))]!;
 
 // ---- The skins.
@@ -27,7 +27,7 @@ const mark = (px: Float32Array, x: number, y: number, c: Ink, light = 1): void =
   dot(px, x, y, c, light);
 };
 /** A stroke from one spot to another, `w0` texels wide where it starts and `w1` where it ends; `c` by how far along it is and how far off its middle. */
-function stroke(px: Float32Array, x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, c: Ink | ((q: number, off: number) => Ink), light = 1): void {
+export function stroke(px: Float32Array, x0: number, y0: number, x1: number, y1: number, w0: number, w1: number, c: Ink | ((q: number, off: number) => Ink), light = 1): void {
   const far = hypot(x1 - x0, y1 - y0) || 1, n = ceil(far * 1.5), nx = -(y1 - y0) / far, ny = (x1 - x0) / far;
   for (let i = 0; i <= n; i++) {
     const q = i / n, w = mix(w0, w1, q), x = mix(x0, x1, q), y = mix(y0, y1, q);
@@ -65,7 +65,7 @@ function bleed(px: Float32Array): void {
   }
 }
 /** A cut-out: painted on nothing, with row `row` of the dice. `repeats`: to the sides, so its strokes run over the edges. */
-const cut = (row: number, paint: (px: Float32Array, roll: Roll) => void, repeats = false): Painter => (px) => { px.fill(0); pen = repeats ? null : [0, 0, N, N, 4]; paint(px, dice(row)); pen = null; bleed(px); };
+export const cut = (row: number, paint: (px: Float32Array, roll: Roll) => void, repeats = false): Painter => (px) => { px.fill(0); pen = repeats ? null : [0, 0, N, N, 4]; paint(px, dice(row)); pen = null; bleed(px); };
 
 /** A painter's pots for leaves: what lies deep, what is between, and what the light finds. */
 type Pots = { deep: readonly Ink[]; mid: readonly Ink[]; light: readonly Ink[] };
@@ -537,25 +537,25 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
 
 // ---- The shapes.
 
-type V3 = readonly [x: number, y: number, z: number];
+export type V3 = readonly [x: number, y: number, z: number];
 /** How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. */
-type Trait = readonly [sway: number, through: number, glow: number, shine: number];
-const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const times = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const inner = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export type Trait = readonly [sway: number, through: number, glow: number, shine: number];
+export const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const times = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+export const inner = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const long = (a: V3) => sqrt(inner(a, a));
-const unit = (a: V3): V3 => { const l = long(a); return l > 1e-9 ? times(a, 1 / l) : [0, 1, 0]; };
-const between = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
-const UP: V3 = [0, 1, 0];
+export const unit = (a: V3): V3 => { const l = long(a); return l > 1e-9 ? times(a, 1 / l) : [0, 1, 0]; };
+export const between = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+export const UP: V3 = [0, 1, 0];
 const AT = Object.fromEntries(SKINS.map((s, i) => [s, i])) as Record<Skin, number>;
 // What is laid over a skin's paint (`color`): 1 leaves it as painted. Deep in a crown it is dark and cool, outside warm.
 const DEEP: V3 = [0.3, 0.4, 0.52], OUT: V3 = [1.16, 1.1, 0.86], NEEDLE: V3 = [1, 1.04, 0.94];
 // How much rain makes a leaf shine.
 const LEAF = 0.45;
 
-function maker() {
+export function maker() {
   const pos: number[] = [], nor: number[] = [], rgb: number[] = [], tile: number[] = [], trait: number[] = [], index: number[] = [];
   return {
     corner(p: V3, n: V3, c: V3, u: number, v: number, skin: Skin, t: Trait): number {
@@ -577,7 +577,7 @@ function maker() {
     },
   };
 }
-type Maker = ReturnType<typeof maker>;
+export type Maker = ReturnType<typeof maker>;
 
 /**
  * A trunk or a branch along `path`, `wide[i]` thick at each of its points, its skin `around` times around and once every
@@ -585,7 +585,7 @@ type Maker = ReturnType<typeof maker>;
  * a fork's knuckle is; none where it is `open`, hollow or broken. Its foot stays open, in the ground or inside what it grows out of. `tint`, `sway` and `glow` by
  * how far along it is; what glows is no wood, and lets light through.
  */
-function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: number, skin: Skin, tint: (u: number) => V3, sway: (u: number) => number, around = 1, per = 1.6, glow?: (u: number) => number, open = false): void {
+export function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: number, skin: Skin, tint: (u: number) => V3, sway: (u: number) => number, around = 1, per = 1.6, glow?: (u: number) => number, open = false): void {
   const last = path.length - 1, rings: number[][] = [], feel = (u: number): Trait => glow ? [sway(u), 0.5, glow(u), 0.3] : [sway(u), 0, 0, 0.4];
   let side: V3 = [1, 0, 0], far = 0, along: V3 = UP;
   for (let i = 0; i <= last; i++) {
@@ -610,9 +610,9 @@ function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: num
 }
 
 /** How a card's corner is lit and tinted: by where it is, and where on the card, `u` across and `v` along. */
-type Shade = (p: V3, u: number, v: number) => { n: V3; c: V3; t: Trait };
+export type Shade = (p: V3, u: number, v: number) => { n: V3; c: V3; t: Trait };
 /** A card wearing `part` of a skin (u0, v0, u1, v1): rows of points from its v0 edge to its v1 edge, each from u0 to u1. */
-function sheet(m: Maker, rows: readonly (readonly V3[])[], skin: Skin, part: readonly [number, number, number, number], shade: Shade): void {
+export function sheet(m: Maker, rows: readonly (readonly V3[])[], skin: Skin, part: readonly [number, number, number, number], shade: Shade): void {
   const ids = rows.map((row, j) => row.map((p, i) => {
     const u = i / (row.length - 1), v = j / (rows.length - 1), s = shade(p, u, v);
     return m.corner(p, s.n, s.c, mix(part[0], part[2], u), mix(part[1], part[3], v), skin, s.t);
@@ -623,9 +623,10 @@ function sheet(m: Maker, rows: readonly (readonly V3[])[], skin: Skin, part: rea
   }
 }
 // A whole skin, but for half a texel at its edges, where the other edge would show.
-const EDGE = 0.5 / N, WHOLE = [EDGE, EDGE, 1 - EDGE, 1 - EDGE] as const, TURNED = [1 - EDGE, EDGE, EDGE, 1 - EDGE] as const;
+export const EDGE = 0.5 / N;
+const WHOLE = [EDGE, EDGE, 1 - EDGE, 1 - EDGE] as const, TURNED = [1 - EDGE, EDGE, EDGE, 1 - EDGE] as const;
 /** A flat card: `foot` the middle of its v0 edge, `up` from there to the middle of its v1 edge, `side` half its width. */
-const flat = (foot: V3, up: V3, side: V3): V3[][] => [[less(foot, side), plus(foot, side)], [less(plus(foot, up), side), plus(plus(foot, up), side)]];
+export const flat = (foot: V3, up: V3, side: V3): V3[][] => [[less(foot, side), plus(foot, side)], [less(plus(foot, up), side), plus(plus(foot, up), side)]];
 
 type Bough = { rise: number; droop: number; lift: number; fold: number; wide: number; rows: number; lit: number; sway: number; keel: number };
 /**
@@ -980,7 +981,7 @@ function tuft(kind: number): Model {
 
 // ---- The deep wood.
 
-type Part = readonly [number, number, number, number];
+export type Part = readonly [number, number, number, number];
 // The needle skin's squares (`pineNeedles`): a pad from above, a pad from the side, an upright spray.
 const PLATE = (n: number): Part => [(n * 64 + 1) / N, 1 / N, (n * 64 + 63) / N, 63 / N];
 const FLANK = (n: number): Part => [(n * 64 + 1) / N, 65 / N, (n * 64 + 63) / N, 95 / N];
@@ -993,16 +994,16 @@ const SHELF: Part = [64.5 / N, 96.5 / N, 95.5 / N, 127.5 / N], SCALES: Part = [9
 // and over a pad's underside.
 const BARK_LOW: V3 = [0.8, 0.78, 0.82], BARK_HIGH: V3 = [1.62, 1.1, 0.7], SILVER: V3 = [0.84, 0.82, 0.8], BELLY: V3 = [0.6, 0.74, 0.74];
 // A skin's texels are 2 cm on a trunk: once around takes a trunk 0.4 m thick, a limb is a part of it.
-const GIRTH = 2.56;
+export const GIRTH = 2.56;
 
 /** A fan from `tip` to a row of points around it, wearing `part` from its v0 edge at the tip to its v1 edge at the row. */
-function fan(m: Maker, tip: V3, row: readonly V3[], skin: Skin, part: Part, shade: Shade): void {
+export function fan(m: Maker, tip: V3, row: readonly V3[], skin: Skin, part: Part, shade: Shade): void {
   const s = shade(tip, 0.5, 0), a = m.corner(tip, s.n, s.c, (part[0] + part[2]) / 2, part[1], skin, s.t);
   const ids = row.map((p, i) => { const u = i / (row.length - 1), q = shade(p, u, 1); return m.corner(p, q.n, q.c, mix(part[0], part[2], u), part[3], skin, q.t); });
   for (let i = 0; i < row.length - 1; i++) m.face(a, ids[i]!, ids[i + 1]!);
 }
 /** A ring of `sides` points around `mid`, lying flat, its first given again at the end. */
-const hoop = (mid: V3, r: number, sides: number, turn = 0): V3[] => Array.from({ length: sides + 1 }, (_, j): V3 => [mid[0] + cos(turn + 2 * PI * j / sides) * r, mid[1], mid[2] + sin(turn + 2 * PI * j / sides) * r]);
+export const hoop = (mid: V3, r: number, sides: number, turn = 0): V3[] => Array.from({ length: sides + 1 }, (_, j): V3 => [mid[0] + cos(turn + 2 * PI * j / sides) * r, mid[1], mid[2] + sin(turn + 2 * PI * j / sides) * r]);
 
 /**
  * A pad of needles at a limb's end: where its middle is and how far it reaches, which way is out of the crown, how

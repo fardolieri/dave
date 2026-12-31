@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, FLOATS, HALL, JETTY, TARN, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, TOR,
+  CAMP, FLOATS, HALL, JETTY, TARN, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACK_FEET, TOR, WRECK,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -66,6 +66,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   for (const t of wood.rocks) if (t.size > 0.45) post(t.x, t.z, 1.2 * t.size);
   // A fallen trunk is stopped at along its length, a stump all around.
   for (const t of wood.logs) if (t.kind === 0) for (const by of [-1.5, 0, 1.5]) post(t.x + Math.cos(t.turn) * by * t.size, t.z - Math.sin(t.turn) * by * t.size, 0.4 * t.size, true); else post(t.x, t.z, (t.kind === 1 ? 0.55 : 0.4) * t.size, true);
+  // What lies on the shore: a trunk along its length, the ribs of the wreck, the rocks before the coast.
+  const line = (t: { x: number; z: number; turn: number; size?: number }, half: number, r: number) => { for (let k = -half; k <= half; k += 0.9) post(t.x + Math.cos(t.turn) * k * (t.size ?? 1), t.z - Math.sin(t.turn) * k * (t.size ?? 1), r * (t.size ?? 1), true); };
+  for (const t of wood.drift) if (t.kind === 0) line(t, 2.7, 0.35);
+  line(WRECK, 4, 1.1);
+  for (const t of wood.cairns) post(t.x, t.z, 0.55 * t.size, true);
+  for (const s of STACK_FEET) post(s.x, s.z, s.r);
   for (const s of ringStones()) post(s.x, s.z, 0.85 * s.size);
   for (const p of campPlaces()) if (p.r > 0) post(p.x, p.z, p.r);
   for (const p of hallPosts()) post(p.x, p.z, p.r, p.over);

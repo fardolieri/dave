@@ -79,6 +79,11 @@ export function shelterMap(land: Land, wood: Wood) {
     // Around the hall nothing grows close to the walls either.
     data[o + 3] = y < -1 ? 0 : Math.round(Math.max(0, near[(j >> 4) * 32 + (i >> 4)] ? 1 - pathAt(x, z) / TROD : 0, smooth(7.9, 6.7, hallOff(x, z))) * 255);
   }
+  // Nor does it hide the piles of stones that mark the way.
+  for (const t of wood.cairns) {
+    const u = (t.x + LAND / 2) / cell - 0.5, v = (t.z + LAND / 2) / cell - 0.5;
+    for (let j = Math.floor(v) - 1; j <= Math.floor(v) + 2; j++) for (let i = Math.floor(u) - 1; i <= Math.floor(u) + 2; i++) { const o = (j * n + i) * 4 + 3; data[o] = Math.max(data[o]!, Math.round(255 * smooth(2.1, 0.7, Math.hypot(i - u, j - v) * cell))); }
+  }
   const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;

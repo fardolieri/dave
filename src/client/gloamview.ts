@@ -2,7 +2,7 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { CAMP, HALL, JETTY, ROOF, TOR, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { CAMP, HALL, JETTY, ROOF, STACKS, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
@@ -10,6 +10,7 @@ import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseT
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
+import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
 import { HAND, THING_SKINS, growModels } from './gloammodels';
@@ -52,7 +53,7 @@ export type Isle = { land: Land; wood: Wood } & Awaited<ReturnType<typeof grow>>
 async function grow(land: Land, wood: Wood) {
   // In slices, so that the page goes on meanwhile.
   const rest = () => new Promise((done) => setTimeout(done));
-  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS);
+  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS, SHORE_SKINS);
   await rest();
   const shelter = shelterMap(land, wood);
   await rest();
@@ -64,11 +65,13 @@ async function grow(land: Land, wood: Wood) {
   await rest();
   const harbour = growHarbour(), boat = growBoat();
   await rest();
+  const shore = growShore();
+  await rest();
   const hall = growHall();
   await rest();
   const noise = noiseTexture();
   await rest();
-  return { skins, shelter, models, flora, beasts, harbour, boat, hall, noise, heights: landTexture(land) };
+  return { skins, shelter, models, flora, beasts, harbour, boat, shore, hall, noise, heights: landTexture(land) };
 }
 export const growIsle = async (land: Land, wood: Wood): Promise<Isle> => ({ land, wood, ...await grow(land, wood) });
 
@@ -83,7 +86,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   renderer.info.autoReset = false;
   renderer.setClearColor(0, 1);
 
-  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
+  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, shore, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
   const soft = spend.samples > 0, plain = quality === 'bare';
   const near = shadowMap(spend.near, NEAR_REACH, 1), far = shadowMap(spend.far, FAR_REACH, 2);
   lit.uNear.value = near.target.depthTexture;
@@ -113,6 +116,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   const solid = modelLook(lit, { way: 0.9, soft }), leaf = { sways: true, soft } as const;
   const crown = modelLook(lit, { ...leaf, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
+  // What marks a way is seen from afar.
+  const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
   type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4 }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; to: number; throws: number };
@@ -148,6 +153,13 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
   scatter(wood.ferns, flora.ferns, { near: low }, { sink: 0.03, to: spend.low });
   scatter(wood.blooms, flora.blooms, { near: low }, { sink: 0.03, to: spend.low });
+  scatter(wood.drift, shore.drift, { near: solid }, { sink: 0.1, throws: 6 });
+  scatter(wood.weed, shore.weed, { near: low }, { sink: 0.02, to: spend.low });
+  scatter(wood.bits, shore.bits, { near: low }, { sink: 0.01, to: spend.low * 0.6 });
+  scatter(wood.reeds, shore.reeds, { near: low }, { sink: 0, to: spend.low * 1.6, throws: 3 });
+  scatter(wood.cairns, shore.cairns, { near: marks }, { sink: 0.14, throws: 6 });
+  scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: solid }, { sink: 0, throws: 30 });
+  scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });
   scatter(wood.rocks, models.rocks, { near: solid }, { sink: 0.06, throws: 6 });
   scatter(wood.crags, models.crags, { near: solid }, { sink: 0.35, throws: 16 });
   scatter(wood.logs, models.logs, { near: solid }, { sink: 0.05, throws: 6 });
@@ -477,7 +489,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       for (const [key, p] of [...puppets]) drop(key, p);
-      for (const l of [crown, crownFar, low, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [crown, crownFar, low, marks, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();

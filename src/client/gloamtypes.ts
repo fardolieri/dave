@@ -19,6 +19,8 @@ export const SKINS = [
   'coat', 'shag', 'hartFace', 'hare', 'gull',
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
+  // The shore (client/gloamshore.ts).
+  'weed', 'barnacle', 'reeds',
 ] as const;
 export type Skin = (typeof SKINS)[number];
 /** Texels along a skin's side. */
@@ -139,6 +141,23 @@ export type Harbour = {
   lamps: Model;
   /** What stops one there: [x, z, r] from the origin. */
   stands: readonly (readonly [number, number, number])[];
+};
+/** What the sea left on the shore, what grows and stands in it, and what marks the way up the mountain. At `size` 1. */
+export type Shore = {
+  /** Driftwood, bleached: a whole trunk with its roots lying along x, some 6 m; a forked limb, 2.5 m; a heap of sticks. */
+  drift: Model[];
+  /** Weed: flat heaps in a line along x as the tide leaves them, 2 m long; a bunch with stalks and bladders. */
+  weed: Model[];
+  /** Small things in the sand, a handful to a patch 1 m wide: shells, pebbles and a starfish, a crab's empty shell with claws. */
+  bits: Model[];
+  /** Reeds that stand in shallow water, 1.6 to 2.4 m over y = 0 and 0.6 m under it, some with brown heads; they sway. */
+  reeds: Model[];
+  /** Rock that the sea left standing, 7 to 14 m over y = 0 and 5 m under it, some 4 to 6 m wide: worn thin over the water, weed and barnacles up to 1 m, grass on top. */
+  stacks: Model[];
+  /** The ribs of a boat of the same kind as ours (client/gloamharbour.ts), lying along x, half in the sand, 9 m. */
+  wreck: Model;
+  /** Stones piled by hand by the way up the mountain, 1.3 m; one with a pole and strips of cloth that sway. */
+  cairns: Model[];
 };
 /** The boat, big enough for four: the origin in its middle, on the water's level, its bow toward -z. Each part in metres from its own joint. */
 export type Boat = {
