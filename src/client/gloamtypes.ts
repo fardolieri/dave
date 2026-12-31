@@ -10,11 +10,11 @@ import type { Weather } from '../core/gloam';
 export const SKINS = [
   'plain',
   // What grows (client/gloamflora.ts).
-  'needles', 'spireBark', 'leaves', 'leavesLight', 'broadBark', 'copper', 'paleBark', 'twigs', 'fern', 'shrub', 'reed', 'blade', 'bladeDry', 'bloomBell', 'bloomPale', 'bloomWine', 'pod',
+  'needles', 'spireBark', 'leaves', 'leavesLight', 'broadBark', 'copper', 'paleBark', 'twigs', 'fern', 'shrub', 'reed', 'blade', 'bladeDry', 'bloomBell', 'bloomPale', 'bloomWine', 'pod', 'pineBark', 'pineNeedles', 'deadwood', 'underwood',
   // What lies and stands (client/gloammodels.ts).
   'rock', 'moss', 'stone', 'log', 'logEnd', 'plank', 'beam', 'thatch', 'hide', 'fur', 'felt', 'cloth', 'leather', 'straw', 'metal', 'face', 'rope', 'ash', 'floor', 'footing', 'carving', 'weave', 'clay', 'herbs', 'wicker', 'net',
   // The ground (client/gloamskins.ts).
-  'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter',
+  'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving',
   // The animals (client/gloambeasts.ts).
   'coat', 'shag', 'hartFace', 'hare', 'gull',
   // The harbour (client/gloamharbour.ts).
@@ -58,6 +58,12 @@ export type Folk = {
 export type Flora = {
   /** Tall narrow needle trees, 9 to 14 m. */
   spires: Tree[];
+  /** The deep wood's: 15 to 21 m, bare up to 6 to 9 m, a broken roof of needles on top. */
+  pines: Tree[];
+  /** Two of them that died: one lying along x, its foot and torn roots at -x, and one still standing, hollow. */
+  giants: Model[];
+  /** What covers the ground under them: berry bushes, toadstools that glow a little at night, dead sticks. */
+  under: Model[];
   /** Broad leafy trees of the meadows and the wood's edge, 7 to 12 m. */
   broads: Tree[];
   /** Pale and gnarled, copper leaves, with pods that glow at night. */
@@ -164,10 +170,12 @@ export type Heard = {
   speed: number;
   ground: boolean;
   swims: boolean;
-  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards';
+  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards' | 'needles';
   /** 0 outside, 1 in the hall: wood all around, the weather shut out but for the door and the roof it drums on. */
   home: number;
   wood: number;
+  /** The same for the old wood in the midst of it, high and dim. */
+  deep: number;
   shore: number;
   fire: number;
   /** Which way the fire is from where I look: -1 left, 1 right. */

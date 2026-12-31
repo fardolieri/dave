@@ -10,7 +10,8 @@ it('GLOAM: from the fire the land falls to the sea in the west, where the sun se
   for (let x = CAMP.x - 20; x > CAMP.x - 90; x -= 10) { const y = groundAt(land, x, CAMP.z); expect(y).toBeLessThanOrEqual(before + 0.05); before = y; }
   expect(groundAt(land, CAMP.x - 110, CAMP.z)).toBeLessThan(0);
   const wood = growWood(land);
-  expect(wood.spires.length).toBeGreaterThan(400);
+  expect(wood.spires.length + wood.pines.length).toBeGreaterThan(300);
+  expect(wood.giants.length).toBeGreaterThan(5);
   expect(growWood(land)).toEqual(wood);
 });
 

@@ -83,6 +83,24 @@ const GROUND_SKINS: Partial<Record<Skin, Painter>> = {
     });
     for (let n = 0; n < 9; n++) { let x = at(n, 0, 55) * N, y = at(n, 1, 55) * N; for (let i = 0; i < 26; i++) { dot(px, x, y, pots[0]!, 0.72); dot(px, x + 1, y, pots[3]!); x += (at(n, i + 2, 56) - 0.5) * 2.2; y -= 1; } }
   },
+  paving(px) {
+    // Flat stones laid by hand, no two alike, with earth and moss between them.
+    const cells = 7, stones = [ink(0x6a6c6e), ink(0x7c7b77), ink(0x8d897f), ink(0x75777c)], gap = ink(0x2c2a22), moss = [ink(0x33452a), ink(0x4a5f30)], wide = N / cells;
+    const mid = (i: number, j: number) => { const w = (n: number) => ((n % cells) + cells) % cells, a = w(i), b = w(j); return { x: (i + 0.5 + (hash(a, b, 71) - 0.5) * 0.62) * wide, y: (j + 0.5 + (hash(a, b, 72) - 0.5) * 0.62) * wide, own: hash(a, b, 73) }; };
+    fill(px, (x, y) => {
+      const i = Math.floor(x / wide), j = Math.floor(y / wide);
+      let one = 1e9, two = 1e9, it = mid(i, j);
+      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
+        const m = mid(i + p, j + q), d = Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y);
+        if (d < one) { two = one; one = d; it = m; } else if (d < two) two = d;
+      }
+      const rim = two - one - 1.6 * grain(x, y, 24, 74), n = grains(x, y, 14, 75, 3);
+      if (rim < 1.5) return [n > 0.52 ? moss[n > 0.6 ? 1 : 0]! : gap, 0.9 + 0.2 * hash(x, y, 76)];
+      // Worn round: lit where it slopes up and to the left, dark at its other side, scuffed on top.
+      const slope = rim < 4.5 ? ((it.x - x) * 0.5 + (y - it.y)) / wide : 0;
+      return [stones[Math.floor(it.own * 4)]!, (0.88 + 0.26 * n + 0.16 * (it.own - 0.5)) * (1 + 0.55 * slope) * (hash(x, y, 77) > 0.94 ? 0.86 : 1)];
+    });
+  },
   litter(px) {
     const pots = [ink(0x2f2a1e), ink(0x41382a), ink(0x534732), ink(0x66573c)];
     fill(px, (x, y) => [steps(pots, grains(x, y, 9, 61) * 1.3 - 0.13), 1]);

@@ -23,7 +23,7 @@ vec3 turf(vec2 xz, float y) {
   c = mix(c, uMoss, smoothstep(0.46, 0.7, b) * 0.7);
   // And in every few steps a warmer or a cooler one, so that no meadow is one green.
   float d = texture2D(uNoise, xz * 0.047 + 0.13).b * 0.65 + texture2D(uNoise, xz * 0.013 + 0.7).a * 0.35;
-  return c * mix(vec3(0.82, 0.93, 1.0), vec3(1.62, 1.14, 0.7), smoothstep(0.36, 0.66, d));
+  return c * mix(vec3(0.82, 0.93, 1.0), vec3(1.36, 1.1, 0.74), smoothstep(0.36, 0.66, d));
 }
 `;
 
@@ -33,7 +33,7 @@ const groundUniforms = (p: Palette) => ({
 });
 
 /** The ground, in squares, so that only those in sight are drawn, by the eye and by every light. */
-export function landMesh(land: Land, lit: Lit, palette: Palette): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
+export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide the grass stands around the eye. */ reach: number): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
   const w = land.n + 1, cell = LAND / land.n;
   const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3);
   const h = (i: number, j: number) => land.heights[Math.min(land.n, Math.max(0, j)) * w + Math.min(land.n, Math.max(0, i))]!;
@@ -67,11 +67,17 @@ export function landMesh(land: Land, lit: Lit, palette: Palette): { squares: THR
         float skin = shore > 0.5 ? SKIN_sand : leafy > 0.5 && trod < 0.75 ? SKIN_litter : SKIN_soil;
         vec3 paint = skinAt(skin, uv).rgb, c = paint;
         if (skin == SKIN_sand) c *= mix(vec3(0.42, 0.4, 0.36), vec3(0.98, 0.95, 0.9), smoothstep(0.25, 1.15, vAt.y + 0.4 * (a.g - 0.5) + 0.07 * sin(uTime * 0.5)));
+        // From the jetty to the hall somebody laid stones once; toward the path's sides some are gone.
+        float laid = smoothstep(-66.0, -80.0, vAt.x) * smoothstep(17.0, 23.0, vAt.z) * smoothstep(1.4, 2.2, vAt.y);
+        vec2 flag = vAt.xz * 0.27;
+        if (trod * laid > 0.46 + 0.4 * (texture2D(uNoise, floor(flag * ${7}.0) * 0.137).r - 0.5) + 0.12 * (f.a - 0.5)) {
+          skin = SKIN_paving; uv = flag; paint = skinAt(skin, uv).rgb; c = paint * vec3(0.98, 0.95, 0.9);
+        }
         float green = step(0.42 + 0.35 * (f.a - 0.5), grass);
         green = mix(green, smoothstep(0.25, 0.6, grass), melt);
         float blade = b.g > 0.52 ? SKIN_meadow : SKIN_turf;
         vec3 lawn = skinAt(blade, uv).rgb;
-        c = mix(c, lawn * turf(q, vAt.y) * 1.35, green);
+        c = mix(c, lawn * turf(q, vAt.y) * vec3(2.0, 1.6, 1.15), green);
         if (green > 0.5) { skin = blade; paint = lawn; }
 
         // Where it is steep the rock shows, its beds lying along the wall, with moss where a ledge holds any soil.
@@ -90,11 +96,13 @@ export function landMesh(land: Land, lit: Lit, palette: Palette): { squares: THR
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
 
         c *= 0.86 + 0.28 * a.b;
-        // Between the blades it is dark.
-        c *= 1.0 - 0.45 * green * (1.0 - bare) * (1.0 - smoothstep(14.0, 34.0, far));
+        // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
+        float blades = green * (1.0 - bare) * smoothstep(${(reach * 0.32).toFixed(1)}, ${(reach * 0.48).toFixed(1)}, far);
+        c *= 1.0 - 0.45 * (green * (1.0 - bare) - blades);
+        c = mix(c, c * vec3(1.3, 1.22, 1.1), blades);
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
         c *= 1.0 - 0.28 * uWet;
-        vec3 o = shadeAll(vAt, n, c, 0.0, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
+        vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
         gl_FragColor = vec4(o, 1.0);
       }`,
   });
@@ -241,7 +249,7 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         vec3 up = normalize(vec3(landAt(xz - vec2(e, 0.0)) - landAt(xz + vec2(e, 0.0)), 2.0 * e, landAt(xz - vec2(0.0, e)) - landAt(xz + vec2(0.0, e))));
         float grows = grassy(xz, y, up.y), tall = texture2D(uNoise, xz * 0.03 + 0.2).g;
         if (uSeeds > 0.5) grows *= smoothstep(0.42, 0.66, texture2D(uNoise, xz * 0.0052).r * 0.7 + texture2D(uNoise, xz * 0.021 + 0.4).g * 0.3 + 0.08);
-        float far = length(xz - uEye.xz), size = step(0.1 + seat.z * 0.6, grows) * (0.7 + 0.5 * seat.w) * (0.5 + 0.9 * tall) * (0.4 + 0.6 * grows);
+        float far = length(xz - uEye.xz), size = step(0.1 + seat.z * 0.6, grows) * (0.7 + 0.5 * seat.w) * (0.62 + 0.95 * smoothstep(0.38, 0.72, tall)) * (0.4 + 0.6 * grows);
         // Farther out fewer of them stand, each a little bigger, so the meadow keeps its thickness; the last ones sink.
         size *= 1.0 - smoothstep(${(reach * 0.38).toFixed(1)}, ${(reach * 0.5).toFixed(1)}, far);
         // A blade right before the eye would hide the island behind it.
@@ -272,7 +280,7 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         float there = cutAt(vTile.xy, paint.a);
         if (there < ${soft ? '0.02' : '0.5'}) discard;
         // Dark and cool at the root, where no light comes, and warm at the tip, which it shines through.
-        vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.3) * mix(vec3(0.28, 0.5, 0.62), vec3(1.5, 1.12, 0.95), vTip * vTip) * (1.0 - 0.2 * uWet);
+        vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.75) * mix(vec3(0.42, 0.56, 0.74), vec3(2.5, 1.24, 1.75), smoothstep(0.1, 1.0, vTip)) * (1.0 - 0.2 * uWet);
         gl_FragColor = vec4(shadeAll(vAt, normalize(vUp), c, 0.1 + 0.5 * vTip, 0.5, ign(gl_FragCoord.xy)), there);
       }`,
   }));
@@ -322,23 +330,24 @@ export function moteMesh(count: number, lit: Lit): THREE.Points {
       ${COMMON} ${SHADOW}
       uniform float uTall, uRain; attribute float more; varying vec4 vC; varying float vSoft;
       void main() {
-        vec3 box = vec3(30.0, 8.0, 30.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
+        // Half of them keep close, where the lens makes discs of them.
+        vec3 box = more < 0.5 ? vec3(12.0, 5.0, 12.0) : vec3(30.0, 8.0, 30.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
         vec2 xz = uEye.xz + mod(position.xz * box.xz + drift.xz + uTime * uWind.xy * uWind.z * 0.8 * (1.0 - uNight) - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
         float ground = max(landAt(xz), 0.0), fly = step(0.8, more) * uNight;
         vec3 p = vec3(xz.x, ground + 0.25 + position.y * mix(box.y, 1.7, uNight) + drift.y * 0.4, xz.y);
         float far = length(p - uEye), s = max(dot(normalize(p - uEye), uDir), 0.0);
         float blink = smoothstep(0.1, 0.9, sin(uTime * (0.7 + more) + more * 400.0)), glint = pow(0.5 + 0.5 * sin(uTime * (1.3 + 2.0 * more) + more * 300.0), 6.0);
-        vec3 dust = (uKey * (0.035 + 0.5 * pow(s, 9.0)) * (0.5 + 1.6 * glint) * sunThrough(p) + uRim * 0.05) * (1.0 - uNight);
+        vec3 dust = (uKey * (0.07 + 0.5 * pow(s, 9.0)) * (0.5 + 1.6 * glint) * sunThrough(p) + uRim * 0.24 * shelterAt(p).y) * (1.0 - uNight);
         vec3 fire = vec3(1.6, 2.3, 0.55) * 2.6 * blink * fly * step(1.2, ground) * step(housed(p), 0.5);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         // Close before the eye a speck is a wide pale disc, as in any lens.
-        vSoft = smoothstep(4.5, 1.2, far) * (1.0 - fly);
-        float sharp = uTall * mix(0.013, 0.05, fly) / far, wide = sharp + uTall * 0.03 * vSoft / max(far, 0.5);
-        gl_PointSize = clamp(wide, 1.5, 46.0);
-        vC = vec4((dust + fire) * mix(1.0, 0.13, vSoft), smoothstep(0.35, 0.9, far) * smoothstep(15.0, 9.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
+        vSoft = smoothstep(6.0, 1.6, far) * (1.0 - fly);
+        float sharp = uTall * mix(0.013, 0.05, fly) / far, wide = sharp + uTall * 0.085 * (0.45 + more) * vSoft / max(far, 0.5);
+        gl_PointSize = clamp(wide, 1.5, uTall * 0.06);
+        vC = vec4((dust + fire) * mix(1.6, 0.36, vSoft), smoothstep(0.35, 0.9, far) * smoothstep(15.0, 9.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
       }`,
     fragmentShader: `precision highp float; varying vec4 vC; varying float vSoft;
-      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * mix(pow(max(1.0 - r, 0.0), 1.6) * 1.8, smoothstep(1.0, 0.82, r) * (0.75 + 0.5 * r * r), vSoft), vC.a); }`,
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * mix(pow(max(1.0 - r, 0.0), 1.6) * 1.8, smoothstep(1.0, 0.55, r) * (0.7 + 0.5 * r * r), vSoft), vC.a); }`,
   }));
   points.frustumCulled = false;
   points.renderOrder = 6;

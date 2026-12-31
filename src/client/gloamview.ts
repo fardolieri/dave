@@ -20,9 +20,9 @@ import type { Model, Tree } from './gloamtypes';
 export type Quality = 'high' | 'medium' | 'low' | 'bare';
 /** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, and how wide. */
 const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
-  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [52_000, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 420, farEvery: 6 },
-  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [28_000, 60], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 260, farEvery: 10 },
-  low: { pixels: 560_000, ratio: 1, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 120, farEvery: 16 },
+  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [52_000, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
+  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [28_000, 60], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
+  low: { pixels: 560_000, ratio: 1, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
   bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [700, 30], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
 };
@@ -102,16 +102,16 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const casts = (mesh: THREE.Mesh, look: Look, still = false) => { if (plain) { bare(look.seen); bare(look.cast); } mesh.layers.enable(1); if (still) mesh.layers.enable(2); casters.push({ mesh, look }); };
   const spare: { dispose(): void }[] = [noise, heights, shelter.texture, skins, near, far, air, ...(hearth ? [hearth] : [])];
 
-  const ground = landMesh(land, lit, PALETTE);
+  const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
   for (const s of ground.squares) casts(s, ground, true);
   const sea = seaMesh(lit), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
-  scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes, lit));
+  scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
 
   const solid = modelLook(lit, { way: 0.9, soft }), leaf = { sways: true, soft } as const;
   const crown = modelLook(lit, { ...leaf, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
-  const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
+  const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
   type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4 }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; to: number; throws: number };
   const herds: Herd[] = [];
@@ -123,7 +123,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const tree = 'near' in what ? what : null, model = tree ? tree.near : what as Model, throws = g.throws ?? 0;
       model.computeBoundingSphere();
       const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
-      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn), size.setScalar(t.size)) }));
+      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.setScalar(t.size)) }));
       const make = (shape: Model, look: Look, still: boolean) => {
         const mesh = new THREE.InstancedMesh(shape, look.seen, things.length);
         mesh.frustumCulled = false;
@@ -138,6 +138,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const trees = { near: crown, far: crownFar };
   scatter(wood.spires, flora.spires, trees, { sink: 0.15, throws: 26 });
+  scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34 });
+  scatter(wood.giants, flora.giants, { near: solid }, { sink: 0.12, throws: 12 });
+  scatter(wood.under, flora.under, { near: low }, { sink: 0.03, to: spend.low });
   scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
   scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
   scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
@@ -238,7 +241,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const feet = puffMesh(lit);
   scene.add(feet.mesh);
   const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
-  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes, lit));
+  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit));
   spare.push(fauna);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 

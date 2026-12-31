@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
+  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -53,6 +53,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const post = (x: number, z: number, r: number, over = false) => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k); if (l) l.push({ x, z, r, over }); else posts.set(k, [{ x, z, r, over }]); };
   // As thick as each kind's trunk is at the ground (client/gloamflora.ts).
   for (const t of wood.spires) post(t.x, t.z, [0.38, 0.34, 0.2][t.kind % 3]! * t.size);
+  for (const t of wood.pines) post(t.x, t.z, [0.6, 0.51, 0.71][t.kind % 3]! * t.size);
+  // The dead ones: along the whole of the fallen trunk, around the one that stands and along the top it lost.
+  for (const t of wood.giants) {
+    const part = (x: number, z: number, r: number) => post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size, true);
+    if (t.kind) { post(t.x, t.z, 0.6 * t.size); part(1.4, 1.04, 0.28); part(2.3, 0.72, 0.28); part(3.2, 0.27, 0.25); } else for (let k = 0; k <= 10; k++) part(k * 0.98 - 4.9, 0, k ? 0.55 : 1.1);
+  }
   for (const t of wood.broads) post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size);
   for (const t of wood.lanterns) post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size);
   for (const t of wood.crags) post(t.x, t.z, 2.6 * t.size);
@@ -376,9 +382,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
   };
 
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
+  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, deep: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
+  const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
   const listen = (dt: number, hour: number) => {
     if (performance.now() - looked > 400) {
       looked = performance.now();
@@ -394,8 +401,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // Through the doorway it changes over two steps.
     heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
     const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
-    heard.floor = home || planks ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : 'grass';
+    heard.floor = home || planks ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : old(body.x, body.z) > 0.5 ? 'needles' : 'grass';
     // The same patches the wood grows in (core `growWood`).
+    heard.deep = old(body.x, body.z);
     heard.wood = smooth(0.42, 0.62, noise(body.x / 46 + 3, body.z / 46 + 8, 4147)) * smooth(2, 4, y);
     heard.shore = shore; heard.fire = far;
     heard.firePan = far < 0.5 ? 0 : (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / far;
@@ -405,13 +413,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const far2 = Math.hypot(h.x - body.x, h.z - body.z);
       if (far2 < heard.hart) { heard.hart = far2; heard.hartPan = pan(h.x, h.z); heard.hartRuns = Math.min(1, h.speed / 7); }
       const n = Math.floor(h.way * 1.1);
-      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: 'grass', hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
+      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: old(h.x, h.z) > 0.5 ? 'needles' : 'grass', hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
       hooves[i] = n;
     });
     for (const o of others.values()) {
       const f = o.frames[o.frames.length - 1]!.f, n = Math.floor((o.way * (2.5 - 0.75 * Math.min(1, Math.max(0, (f.speed - 3.6) / 3.4)))) / Math.PI), far2 = Math.hypot(o.x - body.x, o.z - body.z);
       if (n !== o.foot && far2 < 40 && f.speed > 0.6 && !f.air && f.seat === undefined) {
-        const g = groundAt(land, o.x, o.z), floor = housed(o.x, f.y + 1, o.z) || jettyAt(o.x, o.z) !== null ? 'boards' : g < 0.05 ? 'water' : g < 2 ? 'sand' : 'grass';
+        const g = groundAt(land, o.x, o.z), floor = housed(o.x, f.y + 1, o.z) || jettyAt(o.x, o.z) !== null ? 'boards' : g < 0.05 ? 'water' : g < 2 ? 'sand' : old(o.x, o.z) > 0.5 ? 'needles' : 'grass';
         sound.foot({ floor, hoof: false, metres: far2, pan: pan(o.x, o.z), hard: Math.min(1, 0.35 + f.speed / 12) });
       }
       o.foot = n;
