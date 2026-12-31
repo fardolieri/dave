@@ -1,17 +1,17 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-29T14:46 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2026-12-31T14:18 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 121, branch 165.
+Runs recorded: preview 114, branch 160.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
 | 5 | 5 | preview 3, branch 2 | resilience.spec.ts › a microphone that ends while the page is hidden and is refused there is opened again once the page is shown, while still asking | Bob hears Alice again | [12-13](https://github.com/fardolieri/dave/actions/runs/49152731187/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51589411839/attempts/1) | 115 |
-| 4 | 4 | preview 4 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | expect(locator).toHaveCount(expected) failed | [11-30](https://github.com/fardolieri/dave/actions/runs/46515279330/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | 95 |
+| 3 | 3 | preview 3 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | expect(locator).toHaveCount(expected) failed | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | 95 |
 | 3 | 3 | preview 3 | attachment.spec.ts › a video goes big over the page on its button and back, playing on, the same video, the chat where it was | expect(received).toBeGreaterThan(expected) | [12-05](https://github.com/fardolieri/dave/actions/runs/47541963456/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49923986694/attempts/1) | 82 |
 | 3 | 3 | preview 3 | themes.spec.ts › Pixel grove also answers three touches locally, except with reduced motion | expect(received).toBeGreaterThan(expected) | [12-15](https://github.com/fardolieri/dave/actions/runs/49670274238/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49772263089/attempts/2) | 116 |
 | 2 | 2 | branch 1, preview 1 | party.spec.ts › a watch party's queue: cards queued by anyone in it, moved and taken out, the next played at the end, skipped to, and a card played now | expect(received).toBe(expected) // Object.is equality | [12-23](https://github.com/fardolieri/dave/actions/runs/51397658225/attempts/1) | [12-28](https://github.com/fardolieri/dave/actions/runs/52200769237/attempts/1) | 119 |
@@ -59,4 +59,3 @@ Runs recorded: preview 121, branch 165.
 | 1 | 1 | preview 1 | attachment.spec.ts › every friend gets the pictures of a busy holder by itself, once her places free | console warnings, errors or exceptions nobody expected: Carol: error: Failed to load resource: the server responded with a status of 404 () (https://dave-pr-219 | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) |  |
 | 1 | 1 | preview 1 | attachment.spec.ts › while the window is not focused only a GIF on screen is held still, and one scrolled back to gets a fresh still | console warnings, errors or exceptions nobody expected: Alice: warning: [JavaScript Warning: \"Loading failed for the module with source “https://dave-pr-219.da | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46739642837/attempts/1) |  |
 | 1 | 1 | preview 1 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | expect(received).toBe(expected) // Object.is equality | [12-01](https://github.com/fardolieri/dave/actions/runs/46737932213/attempts/1) | [12-01](https://github.com/fardolieri/dave/actions/runs/46737932213/attempts/1) | 98 |
-| 1 | 1 | preview 1 | game.spec.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | [11-30](https://github.com/fardolieri/dave/actions/runs/46510147029/attempts/1) | 97 |
