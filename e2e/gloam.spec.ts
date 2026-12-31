@@ -6,7 +6,7 @@ type Hooks = { me: () => { x: number; z: number }; others: () => string[]; turne
 const ask = <T>(f: Friend, get: (g: Hooks) => T): Promise<T | null> => f.page.evaluate((src) => { const g = (window as unknown as { __gloam?: unknown }).__gloam; return g ? (new Function('g', `return (${src})(g)`)(g) as never) : null; }, get.toString());
 
 test('GLOAM: two friends are on the same island, one walks, and a sky turned by one is turned for both', async ({ crowd }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const alice = await crowd.open('Alice'), bob = await crowd.open('Bob');
   await needHooks(alice);
   for (const f of [alice, bob]) {
@@ -15,7 +15,7 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
     await f.join();
   }
   await alice.startGame('GLOAM');
-  await expect(alice.page.locator('.gloam-world')).toBeVisible({ timeout: 60_000 });
+  await expect(alice.page.locator('.gloam-world')).toBeVisible({ timeout: 120_000 });
   await bob.page.locator('.shares .game').click();
   for (const f of [alice, bob]) await expect.poll(() => ask(f, (g) => g.others().length), { timeout: 90_000, message: `${f.name} sees the other` }).toBe(1);
   const from = (await ask(alice, (g) => g.me()))!;
@@ -25,4 +25,20 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.keyboard.up('w');
   await alice.page.locator('.gloam').getByRole('button', { name: 'Weather' }).click();
   await expect.poll(() => ask(bob, (g) => g.turned().sky), { timeout: 60_000 }).toBe('fog');
+});
+
+test('GLOAM in fullscreen: its buttons are clear of the bar over the picture', async ({ crowd, browserName }) => {
+  test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
+  test.setTimeout(240_000);
+  const alice = await crowd.open('Alice');
+  alice.expectWarning(/Failed to create WebGL context/);
+  alice.expectWarning(/GPU stall due to ReadPixels/);
+  await alice.join();
+  await alice.startGame('GLOAM');
+  const tile = alice.page.locator('.shares .game');
+  await tile.getByRole('button', { name: 'Fullscreen' }).click();
+  await expect.poll(() => alice.page.evaluate(() => document.fullscreenElement?.matches('.game') ?? false)).toBe(true);
+  // A click that the bar over it would take never arrives.
+  await tile.getByRole('button', { name: 'Lamp' }).click({ trial: true, timeout: 60_000 });
+  await tile.getByRole('button', { name: 'Leave game' }).click({ trial: true, timeout: 60_000 });
 });

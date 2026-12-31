@@ -1,82 +1,82 @@
-// GLOAM's models (gloamtypes.ts): whatever stands on the island, the camp and the wayfarer, grown in code as plain
-// geometry with its colour and its traits in every corner. No light is painted in, only how dark it is deep inside a
-// crown. Leaves, ribbons and a blanket are single sheets, to be drawn from both sides with the normal they have; a
-// crown's normals point out of its middle, so it is lit as one soft shape.
+// GLOAM's models of what lies and stands (gloamtypes.ts): rock, fallen wood, the stones of the ring, the camp and the
+// wayfarer, grown in code as plain geometry, and the skins they wear, painted in code. A corner's colour only tints its
+// skin. Normals are soft over a form and hard over its real edges; cloth, hides and straw are single sheets, to be drawn
+// from both sides with the normal they have.
 import * as T from 'three';
 import { hash, mix, smooth } from '../core/gloam';
-import type { Folk, Model, Models } from './gloamtypes';
+import { blend, dot as spot, grain, grains, ink as pot, steps, type Ink } from './gloamskins';
+import { SKIN, SKINS, type Folk, type Model, type Models, type Painter, type Skin } from './gloamtypes';
 
 const { cos, sin, PI, min, max, sqrt, round, abs } = Math;
-type V3 = readonly [x: number, y: number, z: number];
+export type V3 = readonly [x: number, y: number, z: number];
 /** How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. */
-type Trait = readonly [sway: number, through: number, glow: number, shine: number];
+export type Trait = readonly [sway: number, through: number, glow: number, shine: number];
 // One for the whole part, or by where on it: `u` along and `v` around, both 0 to 1, and the place itself.
 type Paint = V3 | ((u: number, v: number, p: V3) => V3);
 type Feel = Trait | ((u: number, v: number, p: V3) => Trait);
-type Part = { p: V3[]; c: V3[]; t: Trait[]; f: [number, number, number][] };
+export type V2 = readonly [u: number, v: number];
+// `uv`, where a part has it, is in metres over its own surface: around and along. `girth` is how far around it is closed.
+export type Part = { p: V3[]; c: V3[]; t: Trait[]; f: [number, number, number][]; uv?: V2[]; girth?: number };
 
-const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const times = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: V3): V3 => { const l = sqrt(dot(a, a)); return l > 1e-9 ? times(a, 1 / l) : [0, 1, 0]; };
-const between = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
-const clamp = (v: number, a = 0, b = 1) => min(b, max(a, v));
+export const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const times = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a: V3): V3 => { const l = sqrt(dot(a, a)); return l > 1e-9 ? times(a, 1 / l) : [0, 1, 0]; };
+export const between = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+export const clamp = (v: number, a = 0, b = 1) => min(b, max(a, v));
 
-// Colours are written as on a screen and kept linear.
+// Tints are written as on a screen and kept linear: they lie over a skin, and white leaves it as painted.
 const linear = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-const ink = (hex: number): V3 => [linear((hex >> 16 & 255) / 255), linear((hex >> 8 & 255) / 255), linear((hex & 255) / 255)];
-const dim = (c: V3, k: number): V3 => times(c, k);
-
-// The ground's colours, which the grass, the moss on the stones and the land (gloamland.ts) share.
-const GRASS = ink(0x55663a), DRY = ink(0x8d8352), MOSS = ink(0x40593a), SAND = ink(0x9c9179), WET_SAND = ink(0x6a6354), ROCK = ink(0x4a4d55), SOIL = ink(0x49392c);
-const colour = (c: V3) => new T.Color().setRGB(c[0], c[1], c[2]);
-/** The same, linear, for the land. */
-export const PALETTE = { grass: colour(GRASS), dry: colour(DRY), moss: colour(MOSS), sand: colour(SAND), wetSand: colour(WET_SAND), rock: colour(ROCK), soil: colour(SOIL) };
-
-const NEEDLE = ink(0x2e4a3d), NEEDLE_TIP = ink(0x5a7148), NEEDLE_DEEP = ink(0x1b2c29), SPIRE_BARK = ink(0x4c3e36);
-const PALE_BARK = ink(0xb8ae9c), PALE_FOOT = ink(0x777262), COPPER = ink(0xa9592b), COPPER_LIGHT = ink(0xc98845), COPPER_DEEP = ink(0x6a321f);
-const POD = ink(0xf4b964), HUSK = ink(0x8b6b3d);
-const BASALT = ROCK, BASALT_DARK = ink(0x34363d), BASALT_PALE = ink(0x62656b), LICHEN = ink(0x8f9677), OCHRE_LICHEN = ink(0xa48f4c);
-const FERN = ink(0x3b5c37), FERN_TIP = ink(0x6a8845);
-const WOOD = ink(0x6b5139), WOOD_PALE = ink(0xb39a73), WOOD_DARK = ink(0x3d2e23), CHAR = ink(0x1c1917), EMBER = ink(0xe8622a), ASH = ink(0x57534f);
-const HIDE = ink(0xa48a68), HIDE_PALE = ink(0xc2ad8a), HIDE_DARK = ink(0x7a6249), FUR = ink(0x5d4d3f);
-const FELT_DARK = ink(0x3b404e), FELT_CREAM = ink(0xbcae90), HAT = ink(0x4a3a31), MADDER = ink(0xa33f2e), OCHRE = ink(0xc6953a);
-const SKIN = ink(0xc99676), NOSE = ink(0xc9806a), EYE = ink(0x17130f), BOOT = ink(0x54402f), IRON = ink(0x2e2b2a), BRASS = ink(0x9a7a3d);
-
-const BARK: Trait = [0, 0, 0, .4], STONE: Trait = [0, 0, 0, .9], CLOTH: Trait = [0, 0, 0, .15], METAL: Trait = [0, 0, 0, .8];
+export const ink = (hex: number): V3 => [linear((hex >> 16 & 255) / 255), linear((hex >> 8 & 255) / 255), linear((hex & 255) / 255)];
+export const dim = (c: V3, k: number): V3 => times(c, k);
+export const WHITE: V3 = [1, 1, 1];
+export const BARK: Trait = [0, 0, 0, .4], STONE: Trait = [0, 0, 0, .9], CLOTH: Trait = [0, 0, 0, .15], METAL: Trait = [0, 0, 0, .8];
 
 // The same numbers every time: the `n`th of a row.
-const dice = (row: number) => { let n = 0; return () => hash(n++, row, 9001); };
+export const dice = (row: number) => { let n = 0; return () => hash(n++, row, 9001); };
 
-function put(x: number, y: number, z: number, pitch = 0, yaw = 0, roll = 0, size: number | V3 = 1) {
+export function put(x: number, y: number, z: number, pitch = 0, yaw = 0, roll = 0, size: number | V3 = 1) {
   const s = typeof size === 'number' ? new T.Vector3(size, size, size) : new T.Vector3(...size);
   return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, roll, 'YXZ')), s);
 }
-function place(part: Part, m: T.Matrix4): Part {
+export function place(part: Part, m: T.Matrix4): Part {
   const v = new T.Vector3();
   part.p = part.p.map(p => { v.set(...p).applyMatrix4(m); return [v.x, v.y, v.z]; });
   return part;
 }
 
-// A sheet over a grid: `rows` along `u` and `cols` along `v`, closed around `v` unless told otherwise.
-function skin(at: (u: number, v: number) => V3, rows: number, cols: number, paint: Paint, feel: Feel, around = true): Part {
-  const part: Part = { p: [], c: [], t: [], f: [] }, w = around ? cols : cols + 1;
+// A sheet over a grid: `rows` along `u` and `cols` along `v`, closed around `v` unless told otherwise. Where it closes
+// it has its first column twice, so a skin can go around it.
+export function skin(at: (u: number, v: number) => V3, rows: number, cols: number, paint: Paint, feel: Feel, around = true): Part {
+  const part: Part = { p: [], c: [], t: [], f: [], uv: [] }, w = cols + 1;
   for (let i = 0; i <= rows; i++) for (let j = 0; j < w; j++) {
-    const u = i / rows, v = j / cols, p = at(u, v);
+    const u = i / rows, v = around && j === cols ? 0 : j / cols, p = at(u, v);
     part.p.push(p);
     part.c.push(typeof paint === 'function' ? paint(u, v, p) : paint);
     part.t.push(typeof feel === 'function' ? feel(u, v, p) : feel);
   }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    const a = i * w + j, b = i * w + (j + 1) % w, c = a + w, d = b + w;
+    const a = i * w + j, b = a + 1, c = a + w, d = c + 1;
     part.f.push([a, b, c], [b, d, c]);
   }
+  // How far along each row is, and how far around the widest of them.
+  const far = (a: V3, b: V3) => sqrt(dot(less(a, b), less(a, b)));
+  let along = 0, girth = 0;
+  for (let i = 0; i <= rows; i++) {
+    let step = 0, round = 0;
+    for (let j = 0; j < w; j++) { if (i) step += far(part.p[i * w + j]!, part.p[(i - 1) * w + j]!) / w; if (j) round += far(part.p[i * w + j]!, part.p[i * w + j - 1]!); }
+    along += step;
+    girth = max(girth, round);
+    for (let j = 0; j < w; j++) part.uv!.push([j / cols, along]);
+  }
+  part.uv = part.uv!.map(([u, v]) => [u * girth, v]);
+  if (around) part.girth = girth;
   return part;
 }
 // Turned around the y axis: the outline as [how far out, how high], and `warp` to push it out of true.
-function lathe(outline: (readonly [number, number])[], cols: number, paint: Paint, feel: Feel, warp?: (p: V3, u: number, v: number) => V3): Part {
+export function lathe(outline: (readonly [number, number])[], cols: number, paint: Paint, feel: Feel, warp?: (p: V3, u: number, v: number) => V3): Part {
   const rows = outline.length - 1;
   return skin((u, v) => {
     const [r, y] = outline[round(u * rows)]!, a = 2 * PI * v, p: V3 = [r * cos(a), y, r * sin(a)];
@@ -84,7 +84,7 @@ function lathe(outline: (readonly [number, number])[], cols: number, paint: Pain
   }, rows, cols, paint, feel);
 }
 // A ball of `rows` by `cols`, `u` from its top to its bottom.
-function ball(at: V3, r: V3 | number, rows: number, cols: number, paint: Paint, feel: Feel, warp?: (p: V3, u: number, v: number) => V3): Part {
+export function ball(at: V3, r: V3 | number, rows: number, cols: number, paint: Paint, feel: Feel, warp?: (p: V3, u: number, v: number) => V3): Part {
   const [rx, ry, rz] = typeof r === 'number' ? [r, r, r] : r;
   return skin((u, v) => {
     const a = PI * u, b = 2 * PI * v, p: V3 = [sin(a) * cos(b), cos(a), sin(a) * sin(b)], q = warp ? warp(p, u, v) : p;
@@ -92,7 +92,7 @@ function ball(at: V3, r: V3 | number, rows: number, cols: number, paint: Paint, 
   }, rows, cols, paint, feel);
 }
 // A limb along a path, as thick at each of its points as `wide` says. `oval` flattens it, turning as it goes by `twist`.
-function tube(path: V3[], wide: number[] | ((u: number) => number), sides: number, paint: Paint, feel: Feel, oval = 0, twist = 0): Part {
+export function tube(path: V3[], wide: number[] | ((u: number) => number), sides: number, paint: Paint, feel: Feel, oval = 0, twist = 0): Part {
   const last = path.length - 1, frames: [V3, V3][] = [];
   let side: V3 = [1, 0, 0];
   for (let i = 0; i <= last; i++) {
@@ -108,7 +108,7 @@ function tube(path: V3[], wide: number[] | ((u: number) => number), sides: numbe
   }, last, sides, paint, feel);
 }
 // A flat lid over a ring of points.
-function lid(ring: V3[], paint: V3, feel: Trait): Part {
+export function lid(ring: V3[], paint: V3, feel: Trait): Part {
   const part: Part = { p: [...ring], c: ring.map(() => paint), t: ring.map(() => feel), f: [] };
   for (let i = 1; i < ring.length - 1; i++) part.f.push([0, i, i + 1]);
   return part;
@@ -127,54 +127,106 @@ function lump(row: number, detail: number, r: V3, rough: number, paint: Paint, f
   geo.dispose();
   return part;
 }
-function box(w: number, h: number, d: number, paint: Paint, feel: Feel): Part {
+export function box(w: number, h: number, d: number, paint: Paint, feel: Feel): Part {
   return skin((u, v) => { const a = 2 * PI * (v + .125), k = sqrt(.5); return [w * k * cos(a) * (u > 0 && u < 1 ? 1 : 1e-4), h * (.5 - (u < .5 ? 0 : 1)), d * k * sin(a) * (u > 0 && u < 1 ? 1 : 1e-4)]; }, 3, 4, paint, feel);
 }
 
-type Look = {
+export type Look = {
   /** `flat`: every facet shows. `smooth`: round. `round`: the normals are `out`'s, bent toward the smooth ones by `keep`. */
   how?: 'flat' | 'smooth' | 'round';
   out?: (p: V3, i: number) => V3;
   keep?: number;
   /** For a sheet that is not closed: a place it looks away from. */
   from?: V3;
+  /** With `smooth`: two faces that meet at more than this angle keep a hard edge between them. */
+  crease?: number;
+  /** The skin it wears, and how many metres of the thing one whole skin covers. */
+  skin?: Skin;
+  size?: number;
+  /**
+   * How the skin lies on it. Nothing: by the part's own `uv`. `box`: flat on every face from the side it looks to most.
+   * `round`: wound around the part, and flat from above where it looks up. `raw`: `uv` is the place on the skin itself.
+   */
+  wrap?: 'box' | 'round' | 'raw';
+  /** The skin's v goes around the part and its u along. */
+  turned?: boolean;
+  /** The part's whole `uv` laid into this piece of the skin: u, v of one corner and of the other. */
+  fit?: readonly [number, number, number, number];
+  shift?: V2;
+  /** Faces that look up more than this wear moss, and the rock under them greens toward it; none where `bare` says so. */
+  moss?: number;
+  bare?: (mid: V3) => boolean;
+  /** Its faces look the way their corners are counted, each for itself: for flat pieces gathered from many places. */
+  wound?: boolean;
+  /** Laid over the part's own colour: by where a corner is, which way it looks, whether its face wears moss, and whether moss and bare faces meet in it. */
+  tint?: (p: V3, n: V3, moss: boolean, edge: boolean) => V3;
 };
+/** Metres to a whole skin: texels of 2.5 cm on what a hand could hold, of 6 cm on rock. */
+export const FINE = SKIN * .025, COARSE = SKIN * .06;
+const skinAt = (name: Skin) => SKINS.indexOf(name);
 
-function model() {
-  const pos: number[] = [], nor: number[] = [], rgb: number[] = [], trait: number[] = [], index: number[] = [], seen = new Map<string, number>();
+export function model() {
+  const pos: number[] = [], nor: number[] = [], rgb: number[] = [], trait: number[] = [], tile: number[] = [], index: number[] = [], seen = new Map<string, number>();
   const key = (p: V3) => `${round(p[0] * 1e4)},${round(p[1] * 1e4)},${round(p[2] * 1e4)}`;
-  function corner(p: V3, n: V3, c: V3, t: Trait) {
-    const k = `${key(p)}|${key(n)}|${key(c)}|${t.map(v => round(v * 1e3)).join()}`;
+  function corner(p: V3, n: V3, c: V3, t: Trait, uv: V2, layer: number) {
+    const k = `${key(p)}|${key(n)}|${key(c)}|${t.map(v => round(v * 1e3)).join()}|${round(uv[0] * 1e4)},${round(uv[1] * 1e4)},${layer}`;
     let i = seen.get(k);
-    if (i === undefined) { seen.set(k, i = pos.length / 3); pos.push(...p); nor.push(...n); rgb.push(...c); trait.push(...t); }
+    if (i === undefined) { seen.set(k, i = pos.length / 3); pos.push(...p); nor.push(...n); rgb.push(...c); trait.push(...t); tile.push(uv[0], uv[1], layer); }
     return i;
   }
-  function add(part: Part, { how = 'smooth', out, keep = 0, from }: Look = {}) {
+  function add(part: Part, look: Look = {}) {
+    const { how = 'smooth', out, keep = 0, from, crease, size = FINE, wrap, turned, fit, shift = [0, 0], moss, tint } = look;
     const faces = part.f.map(f => {
       const [a, b, c] = [part.p[f[0]]!, part.p[f[1]]!, part.p[f[2]]!];
       return { f, n: cross(less(b, a), less(c, a)), mid: times(plus(plus(a, b), c), 1 / 3) };
     }).filter(face => dot(face.n, face.n) > 1e-14);
     // Which way is out: a closed part's faces say so together, wherever they are counted from.
     const middle = from ?? times(part.p.reduce(plus, [0, 0, 0]), 1 / part.p.length);
-    const turned = faces.reduce((sum, face) => sum + dot(face.n, less(face.mid, middle)), 0) < 0;
-    for (const face of faces) if (turned) { face.f = [face.f[0], face.f[2], face.f[1]]; face.n = times(face.n, -1); }
+    const turnedOver = !look.wound && faces.reduce((sum, face) => sum + dot(face.n, less(face.mid, middle)), 0) < 0;
+    for (const face of faces) if (turnedOver) { face.f = [face.f[0], face.f[2], face.f[1]]; face.n = times(face.n, -1); }
+    // The skin: where each corner of a face is on it.
+    const wide = part.uv ? part.uv.reduce((m, uv) => [max(m[0], uv[0]), max(m[1], uv[1])] as const, [1e-6, 1e-6] as const) : [1, 1] as const;
+    const reach = sqrt(part.p.reduce((sum, p) => sum + (p[0] - middle[0]) ** 2 + (p[2] - middle[2]) ** 2, 0) / part.p.length) * 2 * PI / size, laps = max(1, round(reach));
+    const mossy = (n: V3, mid: V3) => moss !== undefined && unit(n)[1] > moss && !look.bare?.(mid);
+    const lies = (i: number, n: V3, green: boolean, first?: V2): V2 => {
+      const p = part.p[i]!, m = unit(n);
+      let uv: V2 = [0, 0];
+      if (wrap === 'raw') uv = part.uv![i]!;
+      else if (wrap === 'box' || wrap === 'round' && (m[1] > .7 || green)) uv = abs(m[1]) >= abs(m[0]) && abs(m[1]) >= abs(m[2]) || wrap === 'round' ? [p[0] / size, p[2] / size] : abs(m[0]) > abs(m[2]) ? [p[2] / size, p[1] / size] : [p[0] / size, p[1] / size];
+      else if (wrap === 'round') {
+        let u = Math.atan2(p[2] - middle[2], p[0] - middle[0]) / (2 * PI) * laps;
+        if (first) u += laps * round((first[0] - shift[0] - u) / laps);
+        uv = [u, p[1] / size];
+      } else if (part.uv) {
+        const [a, b] = part.uv[i]!;
+        // Around something thin the skin does not close: better a seam than texels drawn out to threads.
+        uv = fit ? [mix(fit[0], fit[2], a / wide[0]), mix(fit[1], fit[3], b / wide[1])] : [part.girth && part.girth / size > .45 ? a / part.girth * max(1, round(part.girth / size)) : a / size, b / size];
+        if (turned) uv = [uv[1], uv[0]];
+      }
+      return [uv[0] + shift[0], uv[1] + shift[1]];
+    };
+    const layer = (green: boolean) => skinAt(green ? 'moss' : look.skin ?? 'plain'), grown = new Set<string>(), bare = new Set<string>();
+    if (moss !== undefined) for (const { f, n, mid } of faces) for (const i of f) (mossy(n, mid) ? grown : bare).add(key(part.p[i]!));
+    const hue = (i: number, n: V3, green: boolean) => { const at = key(part.p[i]!), k = tint?.(part.p[i]!, n, green, grown.has(at) && bare.has(at)); return k ? [part.c[i]![0] * k[0], part.c[i]![1] * k[1], part.c[i]![2] * k[2]] as const : part.c[i]!; };
     if (how === 'flat') {
-      for (const { f, n } of faces) index.push(...f.map(i => corner(part.p[i]!, unit(n), part.c[i]!, part.t[i]!)));
+      for (const { f, n, mid } of faces) { const green = mossy(n, mid), first = lies(f[0], n, green); index.push(...f.map((i, k) => corner(part.p[i]!, unit(n), hue(i, unit(n), green), part.t[i]!, k ? lies(i, n, green, first) : first, layer(green)))); }
       return;
     }
-    const sums = new Map<string, V3>();
+    const sums = new Map<string, V3>(), meet = new Map<string, V3[]>();
     for (const { f, n } of faces) for (const i of f) {
       // A leaf's two sides, or a sheet folded over, are counted to the side its `out` looks to.
       const way = how === 'round' && out && dot(n, out(part.p[i]!, i)) < 0 ? -1 : 1, k = key(part.p[i]!);
       sums.set(k, plus(sums.get(k) ?? [0, 0, 0], times(n, way)));
+      if (crease !== undefined) meet.set(k, [...meet.get(k) ?? [], n]);
     }
-    for (const { f, n } of faces) {
+    for (const { f, n, mid } of faces) {
       const normals = f.map(i => {
-        const soft = unit(sums.get(key(part.p[i]!))!);
+        const k = key(part.p[i]!);
+        const soft = crease === undefined ? unit(sums.get(k)!) : unit(meet.get(k)!.filter(o => dot(unit(o), unit(n)) > cos(crease)).reduce(plus, [0, 0, 0]));
         return how === 'round' && out ? unit(between(unit(out(part.p[i]!, i)), soft, keep)) : soft;
       });
-      const back = how === 'round' && dot(n, plus(plus(normals[0]!, normals[1]!), normals[2]!)) < 0;
-      const ids = f.map((i, k) => corner(part.p[i]!, normals[k]!, part.c[i]!, part.t[i]!));
+      const back = how === 'round' && dot(n, plus(plus(normals[0]!, normals[1]!), normals[2]!)) < 0, green = mossy(n, mid), first = lies(f[0], n, green);
+      const ids = f.map((i, k) => corner(part.p[i]!, normals[k]!, hue(i, normals[k]!, green), part.t[i]!, k ? lies(i, n, green, first) : first, layer(green)));
       index.push(ids[0]!, ids[back ? 2 : 1]!, ids[back ? 1 : 2]!);
     }
   }
@@ -183,6 +235,7 @@ function model() {
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+    geo.setAttribute('tile', new T.Float32BufferAttribute(tile, 3));
     geo.setAttribute('trait', new T.Float32BufferAttribute(trait, 4));
     geo.setIndex(index);
     geo.computeBoundingBox();
@@ -191,209 +244,453 @@ function model() {
   }
   return { add, finish };
 }
-type Maker = ReturnType<typeof model>;
+export type Maker = ReturnType<typeof model>;
 
-// A bough, a frond or a blade: a tongue that leaves `root` toward `turn`, `long` metres out, folded along its middle.
-// `rise` and `droop` are how it climbs and then hangs, `lift` how its tip turns up again, `sweep` how it curls sideways.
-type Tongue = { root: V3; turn: number; long: number; wide: number; rise: number; droop: number; lift?: number; sweep?: number; fold?: number; tilt?: number };
-function tongue(g: Tongue, paint: (q: number, edge: boolean) => V3, feel: (q: number, edge: boolean) => Trait) {
-  const { root, turn, long, wide, rise, droop, lift = 0, sweep = 0, fold = .5, tilt = .55 } = g;
-  const spine = (q: number): V3 => {
-    const a = turn + sweep * q * q, r = long * q;
-    return [root[0] + r * cos(a), root[1] + long * (rise * q - droop * q * q + lift * q * smooth(.6, 1, q)), root[2] + r * sin(a)];
-  };
-  const part: Part = { p: [], c: [], t: [], f: [[0, 1, 2], [0, 2, 3], [1, 4, 5], [1, 5, 2], [2, 5, 6], [2, 6, 3], [4, 7, 5], [5, 7, 6]] }, outs: V3[] = [];
-  const pin = (p: V3, q: number, edge: boolean) => {
-    part.p.push(p); part.c.push(paint(q, edge)); part.t.push(feel(q, edge));
-    const a = turn + sweep * q * q;
-    outs.push([cos(a), tilt, sin(a)]);
-  };
-  pin(spine(0), 0, false);
-  for (const [q, w] of [[.42, 1], [.8, .62]] as const) {
-    const at = spine(q), ahead = less(spine(q + .02), spine(q - .02)), side = unit([-ahead[2], 0, ahead[0]]), half = wide * w / 2;
-    pin(plus(at, [-side[0] * half, -fold * half, -side[2] * half]), q, true);
-    pin(at, q, false);
-    pin(plus(at, [side[0] * half, -fold * half, side[2] * half]), q, true);
+// The skins of what lies and stands. Each is a height first, lit in the picture from above and a little from the left, so
+// every edge has a bright lip and a dark foot, and then set in a few pots that run from a cool dark to a warm light.
+const N = SKIN, floor = Math.floor, mod = (n: number, m: number) => ((n % m) + m) % m;
+type Field = Float32Array;
+export const field = (at: (x: number, y: number) => number): Field => { const h = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) h[y * N + x] = at(x, y); return h; };
+export const high = (h: Field, x: number, y: number) => h[mod(round(y), N) * N + mod(round(x), N)]!;
+export const dig = (h: Field, x: number, y: number, by: number) => { h[mod(round(y), N) * N + mod(round(x), N)]! += by; };
+// The nearest of the points scattered `cells` to a side: how far it is, how far the next one, and which it is.
+export function cell(x: number, y: number, cells: number, seed: number, cellsY = cells): [near: number, next: number, which: number] {
+  const u = x / N * cells, v = y / N * cellsY;
+  let d1 = 9, d2 = 9, id = 0;
+  for (let i = floor(u) - 1; i <= floor(u) + 1; i++) for (let j = floor(v) - 1; j <= floor(v) + 1; j++) {
+    const wi = mod(i, cells), wj = mod(j, cellsY), d = Math.hypot(u - i - hash(wi, wj, seed), v - j - hash(wi, wj, seed + 1));
+    if (d < d1) { d2 = d1; d1 = d; id = wi * 131 + wj; } else if (d < d2) d2 = d;
   }
-  pin(spine(1), 1, false);
-  return { part, look: { how: 'round', out: (_: V3, i: number) => outs[i]!, keep: .3 } as Look };
+  return [d1, d2, id];
 }
-
-// A tier of a spire: boughs in one skirt around the trunk, each hanging to a point and swept the same way around, with
-// a fold between every two. `long` is each bough's own length.
-function skirt(root: V3, long: number[], turn: number, g: { rise: number; droop: number; sweep: number }, lit: number, sway: number) {
-  const n = long.length, part: Part = { p: [], c: [], t: [], f: [] }, outs: V3[] = [];
-  const pin = (a: number, r: number, y: number, c: V3, t: Trait) => { part.p.push([root[0] + r * cos(a), root[1] + y, root[2] + r * sin(a)]); part.c.push(dim(c, lit)); part.t.push(t); outs.push(r ? [cos(a), .6, sin(a)] : [0, 1, 0]); };
-  const mean = long.reduce((a, b) => a + b, 0) / n;
-  pin(0, 0, g.rise * mean, dim(NEEDLE_DEEP, .8), [sway, .2, 0, .45]);
-  for (let i = 0; i < n; i++) {
-    const a = turn + 2 * PI * i / n, l = long[i]!, next = long[(i + 1) % n]!;
-    pin(a + g.sweep * .2, .5 * l, g.rise * mean * .28 - g.droop * l * .12, NEEDLE, [mix(sway, 1, .35), .55, 0, .45]);
-    pin(a + PI / n + g.sweep * .12, .36 * (l + next) / 2, -.2 * (l + next) / 2, dim(NEEDLE_DEEP, 1.1), [mix(sway, 1, .2), .35, 0, .45]);
-    pin(a + g.sweep, l, -g.droop * l, between(NEEDLE, NEEDLE_TIP, .75), [1, .85, 0, .45]);
-    const ridge = 1 + 3 * i, fold = ridge + 1, tip = ridge + 2, before = 1 + 3 * ((i + n - 1) % n) + 1, after = 1 + 3 * ((i + 1) % n);
-    part.f.push([0, ridge, fold], [0, fold, after], [ridge, tip, fold], [before, tip, ridge]);
-  }
-  return { part, look: { how: 'round', out: (_: V3, i: number) => outs[i]!, keep: .35 } as Look };
-}
-
-// A spire: a bare foot, then skirt on skirt of hanging boughs, all swept the same way around, a longer bough reaching
-// out here and there with its tip turned up, and a thin leader over them all.
-function spire(kind: number): Model {
-  const m = model(), roll = dice(11 + kind);
-  const tall = [13.2, 15, 11.4][kind]!, bare = [.24, .36, .17][kind]! * tall, wide = [2.7, 2.2, 3.1][kind]!, tiers = [12, 12, 10][kind]!, nod = [.55, .9, .4][kind]!;
-  const lean = (roll() - .5) * 1.3, heel = (roll() - .5) * 1.3, sweep = kind === 1 ? -.55 : .55;
-  // The leader nods: its last metre hangs over to one side, and the highest skirts with it.
-  const axis = (y: number): V3 => { const k = clamp(y / tall), over = smooth(.86, 1, k); return [lean * k * k + nod * over * over, y - .35 * nod * over * over, heel * k * k + .3 * nod * over * over]; };
-  const thick = (y: number) => y < .4 ? mix(.46, .3, (y + .5) / .9) : .3 * (1 - y / tall) ** .8 + .025;
-  const heights = [-.5, .4, bare, mix(bare, tall, .5), tall * .9, tall * .96, tall];
-  m.add(tube(heights.map(axis), heights.map(thick), 5, (u, v) => dim(SPIRE_BARK, (u > .45 ? .7 : u < .1 ? .85 : 1) * (.9 + .2 * hash(round(v * 5), round(u * 5), 3 + kind))),
-    u => [.3 * u * u, 0, 0, .4]));
-  // A dead stub or two on the bare foot.
-  for (let i = 0; i < 2; i++) {
-    const y = mix(1.4, bare - .5, roll()), a = roll() * 2 * PI, at = axis(y), far = .5 + .4 * roll();
-    m.add(tube([at, plus(at, [far * cos(a), .18 * far, far * sin(a)])], [.07, .015], 3, dim(SPIRE_BARK, .8), BARK));
-  }
-  for (let k = 0; k < tiers; k++) {
-    const t = k / (tiers - 1), y = mix(bare, tall - .7, t ** .92), long = mix(wide, .5, t ** .72) * (k % 2 ? .86 : 1), n = round(mix(9, 4, t ** .8));
-    const lit = mix(.66, 1.08, t), sway = .3 * (y / tall) ** 2, turn = k * 2.4 + roll(), droop = mix(.62, .3, t) * (.85 + .3 * roll());
-    const each = Array.from({ length: n }, () => long * (.72 + .5 * roll()));
-    const { part, look } = skirt(axis(y), each, turn, { rise: mix(.34, 1.1, t ** 2), droop, sweep }, lit, sway);
-    m.add(part, look);
-    // The reaching bough, on the lower skirts only.
-    if (k % 2 === 0 && k < tiers - 3) {
-      const far = long * (1.25 + .2 * roll());
-      const reach = tongue({ root: axis(y - .15), turn: turn + (.5 + Math.floor(roll() * n)) * 2 * PI / n, long: far, wide: .3 + .3 * far, rise: .16, droop: .52, lift: .3, sweep, fold: .5 },
-        (q, edge) => dim(q < .6 ? between(NEEDLE_DEEP, NEEDLE, (q / .6) ** .7) : between(NEEDLE, NEEDLE_TIP, (q - .6) / .4 * .8), lit * (edge ? .86 : 1)),
-        (q, edge) => [mix(sway, 1, q ** 1.3), mix(.25, edge ? .85 : .7, q), 0, .45]);
-      m.add(reach.part, reach.look);
+// Lines scratched into a field, or laid on it: `count` of them, each going `dx`, `dy` a texel and straying from it.
+export function scratch(h: Field, seed: number, count: number, g: { long: readonly [number, number]; dx: number; dy: number; stray: number; by: number; within?: (x: number, y: number) => boolean }) {
+  for (let n = 0; n < count; n++) {
+    let x = hash(n, 0, seed) * N, y = hash(n, 1, seed) * N;
+    const long = mix(g.long[0], g.long[1], hash(n, 2, seed)), by = g.by * (.6 + .8 * hash(n, 3, seed));
+    for (let i = 0; i < long; i++) {
+      if (!g.within || g.within(x, y)) dig(h, x, y, by * max(0, sin(PI * (i + .5) / long)) ** .5);
+      x += g.dx + (hash(n, i + 4, seed + 1) - .5) * g.stray * abs(g.dy);
+      y += g.dy + (hash(n, i + 4, seed + 2) - .5) * g.stray * abs(g.dx);
     }
   }
-  return m.finish();
+}
+// A field set in pots. `lip` is how strongly its edges catch the light, `rough` how much one texel differs from the next.
+export function lay(px: Float32Array, h: Field, pots: readonly Ink[], g: { lip?: number; rough?: number; seed?: number; alpha?: (x: number, y: number) => boolean } = {}) {
+  const { lip = 1, rough = .06, seed = 1 } = g;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const here = high(h, x, y), t = here + lip * (here - high(h, x, y + 1) + .6 * (here - high(h, x - 1, y))) + (hash(x, y, seed) - .5) * rough;
+    spot(px, x, y, steps(pots, t), 1, !g.alpha || g.alpha(x, y) ? 1 : 0);
+  }
+}
+// A round spot of lichen, pale at its rim.
+export function rosette(px: Float32Array, cx: number, cy: number, r: number, rim: Ink, heart: Ink, seed: number) {
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    const d = Math.hypot(x, y) + 1.2 * hash(round(cx) + x, round(cy) + y, seed);
+    if (d < r && hash(x, y, seed + 1) > .22) spot(px, cx + x, cy + y, d > r - 1.6 ? rim : heart, .9 + .2 * hash(x, y, seed + 2));
+  }
 }
 
-// A lantern tree: a twisted pale trunk that forks low into crooked limbs, each carrying a flat pad of copper leaves,
-// with seed pods hanging on threads under them.
-function lantern(kind: number): Model {
-  const m = model(), roll = dice(31 + kind);
-  const tall = [7, 6.3, 7.9][kind]!, limbs = [4, 3, 4][kind]!, lop = [.25, 1.1, .1][kind]!;
-  const fork: V3 = [.25 * (roll() - .5) + .3 * lop, [2.2, 1.9, 2.7][kind]!, .3 * (roll() - .5)];
-  const bark = (u: number, v: number, p: V3) => dim(between(PALE_FOOT, PALE_BARK, smooth(-.2, 1.2, p[1])), .88 + .2 * hash(round(v * 7), round(u * 4), 40 + kind));
-  m.add(tube([[0, -.5, 0], [0, .15, 0], [.2, fork[1] * .45, .12], [-.1 + fork[0] * .5, fork[1] * .78, -.12], fork], [.6, .42, .35, .31, .3], 7, bark, BARK, .22, 2.5));
-  for (let i = 0; i < 3; i++) {
-    const a = i * 2.1 + roll(), d: V3 = [cos(a), 0, sin(a)];
-    m.add(tube([plus(times(d, .25), [0, .42, 0]), plus(times(d, .72), [0, .1, 0]), plus(times(d, 1.15), [0, -.3, 0])], [.17, .12, .05], 4, bark, BARK));
-  }
-  // Where the pads sit: one to a limb, and one on top in the middle.
-  const pads: { at: V3; r: V3 }[] = [], crown: V3 = [fork[0] + .5 * lop, tall - 2.2, fork[2]];
-  for (let i = 0; i <= limbs; i++) {
-    const top = i === limbs, a = 1 + i * 2 * PI / limbs + (roll() - .5) * .6, far = top ? .3 : 1.9 + roll() * .8, d: V3 = [cos(a), 0, sin(a)], s: V3 = [-d[2], 0, d[0]];
-    const r: V3 = top ? [1.75, .9, 1.6] : [1.4 + roll() * .45, .72 + roll() * .2, 1.25 + roll() * .4];
-    const end: V3 = [fork[0] + d[0] * far + (top ? 0 : lop * 1.2), top ? tall - r[1] * 1.15 : mix(fork[1] + 1.7, tall - 2, roll()), fork[2] + d[2] * far];
-    const rise = end[1] - fork[1], kink = (roll() - .5) * .9;
-    const path = [fork, plus(plus(between(fork, end, .35), [0, rise * .12, 0]), times(s, kink)), plus(plus(between(fork, end, .72), [0, rise * .1, 0]), times(s, -kink * .7)), end];
-    m.add(tube(path, top ? [.24, .17, .12, .05] : [.2, .15, .1, .05], 4, (u, v, p) => dim(bark(u, v, p), 1 - .3 * u), u => [.25 * u, 0, 0, .4]));
-    pads.push({ at: plus(end, [0, r[1] * .2, 0]), r });
-  }
-  pads.forEach(({ at, r }, i) => {
-    const turn = roll() * PI;
-    // Flat underneath, and lobed around so no two look alike.
-    const pad = ball([0, 0, 0], 1, 4, 7, (u, _, p) => dim(between(between(COPPER_DEEP, COPPER, smooth(.9, .2, u)), COPPER_LIGHT, smooth(.45, 0, u) * (.5 + .5 * hash(round(p[0] * 9), round(p[2] * 9), 50 + i))), i === limbs ? 1.04 : .92),
-      u => [.45 + .3 * sin(PI * u), .75, 0, .5],
-      (p, u, v) => { const k = 1 + .22 * (hash(round(v * 7), round(u * 4), 60 + 7 * i + kind) - .5) * 2; return [p[0] * k, p[1] < 0 ? p[1] * .4 : p[1] * (1 + .5 * (hash(round(v * 7), 1, 61 + i) - .5) * sqrt(1 - p[1] * p[1])), p[2] * k]; });
-    m.add(place(pad, put(...at, 0, turn, (roll() - .5) * .25, r)), { how: 'round', out: p => plus(times(unit(less(p, at)), .6), times(unit(less(p, crown)), .6)), keep: .3 });
-  });
-  // The pods, well under the pads so they hang against the sky.
-  const pods = [9, 7, 10][kind]!;
-  for (let i = 0; i < pods; i++) {
-    const { at, r } = pads[i % pads.length]!, a = roll() * 2 * PI, far = .25 + .5 * roll(), string = .45 + 1.1 * roll(), size = .85 + .4 * roll();
-    const top: V3 = [at[0] + r[0] * far * cos(a), at[1] - r[1] * .25, at[2] + r[2] * far * sin(a)], low = plus(top, [0, -string, 0]);
-    m.add(tube([top, low], [.014, .014], 3, HUSK, u => [mix(.6, 1, u), 0, 0, .3]));
-    m.add(lathe([[0, 0], [.07, -.07], [.13, -.26], [0, -.42]].map(([x, y]) => [x! * size, y! * size] as const), 5, u => u < .3 ? HUSK : POD, u => [1, .5, u < .3 ? .15 : 1, .3], p => plus(p, low)));
-  }
-  return m.finish();
-}
-
-// Basalt: a stand of six-sided columns, a boulder, and a low step of columns worn down.
-const stone = (row: number) => (u: number, v: number, p: V3) => {
-  const speck = hash(round(p[0] * 3), round(p[1] * 3) * 17 + round(p[2] * 3), row), up = smooth(.55, .1, u);
-  return between(dim(between(BASALT_DARK, BASALT, .3 + .7 * speck), .85 + .3 * up), speck > .8 ? OCHRE_LICHEN : LICHEN, up * (speck > .55 ? .4 : .1));
+export const THING_SKINS: Partial<Record<Skin, Painter>> = {
+  rock(px) {
+    // Broad light and dark first; then the flats rock breaks into, each a shade of its own with a lit lip; veins that
+    // run with the beds; a few cracks; lichen.
+    const pots = [pot(0x33353c), pot(0x44474b), pot(0x5b5c5c), pot(0x716f6a), pot(0x88847a), pot(0x9f998b), pot(0xb3ab98)];
+    const h = field((x, y) => {
+      const [, , id] = cell(x, y, 4, 301, 7), flow = y / N * 5 + 1.6 * grains(x, y, 2, 302, 3), vein = abs(flow - round(flow));
+      return .08 + .52 * grains(x, y, 3, 303, 3) + .2 * hash(id, 1, 304) + .1 * hash(mod(floor(flow), 5), 2, 305) + (vein < .03 ? -.16 : vein < .12 ? .06 : 0);
+    });
+    scratch(h, 306, 7, { long: [14, 40], dx: .3, dy: -1, stray: 1.6, by: -.3 });
+    lay(px, h, pots, { lip: 1, seed: 307 });
+    for (let n = 0; n < 7; n++) rosette(px, hash(n, 0, 308) * N, hash(n, 1, 308) * N, 2 + floor(hash(n, 2, 308) * 3), pot(0xa3a78c), n % 3 ? pot(0x8b917a) : pot(0xa48f4c), 309 + n);
+  },
+  moss(px) {
+    // Cushions big and small, each lit on its upper side, deep and cool between them, with a pale sprig here and there.
+    const pots = [pot(0x182d24), pot(0x234229), pot(0x30572e), pot(0x426b32), pot(0x5b8137), pot(0x7c9542)];
+    const h = field((x, y) => { const [a] = cell(x, y, 13, 311), [b] = cell(x, y, 5, 312); return .14 + .36 * grains(x, y, 4, 313, 3) + .2 * max(0, 1 - a * a * 2) + .22 * max(0, 1 - b * 1.3); });
+    lay(px, h, pots, { lip: .9, rough: .12, seed: 314 });
+    for (let n = 0; n < 50; n++) spot(px, hash(n, 0, 315) * N, hash(n, 1, 315) * N, n % 4 ? pot(0x93a04c) : pot(0xb2b566));
+  },
+  stone(px) {
+    // Old dark stone that has stood in the rain: broad stains, runnels down it, a crack or two, lichen in pale rings.
+    const pots = [pot(0x282a33), pot(0x363944), pot(0x484b54), pot(0x5d6065), pot(0x767775), pot(0x908f85)];
+    const h = field((x, y) => .16 + .6 * grains(x, y, 3, 321, 3) + .14 * grain(x, y, 3, 322, 12));
+    scratch(h, 323, 22, { long: [14, 40], dx: 0, dy: -1, stray: .7, by: .1 });
+    scratch(h, 324, 7, { long: [10, 30], dx: .25, dy: -1, stray: 1.3, by: -.3 });
+    lay(px, h, pots, { lip: 1, rough: .035, seed: 326 });
+    for (let n = 0; n < 9; n++) rosette(px, hash(n, 0, 327) * N, hash(n, 1, 327) * N, 3 + floor(hash(n, 2, 327) * 5), n % 4 ? pot(0xa7ab90) : pot(0x9c8f62), n % 4 ? pot(0x7f8672) : pot(0x7d7350), 328 + n);
+  },
+  log(px) {
+    // Bark: narrow ridges that wander up the trunk and part, broken across here and there, dark in the furrows between.
+    const pots = [pot(0x221b1c), pot(0x342925), pot(0x493a30), pot(0x5f4d3d), pot(0x77634d), pot(0x907c64)];
+    lay(px, field((x, y) => {
+      const lane = x / N * 26 + .9 * grain(x, y, 3, 331, 4) + .6 * grain(x, y, 8, 332, 10), i = mod(floor(lane), 26), f = lane - floor(lane);
+      const plate = y / N * (4 + floor(hash(i, 0, 333) * 5)) + hash(i, 1, 333) + .3 * grain(x, y, 6, 334, 3), g = plate - floor(plate);
+      return .08 + .34 * sin(PI * f) ** .5 + .16 * hash(i, floor(plate), 335) + .34 * grains(x, y, 4, 336, 3) - (g < .05 ? .12 : 0);
+    }), pots, { lip: .8, seed: 337 });
+  },
+  logEnd(px) {
+    // A trunk sawn through: its rings, the dark heart, the checks from the heart outward, and bark all around.
+    const pots = [pot(0x3a2920), pot(0x5a412d), pot(0x7b5d3e), pot(0x9a7a51), pot(0xb69666), pot(0xceb180)];
+    const h = field((x, y) => {
+      const dx = x - 63.5, dy = y - 63.5, a = Math.atan2(dy, dx), r = Math.hypot(dx, dy) * (1 + .06 * sin(a * 3 + 1) + .03 * sin(a * 7)), ring = r / 4.7 + .3 * grain(x, y, 5, 341);
+      return r > 57 ? .05 + .12 * hash(x, y, 342) : .42 + .26 * smooth(2, 44, r) - (ring - floor(ring) < .3 ? .2 : 0) + .1 * grains(x, y, 5, 343, 2) - (r > 54 ? .2 : 0);
+    });
+    for (let n = 0; n < 6; n++) { const a = n * 1.1 + hash(n, 0, 344) * .6, long = 16 + hash(n, 1, 344) * 38; for (let r = 3; r < long; r++) dig(h, 63.5 + r * cos(a + .003 * r), 63.5 + r * sin(a + .003 * r), -.4); }
+    lay(px, h, pots, { lip: .5, seed: 345 });
+  },
+  plank(px) {
+    // Eight boards side by side, the grain running up them: each its own tone, a bright edge, a dark gap, a knot or two.
+    const pots = [pot(0x281e20), pot(0x412f28), pot(0x5b4330), pot(0x76593b), pot(0x917149), pot(0xab8a5b)];
+    const h = field((x, y) => { const b = floor(x / 16); return (x % 16 === 15 ? -.5 : .2) + .3 * hash(b, 0, 351) + .2 * grain(x, y, 64, 352, 3) + .16 * grains(x + 37 * b, y, 4, 353, 2); });
+    for (let n = 0; n < 6; n++) {
+      const cx = 16 * floor(hash(n, 0, 354) * 8) + 4 + floor(hash(n, 1, 354) * 7), cy = floor(hash(n, 2, 354) * N);
+      for (let y = -5; y <= 5; y++) for (let x = -3; x <= 3; x++) { const d = Math.hypot(x / 2.4, y / 3.8); if (d < 1.4 && mod(cx + x, 16) < 15) dig(h, cx + x, cy + y, d < .75 ? -.3 : .1); }
+    }
+    lay(px, h, pots, { lip: .9, seed: 355 });
+  },
+  beam(px) {
+    // A pole hewn with a blade: long flats up it, the grain in them, and the checks of drying.
+    const pots = [pot(0x241c1e), pot(0x392d29), pot(0x503f33), pot(0x695440), pot(0x846c51), pot(0x9e8664)];
+    const h = field((x, y) => { const [, , id] = cell(x, y, 6, 361, 2); return .2 + .2 * hash(id, 0, 362) + .3 * grain(x, y, 40, 363, 2) + .18 * grains(x, y, 3, 364, 2); });
+    scratch(h, 365, 12, { long: [20, 60], dx: 0, dy: 1, stray: .5, by: -.32 });
+    lay(px, h, pots, { lip: .8, seed: 366 });
+  },
+  thatch(px) {
+    // Courses of straw, each hanging over the one below with its ragged ends bright and the shade under them; the
+    // lowest ends, at the foot of the skin, are cut out.
+    const pots = [pot(0x1e1a1a), pot(0x332b26), pot(0x4b4031), pot(0x68593d), pot(0x88754a), pot(0xa9955d)];
+    const hang = (x: number, k: number) => 2 + 8 * hash(floor((x + 2 * k) / 3), k, 371) + 4 * hash(x, k, 372), foot = (x: number, k: number) => 16 + 28 * k - hang(mod(x, N), mod(k, 4));
+    lay(px, field((x, y) => {
+      const k = floor((y - 16) / 28) + 1, over = foot(x, k), under = y >= over ? y - over : -1, k2 = under >= 0 ? k : k - 1;
+      return .2 + .32 * hash(x, mod(k2, 4), 373) + .2 * grain(x, y, 64, 374, 5) + .12 * grains(x, y, 4, 375) + (under >= 0 ? .2 * smooth(3, 0, under) : -.34 * smooth(5, 0, over - y));
+    }), pots, { lip: .5, rough: .1, seed: 376, alpha: (x, y) => y >= foot(x, 0) - 3 });
+  },
+  hide(px) {
+    // Four skins sewn together: each darker down its back and toward its edges, with the thong over every seam.
+    const pots = [pot(0x3d2b24), pot(0x5a412f), pot(0x785a3f), pot(0x947451), pot(0xaf9067), pot(0xc7ac82)];
+    const h = field((x, y) => {
+      const qx = x % 64, qy = y % 64, id = floor(x / 64) + 2 * floor(y / 64), edge = min(qx, 63 - qx, qy, 63 - qy);
+      return .3 + .2 * hash(id, 0, 381) + .34 * grains(x + 50 * id, y, 4, 382) - .2 * smooth(6, 0, edge) - .1 * smooth(5, 0, abs(qx - 32 + 6 * (grain(x, y, 4, 383) - .5))) - (edge < 1 ? .3 : 0);
+    });
+    scratch(h, 384, 34, { long: [4, 14], dx: 1, dy: .3, stray: 1.2, by: .1 });
+    lay(px, h, pots, { lip: .7, seed: 385 });
+    const thong = pot(0xdccdaa);
+    for (let i = 1; i < N; i += 4) for (const seam of [63, 127]) for (let k = -1; k <= 2; k++) { spot(px, seam + k, i + (k > 0 ? 1 : 0), thong, k === -1 || k === 2 ? .7 : 1); spot(px, i + (k > 0 ? 1 : 0), seam + k, thong, k === -1 || k === 2 ? .7 : 1); }
+  },
+  fur(px) {
+    // A pelt, its hair lying downward in locks, pale at the tips; at the foot of the skin it hangs out ragged.
+    const pots = [pot(0x231c1c), pot(0x392e29), pot(0x534439), pot(0x6f5f4d), pot(0x8e7d65), pot(0xafa083)];
+    lay(px, field((x, y) => {
+      const lock = mod(y + 16 * hash(floor(x / 2), 0, 391), 16);
+      return .16 + .4 * grain(x, y, 42, 392, 6) + .26 * grains(x, y, 3, 393) + (lock < 3 ? .2 - .06 * lock : lock > 13 ? -.2 : 0);
+    }), pots, { lip: .5, rough: .1, seed: 394, alpha: (x, y) => y >= 12 - (2 + 10 * hash(floor(x / 2), 1, 395)) * (.6 + .4 * hash(x, 2, 395)) });
+  },
+  felt(px) {
+    // Thick undyed wool, pressed: soft clouds, a nap of short hairs every way. Pale, so a tint dyes it.
+    const pots = [pot(0x6c675f), pot(0x847e74), pot(0x9a9488), pot(0xb0a99b), pot(0xc4bdad), pot(0xd7d1c1)];
+    const h = field((x, y) => .22 + .5 * grains(x, y, 5, 401, 4) + .12 * grain(x, y, 32, 402));
+    for (const [n, dx, dy] of [[0, 1, .4], [1, .3, 1], [2, 1, -.7]] as const) scratch(h, 403 + n, 60, { long: [2, 6], dx, dy, stray: .6, by: n === 1 ? -.14 : .14 });
+    lay(px, h, pots, { lip: .5, rough: .07, seed: 406 });
+  },
+  cloth(px) {
+    // Heavy cloth as it hangs, nearly white, since whoever wears it gives it a colour. Folds run down it and a seam up the
+    // back; near its lower edge a band of trim between two lines, then the hem with its stitches, then the cloth worn to
+    // threads and cut out.
+    const pots = [pot(0x86858c), pot(0x9f9da0), pot(0xb6b3b0), pot(0xcac7c0), pot(0xddd9d0), pot(0xeeebe2)];
+    const frayed = (x: number) => max(4 * hash(floor(x / 2), 0, 411) * hash(x, 1, 411), grain(x, 0, 14, 412, 1) > .68 ? 3 + 7 * (grain(x, 0, 14, 412, 1) - .68) / .32 : 0);
+    lay(px, field((x, y) => {
+      const fold = sin(2 * PI * (x / N * 4 + .22 * sin(2 * PI * x / N) + .05 * sin(2 * PI * (y / N + x / N * 3)))), zig = 10 + abs(mod(x, 10) - 5);
+      let t = .5 + .26 * fold + .12 * grains(x, y, 4, 413, 3) + ((x + y) % 2 ? .02 : -.02) - .16 * smooth(12, 0, y);
+      if (y === 8 || y === 17) t -= .3;
+      if (y > 8 && y < 17 && (y === zig || y === zig + 1)) t -= .28;
+      if (y === 4 || y === 6 && x % 4 < 2) t -= .28;
+      if (y > 20 && (x === 0 || x === 2 && y % 4 < 2)) t -= .3;
+      return t;
+    }), pots, { lip: .35, rough: .04, seed: 414, alpha: (x, y) => y >= frayed(x) * .8 });
+  },
+  leather(px) {
+    // Oiled leather with its creases and scuffs; along the foot of the skin a strap, stitched down both edges.
+    const pots = [pot(0x2a1e1b), pot(0x412e25), pot(0x5a4130), pot(0x75573c), pot(0x91704d), pot(0xac8b63)];
+    const h = field((x, y) => .24 + .42 * grains(x, y, 5, 421, 4) + .1 * grain(x, y, 24, 422) + (y === 0 || y === 15 ? -.3 : y === 1 || y === 14 ? .1 : (y === 3 || y === 12) && x % 4 < 2 ? .34 : 0));
+    scratch(h, 423, 40, { long: [4, 12], dx: 1, dy: .5, stray: 1.4, by: -.16, within: (_, y) => mod(y, N) > 16 });
+    scratch(h, 424, 30, { long: [3, 9], dx: .4, dy: 1, stray: 1.4, by: .14, within: (_, y) => mod(y, N) > 16 });
+    lay(px, h, pots, { lip: .6, seed: 425 });
+  },
+  straw(px) {
+    // Stalks thrown every way, the pale ones on top of the dull ones, standing out ragged at the top of the skin.
+    const pots = [pot(0x3a2f1a), pot(0x5c4c24), pot(0x857033), pot(0xaa9245), pot(0xcab35d), pot(0xe4d386)];
+    const h = field((x, y) => .14 + .22 * grains(x, y, 5, 431) + .12 * grain(x, y, 50, 432, 4));
+    for (const [n, dx, dy] of [[0, .25, 1], [1, -.35, 1], [2, 1, .3], [3, .08, 1], [4, -.12, 1]] as const) for (const side of [0, 1])
+      scratch(h, 433 + n, n === 2 ? 30 : 90, { long: [12, 40], dx, dy, stray: .25, by: (.16 + .07 * n) * (side ? .6 : 1), within: (x, y) => { if (side) dig(h, x + 1, y, .1 + .04 * n); return !side; } });
+    lay(px, h, pots, { lip: .45, rough: .08, seed: 438, alpha: (x, y) => y < 108 || high(h, x, y) > .5 && y < 108 + 20 * hash(floor(x / 2), 0, 439) });
+  },
+  metal(px) {
+    // Beaten metal, pale, so a tint makes iron or brass of it: a rubbed shine, hammer marks, a band of rivets at the foot.
+    const pots = [pot(0x45464b), pot(0x606166), pot(0x7d7d7f), pot(0x9b9996), pot(0xb8b4ab), pot(0xd4cec0)];
+    lay(px, field((x, y) => {
+      const [d1] = cell(x, y, 9, 441), rivet = Math.hypot(mod(x, 16) - 7.5, y - 4.5);
+      return .3 + .34 * grains(x, y, 3, 442, 3) + .1 * min(1, d1 * 1.4) + .14 * grain(x, y, 4, 443, 36) + (y === 9 || y === 0 ? -.3 : y < 9 && rivet < 2.2 ? .3 : 0);
+    }), pots, { lip: .7, rough: .04, seed: 444 });
+  },
+  face(px) {
+    // Skin everywhere, and in one corner, 64 texels by 32, a head unrolled: the face in the middle, hair beside and behind.
+    const skins = [pot(0x86574b), pot(0xa6715a), pot(0xbe8868), pot(0xd19e7a), pot(0xe0b48e)], hair = [pot(0x1d181b), pot(0x30272a), pot(0x463935), pot(0x5f4f47)];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) spot(px, x, y, steps(skins, .42 + .34 * grains(x, y, 6, 451)));
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
+      const side = min(abs(x - 47.5), 64 - abs(x - 47.5)), right = mod(x - 47.5, 64) < 32, haired = side > 11.5 + (y < 6 ? 6 : 0) - (y > 17 ? 1.5 : 0) || y >= 23 - (side > 6 ? 1 : 0) - floor(2 * hash(x, 0, 452));
+      if (haired) { spot(px, x, y, steps(hair, .2 + .5 * grain(x, y, 40, 453, 3) + .25 * grains(x, y, 4, 454) + (y > 22 ? .1 : 0))); continue; }
+      // Light on the brow, the cheeks and the chin; cool under the brow, beside the nose and under the lip.
+      let t = .62 - .22 * smooth(6, 11.5, side) - (y < 3 ? .2 : 0) + .1 * smooth(3, 0, abs(y - 11)) * smooth(7, 4, side) + (y > 19 ? .06 : 0);
+      if (y === 18 && side < 6.5) t -= .14;
+      if (y < 17 && y > 10 && side < 2) t += side < 1 && right ? .14 : -.1;
+      if (y === 10 && side < 2.6) t -= .2;
+      if (y === 5 && side < 2.5) t -= .12;
+      let c: Ink = steps(skins, t);
+      if (y > 7 && y < 13 && side > 3.5 && side < 8) c = blend(c, pot(0xcf7f68), .3);
+      if (y > 9 && y < 13 && side < 2) c = blend(c, pot(0xc9806a), .35);
+      if (y === 7 && side < 3.2) c = pot(0x7a3f38);
+      if (y === 6 && side < 2.2) c = pot(0xc27a6a);
+      if ((y === 16 || y === 17) && side > 2 && side < 5.2) c = side > 3 && side < 4.6 ? pot(0x1a1413) : pot(0xdcd3c6);
+      if (y === 15 && side > 2 && side < 5) c = blend(c, pot(0x7a4a40), .45);
+      if (y === 19 && side > 1.6 && side < 6) c = hair[2]!;
+      spot(px, x, y, c, .97 + .06 * hash(x, y, 455));
+    }
+  },
+  rope(px) {
+    // Three strands laid around each other.
+    const pots = [pot(0x48392a), pot(0x69563a), pot(0x8a764d), pot(0xa99463), pot(0xc4b07d)];
+    lay(px, field((x, y) => .12 + .62 * sin(PI * mod(x + 2 * y, 16) / 16) ** .7 + .2 * hash(x - floor(y / 2), floor(y / 3), 461)), pots, { lip: .5, seed: 462 });
+  },
+  ash(px) {
+    // What a fire leaves: pale ash in flakes, and the black coals in it.
+    const pots = [pot(0x161313), pot(0x292625), pot(0x433e3c), pot(0x625c58), pot(0x867f79), pot(0xa8a196)];
+    lay(px, field((x, y) => { const [d1, , id] = cell(x, y, 14, 471); return hash(id, 0, 472) > .8 ? .04 + .2 * max(0, 1 - d1 * 2) : .4 + .4 * grains(x, y, 4, 473) + .12 * hash(id, 1, 474); }), pots, { lip: .8, rough: .08, seed: 475 });
+  },
 };
-// A column from under the ground to `high`, its top cut at a slant.
-function column(m: Maker, row: number, at: V3, r: number, high: number, sides: number, lean: V3 = [0, 0, 0], taper = .9, paint = stone(row)) {
-  const roll = dice(row), slant = [(roll() - .5) * .5, (roll() - .5) * .5], turn = roll() * PI;
-  const ring = (u: number) => Array.from({ length: sides }, (_, j): V3 => {
-    const a = turn + 2 * PI * (j + (hash(j, row, 5) - .5) * .35) / sides, k = r * (1 - (1 - taper) * u) * (.86 + .28 * hash(j, row, 6));
-    const x = k * cos(a), z = k * sin(a);
-    return [at[0] + x + lean[0] * u, at[1] + mix(-.4, high + slant[0]! * x + slant[1]! * z, u), at[2] + z + lean[2] * u];
+
+// Rock. A block of it is what is left of a box when a few more flats have taken its corners, with every edge bevelled
+// `soft` metres wide, so it has big planes and the light rolls over where two of them meet. No face underneath.
+export function block(row: number, half: V3, cuts: number, soft: number, lean = .22, taper = 0): Part {
+  const roll = dice(row), flats: [V3, number][] = [], reach = (n: V3) => abs(n[0]) * half[0] + abs(n[1]) * half[1] + abs(n[2]) * half[2];
+  for (let axis = 0; axis < 3; axis++) for (const sign of [1, -1]) {
+    const n = [0, 0, 0].map((_, k) => k === axis ? sign : (roll() - .5) * (axis === 1 ? .1 : lean) + (k === 1 ? taper : 0)) as unknown as V3;
+    flats.push([unit(n), half[axis]! / sqrt(dot(n, n))]);
+  }
+  // The weather takes upper corners sooner than lower ones.
+  for (let i = 0; i < cuts; i++) { const n = unit([(roll() < .5 ? -1 : 1) * (.35 + roll()), roll() * 1.5 - .4, (roll() < .5 ? -1 : 1) * (.35 + roll())]); flats.push([n, reach(n) * mix(.66, .86, roll())]); }
+  // Its corners: where three flats meet inside all the others.
+  const corners: { p: V3; on: number[] }[] = [];
+  for (let i = 0; i < flats.length; i++) for (let j = i + 1; j < flats.length; j++) for (let k = j + 1; k < flats.length; k++) {
+    const [a, b, c] = [flats[i]!, flats[j]!, flats[k]!], det = dot(a[0], cross(b[0], c[0]));
+    if (abs(det) < 1e-6) continue;
+    const p = times(plus(plus(times(cross(b[0], c[0]), a[1]), times(cross(c[0], a[0]), b[1])), times(cross(a[0], b[0]), c[1])), 1 / det);
+    if (flats.some(([n, far]) => dot(n, p) > far + 1e-6)) continue;
+    const same = corners.find(o => dot(less(o.p, p), less(o.p, p)) < 1e-8);
+    if (same) { for (const f of [i, j, k]) if (!same.on.includes(f)) same.on.push(f); } else corners.push({ p, on: [i, j, k] });
+  }
+  // Around each flat its corners in order, each drawn in toward the flat's middle by the bevel.
+  const part: Part = { p: [], c: [], t: [], f: [] }, at = new Map<string, number>(), rings: number[][] = [];
+  const pin = (flat: number, corner: number, mid: V3) => {
+    const p = corners[corner]!.p, to = less(mid, p), far = sqrt(dot(to, to));
+    at.set(`${flat},${corner}`, part.p.length);
+    part.p.push(plus(p, times(to, min(.42, soft / far)))); part.c.push(WHITE); part.t.push(STONE);
+  };
+  const face = (ids: number[]) => { for (let i = 1; i < ids.length - 1; i++) { const f: [number, number, number] = [ids[0]!, ids[i]!, ids[i + 1]!], [a, b, c] = f.map(k => part.p[k]!) as [V3, V3, V3]; part.f.push(dot(cross(less(b, a), less(c, a)), a) < 0 ? [f[0], f[2], f[1]] : f); } };
+  const around = (mid: V3, axis: V3, ids: number[], where: (i: number) => V3) => {
+    const u = unit(cross(axis, abs(axis[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), v = cross(axis, u);
+    return ids.map(i => ({ i, a: Math.atan2(dot(less(where(i), mid), v), dot(less(where(i), mid), u)) })).sort((x, y) => x.a - y.a).map(o => o.i);
+  };
+  const mids = flats.map((_, f) => { const mine = corners.filter(o => o.on.includes(f)); return times(mine.reduce((sum, o) => plus(sum, o.p), [0, 0, 0] as V3), 1 / max(1, mine.length)); });
+  flats.forEach(([n], f) => {
+    const mine = corners.map((_, i) => i).filter(i => corners[i]!.on.includes(f));
+    rings.push(mine.length < 3 ? [] : around(mids[f]!, n, mine, i => corners[i]!.p));
+    for (const i of rings[f]!) pin(f, i, mids[f]!);
   });
-  const rings = [ring(0), ring(1)];
-  m.add(skin((u, v) => rings[round(u)]![round(v * sides) % sides]!, 1, sides, (u, v, p) => paint(1 - u * .6, v, p), STONE), { how: 'flat' });
-  m.add(lid(rings[1]!, between(paint(0, 0, rings[1]![0]!), LICHEN, .25), STONE), { how: 'flat', from: at });
+  flats.forEach((_, f) => {
+    const ring = rings[f]!;
+    if (f !== 3) face(ring.map(i => at.get(`${f},${i}`)!));
+    // The bevel along every edge it shares with a later flat.
+    ring.forEach((i, k) => {
+      const j = ring[(k + 1) % ring.length]!, other = corners[i]!.on.find(g => g > f && rings[g]!.length && corners[j]!.on.includes(g));
+      if (other !== undefined) face([at.get(`${f},${i}`)!, at.get(`${f},${j}`)!, at.get(`${other},${j}`)!, at.get(`${other},${i}`)!]);
+    });
+  });
+  corners.forEach((o, i) => { const on = o.on.filter(f => rings[f]!.length); if (on.length > 2) face(around(o.p, unit(o.p), on, f => mids[f]!).map(f => at.get(`${f},${i}`)!)); });
+  return part;
 }
+// How rock looks: its skin flat on every plane, moss where it lies flat enough, the moss dull where it ends and the
+// rock under it stained green, and darker toward `foot`, where it stands in the ground.
+export const rocky = (grown: number, foot = 0, skin: Skin = 'rock', size = COARSE, patches = 0): Look => ({
+  how: 'smooth', crease: 1.1, skin, size, wrap: 'box', moss: grown, bare: mid => hash(round(mid[0] * .8), round(mid[1] * 2) * 7 + round(mid[2] * .8), 529) < patches,
+  tint: (p, n, moss, edge) => moss ? (edge ? [.56, .6, .44] : WHITE) : dim(edge ? [.56, .74, .46] : WHITE, mix(.68, 1, smooth(foot, foot + .9, p[1])) * (n[1] < -.2 ? .8 : 1)),
+});
+// One block of a heap: where its middle is, half its width, height and depth, how it is tipped, how many corners are gone.
+type Lump = { row: number; at: V3; half: V3; tip?: V3; cuts?: number; soft?: number; lean?: number; taper?: number };
+function heap(m: Maker, lumps: Lump[], look: Look, dip: V3 = [0, 0, 0]) {
+  for (const { row, at, half, tip = [0, 0, 0], cuts = 3, soft = .16, lean, taper } of lumps) m.add(place(block(row, half, cuts, soft, lean, taper), put(...at, tip[0] + dip[0], tip[1] + dip[1], tip[2] + dip[2])), look);
+}
+
+// Three rocks: a boulder with a smaller one against it, one that frost has split, and a low slab one can stand on.
 function rock(kind: number): Model {
-  const m = model(), roll = dice(71 + kind);
-  if (kind === 0) for (let i = 0; i < 5; i++) {
-    const a = i * 2.4 + roll(), far = i ? .42 + .25 * roll() : 0;
-    column(m, 80 + i, [far * cos(a), 0, far * sin(a)], .36 + .16 * roll(), i ? .45 + 1.1 * roll() : 1.75, 6, [.12, 0, .06], .96);
+  const m = model();
+  heap(m, ([
+    [{ row: 500, at: [0, .5, 0], half: [1.1, 1.15, .9], tip: [.1, .3, -.1], cuts: 7, soft: .2, lean: .4 }, { row: 501, at: [1.05, .14, -.55], half: [.6, .5, .5], tip: [-.3, 1, .25], cuts: 4, soft: .12, lean: .4 }, { row: 502, at: [-.95, 0, .7], half: [.38, .28, .34], tip: [.2, 2, .1], cuts: 3, soft: .08 }],
+    [{ row: 510, at: [-.5, .3, 0], half: [.6, .85, 1], tip: [.05, .2, .14], cuts: 5, soft: .16, lean: .3 }, { row: 511, at: [.6, .2, .05], half: [.52, .68, .88], tip: [-.06, .16, -.2], cuts: 5, soft: .14, lean: .3 }],
+    [{ row: 520, at: [0, .08, 0], half: [1.4, .4, 1.05], tip: [.04, .1, .06], cuts: 5, soft: .12 }, { row: 521, at: [.3, .5, .2], half: [.9, .26, .7], tip: [.1, .9, .02], cuts: 4, soft: .1 }, { row: 522, at: [-1.2, 0, -.8], half: [.45, .26, .4], tip: [-.2, .4, .3], cuts: 3, soft: .08 }],
+  ] as Lump[][])[kind]!, rocky(.7, -.1));
+  return m.finish();
+}
+
+// A crag: rock breaking out of a slope that rises toward +z. Its beds lie on one another with the same dip, the lowest
+// going down to -3 at the front, so it stands in the ground however steep the hill is, and each one set back from the
+// one under it, toward where the hill takes them in.
+function crag(kind: number): Model {
+  const m = model();
+  if (kind === 0) heap(m, [
+    // Broad and layered: a long lowest bed in two blocks, two more beds over it, a cap, and a block that fell out.
+    { row: 530, at: [-1.95, -1.35, -.6], half: [1.75, 1.75, 2], cuts: 4, soft: .22 },
+    { row: 531, at: [1.7, -1.5, -.4], half: [1.9, 1.75, 1.9], tip: [0, .12, 0], cuts: 4, soft: .22 },
+    { row: 532, at: [-1.1, 1.2, .5], half: [2.3, .85, 1.5], tip: [0, -.08, 0], cuts: 4, soft: .18 },
+    { row: 533, at: [2.2, 1, .75], half: [1.2, .8, 1.3], tip: [0, .2, 0], cuts: 3, soft: .18 },
+    { row: 534, at: [.3, 2.75, 1.25], half: [2, .8, 1.2], tip: [0, .1, 0], cuts: 4, soft: .18 },
+    { row: 535, at: [-.6, 3.9, 1.7], half: [1, .5, .8], tip: [.05, .5, -.05], cuts: 3, soft: .14 },
+    { row: 536, at: [3, -2.3, -2.7], half: [.8, .55, .7], tip: [-.5, .7, .2], cuts: 3, soft: .14 },
+  ], rocky(.7, -2.6, 'rock', COARSE, .35), [.03, 0, .07]);
+  else if (kind === 1) heap(m, [
+    // Tall and split: two towers leaning apart over a cleft, a stone caught in it, a flake standing off one side, and
+    // what came down lying at their foot.
+    { row: 540, at: [-1.85, -.4, .25], half: [1.2, 2.65, 1.45], tip: [0, .25, .06], cuts: 4, soft: .22, lean: .3, taper: .08 },
+    { row: 541, at: [-2.2, 3.4, .55], half: [.95, 1.6, 1.1], tip: [0, .8, .1], cuts: 5, soft: .2, lean: .4, taper: .14 },
+    { row: 542, at: [-2.45, 5.1, .75], half: [.6, .45, .7], tip: [.1, .3, .2], cuts: 2, soft: .12, lean: .4 },
+    { row: 543, at: [1.5, -.9, .35], half: [1.45, 2.15, 1.5], tip: [0, -.25, -.05], cuts: 4, soft: .22, lean: .3, taper: .08 },
+    { row: 544, at: [1.8, 2.3, .65], half: [1.1, 1.4, 1.15], tip: [0, .45, -.1], cuts: 5, soft: .2, lean: .4, taper: .12 },
+    { row: 545, at: [-.25, 2, .4], half: [.55, .45, .6], tip: [.3, .5, .5], cuts: 4, soft: .12 },
+    { row: 546, at: [3.15, -.5, -.4], half: [.42, 1.8, .95], tip: [0, .25, -.22], cuts: 3, soft: .14, taper: .1 },
+    { row: 547, at: [-1.3, -1.9, -1.75], half: [1.1, .8, .75], tip: [-.2, .5, .1], cuts: 3, soft: .16, lean: .4 },
+    { row: 548, at: [.9, -2.2, -2], half: [.75, .55, .6], tip: [-.35, -.4, -.15], cuts: 2, soft: .14, lean: .4 },
+  ], rocky(.7, -2.6, 'rock', COARSE, .35), [.02, 0, -.03]);
+  else heap(m, [
+    // Low and long: two hard beds stand out as shelves over softer rock that has weathered back under them.
+    { row: 550, at: [0, -1.7, .3], half: [3.6, 1.5, 1.6], cuts: 3, soft: .2 },
+    { row: 551, at: [-1.9, .25, -.5], half: [1.95, .52, 1.9], tip: [0, .08, 0], cuts: 3, soft: .14 },
+    { row: 552, at: [1.85, .1, -.35], half: [1.8, .5, 1.75], tip: [0, -.1, -.03], cuts: 3, soft: .14 },
+    { row: 553, at: [.2, .95, .75], half: [2.9, .5, 1.1], cuts: 2, soft: .16 },
+    { row: 554, at: [-.55, 1.78, .3], half: [2.8, .46, 1.6], tip: [0, -.06, 0], cuts: 4, soft: .14 },
+    { row: 555, at: [2.85, 1.45, .55], half: [.95, .4, 1.2], tip: [0, .3, -.22], cuts: 3, soft: .12 },
+    { row: 556, at: [-1.2, 2.5, 1.35], half: [1.4, .45, .8], tip: [0, .5, 0], cuts: 4, soft: .14 },
+    { row: 557, at: [2.3, -2.1, -2.6], half: [1, .32, .7], tip: [-.45, .3, .1], cuts: 3, soft: .1 },
+  ], rocky(.7, -2.6, 'rock', COARSE, .35), [.03, 0, -.05]);
+  return m.finish();
+}
+
+// Wood. The end of a trunk: its rings laid over the corners of `ring`, around `mid`.
+export function sawn(ring: V3[], mid: V3, far = .43): Part {
+  const n = ring.length, all = [...ring, mid];
+  return { p: all, c: all.map(() => WHITE), t: all.map(() => BARK), uv: [...ring.map((_, j): V2 => [.5 + far * cos(2 * PI * j / n), .5 + far * sin(2 * PI * j / n)]), [.5, .5]], f: ring.map((_, j) => [n, j, (j + 1) % n] as [number, number, number]) };
+}
+export const END = (from: V3, tint: V3 = WHITE): Look => ({ how: 'flat', skin: 'logEnd', wrap: 'raw', from, tint: () => tint });
+// A cushion of moss, and a shelf of fungus out of the side of a trunk, banded as it grew.
+const cushion = (m: Maker, row: number, at: V3, r: V3) => m.add(ball(at, r, 3, 7, WHITE, [0, .1, 0, .3], (p, u, v) => times(p, 1 + .3 * (hash(round(v * 7) % 7, round(u * 3), row) - .5))), { skin: 'moss', wrap: 'box', size: FINE * 1.4, tint: p => dim([.8, .8, .7], mix(.4, 1, smooth(at[1] - r[1] * .4, at[1] + r[1] * .8, p[1]))) });
+function shelf(m: Maker, at: V3, turn: number, r: number) {
+  const part: Part = { p: [at], c: [WHITE], t: [[0, .2, 0, .5]], uv: [[.5, .5]], f: [[0, 1, 2], [0, 2, 3], [0, 3, 4]] };
+  for (let i = 0; i < 4; i++) { const a = turn + (i - 1.5) * .75; part.p.push(plus(at, [r * cos(a), .035 - .025 * abs(i - 1.5), r * sin(a)])); part.c.push(WHITE); part.t.push([0, .2, 0, .5]); part.uv!.push([.5 + .3 * cos(i * .5), .5 + .3 * sin(i * .5)]); }
+  m.add(part, { how: 'round', out: () => [cos(turn) * .3, 1, sin(turn) * .3], skin: 'felt', wrap: 'box', size: FINE * .5, tint: p => dim([1, .93, .78], mix(.75, 1.15, smooth(0, r, Math.hypot(p[0] - at[0], p[2] - at[2])))) });
+}
+// What fell in the wood: a trunk lying along x with its roots torn up at one end and the break at the other, a stump
+// with its roots, and a broken one still standing, bare above where the bark has gone.
+function fallen(kind: number): Model {
+  const m = model(), roll = dice(600 + kind), grey: V3 = [.82, .82, .8];
+  const bark = (green: (p: V3) => number = () => 0): Look => ({ skin: 'log', size: FINE, tint: (p, n) => between(WHITE, [.42, .72, .34], .9 * smooth(.25, .75, n[1]) * green(p)) });
+  const patchy = (p: V3) => smooth(.3, .6, hash(round(p[0] * 1.6), round(p[2] * 1.6), 601 + kind));
+  if (kind === 0) {
+    // The trunk, a little bowed, thick at the roots (-x).
+    const xs = [-2.95, -2.5, -1.3, 0, 1.3, 2.5, 3], wide = [.42, .34, .31, .28, .25, .21, .2];
+    const axis = (x: number): V3 => [x, .25 + .05 * cos(x * .9) + .03 * x, .14 * sin(x * .8 + .5)];
+    const splinter = [.3, -.05, .5, .05, .12, -.1, .65, 0], rings: V3[][] = [];
+    m.add(skin((u, v) => {
+      const i = round(u * 6), a = 2 * PI * v, j = round(v * 8) % 8, c = axis(xs[i]!), r = wide[i]! * (1 + .08 * sin(a * 3 + i));
+      return (rings[i] ??= [])[j] = [c[0] + (i === 6 ? splinter[j]! : 0), c[1] + r * sin(a), c[2] + r * cos(a)];
+    }, 6, 8, WHITE, BARK), bark(patchy));
+    m.add(sawn(rings[6]!, axis(2.72)), END(axis(4), [.8, .76, .7]));
+    // The roots, torn out of the ground with the soil still between them.
+    const c = axis(-2.95);
+    m.add(place(lump(614, 0, [.3, .66, .7], .2, WHITE, BARK), put(c[0] - .12, c[1] + .08, c[2], 0, 0, .1)), { skin: 'soil', wrap: 'box', size: FINE, tint: () => [.78, .7, .66] });
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + .5 * roll(), far = .75 + .5 * roll(), d: V3 = [0, sin(a), cos(a)], from = plus(c, plus(times(d, .2), [.1, .05, 0]));
+      m.add(tube([from, plus(from, plus(times(d, far * .5), [-.28, 0, 0])), plus(from, plus(times(d, far), [-.38 - .2 * roll(), .12 * cos(a * 3), 0]))], [.13, .085, .02], 4, WHITE, BARK), { skin: 'log', size: FINE, tint: () => [.8, .74, .7] });
+    }
+    // Broken boughs: some it rests on, some in the air, one long one with a twig.
+    for (const [x, a, long] of [[-1.5, 1.9, .7], [-.6, -.5, .9], [.5, 1.2, 1.7], [1.5, 3.6, .8], [2.2, .4, .6], [.9, -1.9, .8]] as const) {
+      const at = axis(x), d: V3 = [-.35, sin(a), cos(a)], foot = plus(at, times(d, .12)), end = plus(at, plus(times(d, .27 + long), [0, a < 0 || a > PI ? 0 : -.15 * long, 0]));
+      m.add(tube([foot, plus(between(foot, end, .5), [.12 * long, .06 * long, 0]), end], [.085, .06, .02], 3, WHITE, BARK), { skin: 'log', size: FINE, tint: () => grey });
+      if (long > 1.5) m.add(tube([between(foot, end, .6), plus(between(foot, end, .8), [.3, .25, -.3])], [.035, .012], 3, WHITE, BARK), { skin: 'log', size: FINE, tint: () => grey });
+    }
+    cushion(m, 620, plus(axis(-1.7), [0, .24, .03]), [.46, .13, .24]);
+    cushion(m, 621, plus(axis(.3), [0, .21, -.02]), [.36, .11, .2]);
+    for (const [x, turn, r] of [[-.9, -PI / 2, .2], [-.6, -PI / 2 + .3, .14], [1, PI / 2, .17], [1.25, PI / 2 - .2, .12]] as const) { const at = axis(x); shelf(m, [at[0], at[1] + .05 + .1 * roll(), at[2] + Math.sign(turn) * .25], turn, r); }
   } else if (kind === 1) {
-    m.add(place(lump(77, 1, [1.05, .78, .88], .2, (u, v, p) => stone(78)(u, v, p), STONE), put(0, .28, 0, .1, .4, .08)), { how: 'flat' });
+    // The stump: its foot runs out into roots, its top is broken off aslant, with one side left standing higher.
+    const outline = [[.8, -.5], [.62, .02], [.47, .28], [.42, .62], [.4, .95]] as const, lobe = (v: number) => .5 + .5 * cos(2 * PI * v * 5), rim: V3[] = [];
+    m.add(lathe([...outline], 10, WHITE, BARK, (p, u, v) => {
+      const k = 1 + lobe(v) * mix(.45, 0, smooth(0, .7, u)) + .06 * sin(v * 40), j = round(v * 10) % 10, q: V3 = [p[0] * k, p[1] + (u === 1 ? [0, .1, .34, .42, .16, -.1, -.2, -.05, .1, -.12][j]! : 0), p[2] * k];
+      return u === 1 ? rim[j] = q : q;
+    }), bark(p => p[1] < .6 && p[2] > -.1 ? 1 : 0));
+    m.add(sawn(rim, [.02, .8, 0]), END([0, 3, 0], [.86, .8, .72]));
+    for (let i = 0; i < 5; i++) {
+      const a = 2 * PI * i / 5, d: V3 = [cos(a), 0, sin(a)], s: V3 = [-d[2], 0, d[0]], far = 1.1 + .7 * roll(), bend = (roll() - .5) * .7;
+      m.add(tube([plus(times(d, .45), [0, .2, 0]), plus(plus(times(d, .45 + far * .45), times(s, bend * .4)), [0, .09, 0]), plus(plus(times(d, .45 + far * .8), times(s, bend)), [0, 0, 0]), plus(plus(times(d, .45 + far), times(s, bend * 1.3)), [0, -.3, 0])], [.2, .13, .08, .03], 4, WHITE, BARK, .25), bark(p => p[2] > 0 ? .8 : 0));
+    }
+    cushion(m, 632, [.1, .2, .52], [.42, .16, .3]);
+    cushion(m, 633, [-.5, .12, .28], [.3, .12, .26]);
+    cushion(m, 634, [.12, .93, .22], [.2, .07, .16]);
+    for (const [a, y, r] of [[-1.2, .45, .2], [-.9, .62, .15], [-1.5, .7, .12]] as const) shelf(m, [.42 * cos(a), y, .42 * sin(a)], a, r);
   } else {
-    for (let i = 0; i < 5; i++) { const a = .3 + (i - 1) * PI / 3; column(m, 90 + i, i ? [.74 * cos(a), 0, .74 * sin(a)] : [0, 0, 0], .43, [.62, .34, .8, .22, .46][i]! + .1 * roll(), 6, [0, 0, 0], 1); }
+    // The broken one: bark to above one's head, bare grey wood over that, the break in splinters, and the stubs of
+    // its boughs as a spire carries them.
+    const heights = [-.5, .4, 1.5, 2.5, 2.52, 3.2, 3.8], wide = [.5, .32, .29, .265, .245, .235, .22], lean = (y: number): V3 => [.009 * y * y, y, -.02 * y], high = [.1, .8, .35, -.4, -.55, -.1, .3, -.2], rim: V3[] = [];
+    const trunk = skin((u, v) => {
+      const i = round(u * 6), a = 2 * PI * v, j = round(v * 8) % 8, c = lean(heights[i]! + (i === 6 ? high[j]! : i === 3 ? .25 * hash(j, 0, 641) : 0)), r = wide[i]! * (1 + .07 * sin(a * 2 + i));
+      const p: V3 = [c[0] + r * cos(a), c[1], c[2] + r * sin(a)];
+      return i === 6 ? rim[j] = p : p;
+    }, 6, 8, WHITE, BARK);
+    // Bark below the fourth ring, bare wood above the fifth: two parts of one grid.
+    m.add({ ...trunk, f: trunk.f.slice(0, 48) }, bark(p => p[1] < .9 && p[2] > 0 ? 1 : 0));
+    m.add({ ...trunk, f: trunk.f.slice(64) }, { skin: 'beam', size: FINE, tint: () => [.9, .92, .95] });
+    m.add(sawn(rim, lean(3.3)), END(lean(6), [.74, .74, .74]));
+    for (let i = 0; i < 3; i++) {
+      const a = .7 + i * 2.1 + roll() * .5, d: V3 = [cos(a), 0, sin(a)];
+      m.add(tube([plus(times(d, .22), [0, .4, 0]), plus(times(d, .7), [0, .12, 0]), plus(times(d, 1.15), [0, -.3, 0])], [.16, .1, .04], 5, WHITE, BARK), bark());
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = 1.7 + .33 * i + .15 * roll(), a = i * 2.4 + roll(), long = (i === 2 ? 2 : 1 + .7 * roll()) * (1 - .08 * i), d: V3 = [cos(a), 0, sin(a)], foot = lean(y);
+      const mid = plus(foot, plus(times(d, long * .5), [0, .05 * long, 0])), end = plus(foot, plus(times(d, long), [.2 * d[2], -.32 * long, -.2 * d[0]]));
+      m.add(tube([foot, mid, end], [.07, .045, .012], 4, WHITE, [.1, 0, 0, .4]), { skin: 'beam', size: FINE, tint: () => grey });
+      if (i % 2 === 0) m.add(tube([between(foot, mid, .8), plus(between(mid, end, .2), [.25 * d[2], .3, -.25 * d[0]])], [.03, .008], 3, WHITE, [.2, 0, 0, .4]), { skin: 'beam', size: FINE, tint: () => grey });
+    }
+    cushion(m, 642, [.05, .08, .44], [.36, .14, .26]);
+    for (const [a, y, r] of [[2.2, 1.1, .2], [2.5, 1.45, .15], [1.9, 1.75, .13]] as const) { const at = lean(y); shelf(m, [at[0] + .28 * cos(a), y, at[2] + .28 * sin(a)], a, r); }
   }
-  return m.finish();
-}
-
-// A fern: narrow fronds out of one foot, the inner ones upright and the outer ones arching low, all hanging at the tip.
-function fern(kind: number): Model {
-  const m = model(), roll = dice(101 + kind), fronds = [7, 6, 7][kind]!;
-  for (let i = 0; i < fronds; i++) {
-    const low = i % 2, long = [.6, .5, .72][kind]! * (low ? 1.1 : .8) * (.85 + .3 * roll()), high = [.6, .66, .42][kind]! * (low ? .55 : 1) * (.85 + .15 * roll()), rise = 2.8 * high / long;
-    const { part, look } = tongue({ root: [0, .02, 0], turn: i * 2 * PI / fronds + roll() * .5, long, wide: .1 + .16 * long, rise, droop: rise * .7, sweep: (roll() - .5) * .7, fold: .3, tilt: 1.3 },
-      (q, edge) => dim(between(dim(FERN, .55), between(FERN, FERN_TIP, .7 * smooth(.5, 1, q)), smooth(0, .45, q)), edge ? .88 : 1.04),
-      q => [q ** 1.2, mix(.4, .85, q), 0, .5]);
-    m.add(part, look);
-  }
-  return m.finish();
-}
-
-// A tuft of grass: a few bent blades, lit as the ground under them is.
-function grass(): Model {
-  const m = model(), roll = dice(120), part: Part = { p: [], c: [], t: [], f: [] }, outs: V3[] = [];
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4 + roll(), high = i === 0 ? .72 : .3 + .3 * roll(), out = .1 + .25 * roll() * high, d: V3 = [cos(a), 0, sin(a)], s: V3 = [-d[2] * .04, 0, d[0] * .04];
-    const foot = times(d, .06 * roll()), mid = plus(foot, [d[0] * out * .4, high * .58, d[2] * out * .4]), tip = plus(foot, [d[0] * out, high, d[2] * out]), n = part.p.length;
-    part.p.push(less(foot, s), plus(foot, s), less(mid, times(s, .7)), plus(mid, times(s, .7)), tip);
-    part.c.push(...[.62, .62, 1, 1, 0].map(k => k ? dim(GRASS, k) : between(GRASS, DRY, .55)));
-    part.t.push(...[0, 0, .4, .4, 1].map((k): Trait => [k, .3 + .5 * k, 0, .4]));
-    part.f.push([n, n + 1, n + 2], [n + 1, n + 3, n + 2], [n + 2, n + 3, n + 4]);
-    for (let k = 0; k < 5; k++) outs.push([d[0] * .35, 1, d[2] * .35]);
-  }
-  m.add(part, { how: 'round', out: (_, i) => outs[i]! });
   return m.finish();
 }
 
 // The stones of the ring: a needle, one cleft in two at the top, and a slab with an eye for the low sun to look through.
+// Old dark stone, soft at its edges, mossy at the foot.
 function standing(kind: number): Model {
-  const m = model();
-  // Mossy at the foot, pale with lichen toward the top.
-  const paint = (high: number) => (_: number, v: number, p: V3) => {
-    const k = clamp(p[1] / high), speck = hash(round(p[0] * 2.5), round(p[1] * 2.5) * 17 + round(p[2] * 2.5), 150 + kind);
-    return between(between(between(BASALT_DARK, BASALT, .35 + .65 * speck), MOSS, smooth(.3, 0, k) * .8), speck > .6 ? LICHEN : BASALT_PALE, smooth(.3, 1, k) * (.2 + .4 * speck));
-  };
+  const m = model(), look: Look = { how: 'smooth', crease: .95, skin: 'stone', size: SKIN * .05, wrap: 'box', tint: p => between([.5, .72, .42], WHITE, smooth(.1, 1.3, p[1] + .5 * hash(round(p[0] * 3), round(p[2] * 3), 650))) };
   // A pillar as rings from the ground up: each [how high, how wide, how deep, how far it leans].
-  const pillar = (rings: (readonly [number, number, number, number, number])[], sides: number, high: number, row: number) => {
+  const pillar = (rings: (readonly [number, number, number, number, number])[], sides: number, row: number) => {
     const at = rings.map(([y, w, d, lx, lz], i) => Array.from({ length: sides }, (_, j): V3 => {
       const a = .4 + 2 * PI * (j + (hash(j, row, 7) - .5) * .4) / sides, k = .85 + .3 * hash(j * 5 + i, row, 8);
       return [lx + w * k * cos(a), y + (i === rings.length - 1 ? (hash(j, row, 9) - .5) * .5 : 0), lz + d * k * sin(a)];
     }));
-    m.add(skin((u, v) => at[round(u * (rings.length - 1))]![round(v * sides) % sides]!, rings.length - 1, sides, paint(high), STONE), { how: 'flat' });
-    m.add(lid(at[at.length - 1]!, paint(high)(0, 0, [0, high, 0]), STONE), { how: 'flat', from: [rings[0]![3], 0, rings[0]![4]] });
+    m.add(skin((u, v) => at[round(u * (rings.length - 1))]![round(v * sides) % sides]!, rings.length - 1, sides, WHITE, STONE), look);
+    m.add(lid(at[at.length - 1]!, WHITE, STONE), { ...look, from: [rings[0]![3], 0, rings[0]![4]] });
   };
-  if (kind === 0) pillar([[-.6, .95, .62, 0, 0], [.9, .9, .58, .05, 0], [2.4, .74, .5, .2, .05], [3.9, .52, .4, .42, .12], [5.2, .2, .2, .62, .2]], 6, 5.2, 160);
+  if (kind === 0) pillar([[-.6, .95, .62, 0, 0], [.9, .9, .58, .05, 0], [2.4, .74, .5, .2, .05], [3.9, .52, .4, .42, .12], [5.2, .2, .2, .62, .2]], 6, 160);
   else if (kind === 1) {
-    pillar([[-.6, 1.05, .6, 0, 0], [1.3, 1, .56, 0, .04], [2.5, .62, .46, -.42, .08], [3.8, .44, .36, -.7, .1], [4.9, .16, .2, -.95, .12]], 5, 4.9, 161);
-    pillar([[-.6, .8, .5, .25, 0], [1.4, .7, .48, .3, 0], [2.6, .5, .4, .56, -.04], [3.5, .36, .3, .8, -.06], [4.1, .14, .16, .92, -.08]], 5, 4.9, 162);
+    pillar([[-.6, 1.05, .6, 0, 0], [1.3, 1, .56, 0, .04], [2.5, .62, .46, -.42, .08], [3.8, .44, .36, -.7, .1], [4.9, .16, .2, -.95, .12]], 5, 161);
+    pillar([[-.6, .8, .5, .25, 0], [1.4, .7, .48, .3, 0], [2.6, .5, .4, .56, -.04], [3.5, .36, .3, .8, -.06], [4.1, .14, .16, .92, -.08]], 5, 162);
   } else {
     // The slab's rim and the rim of its eye, corner for corner, and the same again behind.
     const n = 10, high = 4.5, eye: V3 = [.05, 3.2, 0];
@@ -402,44 +699,50 @@ function standing(kind: number): Model {
     const thick = (p: V3, inner: boolean, j: number) => (inner ? .34 : .2) * (.8 + .4 * hash(j, 172, inner ? 1 : 2)) * mix(1.25, .8, clamp(p[1] / high));
     const lean = (p: V3, z: number): V3 => [p[0], p[1], z + .09 * p[1]];
     const loop = (ring: V3[], inner: boolean, side: number) => ring.map((p, j) => lean(p, side * thick(p, inner, j)));
-    const band = (a: V3[], b: V3[]) => skin((u, v) => (u < .5 ? a : b)[round(v * n) % n]!, 1, n, paint(high), STONE);
-    for (const side of [-1, 1]) m.add(band(loop(rim, false, side), loop(hole, true, side)), { how: 'flat', from: lean([0, 2, 0], -side * 3) });
-    m.add(band(loop(rim, false, -1), loop(rim, false, 1)), { how: 'flat', from: lean([0, 2, 0], 0) });
-    m.add(band(loop(hole, true, -1), loop(hole, true, 1)), { how: 'flat', from: lean([eye[0], eye[1], 0], 0) });
+    const band = (a: V3[], b: V3[]) => skin((u, v) => (u < .5 ? a : b)[round(v * n) % n]!, 1, n, WHITE, STONE);
+    for (const side of [-1, 1]) m.add(band(loop(rim, false, side), loop(hole, true, side)), { ...look, from: lean([0, 2, 0], -side * 3) });
+    m.add(band(loop(rim, false, -1), loop(rim, false, 1)), { ...look, from: lean([0, 2, 0], 0) });
+    m.add(band(loop(hole, true, -1), loop(hole, true, 1)), { ...look, from: lean([eye[0], eye[1], 0], 0) });
   }
   return m.finish();
 }
 
-const log = (u: number, v: number) => dim(WOOD, .82 + .3 * hash(round(v * 8), round(u * 3), 200));
+// The camp. Tints of what is dyed or burnt, and the pod that lights it.
+export const MADDER = ink(0xb5503c), OCHRE = ink(0xd0a040), CREAM = ink(0xe6dcc0), IRON = ink(0x4a4744), BRASS = ink(0xd9ac58), SOOT = ink(0x2a2624), EMBER = ink(0xff7a30), POD = ink(0xf4b964), HUSK = ink(0x8b6b3d);
+export const wood = (skin: Skin = 'log', tint: V3 = WHITE): Look => ({ skin, size: FINE, tint: () => tint });
+export const metal = (tint: V3): Look => ({ skin: 'metal', size: FINE * .6, tint: () => tint });
+// A pod from a lantern tree on its thread, hanging from `at`.
+function pod(m: Maker, at: V3, string: number, sway: number) {
+  m.add(tube([at, plus(at, [0, -string, 0])], [.012, .012], 3, HUSK, u => [sway * u, 0, 0, .3]));
+  m.add(lathe([[0, 0], [.07, -.07], [.13, -.26], [0, -.42]], 5, u => u < .3 ? HUSK : POD, u => [sway, .5, u < .3 ? .15 : 1, .3], p => plus(p, plus(at, [0, -string, 0]))));
+}
 
-// The fire's place: a ring of stones, ash, wood leaned together with its ends aglow, and a kettle on a crook over it.
+// The fire's place: a ring of stones black on the side of the fire, ash, wood leaned together with its ends aglow,
+// and a kettle on a crook over it.
 function hearth(): Model {
   const m = model(), roll = dice(210);
   for (let i = 0; i < 8; i++) {
-    const a = i * 2 * PI / 8 + (roll() - .5) * .25, r = .66 + .06 * roll();
-    m.add(place(lump(211 + i, 0, [.2 + .06 * roll(), .15 + .05 * roll(), .16 + .04 * roll()], .22, (u, v, p) => dim(stone(220 + i)(u * .5 + .5, v, p), p[0] * cos(a) + p[2] * sin(a) < 0 ? .55 : 1), STONE),
-      put(r * cos(a), .09, r * sin(a), 0, -a + PI / 2 + (roll() - .5), 0)), { how: 'flat' });
+    const a = i * 2 * PI / 8 + (roll() - .5) * .25, r = .68 + .06 * roll();
+    m.add(place(block(700 + i, [.2 + .06 * roll(), .15 + .05 * roll(), .16 + .04 * roll()], 2, .045, .5), put(r * cos(a), .1, r * sin(a), (roll() - .5) * .3, -a + PI / 2 + (roll() - .5), (roll() - .5) * .3)),
+      { ...rocky(2, -.2, 'stone', FINE * 1.3), tint: p => dim(WHITE, mix(.4, 1, smooth(.5, .74, Math.hypot(p[0], p[2])))) });
   }
-  m.add(lathe([[0, .05], [.36, .04], [.62, .01]], 8, u => between(CHAR, ASH, u), [0, 0, 0, .1]), { from: [0, -1, 0] });
-  // Four logs leaned into a cone, charred and glowing where they meet.
+  m.add(lathe([[0, .06], [.36, .05], [.62, .015]], 8, WHITE, [0, 0, 0, .1]), { from: [0, -1, 0], skin: 'ash', wrap: 'box', size: FINE * .7 });
+  // Four logs leaned into a cone, charred where they meet, with the fire still in their cracks.
   for (let i = 0; i < 4; i++) {
-    const a = .5 + i * 2 * PI / 4 + (roll() - .5) * .4, foot: V3 = [.44 * cos(a), .06, .44 * sin(a)], head: V3 = [-.07 * cos(a + 1), .5 + .08 * roll(), -.07 * sin(a + 1)];
-    const burnt = (u: number, v: number) => u > .55 ? between(CHAR, EMBER, (hash(round(v * 5), i, 230) > .55 ? .55 : .08)) : between(log(u, v), CHAR, smooth(.2, .55, u));
-    m.add(tube([foot, between(foot, head, .6), head, plus(head, times(unit(less(head, foot)), .01))], [.075, .07, .06, 1e-3], 5, burnt, u => [0, 0, u > .55 ? .55 : 0, .2]));
-    m.add(lid(Array.from({ length: 5 }, (_, j): V3 => { const b = 2 * PI * j / 5, n = unit(less(head, foot)), s = unit(cross(n, [0, 1, 0])), t = cross(n, s); return plus(foot, plus(times(s, .075 * cos(b)), times(t, .075 * sin(b)))); }), WOOD_PALE, BARK), { how: 'flat', from: head });
+    const a = .5 + i * 2 * PI / 4 + (roll() - .5) * .4, foot: V3 = [.46 * cos(a), .07, .46 * sin(a)], head: V3 = [-.07 * cos(a + 1), .52 + .08 * roll(), -.07 * sin(a + 1)];
+    const log = tube([foot, between(foot, head, .45), between(foot, head, .7), head, plus(head, times(unit(less(head, foot)), .01))], [.078, .075, .07, .06, 1e-3], 6,
+      (u, v) => u < .4 ? WHITE : u < .6 || hash(round(v * 6), i, 230) < .5 ? SOOT : times(EMBER, 2.2), (u, v) => [0, 0, u > .6 && hash(round(v * 6), i, 230) >= .5 ? .6 : 0, .2]);
+    m.add(log, wood());
+    m.add(sawn(log.p.slice(0, 6), foot), END(head));
   }
-  for (let i = 0; i < 4; i++) {
-    const a = roll() * 2 * PI, r = .1 + .2 * roll();
-    m.add(ball([r * cos(a), .07, r * sin(a)], [.07, .045, .06], 2, 4, EMBER, [0, 0, 1, 0]), { how: 'flat' });
-  }
+  for (let i = 0; i < 5; i++) { const a = roll() * 2 * PI, r = .1 + .22 * roll(); m.add(ball([r * cos(a), .08, r * sin(a)], [.07, .045, .06], 2, 4, EMBER, [0, 0, 1, 0]), { how: 'flat' }); }
   // The crook: a bent pole set in the ground, and the kettle on its chain.
-  const hook: V3 = [.12, 1.32, .05];
-  m.add(tube([[1.02, -.2, .3], [.98, .5, .28], [.86, 1.1, .22], [.56, 1.42, .14], hook, plus(hook, [-.1, -.06, 0])], [.045, .04, .035, .03, .026, .02], 4, (u, v) => dim(log(u, v), .8), BARK));
-  m.add(tube([hook, plus(hook, [0, -.3, 0])], [.008, .008], 3, IRON, METAL));
-  const hangs = hook[1] - .3;
-  m.add(lathe([[0, .01], [.045, 0], [.11, -.02], [.15, -.1], [.14, -.19], [.08, -.25], [0, -.255]], 8, u => u < .35 ? dim(IRON, 1.5) : u > .7 ? CHAR : IRON, METAL, p => plus(p, [hook[0], hangs - .08, hook[2]])));
-  m.add(tube(Array.from({ length: 5 }, (_, i): V3 => { const a = PI * i / 4; return [hook[0] + .12 * cos(a), hangs - .1 + .1 * sin(a), hook[2]]; }), [.008, .008, .008, .008, .008], 3, IRON, METAL));
-  m.add(tube([[hook[0] + .12, hangs - .15, hook[2]], [hook[0] + .21, hangs - .1, hook[2]], [hook[0] + .25, hangs - .06, hook[2]]], [.03, .022, .014], 4, IRON, METAL));
+  const hook: V3 = [.12, 1.32, .05], hangs = hook[1] - .3;
+  m.add(tube([[1.02, -.2, .3], [.98, .5, .28], [.86, 1.1, .22], [.56, 1.42, .14], hook, plus(hook, [-.1, -.06, 0])], [.045, .04, .035, .03, .026, .02], 5, WHITE, BARK), wood('beam'));
+  m.add(tube([hook, plus(hook, [0, -.3, 0])], [.01, .01], 3, WHITE, METAL), metal(IRON));
+  m.add(lathe([[0, .01], [.045, 0], [.11, -.02], [.155, -.1], [.145, -.19], [.085, -.25], [0, -.255]], 8, WHITE, METAL, p => plus(p, [hook[0], hangs - .08, hook[2]])), { ...metal(IRON), tint: p => dim(IRON, p[1] < hangs - .22 ? .5 : 1) });
+  m.add(tube(Array.from({ length: 5 }, (_, i): V3 => { const a = PI * i / 4; return [hook[0] + .125 * cos(a), hangs - .1 + .1 * sin(a), hook[2]]; }), [.009, .009, .009, .009, .009], 3, WHITE, METAL), metal(IRON));
+  m.add(tube([[hook[0] + .12, hangs - .15, hook[2]], [hook[0] + .21, hangs - .1, hook[2]], [hook[0] + .25, hangs - .06, hook[2]]], [.03, .022, .014], 4, WHITE, METAL), metal(IRON));
   return m.finish();
 }
 
@@ -447,31 +750,32 @@ function hearth(): Model {
 function seat(): Model {
   const m = model(), long = 2.3, r = .27, mid = r - .04;
   // Around the log from its front: flat on top, where one sits.
-  const around = (a: number, k: number): V3 => [0, mid + r * k * min(sin(a), .82), -r * k * cos(a)];
-  const bent = (u: number) => .12 * sin(u * 3);
-  const bark = (u: number, v: number, p: V3) => between(dim(log(u, v), .85), MOSS, p[1] > mid + r * .6 && u > .62 ? .5 : 0);
-  m.add(skin((u, v) => { const [, y, z] = around(2 * PI * v, 1 - .12 * u); return [(u - .5) * long, y, z + bent(u)]; }, 3, 8, bark, BARK));
-  for (const end of [0, 1]) {
-    const k = 1 - .12 * end, x = (end - .5) * long;
-    m.add(skin((u, v) => { const [, y, z] = around(2 * PI * v, k * [1, .78, .001][round(u * 2)]!); return [x + (end ? .015 : -.015) * min(1, u * 2), y, z + bent(end)]; }, 2, 8, u => u < .4 ? dim(WOOD, .8) : between(WOOD_PALE, WOOD, .25), BARK), { from: [0, mid, 0] });
-  }
-  m.add(tube([[.55, mid + r * .7, .2], [.64, mid + r * 1.5, .42]], [.055, .03], 4, (u, v) => dim(log(u, v), .8), BARK));
-  // The blanket, striped, over the log and down in front and behind.
-  const stripes = [MADDER, FELT_CREAM, MADDER, OCHRE, MADDER, MADDER, FELT_CREAM, MADDER];
+  const around = (a: number, k: number): V3 => [0, mid + r * k * min(sin(a), .82), -r * k * cos(a)], bent = (u: number) => .12 * sin(u * 3), ends: V3[][] = [[], []];
   m.add(skin((u, v) => {
-    const a = mix(-.75, .75, u) * PI, hangs = max(0, abs(a) - PI / 2), x = -.82 + .52 * v + .03 * sin(u * 11), z = bent((x + long / 2) / long);
+    const [, y, z] = around(2 * PI * v, 1 - .12 * u), p: V3 = [(u - .5) * long, y, z + bent(u)];
+    if (u === 0 || u === 1) ends[u]![round(v * 8) % 8] = p;
+    return p;
+  }, 3, 8, WHITE, BARK), { ...wood(), tint: (p, n) => n[1] > .8 ? [1.12, 1.08, 1] : WHITE });
+  ends.forEach((ring, end) => m.add(sawn(ring, [(end - .5) * long, mid, bent(end)]), END([0, mid, 0])));
+  m.add(tube([[.55, mid + r * .6, .2], [.64, mid + r * 1.5, .42]], [.055, .03], 5, WHITE, BARK), wood());
+  // The blanket, striped, over the log and down in front and behind, its two ends fringed.
+  const stripes = [MADDER, CREAM, MADDER, OCHRE, MADDER, MADDER, CREAM, MADDER, MADDER];
+  for (const side of [-1, 1]) m.add(skin((u, v) => {
+    const a = side * mix(.75, 0, u) * PI, hangs = max(0, abs(a) - PI / 2), x = -.82 + .52 * v + .03 * sin(u * 6 + side), z = bent((x + long / 2) / long);
     return [x, hangs ? mid - hangs * (a < 0 ? .36 : .22) : mid + r * 1.08 * min(cos(a), .84), z + r * 1.08 * (hangs ? Math.sign(a) : sin(a)) * (1 + hangs * .12)];
-  }, 8, 2, u => dim(stripes[min(7, Math.floor(u * 7.99))]!, .95), [.1, .15, 0, .1], false), { how: 'round', out: p => [0, p[1] - mid + .1, p[2]], keep: .5 });
+  }, 5, 8, (_, v) => stripes[round(v * 8)]!, [.1, .15, 0, .1], false), { how: 'round', out: p => [0, p[1] - mid + .1, p[2]], keep: .5, skin: 'cloth', size: SKIN * .02 });
   // The stump and the mug.
-  const at: V3 = [1.75, 0, -.45];
-  m.add(lathe([[.3, -.15], [.24, .12], [.22, .4], [.2, .42], [0, .42]], 7, (u, v) => u > .7 ? between(WOOD_PALE, WOOD, .2 + .5 * (round(u * 4) % 2)) : dim(log(u, v), .8), BARK, (p, _, v) => plus([p[0] * (1 + .12 * sin(v * 17)), p[1], p[2]], at)));
+  const at: V3 = [1.75, 0, -.45], top: V3[] = [];
+  m.add(lathe([[.3, -.15], [.24, .12], [.22, .42]], 8, WHITE, BARK, (p, u, v) => { const q = plus([p[0] * (1 + .12 * sin(v * 17)), p[1], p[2]], at); return u === 1 ? top[round(v * 8) % 8] = q : q; }), wood());
+  m.add(sawn(top, plus(at, [0, .42, 0])), END(at));
   const mug: V3 = [at[0] + .03, .42, at[2] - .02];
-  m.add(lathe([[.045, 0], [.05, .1], [.04, .1], [.036, .03], [0, .03]], 6, u => u > .5 ? WOOD_DARK : WOOD_PALE, BARK, p => plus(p, mug)));
-  m.add(tube([plus(mug, [.048, .08, 0]), plus(mug, [.085, .07, 0]), plus(mug, [.085, .035, 0]), plus(mug, [.048, .025, 0])], [.01, .01, .01, .01], 3, WOOD_PALE, BARK));
+  m.add(lathe([[.045, 0], [.052, .1], [.042, .1], [.038, .03], [0, .03]], 6, WHITE, BARK, p => plus(p, mug)), { ...wood('plank', [1.1, 1.05, .95]), turned: true });
+  m.add(tube([plus(mug, [.05, .08, 0]), plus(mug, [.088, .07, 0]), plus(mug, [.088, .035, 0]), plus(mug, [.05, .025, 0])], [.01, .01, .01, .01], 3, WHITE, BARK), wood('beam'));
   return m.finish();
 }
 
-// The shelter: hoops of bent wood, each smaller than the one before, hides woven over them, open to the front.
+// The shelter: hoops of bent wood, each smaller than the one before, hides sewn together over them, straw laid over
+// the ridge against the rain, open to the front. Inside, a bed of straw with a fur on it.
 function shelter(): Model {
   const m = model(), roll = dice(240), wide = 2, high = 2.25, deep = 2.7, front = -.5;
   // On its shell: `a` from the ground on the left over the top to the right, `b` from the mouth to the back.
@@ -479,113 +783,126 @@ function shelter(): Model {
     const c = cos(b * PI / 2), s = sin(b * PI / 2), up = sin(a * PI) ** .8;
     return [-(wide * mix(c, 1, .12) + off) * cos(a * PI), (high * c ** .8 + off) * up - (1 - up) * .05, front + deep * s - .35 * up * (1 - b) + off * s];
   };
-  const hides = [HIDE, HIDE_PALE, HIDE_DARK, HIDE, HIDE_PALE];
-  const hide = (u: number, v: number) => dim(hides[(Math.floor(u * 5 - 1e-6) * 2 + Math.floor(v * 8 - 1e-6) * 3) % 5]!, .9 + .2 * hash(Math.floor(u * 5 - 1e-6), Math.floor(v * 8 - 1e-6), 241));
-  // Each patch of hide by itself, so every one keeps its colour: outside, and darker within.
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) {
-    const patch = (off: number) => skin((u, v) => on((j + v) / 8, (i + u) / 5, off), 1, 1, hide((i + .5) / 5, (j + .5) / 8), [.04, .35, 0, .3], false);
-    m.add(patch(0), { how: 'flat', from: [0, .5, 1] });
-    const inside = patch(-.03);
-    inside.c = inside.c.map(c => dim(c, .5));
-    inside.f = inside.f.map(([a, b, c]) => [a, c, b]);
-    m.add(inside, { how: 'flat', from: [0, 30, 60] });
+  // The hides: four around and three deep, each seam of the skin on a seam of the shell; darker within.
+  const shell = (off: number) => { const part = skin((u, v) => on(v, u, off), 6, 12, WHITE, [.04, .3, 0, .3], false); part.uv = part.p.map((_, k): V2 => [(k % 13) / 12 * 2, floor(k / 13) / 6 * 1.5]); return part; };
+  m.add(shell(0), { from: [0, .5, 1], skin: 'hide', wrap: 'raw' });
+  const inside = shell(-.03);
+  inside.f = inside.f.map(([a, b, c]) => [a, c, b]);
+  m.add(inside, { from: [0, 30, 60], skin: 'hide', wrap: 'raw', tint: () => [.42, .4, .4] });
+  // Straw over the ridge, hanging down both sides in two courses.
+  for (const side of [0, 1]) m.add(skin((u, v) => on(side ? mix(.8, .5, u) : mix(.2, .5, u), mix(-.06, .8, v), .07 + .05 * sin(u * PI)), 3, 6, WHITE, [.05, .3, 0, .2], false), { from: [0, .5, 1], skin: 'thatch', size: FINE });
+  m.add(tube(Array.from({ length: 6 }, (_, i) => on(.5, i / 5 * .84 - .06, .15)), [.04, .04, .04, .04, .035, .03], 5, WHITE, BARK), wood('beam'));
+  // The hoops, the first one stout, three poles from the mouth to the ground behind, and rope where they cross.
+  for (const [b, r, sides, n] of [[0, .055, 6, 9], [.33, .034, 4, 7], [.6, .03, 4, 6], [.82, .026, 4, 5]] as const)
+    m.add(tube(Array.from({ length: n + 1 }, (_, i) => { const p = on(i / n, b, r * .6); return i % n ? p : plus(p, [0, -.25, 0]); }), Array.from({ length: n + 1 }, () => r), sides, WHITE, BARK), wood('beam'));
+  for (const a of [.27, .5, .73]) {
+    m.add(tube(Array.from({ length: 6 }, (_, i) => on(a, i / 5 * 1.02 - .04, .05)), [.032, .032, .032, .032, .03, .026], 4, WHITE, BARK), wood('beam'));
+    m.add(tube([on(a - .012, 0, .04), on(a + .012, 0, .04)], [.075, .075], 6, WHITE, CLOTH), { skin: 'rope', size: FINE * .4, turned: true });
   }
-  // The hoops, the first one stout, and three poles from the mouth to the ground behind.
-  const pole = (u: number, v: number) => dim(log(u, v), .7);
-  for (const [b, r, sides, n] of [[0, .05, 5, 9], [.33, .032, 3, 7], [.6, .03, 3, 6], [.82, .026, 3, 5]] as const)
-    m.add(tube(Array.from({ length: n + 1 }, (_, i) => { const p = on(i / n, b, r * .6); return i % n ? p : plus(p, [0, -.25, 0]); }), Array.from({ length: n + 1 }, () => r), sides, pole, BARK));
-  for (const a of [.27, .5, .73]) m.add(tube(Array.from({ length: 6 }, (_, i) => on(a, i / 5 * 1.02 - .04, .05)), [.03, .03, .03, .03, .028, .024], 3, pole, BARK));
-  // A bed of furs and a rolled blanket inside.
-  m.add(lathe([[0, .06], [.8, .05], [1.05, .01]], 7, (_, v) => dim(FUR, .85 + .3 * hash(round(v * 7), 0, 242)), [0, 0, 0, .1], (p, _, v) => [p[0] * 1.3 * (1 + .15 * sin(v * 25)), p[1], p[2] * .8 + .55]), { from: [0, -1, 0] });
-  m.add(tube([[-.95, .16, .95], [-.3, .17, 1.1], [.3, .16, 1.12]], [.13, .14, .13], 6, (u, v) => round(u * 2) % 2 ? MADDER : dim(FELT_CREAM, .85 + .15 * (round(v * 6) % 2)), CLOTH));
-  for (const [x, z, turn] of [[-.95, .95, -.23], [.3, 1.12, -.03]] as const) m.add(place(lathe([[0, .02], [.13, 0], [0, -.02]], 6, dim(FELT_CREAM, .7), CLOTH), put(x, .16, z, 0, turn, PI / 2)));
-  // Over the mouth: ribbons for the wind, and a pod that glows.
+  // The bed: straw standing up around its edge, a fur over it, and a rolled blanket.
+  const bed = (p: V3, v: number): V3 => [p[0] * 1.3 * (1 + .12 * sin(v * 25)), p[1], p[2] * .8 + .6];
+  m.add(lathe([[1.02, 0], [1.07, .12], [1.03, .24]], 12, WHITE, [.1, .4, 0, .1], (p, _, v) => bed(p, v)), { skin: 'straw', size: FINE, fit: [0, .7, 3, 1], tint: p => dim([.9, .86, .8], mix(.6, 1, p[1] / .24)) });
+  m.add(lathe([[0, .13], [.6, .12], [1, .06]], 10, WHITE, [0, 0, 0, .1], (p, _, v) => bed(p, v)), { from: [0, -1, 0], skin: 'straw', wrap: 'box', size: FINE, shift: [0, .1], tint: () => [.8, .76, .7] });
+  m.add(lathe([[0, .17], [.5, .16], [.82, .1], [.86, .07]], 9, WHITE, [0, 0, 0, .1], (p, _, v) => [p[0] * 1.15 * (1 + .2 * sin(v * 19)) - .2, p[1], p[2] * .7 * (1 + .15 * cos(v * 13)) + .7]), { from: [0, -1, 0], skin: 'fur', wrap: 'box', size: FINE, shift: [0, .2] });
+  const rolled = tube([[.35, .22, 1.15], [.75, .23, 1.05], [1.15, .22, .92]], [.13, .14, .13], 7, (u, v) => round(u * 2) % 2 ? MADDER : dim(CREAM, .85 + .15 * (round(v * 7) % 2)), CLOTH);
+  m.add(rolled, { skin: 'felt', size: FINE });
+  for (const k of [0, 14]) m.add(sawn(rolled.p.slice(k + (k ? 2 : 0), k + (k ? 2 : 0) + 7), rolled.p.slice(k + (k ? 2 : 0), k + (k ? 2 : 0) + 7).reduce(plus, [0, 0, 0]).map(v => v / 7) as unknown as V3, .3), { how: 'flat', skin: 'felt', wrap: 'box', size: FINE, from: [.75, .22, 1.05], tint: () => dim(CREAM, .7) });
+  // Over the mouth: a fur hung from the first hoop, ribbons for the wind, and a pod that glows.
+  m.add(skin((u, v) => plus(on(mix(.36, .64, v), 0, .07), [0, -.42 * (1 - u) * (1 + .15 * sin(v * 9)), -.06 - .05 * (1 - u)]), 2, 5, WHITE, u => [.4 * (1 - u), .2, 0, .2], false), { how: 'round', out: () => [0, .3, -1], skin: 'fur', size: FINE });
   for (let i = 0; i < 3; i++) {
-    const a = .42 + .08 * i, top = on(a, 0, .05), long = .45 + .3 * roll(), ribbon: Part = { p: [], c: [], t: [], f: [[0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]] };
-    for (let k = 0; k < 3; k++) for (const side of [-1, 1]) {
-      ribbon.p.push(plus(top, [side * .035, -long * k / 2, -.04 - .03 * k]));
-      ribbon.c.push([MADDER, OCHRE, FELT_CREAM][i]!);
-      ribbon.t.push([k * .5, .5, 0, .1]);
-    }
-    m.add(ribbon, { how: 'round', out: () => [0, .3, -1] });
+    const top = on(.24 + .035 * i, 0, .06), long = .5 + .3 * roll();
+    m.add(skin((u, v) => plus(top, [(v - .5) * .08, -long * (1 - u), -.05 - .04 * (1 - u)]), 2, 1, [MADDER, OCHRE, CREAM][i]!, u => [1 - u, .5, 0, .1], false), { how: 'round', out: () => [0, .3, -1], skin: 'cloth', size: SKIN * .02, shift: [.3 + .2 * i, 0] });
   }
-  const hung = plus(on(.58, 0, 0), [0, -.05, -.03]);
-  m.add(tube([hung, plus(hung, [0, -.4, 0])], [.012, .012], 3, HUSK, u => [.5 * u, 0, 0, .3]));
-  m.add(lathe([[0, 0], [.07, -.07], [.13, -.26], [0, -.42]], 5, u => u < .3 ? HUSK : POD, u => [.5, .5, u < .3 ? .15 : 1, .3], p => plus(p, plus(hung, [0, -.4, 0]))));
+  pod(m, plus(on(.7, 0, 0), [0, -.05, -.03]), .4, .5);
   return m.finish();
 }
 
 // The wayfarer, the feet at 0: where the parts hang together. `HAND` is where the lamp's handle goes, from the left
 // arm's joint in that arm's own mirrored metres.
-const HIP = .5, NECK: V3 = [0, 1.13, 0], ARM: V3 = [.27, .97, 0], LEG: V3 = [.105, .48, 0];
-export const HAND: readonly [number, number, number] = [.035, -.465, -.03];
-// The view lays each wayfarer's own colour over body and arms (gloamlight.ts, `own`), so those are greys: a dark coat,
-// a pale mantle. Head, legs and lamp keep the colours they have here.
-const COAT = ink(0x56575d), MANTLE = ink(0xdbd4c4), SCARF = ink(0xece5d3), SCARF_DARK = ink(0xa5a196), MITT = ink(0xcdc5b2), SACK = ink(0x6b5e51), ROLL = ink(0xbab3a4), STRAP = ink(0x3a342f);
+const HIP = .9, NECK: V3 = [0, 1.47, 0], ARM: V3 = [.215, 1.4, 0], LEG: V3 = [.095, .88, 0];
+export const HAND: readonly [number, number, number] = [.012, -.67, -.035];
+// Cloth has finer texels than wood. Cloak, mantle, tunic and sleeves are nearly white and take the wayfarer's own colour
+// from the view; the tunic and the cloak's lining are the same cloth in shade.
+export const WOVEN = SKIN * .02, HAT = ink(0x6f5646), TROUSER = ink(0x59606f), BOOT = ink(0x9a8470), STRAP = ink(0x8a7462), BEDROLL = ink(0xb9a88c), COPPER = ink(0xc98845);
+const leather = (tint: V3, laps = 1): Look => ({ skin: 'leather', fit: [0, 0, laps, .125], tint: () => tint });
 
 function folk(): Folk {
-  // The body: a coat to the knee, a mantle over the shoulders, a scarf, and the pack with its bedroll.
-  const body = model(), wave = (v: number, n: number, far: number) => far * sin(2 * PI * v * n + 1);
-  // Seen from above the front is at v = .75, the back at .25.
-  const back = (v: number) => .5 + .5 * sin(2 * PI * v);
-  body.add(lathe([[0, 1.14], [.1, 1.12], [.2, 1.02], [.235, .8], [.262, .52], [.31, .29], [.3, .27], [.2, .3], [0, .3]], 12,
-    u => u > .7 ? dim(COAT, .4) : dim(COAT, mix(1, .8, smooth(.3, .62, u))), u => [u > .5 && u < .8 ? .15 : 0, 0, 0, .15],
-    (p, u, v) => [p[0] * .92 * (1 + (u > .55 ? wave(v, 3, .03) : 0)), p[1] - HIP + (u > .55 && u < .8 ? wave(v, 2, .012) - .03 * back(v) : 0), p[2] * .86 * (1 + (u > .55 ? wave(v, 3, .03) : 0))]));
-  body.add(lathe([[0, 1.15], [.1, 1.145], [.22, 1.09], [.32, .98], [.37, .8], [.36, .78], [.25, .84]], 14,
-    u => u > .9 ? dim(MANTLE, .45) : dim(MANTLE, mix(1.02, .84, smooth(.3, .7, u))), u => [u > .55 ? .15 : 0, .08, 0, .15],
-    (p, u, v) => { const hem = smooth(.3, .7, u), k = 1 + hem * wave(v, 4, .035); return [p[0] * 1.1 * k, p[1] - HIP + hem * (wave(v, 3, .015) - .07 * back(v)), p[2] * .9 * k + .02 * hem]; }));
-  // The scarf, wound thick, one end down the front.
-  body.add(lathe([[.09, 1.13], [.16, 1.14], [.175, 1.19], [.14, 1.24], [.09, 1.23]], 9, (u, v) => round(v * 9 + u * 2) % 2 ? SCARF : SCARF_DARK, CLOTH, (p, _, v) => [p[0], p[1] - HIP + .02 * sin(2 * PI * v), p[2] * .95 - .01]));
-  body.add(tube([[.11, 1.17 - HIP, -.13], [.16, 1.09 - HIP, -.24], [.185, 1 - HIP, -.3], [.2, .92 - HIP, -.335], [.2, .915 - HIP, -.335]], [.07, .08, .085, .095, .001], 4, u => round(u * 4) % 2 ? SCARF_DARK : SCARF, u => [.3 * u, .1, 0, .15], .62));
-  // The pack: a sack, the bedroll strapped across its top, a tin cup on its side.
-  body.add(ball([0, .86 - HIP, .36], [.19, .2, .13], 4, 7, (_, __, p) => dim(SACK, p[2] > .4 ? 1 : .7), CLOTH));
-  body.add(tube([[-.25, 1.07 - HIP, .37], [-.1, 1.075 - HIP, .38], [.1, 1.075 - HIP, .38], [.25, 1.07 - HIP, .37]], [.082, .09, .09, .082], 7, (u, v) => abs(u - .5) > .15 && abs(u - .5) < .4 ? STRAP : dim(ROLL, .8 + .2 * (round(v * 7) % 2)), CLOTH));
-  for (const side of [-1, 1]) body.add(place(lathe([[0, .012], [.082, 0], [0, -.012]], 7, SCARF, CLOTH), put(side * .25, 1.07 - HIP, .37, 0, 0, PI / 2)));
-  body.add(lathe([[.04, 0], [.045, -.08], [0, -.08]], 6, BRASS, METAL, p => plus(p, [.2, .82 - HIP, .4])), { from: [.2, .78 - HIP, .4] });
-  // Three wooden toggles down the coat.
-  for (let i = 0; i < 3; i++) body.add(place(box(.07, .022, .022, SCARF, BARK), put(.012, .7 - .12 * i - HIP, -.222 - .012 * i, 0, 0, .25)), { how: 'flat' });
+  // Rings around the body from below upward, each [how high, half as wide, half as deep], `folds` of them at the hem.
+  const robe = (rings: (readonly [number, number, number])[], cols: number, folds: number, deep: number, hang = 0) => skin((u, v) => {
+    const k = u * (rings.length - 1), i = min(rings.length - 2, floor(k)), f = k - i, [y, w, d] = [0, 1, 2].map(n => mix(rings[i]![n]!, rings[i + 1]![n]!, f)) as [number, number, number];
+    const a = 2 * PI * v, hem = (1 - u) ** 1.5, wave = 1 + deep * hem * sin(a * folds + 1.3);
+    return [w * wave * cos(a), y - HIP - hang * hem * (.5 + .5 * sin(a)), d * wave * sin(a)];
+  }, rings.length - 1, cols, WHITE, u => [.12 * (1 - u), .05, 0, .15]);
+  const body = model();
+  // The tunic, to the middle of the thigh, and the belt over it with a pouch.
+  body.add(robe([[.55, .235, .2], [.72, .2, .165], [.98, .165, .125], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, .07), { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
+  body.add(robe([[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
+  body.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
+  body.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
+  // The cloak: from the shoulders down the back and around the sides to the calf, open in front, in deep folds, longest
+  // behind. The skin's seam runs down the middle of its back. A lining inside it, in shade.
+  const cloak = (off: number) => {
+    const part = skin((u, v) => {
+      const a = mix(-2.05, 2.05, v), hem = (1 - u) ** 1.25, fold = 1 + (.2 * hem + .03) * sin(a * 4.6 + .6 + 1.2 * u) + .04 * hem * sin(a * 11);
+      const w = mix(.232, .43, hem) * fold - off, d = mix(.155, .46, hem) * fold - off, y = mix(1.435, .34 + .12 * (1 - cos(a)) / 2 + .025 * sin(a * 4.6 + 2), hem ** .9);
+      return [w * sin(a), y - HIP, d * cos(a) + .02 * hem];
+    }, 7, 16, WHITE, u => [.25 * (1 - u), .08, 0, .15], false);
+    return part;
+  };
+  const outer = cloak(0), wide = outer.uv!.reduce((m, uv) => max(m, uv[0]), 0);
+  body.add(outer, { from: [0, 1 - HIP, 0], skin: 'cloth', size: WOVEN, shift: [-wide / 2 / WOVEN, 0] });
+  const lining = cloak(.014);
+  lining.f = lining.f.map(([a, b, c]) => [a, c, b]);
+  body.add(lining, { from: [0, 1 - HIP, 3], skin: 'cloth', size: WOVEN, shift: [.11, .3], tint: () => [.45, .45, .47] });
+  // The mantle over the shoulders, its own hem trimmed, a stand of collar, a clasp where it closes.
+  body.add(robe([[1.15, .325, .245], [1.3, .29, .2], [1.41, .245, .155], [1.475, .1, .095], [1.52, .09, .092]], 14, 6, .06, .07), { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
+  body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - HIP, -.158, -PI / 2 + .2)), metal(BRASS));
+  // What they carry: a rolled blanket across the back in two straps, and the strap that holds it, over the right
+  // shoulder and under the left arm.
+  const high: V3 = [.2, 1.37 - HIP, .2], low: V3 = [-.21, 1.05 - HIP, .235], along = unit(less(low, high));
+  const roll = tube([high, between(high, low, .33), between(high, low, .67), low], [.066, .074, .074, .066], 7, WHITE, CLOTH);
+  body.add(roll, { skin: 'felt', size: FINE * .7, tint: () => BEDROLL });
+  for (const k of [0, 3]) { const ring = roll.p.slice(k * 8, k * 8 + 7); body.add(sawn(ring, plus(k ? low : high, times(along, k ? .012 : -.012)), .3), { how: 'flat', skin: 'logEnd', wrap: 'raw', from: between(high, low, .5), tint: () => dim(BEDROLL, 1.1) }); }
+  for (const k of [.22, .78]) { const at = between(high, low, k); body.add(tube([plus(at, times(along, -.022)), plus(at, times(along, .022))], [.08, .08], 7, WHITE, CLOTH), leather(STRAP, 1.5)); }
+  const strap = [[.2, 1.3, .17], [.21, 1.44, .04], [.15, 1.4, -.14], [0, 1.22, -.165], [-.17, 1.06, -.13], [-.215, 1, .03], [-.17, 1.04, .19]].map(([x, y, z]): V3 => [x!, y! - HIP, z!]);
+  body.add(tube(strap, strap.map(() => .026), 4, WHITE, CLOTH, .55), leather(STRAP, 3));
 
-  // The head: a round face with a round nose under a wide soft hat, its brim down at the back and its crown slumped.
-  const head = model(), by = NECK[1];
-  head.add(ball([0, 1.265 - by, 0], [.17, .16, .165], 5, 10, (u, v, p) => between(SKIN, NOSE, p[2] < -.1 && abs(p[0]) > .06 && u > .5 && u < .75 ? .45 : 0), [0, .1, 0, .2]));
-  head.add(ball([0, 1.235 - by, -.17], [.048, .044, .046], 3, 6, NOSE, [0, .15, 0, .25]));
-  for (const side of [-1, 1]) head.add(ball([side * .068, 1.285 - by, -.148], [.023, .03, .012], 3, 6, EYE, [0, 0, 0, .9]));
-  const droop = (v: number) => .5 + .5 * sin(2 * PI * v);
-  const slump = (y: number): V3 => { const k = smooth(1.36, 1.62, y); return [.045 * k, 0, .075 * k * k]; };
-  head.add(lathe([[.17, 1.345], [.176, 1.4], [.165, 1.46], [.125, 1.53], [.07, 1.585], [0, 1.6]], 12,
-    (u, v) => u < .12 ? OCHRE : dim(HAT, mix(.95, 1.1, u) * (.94 + .12 * hash(round(v * 12), round(u * 5), 260))), [0, 0, 0, .2],
-    (p, u, v) => plus([p[0] * (1 + .05 * sin(2 * PI * v * 2 + 2) * u), p[1] - by - .014 * sin(2 * PI * v * 3) * smooth(.5, 1, u), p[2] * 1.04], slump(p[1]))));
-  head.add(lathe([[.168, 1.352], [.29, 1.335], [.415, 1.285], [.405, 1.268], [.28, 1.312], [.155, 1.325]], 14,
-    u => u > .5 ? dim(HAT, .45) : dim(HAT, mix(1, .88, u * 2)), u => [u > .2 && u < .8 ? .08 : 0, 0, 0, .2],
-    (p, u, v) => { const edge = sin(PI * u) ** .7, far = 1 + edge * (.14 * droop(v) - .1 * (1 - droop(v))); return [p[0] * far, p[1] - by + edge * (.022 * sin(2 * PI * v * 3 + .5) - .06 * droop(v) + .035 * (1 - droop(v)) ** 2), p[2] * far]; }));
-  // A sprig from a lantern tree in the band.
-  for (let i = 0; i < 2; i++) {
-    const { part, look } = tongue({ root: [.165, 1.37 - by, -.03 + .04 * i], turn: -.25 + .5 * i, long: .17 + .03 * i, wide: .12, rise: 1.3 - .5 * i, droop: .5, fold: .2, tilt: .4 }, q => between(COPPER_DEEP, COPPER_LIGHT, q), q => [.3 * q, .7, 0, .4]);
-    head.add(part, look);
-  }
+  // The head: a face with a nose of its own, hair as the skin paints it, and the wide soft hat, its brim down at the
+  // back and its crown slumped.
+  const head = model();
+  head.add(ball([0, .135, -.004], [.083, .128, .096], 7, 10, WHITE, [0, .1, 0, .2], (p, u) => { const jaw = mix(1, .7, smooth(.55, 1, u)); return [p[0] * jaw, p[1], p[2] * mix(1, .86, smooth(.55, 1, u)) - .012 * smooth(.6, 1, u)]; }), { skin: 'face', fit: [0, .25, .5, 0] });
+  const nose: Part = { p: [[0, .142, -.094], [-.017, .092, -.09], [.017, .092, -.09], [0, .097, -.122]], c: [WHITE, WHITE, WHITE, WHITE], t: [CLOTH, CLOTH, CLOTH, CLOTH], uv: [[.371, .117], [.363, .086], [.379, .086], [.371, .09]], f: [[0, 1, 3], [0, 3, 2], [1, 2, 3]] };
+  head.add(nose, { how: 'smooth', from: [0, .12, 0], skin: 'face', wrap: 'raw' });
+  const droop = (v: number) => .5 + .5 * sin(2 * PI * v), slump = (y: number): V3 => { const k = smooth(.2, .42, y); return [.04 * k, 0, .07 * k * k]; };
+  head.add(lathe([[.098, .19], [.106, .245], [.1, .3], [.076, .355], [.04, .392], [0, .4]], 10, WHITE, [0, 0, 0, .2],
+    (p, u, v) => plus([p[0] * (1 + .06 * sin(2 * PI * v * 2 + 2) * u), p[1] - .014 * sin(2 * PI * v * 3) * smooth(.5, 1, u), p[2] * 1.12], slump(p[1]))), { skin: 'felt', size: FINE * .8, tint: () => HAT });
+  head.add(lathe([[.1, .198], [.2, .19], [.33, .15], [.322, .136], [.19, .168], [.092, .176]], 14, WHITE, u => [u > .2 && u < .8 ? .08 : 0, 0, 0, .2],
+    (p, u, v) => { const edge = sin(PI * u) ** .7, far = 1 + edge * (.16 * droop(v) - .1 * (1 - droop(v))); return [p[0] * far, p[1] + edge * (.022 * sin(2 * PI * v * 3 + .5) - .075 * droop(v) + .03 * (1 - droop(v)) ** 2), p[2] * far * 1.06]; }), { skin: 'felt', size: FINE * .8, tint: p => dim(HAT, p[1] < .17 - .06 * smooth(0, .3, p[2]) ? .55 : 1) });
+  head.add(lathe([[.104, .2], [.108, .238]], 10, WHITE, CLOTH, p => [p[0], p[1], p[2] * 1.12]), leather(STRAP, 1.5));
+  // A leaf of a lantern tree in the band.
+  head.add({ p: [[.11, .22, -.02], [.17, .3, -.05], [.15, .33, .02], [.2, .4, -.01]], c: [dim(COPPER, .6), COPPER, COPPER, COPPER], t: [CLOTH, [.2, .7, 0, .4], [.2, .7, 0, .4], [.4, .7, 0, .4]], f: [[0, 1, 2], [1, 3, 2]] }, { how: 'round', out: () => [1, .4, -.2] });
 
-  // An arm: a wide sleeve, thin where it hides under the mantle, and a mitten, a little out from the body.
-  const arm = model(), cuff: V3 = [HAND[0] - .005, -.35, HAND[2] + .01];
-  arm.add(tube([[0, .03, 0], [0, 0, 0], [.015, -.16, -.008], cuff, plus(cuff, [0, .03, 0])], [.03, .05, .074, .09, .05], 7, u => u > .9 ? dim(COAT, .4) : dim(COAT, u > .7 ? .95 : 1.1), CLOTH));
-  arm.add(ball([HAND[0], -.43, HAND[2]], [.056, .075, .058], 4, 6, MITT, CLOTH));
-  arm.add(ball([HAND[0] - .03, -.415, HAND[2] - .052], [.026, .04, .028], 3, 5, MITT, CLOTH));
+  // An arm: a sleeve wide at the cuff, and a glove.
+  const arm = model();
+  arm.add(tube([[.012, -.585, -.03], [.012, -.5, -.025], [.014, -.28, -.006], [0, 0, 0], [0, .045, 0]], [.064, .06, .054, .064, .04], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.8, .8, .8] });
+  arm.add(ball([HAND[0], -.645, HAND[2]], [.04, .062, .046], 4, 6, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
+  arm.add(ball([HAND[0] - .026, -.63, HAND[2] - .042], [.02, .034, .022], 3, 5, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
 
-  // A leg: short, in a thick trouser and a soft boot with a round toe.
+  // A leg: a thick trouser, and a boot with its top turned down.
   const leg = model();
-  leg.add(tube([[0, .02, 0], [0, -.24, 0], [0, -.27, 0], [0, -.3, 0], [0, -.42, .005], [0, -.48, .01]], [.088, .08, .1, .094, .086, .08], 7,
-    u => u < .5 ? dim(FELT_DARK, .8) : u < .62 ? between(BOOT, FELT_CREAM, .5) : BOOT, u => [0, 0, 0, u < .5 ? .15 : .4]));
-  leg.add(ball([0, -.43, -.07], [.082, .05, .12], 4, 7, BOOT, [0, 0, 0, .4], p => [p[0], max(p[1], -1), p[2]]));
-  leg.add(lid(Array.from({ length: 7 }, (_, j): V3 => { const a = 2 * PI * j / 7; return [.08 * cos(a), -.48, .01 + .08 * sin(a)]; }), dim(BOOT, .5), BARK), { how: 'flat', from: [0, 0, 0] });
+  leg.add(tube([[0, .03, 0], [0, -.2, 0], [0, -.42, -.012], [0, -.58, 0]], [.094, .084, .066, .06], 7, WHITE, CLOTH), { skin: 'felt', size: FINE * .8, tint: () => TROUSER });
+  leg.add(tube([[0, -.49, 0], [0, -.555, 0], [0, -.57, 0], [0, -.74, .006], [0, -.84, .012]], [.082, .08, .066, .058, .066], 7, WHITE, [0, 0, 0, .4]), { skin: 'leather', size: FINE, tint: () => BOOT });
+  leg.add(ball([0, -.835, -.055], [.066, .05, .135], 4, 7, WHITE, [0, 0, 0, .4], p => [p[0], max(p[1], -.9), p[2]]), { skin: 'leather', size: FINE, wrap: 'box', shift: [.3, .4], tint: p => dim(BOOT, p[1] < -.87 ? .45 : 1) });
 
   // The lamp: a pod from a lantern tree in a cage of brass, on a ring.
-  const lamp = model();
-  lamp.add(tube(Array.from({ length: 9 }, (_, i): V3 => { const a = PI / 2 + 2 * PI * i / 8; return [.034 * cos(a), -.034 + .034 * sin(a), 0]; }).slice(0, 8).concat([[0, 0, 0]]), Array.from({ length: 9 }, () => .007), 3, BRASS, METAL));
-  lamp.add(lathe([[0, -.062], [.02, -.07], [.05, -.1], [.082, -.118], [.07, -.124], [0, -.12]], 8, u => dim(BRASS, u > .7 ? .5 : .9), METAL));
+  const lamp = model(), brass = metal(BRASS);
+  lamp.add(tube(Array.from({ length: 9 }, (_, i): V3 => { const a = PI / 2 + 2 * PI * i / 8; return [.034 * cos(a), -.034 + .034 * sin(a), 0]; }).slice(0, 8).concat([[0, 0, 0]]), Array.from({ length: 9 }, () => .007), 3, WHITE, METAL), brass);
+  lamp.add(lathe([[0, -.062], [.02, -.07], [.05, -.1], [.082, -.118], [.07, -.124], [0, -.12]], 8, WHITE, METAL), brass);
   for (let i = 0; i < 4; i++) {
     const a = PI / 4 + i * PI / 2;
-    lamp.add(tube(([[.074, -.118], [.092, -.19], [.08, -.26], [.052, -.305]] as const).map(([r, y]): V3 => [r * cos(a), y, r * sin(a)]), [.007, .007, .007, .007], 3, BRASS, METAL));
+    lamp.add(tube(([[.074, -.118], [.092, -.19], [.08, -.26], [.052, -.305]] as const).map(([r, y]): V3 => [r * cos(a), y, r * sin(a)]), [.007, .007, .007, .007], 3, WHITE, METAL), brass);
   }
-  lamp.add(lathe([[0, -.3], [.058, -.302], [.05, -.325], [0, -.33]], 8, dim(BRASS, .8), METAL));
+  lamp.add(lathe([[0, -.3], [.058, -.302], [.05, -.325], [0, -.33]], 8, WHITE, METAL), brass);
   lamp.add(lathe([[0, -.128], [.036, -.15], [.064, -.215], [.05, -.275], [0, -.3]], 8, u => u < .2 ? HUSK : POD, u => [0, .5, u < .2 ? .2 : 1, .3]));
 
   return { body: body.finish(), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(), joints: { hip: HIP, neck: [...NECK], arm: [...ARM], leg: [...LEG] } };
@@ -593,5 +910,5 @@ function folk(): Folk {
 
 export function growModels(): Models {
   const three = <M>(make: (kind: number) => M) => [0, 1, 2].map(make);
-  return { spires: three(spire), lanterns: three(lantern), rocks: three(rock), ferns: three(fern), grass: grass(), stones: three(standing), hearth: hearth(), seat: seat(), shelter: shelter(), folk: folk() };
+  return { rocks: three(rock), crags: three(crag), logs: three(fallen), stones: three(standing), hearth: hearth(), seat: seat(), shelter: shelter(), folk: folk() };
 }

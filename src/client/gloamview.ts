@@ -2,22 +2,25 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { CAMP, TOR, groundAt, hash, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { CAMP, HALL, ROOF, TOR, groundAt, hallOff, hash, housed, mix, pathAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { createAir, type AirOptions } from './gloamair';
-import { flameMesh, grassMesh, landMesh, moteMesh, rainMesh, seaMesh, skyMesh } from './gloamland';
-import { FIRES, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, type Look } from './gloamlight';
-import { PALETTE, growModels } from './gloammodels';
+import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
+import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
+import { FLORA_SKINS, growFlora } from './gloamflora';
+import { HALL_SKINS, growHall } from './gloamhall';
+import { HAND, THING_SKINS, growModels } from './gloammodels';
+import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
-import type { Model } from './gloamtypes';
+import type { Model, Tree } from './gloamtypes';
 
 export type Quality = 'high' | 'medium' | 'low' | 'bare';
 /** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, and how wide. */
-const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number]; rain: number; motes: number; farEvery: number }> = {
-  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, near: 2048, far: 2048, grass: [58_000, 70], rain: 2600, motes: 420, farEvery: 6 },
-  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, near: 1536, far: 1024, grass: [27_000, 54], rain: 1500, motes: 260, farEvery: 10 },
-  low: { pixels: 560_000, ratio: 1, samples: 0, steps: 13, share: 0.34, bloom: 4, near: 1024, far: 1024, grass: [9_500, 38], rain: 700, motes: 120, farEvery: 16 },
+const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
+  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [52_000, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 420, farEvery: 6 },
+  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [28_000, 60], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 260, farEvery: 10 },
+  low: { pixels: 560_000, ratio: 1, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 120, farEvery: 16 },
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
-  bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, near: 512, far: 512, grass: [900, 30], rain: 150, motes: 40, farEvery: 40 },
+  bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [700, 30], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
 };
 const NEAR_REACH = 32, FAR_REACH = 150;
 
@@ -31,10 +34,33 @@ export type Scene = {
   /** Lightning now, 0 to 1. */
   flash: number;
   walkers: readonly Walker[];
+  /** Whom the eye follows: the key of one of them. */
+  follows?: string;
 };
 
+/** What is worked out once for the island, and outlives a view: when the graphics card drops the picture, none of it is made again. */
+export type Isle = { land: Land; wood: Wood } & Awaited<ReturnType<typeof grow>>;
+async function grow(land: Land, wood: Wood) {
+  // In slices, so that the page goes on meanwhile.
+  const rest = () => new Promise((done) => setTimeout(done));
+  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS);
+  await rest();
+  const shelter = shelterMap(land, wood);
+  await rest();
+  const models = growModels();
+  await rest();
+  const flora = growFlora();
+  await rest();
+  const hall = growHall();
+  await rest();
+  const noise = noiseTexture();
+  await rest();
+  return { skins, shelter, models, flora, hall, noise, heights: landTexture(land) };
+}
+export const growIsle = async (land: Land, wood: Wood): Promise<Isle> => ({ land, wood, ...await grow(land, wood) });
+
 /** The view on `canvas`; null in a browser that gives it no WebGL 2, asked here first, as three.js would call that an error. */
-export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, quality: Quality) {
+export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quality) {
   const context = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!context) return null;
   const spend = SPEND[quality];
@@ -44,90 +70,149 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
   renderer.info.autoReset = false;
   renderer.setClearColor(0, 1);
 
-  const noise = noiseTexture(), heights = landTexture(land), lit = litUniforms(noise, heights);
-  const near = shadowMap(spend.near, NEAR_REACH), far = shadowMap(spend.far, FAR_REACH);
+  const { land, wood, noise, heights, shelter, skins, models, flora, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
+  const soft = spend.samples > 0, plain = quality === 'bare';
+  const near = shadowMap(spend.near, NEAR_REACH, 1), far = shadowMap(spend.far, FAR_REACH, 2);
   lit.uNear.value = near.target.depthTexture;
   lit.uFar.value = far.target.depthTexture;
-  const air = createAir(renderer, lit, spend);
+  const hearth = spend.hearth ? fireMap(spend.hearth, 26) : null;
+  if (hearth) { lit.uFireSees.value = hearth.target.depthTexture; lit.uFireAt.value = hearth.at; }
+  // Made at once, not when first drawn into: a shader that is handed a map which is not there yet draws nothing at all.
+  for (const map of [near, far, hearth]) if (map) renderer.initRenderTarget(map.target);
+  const air = createAir(renderer, lit, spend, plain);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, 1, 0.12, 2400);
   scene.matrixWorldAutoUpdate = true;
 
-  const models = growModels();
   const light = daylight();
   /** What throws a shadow, with what it wears for the eye and for the sun. */
   const casters: { mesh: THREE.Mesh; look: Look }[] = [];
-  const casts = (mesh: THREE.Mesh, look: Look) => { mesh.layers.enable(1); casters.push({ mesh, look }); };
-  const spare: { dispose(): void }[] = [noise, heights, near, far, air];
+  /** Layer 1 is what throws shadows close by, 2 what throws them afar, where nothing that moves is worth it. */
+  const casts = (mesh: THREE.Mesh, look: Look, still = false) => { if (plain) { bare(look.seen); bare(look.cast); } mesh.layers.enable(1); if (still) mesh.layers.enable(2); casters.push({ mesh, look }); };
+  const spare: { dispose(): void }[] = [noise, heights, shelter.texture, skins, near, far, air, ...(hearth ? [hearth] : [])];
 
   const ground = landMesh(land, lit, PALETTE);
-  casts(ground.mesh, { seen: ground.mesh.material as THREE.ShaderMaterial, cast: ground.cast });
-  const sea = seaMesh(lit), grass = grassMesh(models.grass, spend.grass[0], spend.grass[1], lit, PALETTE), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
-  scene.add(ground.mesh, sea, grass, rain, motes, sky);
+  for (const s of ground.squares) casts(s, ground, true);
+  const sea = seaMesh(lit), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
+  scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes, lit));
+  // Three kinds of tuft; the last is the dry one, with its seeds.
+  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
 
-  const leafy = modelLook(lit, { sways: true }), solid = modelLook(lit);
+  const solid = modelLook(lit, { way: 0.9, soft }), leaf = { sways: true, soft } as const;
+  const crown = modelLook(lit, { ...leaf, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
-  /** Puts things on the land, a patch of it at a time, so those out of sight are not drawn. */
-  const scatter = (things: readonly Thing[], kinds: readonly Model[], look: Look, sink: number, shadow: boolean) => {
-    const patches = new Map<string, Thing[]>();
-    for (const t of things) {
-      const k = `${t.kind % kinds.length}:${Math.floor(t.x / 96)}:${Math.floor(t.z / 96)}`;
-      const p = patches.get(k);
-      if (p) p.push(t); else patches.set(k, [t]);
-    }
-    for (const [k, list] of patches) {
-      const mesh = new THREE.InstancedMesh(kinds[Number(k.split(':')[0])]!, look.seen, list.length);
-      list.forEach((t, i) => { mesh.setMatrixAt(i, one.compose(at.set(t.x, t.y - sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn), size.setScalar(t.size))); });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-      spare.push(mesh);
-      if (shadow) casts(mesh, look);
+  /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
+  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4 }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; to: number; throws: number };
+  const herds: Herd[] = [];
+  /** `sink`: how deep it stands, `to`: how far it is drawn, `throws`: how far off its shadow may still fall into the picture. */
+  const scatter = (all: readonly Thing[], kinds: readonly (Model | Tree)[], looks: { near: Look; far?: Look }, g: { sink: number; to?: number; throws?: number }) => {
+    kinds.forEach((what, kind) => {
+      const list = all.filter((t) => t.kind % kinds.length === kind);
+      if (!list.length) return;
+      const tree = 'near' in what ? what : null, model = tree ? tree.near : what as Model, throws = g.throws ?? 0;
+      model.computeBoundingSphere();
+      const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
+      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn), size.setScalar(t.size)) }));
+      const make = (shape: Model, look: Look, still: boolean) => {
+        const mesh = new THREE.InstancedMesh(shape, look.seen, things.length);
+        mesh.frustumCulled = false;
+        if (still) { things.forEach((t, i) => { mesh.setMatrixAt(i, t.m); }); mesh.layers.set(2); casters.push({ mesh, look }); } else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; if (throws) casts(mesh, look); }
+        scene.add(mesh);
+        spare.push(mesh);
+        return mesh;
+      };
+      if (throws) make(tree ? tree.far : model, looks.far ?? looks.near, true);
+      herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, to: g.to ?? Infinity, throws });
+    });
+  };
+  const trees = { near: crown, far: crownFar };
+  scatter(wood.spires, flora.spires, trees, { sink: 0.15, throws: 26 });
+  scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
+  scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
+  scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
+  scatter(wood.ferns, flora.ferns, { near: low }, { sink: 0.03, to: spend.low });
+  scatter(wood.blooms, flora.blooms, { near: low }, { sink: 0.03, to: spend.low });
+  scatter(wood.rocks, models.rocks, { near: solid }, { sink: 0.06, throws: 6 });
+  scatter(wood.crags, models.crags, { near: solid }, { sink: 0.35, throws: 16 });
+  scatter(wood.logs, models.logs, { near: solid }, { sink: 0.05, throws: 6 });
+  const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
+  /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it. */
+  const gather = () => {
+    frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const ex = camera.position.x, ez = camera.position.z;
+    for (const h of herds) {
+      let n = 0, f = 0;
+      for (const t of h.things) {
+        const off = Math.hypot(t.x - ex, t.z - ez);
+        if (off > h.to) continue;
+        ball.center.set(t.x, t.y, t.z);
+        ball.radius = t.r + (off < NEAR_REACH ? Math.min(4, h.throws) : 0);
+        let seen = frustum.intersectsSphere(ball);
+        // Out of sight, but its shadow may not be: looked for along it, as far as it falls.
+        if (!seen && h.throws && off < 130) for (let far = t.r * 1.6, long = Math.min(110, (t.r * 2) / light.dir.y); !seen && far < long; far += t.r * 1.6) {
+          ball.center.set(t.x - light.dir.x * far, t.y - light.dir.y * far, t.z - light.dir.z * far);
+          seen = frustum.intersectsSphere(ball);
+        }
+        if (!seen) continue;
+        if (!h.far || off < spend.trees) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
+        if (h.far && off > spend.trees - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
+      }
+      for (const [mesh, count] of [[h.near, n], [h.far, f]] as const) if (mesh) { mesh.count = count; mesh.visible = count > 0; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, count * 16); mesh.instanceMatrix.needsUpdate = count > 0; }
     }
   };
-  scatter(wood.spires, models.spires, leafy, 0.15, true);
-  scatter(wood.lanterns, models.lanterns, leafy, 0.12, true);
-  scatter(wood.rocks, models.rocks, solid, 0.25, true);
-  scatter(wood.ferns, models.ferns, leafy, 0.03, false);
   const stand = (model: Model, x: number, z: number, yaw: number, sink = 0.05, scale = 1) => {
     const mesh = new THREE.Mesh(model, solid.seen);
     mesh.position.set(x, groundAt(land, x, z) - sink, z);
     mesh.rotation.y = yaw;
     mesh.scale.setScalar(scale);
     scene.add(mesh);
-    casts(mesh, solid);
+    casts(mesh, solid, true);
     return mesh;
   };
-  for (const s of ringStones()) stand(models.stones[s.kind % models.stones.length]!, s.x, s.z, s.turn, 0.35, s.size);
+  for (const s of ringStones()) stand(models.stones[s.kind % models.stones.length]!, s.x, s.z, s.turn, 0.1, s.size);
   for (const p of campPlaces()) stand(models[p.what], p.x, p.z, p.turn);
   const flames = flameMesh(lit);
   flames.mesh.position.set(CAMP.x, groundAt(land, CAMP.x, CAMP.z) + 0.12, CAMP.z);
-  scene.add(flames.mesh);
+  // The hall, a fire of its own in it, whose smoke leaves by the hole in the roof.
+  const indoors = flameMesh(lit, 0.12), boards = HALL.ground + HALL.floor;
+  const shell = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 1 } });
+  for (const [model, look] of [[hall.shell, shell], [hall.things, solid], [hall.lamps, shine]] as const) {
+    const mesh = new THREE.Mesh(model, look.seen);
+    mesh.position.set(HALL.x, boards, HALL.z);
+    scene.add(mesh);
+    casts(mesh, look, look === shell);
+  }
+  indoors.burn.value = 0.9;
+  indoors.mesh.position.set(HALL.x, boards + 0.2, HALL.z);
+  scene.add(flames.mesh, smokeMesh(26, flames.mesh.position, 7, lit), indoors.mesh, smokeMesh(18, new THREE.Vector3(HALL.x, boards + ROOF.at(-1)![1] - 0.3, HALL.z), 6, lit));
+
+  const feet = puffMesh(lit);
+  scene.add(feet.mesh);
+  if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
   // The wayfarers: a body, a head, two arms, two legs and a lamp each, around their joints.
   const F = models.folk, J = F.joints;
-  type Puppet = { root: THREE.Group; hips: THREE.Group; head: THREE.Mesh; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; lamp: THREE.Group; glow: { value: number }; looks: Look[]; swing: number; seen: boolean };
+  type Puppet = { root: THREE.Group; hips: THREE.Group; head: THREE.Mesh; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; lamp: THREE.Group; glow: { value: number }; looks: Look[]; trail: THREE.Vector3; steps: number; yaw: number; y: number; at: number };
   const puppets = new Map<string, Puppet>();
   const puppet = (w: Walker): Puppet => {
     const glow = { value: 0 };
-    const cloth = modelLook(lit, { own: w.colour, glow: { value: 0 } }), plain = modelLook(lit, { glow: { value: 0 } }), shine = modelLook(lit, { glow });
+    const trail = new THREE.Vector3(), cloak = modelLook(lit, { own: w.colour, soft, glow: { value: 0 }, trails: { value: trail } }), cloth = modelLook(lit, { own: w.colour, soft, glow: { value: 0 } }), plain = modelLook(lit, { soft, glow: { value: 0 } }), lampLit = modelLook(lit, { soft, glow });
     const root = new THREE.Group(), hips = new THREE.Group();
     root.add(hips);
     hips.position.y = J.hip;
     const part = (model: Model, look: Look, into: THREE.Object3D) => { const m = new THREE.Mesh(model, look.seen); into.add(m); casts(m, look); return m; };
     const joint = (into: THREE.Object3D, p: readonly [number, number, number], side: number, from: number) => { const g = new THREE.Group(); g.position.set(p[0] * side, p[1] - from, p[2]); g.scale.x = side; into.add(g); return g; };
-    part(F.body, cloth, hips);
+    part(F.body, cloak, hips);
     const neck = joint(hips, J.neck, 1, J.hip), head = part(F.head, plain, neck);
     const arms: [THREE.Group, THREE.Group] = [joint(hips, J.arm, 1, J.hip), joint(hips, J.arm, -1, J.hip)], legs: [THREE.Group, THREE.Group] = [joint(root, J.leg, 1, 0), joint(root, J.leg, -1, 0)];
     for (const a of arms) part(F.arm, cloth, a);
     for (const l of legs) part(F.leg, plain, l);
-    const box = new THREE.Box3().setFromBufferAttribute(F.arm.getAttribute('position') as THREE.BufferAttribute);
     const lamp = new THREE.Group();
-    lamp.position.set(0, box.min.y + 0.04, -0.03);
+    lamp.position.set(...HAND);
     arms[1].add(lamp);
-    part(F.lamp, shine, lamp);
+    part(F.lamp, lampLit, lamp);
     scene.add(root);
-    return { root, hips, head, arms, legs, lamp, glow, looks: [cloth, plain, shine], swing: 0, seen: true };
+    return { root, hips, head, arms, legs, lamp, glow, looks: [cloak, cloth, plain, lampLit], trail, steps: 0, yaw: w.yaw, y: w.y, at: -1 };
   };
   const drop = (key: string, p: Puppet) => {
     scene.remove(p.root);
@@ -153,28 +238,44 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
     p.hips.rotation.x = w.swims ? -1.0 : -(0.05 * go + 0.2 * run);
     p.hips.rotation.z = beat * 0.035 * go;
     p.head.rotation.x = -p.hips.rotation.x * 0.7;
+    // The cloak hangs behind what the body does: out to the side in a turn, up in a fall, back in a run.
+    const dt = p.at < 0 ? 0 : Math.min(0.1, Math.max(0, time - p.at)), turned = w.yaw - p.yaw, soon = 1 - Math.exp(-7 * dt);
+    const side = dt > 0 ? Math.sin(turned) / dt : 0, fell = dt > 0 ? (p.y - w.y) / dt : 0;
+    p.trail.x += (Math.max(-0.3, Math.min(0.3, side * 0.09)) - p.trail.x) * soon;
+    p.trail.y += (Math.max(-0.05, Math.min(0.62, go * 0.13 + run * 0.3 + (w.air ? fell * 0.05 : 0))) - p.trail.y) * (p.at < 0 ? 1 : soon);
+    p.trail.z = 0.012 + 0.03 * go + 0.045 * run + (w.air ? 0.04 : 0);
+    // Each time a foot comes down it throws up what it lands on.
+    const steps = Math.floor(step / Math.PI);
+    if (steps !== p.steps && go > 0.25 && !w.air) {
+      const side = steps % 2 ? 0.12 : -0.12, x = w.x + Math.cos(w.yaw) * side, z = w.z - Math.sin(w.yaw) * side, y = groundAt(land, x, z);
+      if (w.swims || y < 0) feet.puff('water', x, Math.max(y, 0) + 0.02, z, 0.3 + 0.7 * run, time);
+      else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (y < 1.8) feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
+    }
+    p.steps = steps;
+    p.yaw = w.yaw; p.y = w.y; p.at = time;
     p.glow.value = w.lamp ? 1 + 0.08 * Math.sin(time * 9 + w.x) : 0.02;
   };
 
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
   const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(26, 10.5, 2.9), POD = new THREE.Color(2.6, 1.5, 0.42);
-  type Fire = { x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number };
+  type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
   const fires = (s: Scene): Fire[] => {
     const y = groundAt(land, CAMP.x, CAMP.z), wet = 1 - 0.35 * s.weather.rain;
     const flick = 0.82 + 0.1 * Math.sin(s.time * 11.3) + 0.08 * Math.sin(s.time * 17.9 + 1.3) + 0.07 * Math.sin(s.time * 5.1);
-    const all: Fire[] = [{ x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet }];
+    const at = (x: number, y: number, z: number) => (housed(x, y, z) ? 1 : 0);
+    const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.92 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
     for (const w of s.walkers) {
       if (!w.lamp) continue;
       const p = puppets.get(w.key);
       if (p) p.lamp.getWorldPosition(lampAt).add(spot.set(0, -0.2, 0)); else lampAt.set(w.x, w.y + 0.8, w.z);
-      all.push({ x: lampAt.x, y: lampAt.y, z: lampAt.z, reach: 13, colour: LAMP, much: 0.25 + 0.75 * light.night });
+      all.push({ x: lampAt.x, y: lampAt.y, z: lampAt.z, reach: 13, colour: LAMP, much: 0.25 + 0.75 * light.night, home: at(lampAt.x, lampAt.y, lampAt.z) });
     }
-    if (light.night > 0.02) for (const t of wood.lanterns) if (Math.abs(t.x - camera.position.x) < 40 && Math.abs(t.z - camera.position.z) < 40) all.push({ x: t.x, y: t.y + 3.6 * t.size, z: t.z, reach: 12, colour: POD, much: light.night });
+    if (light.night > 0.02) for (const t of wood.lanterns) if (Math.abs(t.x - camera.position.x) < 40 && Math.abs(t.z - camera.position.z) < 40) all.push({ x: t.x, y: t.y + 3.6 * t.size, z: t.z, reach: 12, colour: POD, much: light.night, home: 0 });
     const off = (f: Fire) => Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach;
     return all.sort((a, b) => off(a) - off(b));
   };
 
-  let drawn = 0, wide = 1, tall = 1;
+  let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0;
   const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
     map.aim(spotAt, light.dir);
@@ -196,14 +297,21 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
     },
     /** Has the graphics card make its programs while the page goes on; done once the first picture will not stall it. */
     async warm(): Promise<void> {
-      // Without a GPU mostly: nothing to wait on, so the first picture makes them.
-      if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
-      const made = [renderer.compileAsync(scene, camera), air.warm()];
+      const quick = renderer.extensions.has('KHR_parallel_shader_compile'), made: Promise<unknown>[] = [];
+      const make = (what: THREE.Object3D, eye: THREE.Camera) => { if (quick) made.push(renderer.compileAsync(what, eye)); else renderer.compile(what, eye); };
+      make(scene, camera);
+      air.warm(make);
       for (const c of casters) c.mesh.material = c.look.cast;
-      made.push(renderer.compileAsync(scene, camera));
+      make(scene, camera);
       for (const c of casters) c.mesh.material = c.look.seen;
       // A card that never answers is not waited for: the first picture will tell.
-      await Promise.race([Promise.allSettled(made), new Promise((done) => setTimeout(done, 6000))]);
+      if (quick) { await Promise.race([Promise.allSettled(made), new Promise((done) => setTimeout(done, 6000))]); return; }
+      // Without a graphics card mostly: it does not say when a program is done, and asking would hold up the page for
+      // seconds. So it is asked for a mark behind them all instead.
+      const mark = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      context.flush();
+      for (let i = 0; mark && i < 400 && context.getSyncParameter(mark, context.SYNC_STATUS) !== context.SIGNALED && !context.isContextLost(); i++) await new Promise((done) => setTimeout(done, 60));
+      context.deleteSync(mark);
     },
     /** One picture. The camera is where it was put before. */
     draw(s: Scene): void {
@@ -215,11 +323,15 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
         let p = puppets.get(w.key);
         if (!p) { p = puppet(w); puppets.set(w.key, p); }
         pose(p, w, s.time);
+        // With the eye pushed right up to one's own head one looks out of it.
+        p.root.visible = w.key !== s.follows || Math.hypot(w.x - camera.position.x, w.y + 1.5 - camera.position.y, w.z - camera.position.z) > 0.75;
       }
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
       lit.uTime.value = s.time % 3600;
       lit.uEye.value.copy(camera.position);
+      const who = s.walkers.find((w) => w.key === s.follows);
+      if (who) lit.uWho.value.set(who.x, who.y + 1, who.z); else lit.uWho.value.copy(camera.position);
       lit.uWind.value.set(0.8, 0.6, s.weather.wind);
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
@@ -229,8 +341,16 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
       const burning = fires(s);
       for (let i = 0; i < FIRES; i++) {
         const f = burning[i];
-        if (f) { lit.uFire.value[i]!.set(f.x, f.y, f.z, f.reach); lit.uFireCol.value[i]!.copy(f.colour).multiplyScalar(f.much); } else { lit.uFire.value[i]!.set(0, -999, 0, 1); lit.uFireCol.value[i]!.setRGB(0, 0, 0); }
+        if (f) { lit.uFire.value[i]!.set(f.x, f.y, f.z, f.reach); lit.uFireCol.value[i]!.copy(f.colour).multiplyScalar(f.much); lit.uFireIn.value[i] = f.home; } else { lit.uFire.value[i]!.set(0, -999, 0, 1); lit.uFireCol.value[i]!.setRGB(0, 0, 0); }
       }
+      // Its shadows are cast anew every picture, as it flickers, as long as one is near enough to see them.
+      const burns = burning.findIndex((f) => f.throws), fire = burning[burns], thrown = !!hearth && !!fire && burns < FIRES && Math.hypot(fire.x - camera.position.x, fire.z - camera.position.z) < 60;
+      lit.uThrows.value = thrown ? burns : -1;
+      const gone = drawn ? Math.min(1, Math.max(0, s.time - was)) : 60, home = housed(camera.position.x, camera.position.y, camera.position.z) ? 1 : 0;
+      if (fire && fire.home !== spilled) { spilled = fire.home; lit.uSpill.value = 0; }
+      lit.uSpill.value = mix(1, lit.uSpill.value, Math.exp(-gone * 1.4));
+      const wading = [...s.walkers].sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
+      for (let i = 0; i < FEET; i++) { const w = wading[i]; if (w) lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1); else lit.uFeet.value[i]!.set(0, -999, 0, 0); }
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       const m = (motes.material as THREE.ShaderMaterial).uniforms;
@@ -239,14 +359,15 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
       camera.getWorldDirection(ahead);
       ahead.y = 0;
       ahead.normalize();
+      gather();
       const throws = light.key.r + light.key.g > 0.004;
       lit.uShadows.value = throws ? 1 : 0;
+      if (throws || thrown) for (const c of casters) c.mesh.material = c.look.cast;
+      if (thrown && hearth && fire) hearth.see(renderer, scene, spot.set(fire.x, fire.y, fire.z));
       if (throws) {
-        for (const c of casters) c.mesh.material = c.look.cast;
         spot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
         spot.y = Math.max(0, groundAt(land, spot.x, spot.z));
-        throwShadows(near, spot);
-        lit.uNearAt.value.copy(near.at);
+        if (!plain) { throwShadows(near, spot); lit.uNearAt.value.copy(near.at); }
         spot.copy(camera.position).addScaledVector(ahead, FAR_REACH * 0.55);
         spot.y = 8;
         if (drawn % spend.farEvery === 0 || spot.distanceTo(farSpot) > 25 || farDir.dot(light.dir) < 0.9998) {
@@ -254,12 +375,18 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
           farSpot.copy(spot); farDir.copy(light.dir);
           lit.uFarAt.value.copy(far.at);
         }
-        for (const c of casters) c.mesh.material = c.look.seen;
       }
+      if (throws || thrown) for (const c of casters) c.mesh.material = c.look.seen;
       renderer.setRenderTarget(air.scene);
       renderer.clear(true, true, false);
       renderer.render(scene, camera);
-      air.finish(camera, { open: light.open, rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
+      // The eye opens under the crowns, a little at a time, and the light beyond them is blinding for a moment.
+      const dim = shelter.crowns(camera.position.x, camera.position.z);
+      eased = mix(dim, eased, Math.exp(-gone * 1.1));
+      within = mix(home, within, Math.exp(-gone * 1.3));
+      was = s.time;
+      // In the hall it is as dark by day as by night, but for the fire.
+      air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.5, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
       drawn++;
     },
     /** Where a spot is on the picture, 0 to 1 from its upper left, and how far away; null behind the eye. */
@@ -271,9 +398,10 @@ export function createView(canvas: HTMLCanvasElement, land: Land, wood: Wood, qu
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
-      for (const [key, p] of [...puppets]) drop(key, p);
+      // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
-      for (const l of [leafy, solid]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const [key, p] of [...puppets]) drop(key, p);
+      for (const l of [crown, crownFar, low, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();

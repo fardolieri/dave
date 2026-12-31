@@ -4,12 +4,37 @@ import type * as THREE from 'three';
 import type { Weather } from '../core/gloam';
 
 /**
+ * The skins: small square pictures, painted in code (client/gloamskins.ts), whose texels are meant to be seen. A corner of
+ * a model says which one it wears by its place in this list. `plain` is white all over.
+ */
+export const SKINS = [
+  'plain',
+  // What grows (client/gloamflora.ts).
+  'needles', 'spireBark', 'leaves', 'leavesLight', 'broadBark', 'copper', 'paleBark', 'twigs', 'fern', 'shrub', 'reed', 'blade', 'bladeDry', 'bloomBell', 'bloomPale', 'bloomWine', 'pod',
+  // What lies and stands (client/gloammodels.ts).
+  'rock', 'moss', 'stone', 'log', 'logEnd', 'plank', 'beam', 'thatch', 'hide', 'fur', 'felt', 'cloth', 'leather', 'straw', 'metal', 'face', 'rope', 'ash', 'floor', 'footing', 'carving', 'weave', 'clay', 'herbs', 'wicker', 'net',
+  // The ground (client/gloamskins.ts).
+  'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter',
+] as const;
+export type Skin = (typeof SKINS)[number];
+/** Texels along a skin's side. */
+export const SKIN = 128;
+/**
+ * Paints a skin into `px`: SKIN by SKIN texels, row by row, v = 0 first, each r, g, b, a from 0 to 1, colours as a screen
+ * shows them (sRGB). Where a < 0.5 there is nothing: that cuts leaves and straw out of a card. Skins repeat, so their edges meet.
+ */
+export type Painter = (px: Float32Array) => void;
+
+/**
  * A model: one indexed or plain BufferGeometry, metres, feet at y = 0, front toward -z. Attributes, all of them needed:
- * `position`, `normal` (3); `color` (3, linear, the surface's own colour in full daylight, nothing of a light painted in);
+ * `position`, `normal` (3); `color` (3, linear, laid over the skin, white leaves it as painted, nothing of a light in it);
+ * `tile` (3): u, v on the skin and the skin's place in `SKINS`; u and v may run past 1, where the skin repeats;
  * `trait` (4): x, how far it sways in the wind, 0 the trunk to 1 a leaf's tip; y, how much light comes through it from
  * behind, 0 to 1; z, how much it glows at night, 0 to 1, in its own colour; w, how much rain makes it shine, 0 to 1.
  */
 export type Model = THREE.BufferGeometry;
+/** A tree or a bush: as it is close by, and with a tenth of the triangles for afar. */
+export type Tree = { near: Model; far: Model };
 
 /** A wayfarer's body in parts, each a model around its own joint, so the view can move them. */
 export type Folk = {
@@ -25,14 +50,29 @@ export type Folk = {
   joints: { hip: number; neck: [number, number, number]; arm: [number, number, number]; leg: [number, number, number] };
 };
 
-export type Models = {
-  /** Three of each: `Thing.kind` says which. At `size` 1. */
-  spires: Model[];
-  lanterns: Model[];
-  rocks: Model[];
+/** What grows. Three of each: `Thing.kind` says which. At `size` 1. */
+export type Flora = {
+  /** Tall narrow needle trees, 9 to 14 m. */
+  spires: Tree[];
+  /** Broad leafy trees of the meadows and the wood's edge, 7 to 12 m. */
+  broads: Tree[];
+  /** Pale and gnarled, copper leaves, with pods that glow at night. */
+  lanterns: Tree[];
+  /** Bushes and saplings, 1 to 2.5 m. */
+  shrubs: Tree[];
   ferns: Model[];
-  /** One tuft of grass, at most 0.8 m high, at most 24 triangles: there are tens of thousands. */
-  grass: Model;
+  /** Low plants in flower, knee high: they stand in drifts. */
+  blooms: Model[];
+  /** Tufts of grass, thousands of them: a few crossed cards each, at most 12 triangles, 0.5 to 0.9 m high. */
+  grass: Model[];
+};
+/** What lies and stands. */
+export type Models = {
+  rocks: Model[];
+  /** Rock that breaks out of a steep slope, some 7 m wide and 5 m high: its back is in the hill, its face toward -z. */
+  crags: Model[];
+  /** What fell in the wood: a trunk lying along x, a stump, a broken one still standing. */
+  logs: Model[];
   /** A stone of the ring on the tor, some 5 m high; three. */
   stones: Model[];
   /** The camp: the fire's stones and wood (no flame), a seat, a shelter some 4 m wide. */
@@ -40,6 +80,43 @@ export type Models = {
   seat: Model;
   shelter: Model;
   folk: Folk;
+};
+
+type Joint = [number, number, number];
+/**
+ * A beast of the herds, some 1.6 m high at the shoulder, in parts that turn around their joints; its nose toward -z, its
+ * feet at y = 0 when it stands. Each part is given in metres from its own joint; legs hang down from theirs, straight.
+ */
+export type Beast = {
+  body: Model;
+  /** From the shoulders: the neck and the head, held as in a walk; it turns down to graze, by up to 1.5 rad. */
+  neck: Model;
+  /** What only some of them wear on the head, in the neck's own metres. */
+  crown: Model;
+  /** The left legs (x < 0), the upper and the lower part; the right ones are these mirrored. */
+  fore: [upper: Model, lower: Model];
+  hind: [upper: Model, lower: Model];
+  tail: Model;
+  /** Where they hang on the body, from the ground's middle between the feet; `knee` and `hock`: from the upper part's joint to the lower's. */
+  joints: { body: Joint; neck: Joint; tail: Joint; fore: Joint; hind: Joint; knee: Joint; hock: Joint };
+};
+/** A bird on the wing: its body along -z, and its left wing (x < 0) from the shoulder, in two parts, stretched out flat. */
+export type Bird = { body: Model; wing: [inner: Model, outer: Model]; joints: { wing: Joint; bend: Joint } };
+export type Beasts = {
+  hart: Beast;
+  /** Sits in the grass and bounds away: a body with its ears, and a pair of hind legs that stretch, around their joint. */
+  hare: { body: Model; legs: Model; joint: Joint };
+  gull: Bird;
+};
+
+/** The hall (core `HALL`), its floor at y = 0, its door toward -x. */
+export type Hall = {
+  /** Floor, walls and roof: what the eye never sees through. */
+  shell: Model;
+  /** What stands and hangs in it, and gives way to the eye. */
+  things: Model;
+  /** What always glows: `trait.z`. */
+  lamps: Model;
 };
 
 /** What the sound hears of the world. */
@@ -54,7 +131,9 @@ export type Heard = {
   speed: number;
   ground: boolean;
   swims: boolean;
-  floor: 'grass' | 'sand' | 'rock' | 'water';
+  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards';
+  /** 0 outside, 1 in the hall: wood all around, the weather shut out but for the door and the roof it drums on. */
+  home: number;
   wood: number;
   shore: number;
   fire: number;

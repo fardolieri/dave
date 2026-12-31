@@ -61,18 +61,41 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   speech.gain.value = -10;
   echo.buffer = impulse;
   wet.gain.value = out.gain.value = 0;
-  // Leave the middle to friends' voices. Round off even a close thunderclap before it can drown them out.
-  limit.curve = Float32Array.from({ length: 2049 }, (_, i) => .14 * Math.tanh((i / 1024 - 1) / .14));
+  // Leave the middle to friends' voices. Only round off the tops of the loudest sounds. A clap of
+  // thunder can reach -5 dB without turning down the wind that follows it.
+  mix.gain.value = 5.3;
+  limit.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1, over = Math.abs(x) - .31;
+    return over <= 0 ? x : Math.sign(x) * (.31 + .25 * Math.tanh(over / .25));
+  });
   mix.connect(echo).connect(wet).connect(low);
   mix.connect(low).connect(speech).connect(top).connect(limit).connect(out).connect(c.destination);
 
-  function bed(type: BiquadFilterType, rate: number, q: number, to: AudioNode = mix) {
+  // Shut out the weather at the door, even a roll of thunder already on its way.
+  const outside = keep(c.createGain()), walls = keep(filter('lowpass', c.sampleRate / 2, -3));
+  const roof = keep(c.createGain());
+  roof.gain.value = 0;
+  roof.connect(mix);
+  outside.connect(walls).connect(mix);
+  // Two short, dark returns from the timber in place of the long echo outdoors.
+  const room = keep(c.createGain()), timber = keep(filter('lowpass', 1180, -3));
+  room.gain.value = 0;
+  mix.connect(room).connect(timber);
+  for (const seconds of [.017, .031]) {
+    const bounce = keep(c.createDelay(.04));
+    bounce.delayTime.value = seconds;
+    timber.connect(bounce).connect(low);
+  }
+
+  function bed(type: BiquadFilterType, rate: number, q: number, to: AudioNode = outside) {
     const source = air(), colour = keep(filter(type, 300, q)), level = keep(c.createGain());
     source.playbackRate.value = rate;
     level.gain.value = 0;
     source.connect(colour).connect(level).connect(to);
     start(source, c.currentTime);
     return (at: number, hz: number, gain: number) => {
+      // Drift through the noise so even the steady parts of the wind don't repeat.
+      source.playbackRate.setTargetAtTime(rate * (.9 + .2 * noise(at * .43, rate * 10)), at, .3);
       colour.frequency.setTargetAtTime(hz, at, .24);
       level.gain.setTargetAtTime(gain, at, .19);
     };
@@ -80,7 +103,9 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   const fire = keep(c.createStereoPanner());
   fire.connect(mix);
   const wind = bed('bandpass', .64, 1.25), leaves = bed('bandpass', .93, 1.12);
-  const sea = bed('lowpass', .77, -2), rain = bed('lowpass', 1.07, -3), flame = bed('bandpass', .56, .8, fire);
+  const sea = bed('lowpass', .77, -2), foam = bed('bandpass', .87, .92);
+  const rain = bed('lowpass', 1.07, -3), flame = bed('bandpass', .56, .8, fire);
+  const thatch = bed('bandpass', .71, 1.2, roof);
 
   // The same envelope for a string, a whistle and a scuff. End the last little bit of the decay at zero.
   function play(source: AudioScheduledSourceNode, at: number, seconds: number, gain: number, attack: number,
@@ -106,72 +131,102 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     colour.frequency.exponentialRampToValueAtTime(hz * .53, at + seconds);
     play(source, at, seconds, gain, attack, pan, colour, to);
   }
-  function ring(at: number, from: number, end: number, seconds: number, gain: number, pan: number, attack = .005) {
+  function ring(at: number, from: number, end: number, seconds: number, gain: number, pan: number, attack = .005, to: AudioNode = mix) {
     const osc = c.createOscillator();
     osc.frequency.setValueAtTime(from, at);
     osc.frequency.exponentialRampToValueAtTime(end, at + seconds * .67);
-    play(osc, at, seconds, gain, attack, pan);
+    play(osc, at, seconds, gain, attack, pan, undefined, to);
+  }
+  function bend(at: number, hz: number, length: number, gain: number, pan: number, to: AudioNode) {
+    const colour = filter('bandpass', hz, 13);
+    colour.frequency.setValueAtTime(hz, at);
+    colour.frequency.linearRampToValueAtTime(hz * 1.16, at + length * .31);
+    colour.frequency.linearRampToValueAtTime(hz * .88, at + length);
+    play(air(), at, length, gain, length * .27, pan, colour, to);
   }
 
-  let foot = .09;
+  let foot = .12, lastStep = -1;
   function step(floor: Heard['floor'], hard: number) {
-    const at = c.currentTime, strength = (.48 + .52 * hard) * between(.8, 1.1), pitch = between(.8, 1.24);
+    // A change of pace can move the stride counter several times in a tenth of a second.
+    const at = c.currentTime;
+    if (at - lastStep < .16) return;
+    lastStep = at;
+    const strength = (.32 + .8 * hard) * between(.85, 1.09), pitch = between(.83, 1.19);
+    const toe = at + between(.055, .105) * (1.25 - .45 * hard);
     foot = -foot;
-    rush(at, 138 * pitch, .23, .19 * strength, .009, foot);
+    // The heel takes the weight first. What gives way under the toes comes a little later.
+    rush(at, (184 - 58 * hard) * pitch, .29, .22 * strength, .022, foot);
     switch (floor) {
       case 'grass':
-        rush(at + .021, 840 * pitch, .32, .064 * strength, .038, foot);
-        rush(at + .09, 3200 * pitch, .18, .026 * strength, .012, foot);
+        rush(at + .014, 720 * pitch, .35, .074 * strength, .046, foot);
+        rush(toe, between(2200, 3600), .27, .036 * strength, between(.024, .065), foot);
         break;
       case 'sand':
-        rush(at, 420 * pitch, .38, .087 * strength, .05, foot);
-        rush(at + .07, 2280 * pitch, .41, .042 * strength, .062, foot);
+        rush(at, 390 * pitch, .43, .105 * strength, .061, foot);
+        rush(toe, 1650 * pitch, between(.35, .52), .052 * strength, .094, foot);
         break;
       case 'rock':
-        rush(at, 780 * pitch, .095, .14 * strength, .004, foot);
-        ring(at + .01, 330 * pitch, 275 * pitch, .11, .012 * strength, foot);
+        rush(at, 740 * pitch, .16, .134 * strength, .012, foot);
+        ring(at, 295 * pitch, 254 * pitch, .15, .017 * strength, foot, .013);
+        rush(toe, 480 * pitch, .19, .069 * strength, .015, foot);
+        break;
+      case 'boards':
+        // The plank rings in two places, then sometimes complains as the foot rolls forward.
+        ring(at, 178 * pitch, 164 * pitch, .28, .024 * strength, foot, .01);
+        ring(at + .003, 464 * pitch, 450 * pitch, .126, .015 * strength, foot, .008);
+        if (Math.random() < .38) bend(toe, between(360, 680), between(.17, .39), .102 * strength, foot, mix);
         break;
       case 'water':
-        rush(at + .025, 1130 * pitch, .53, .12 * strength, .036, foot);
-        for (let i = 0; i < 4; i++) {
+        rush(at + .012, 520 * pitch, .42, .11 * strength, .041, foot);
+        rush(toe, 1850 * pitch, .51, .066 * strength, .058, foot);
+        for (let i = 0; i < 3; i++) {
           const hz = between(220, 520) + i * 95;
-          ring(at + .06 * i + between(.01, .05), hz, hz * 2.2, .14, .011 * strength, between(-.33, .33));
+          ring(toe + .065 * i + between(0, .04), hz, hz * 1.73, .13, .009 * strength, foot + between(-.2, .2), .01);
         }
     }
   }
 
   function thunder(metres: number) {
     const at = c.currentTime + metres / 343, near = 1 - smooth(30, 440, metres);
-    const strength = 1 / (1 + metres / 750), side = between(-.55, .55);
+    const strength = 1.32 / (1 + metres / 750), side = between(-.55, .55);
     if (near) {
-      rush(at, 940, .46, .132 * near, .008, side);
-      rush(at + .042, 320, 1.3, .22 * near, .018, side);
+      rush(at, 940, .46, .21 * near, .008, side, outside);
+      rush(at + .042, 320, 1.3, .34 * near, .018, side, outside);
     }
     for (let i = 0; i < 5; i++) {
       const delay = i * between(.45, .8);
       rush(at + delay, between(78, 140) + 60 * near, 6 - 2 * near, strength * (.24 - .032 * i),
-        between(.08, .45) * (1.2 - near), side * (1 - .35 * i));
+        between(.08, .45) * (1.2 - near), side * (1 - .35 * i), outside);
     }
   }
 
-  function call(at: number, hour: number, rain: number) {
-    const pan = between(-.87, .87), gain = between(.003, .007) * (1 - smooth(0, .55, rain));
-    if (!gain) return between(4, 9);
-    if (hour >= .69 && hour < .84) {
-      const hz = between(3100, 3860), count = between(3, 7), gap = between(.057, .09);
-      for (let i = 0; i < count; i++) ring(at + i * gap, hz, hz * .96, .054, gain * .46, pan, .012);
-      return between(2, 8);
+  function creak(at: number, strength: number, to: AudioNode) {
+    const pan = between(-.8, .8), pitch = between(155, 330), length = between(.68, 1.65);
+    // Two narrow bands of the same groan, bending as the tree gives.
+    for (const ratio of [1, 2.37]) {
+      bend(at, pitch * ratio, length, .21 * strength / ratio, pan, to);
     }
+  }
+  function chirp(at: number, strength: number) {
+    const pan = between(-.87, .87), hz = between(2800, 3980), count = between(3, 7);
+    const gap = between(.055, .106), gain = between(.004, .008) * strength;
+    for (let i = 0; i < count; i++) {
+      ring(at + i * gap, hz, hz * between(.94, .99), .055, gain * between(.5, 1), pan, .014, outside);
+    }
+  }
+  function call(at: number, hour: number, rain: number) {
+    const pan = between(-.87, .87), gain = between(.004, .009) * (1 - smooth(0, .55, rain));
+    if (!gain || (hour >= .69 && hour < .84)) return between(4, 9);
     if (hour < .19 || hour >= .84) {
-      const hz = between(330, 530);
-      ring(at, hz, hz * 1.13, .52, gain, pan, .14);
-      ring(at + .42, hz * 1.07, hz * .88, 1.5, gain * .83, pan, .31);
+      const hz = between(330, 530), turn = hz * between(1.05, 1.29);
+      ring(at, hz, turn, .52, gain, pan, .14, outside);
+      ring(at + between(.4, .75), turn, hz * between(.76, .97), 1.5, gain * .83, pan, .31, outside);
       return between(36, 82);
     }
     const hz = between(820, 1690), notes = between(1, 4);
     for (let i = 0; i < notes; i++) {
       const f = hz * between(.83, 1.28);
-      ring(at, f, f * between(.64, 1.54), between(.13, .35), gain * 1.6, pan, .043);
+      ring(at, f, f * between(.64, 1.54), between(.13, .35), gain * 1.6, pan, .043, outside);
       at += between(.15, .41);
     }
     return hour < .33 ? between(3, 11) : between(10, 28);
@@ -208,39 +263,78 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   let bird = c.currentTime + between(3, 10), ember = 0, drop = 0;
   let music = c.currentTime + between(42, 105), notes: StringNote[] = [], next = 0;
   const phase = between(0, 300);
+  let insect = c.currentTime + between(2, 6), trunk = c.currentTime + between(2, 5);
+  let draught = 0, beam = c.currentTime + between(5, 11);
   function hear(h: Heard) {
-    const at = c.currentTime, t = at + phase, { wood, weather } = h;
+    const at = c.currentTime, t = at + phase, { wood, weather, home } = h;
     const hill = smooth(10, 37, h.y), shore = 1 - smooth(0, 68, h.shore);
     const heat = (1 - smooth(6, 24, h.fire)) / (1 + (h.fire / 5) ** 2);
     const gust = weather.wind * (.21 + .74 * noise(t * .22, 1) + .31 * noise(t * .73, 2));
-    const wave = (.5 + .5 * Math.sin(.94 * t + 2.4 * noise(t * .12, 3))) ** 2 * (.49 + .65 * noise(t * .23, 4));
+    const swell = .94 * t + 2.4 * noise(t * .12, 3), size = .49 + .65 * noise(t * .23, 4);
+    const wave = (.5 + .5 * Math.sin(swell)) ** 2 * size;
+    const wash = (.5 + .5 * Math.sin(swell - .93)) ** 2 * size;
     const breath = .58 + noise(t * 1.18, 5) * .72;
-    wind(at, 128 + gust * 136, (.036 + gust * .056) * (1 + .12 * hill - .36 * wood));
-    leaves(at, (430 + 2860 * wood) * (.79 + gust * .35), (.012 + .023 * gust) * (1 - .21 * wood));
-    sea(at, 154 + shore * (267 + wave * 1040), (.02 + .017 * shore + (.006 + .016 * shore) * wave) * (1 + .31 * gust));
-    rain(at, 4200 - wood * 2700, weather.rain * .027);
-    flame(at, 132 + breath * 83, heat * breath * .072);
+    wind(at, 136 + gust * 136, (.047 + gust * .057) * (1 + .12 * hill - .68 * wood));
+    const rustle = (.016 + .036 * gust) * (.68 + .62 * noise(t * 2.6, 6)) * (1 - .5 * weather.rain);
+    leaves(at, (980 + 2310 * wood) * (.84 + gust * .37), rustle * (1 - .42 * wood) * (1 - .76 * shore));
+    // The low roll reaches shore first. The water runs back down the sand as it subsides.
+    sea(at, 145 + shore * (136 + wave * 280), (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust));
+    foam(at, 910 + 1640 * wash, shore * (.006 + .021 * wash));
+    rain(at, 4200 - wood * 2700, weather.rain * .025);
+    thatch(at, 520 + 260 * gust, weather.rain * (.046 + .024 * noise(t * 3, 7)));
+    flame(at, 168 + breath * 96 - 83 * home, heat * breath * (.056 + .009 * home));
     fire.pan.setTargetAtTime(h.firePan, at, .07);
-    wet.gain.setTargetAtTime((.17 + .22 * weather.mist + .17 * hill) * (1 - .62 * wood), at, .43);
-    top.frequency.setTargetAtTime(h.swims ? 425 : 5100, at, .095);
+    const open = c.sampleRate / 2;
+    walls.frequency.setTargetAtTime(open * (550 / open) ** home, at, .105);
+    outside.gain.setTargetAtTime(1 - .74 * home, at, .14);
+    roof.gain.setTargetAtTime(home, at, .14);
+    room.gain.setTargetAtTime(.17 * home, at, .16);
+    wet.gain.setTargetAtTime((.17 + .22 * weather.mist + .17 * hill) * (1 - .62 * wood) * (1 - home), at, .28);
+    mix.gain.setTargetAtTime(5.3 - .58 * home, at, .19);
+    top.frequency.setTargetAtTime(h.swims ? 425 : 5100 - 1650 * home, at, .095);
 
     // Let drops and sparks fall between ticks, too.
     if (at + .1 >= drop && weather.rain > .025) {
       drop = Math.max(at, drop);
       const hz = between(450, 1280) * (1 - .46 * wood), pan = between(-.9, .9);
-      const gain = between(.35, 1) * Math.sqrt(weather.rain);
-      rush(drop, hz * 2.3, .085, .046 * gain, .003, pan);
-      ring(drop, hz, hz * 1.86, .086, .009 * gain, pan);
-      drop += between(.052, .29) / weather.rain;
+      const gain = between(.35, 1) * Math.sqrt(weather.rain) * (.34 + 1.28 * wood);
+      if (home < 1) {
+        rush(drop, hz * 2.3, .09 + .072 * wood, .058 * gain, .007, pan, outside);
+        ring(drop, hz, hz * 1.57, .086, .011 * gain, pan, .005, outside);
+      }
+      if (home) {
+        const drum = between(320, 810), weight = between(.4, 1) * Math.sqrt(weather.rain);
+        rush(drop, drum, .19, .096 * weight, .009, pan, roof);
+        if (Math.random() < .32) ring(drop + .04, drum, drum * 1.64, .13, .012 * weight, pan, .008, roof);
+      }
+      drop += between(.052, .29) / (weather.rain * (.5 + .75 * wood + home));
     }
     if (at + .1 >= ember && heat > .012) {
       ember = Math.max(at, ember);
-      const pop = Math.random() < .24;
-      rush(ember, between(650, 2390), pop ? .18 : .076, heat * (pop ? .078 : .044), .004, 0, fire);
-      if (pop) rush(ember + between(.023, .074), 490, .21, heat * .083, .006, 0, fire);
-      ember += between(.05, .46) / breath;
+      const pop = Math.random() < .24 + .11 * home;
+      rush(ember, between(650, 2390), pop ? .18 : .076, heat * (pop ? .089 : .041), .004, 0, fire);
+      if (pop) rush(ember + between(.023, .074), 490, .21, heat * .097, .006, 0, fire);
+      ember += between(.05, .46) / (breath * (1 + .48 * home));
     }
     if (at >= bird) bird = at + call(at, h.hour, weather.rain);
+    if (at >= insect) {
+      const dusk = h.hour >= .69 && h.hour < .84, night = h.hour < .19 || h.hour >= .84;
+      const strength = (1 - smooth(0, .45, weather.rain)) * (1 - .85 * shore) * (1 - .6 * wood);
+      if (strength > .1) chirp(at, strength);
+      insect = at + (dusk ? between(2, 8) : night ? between(6, 18) : between(10, 26));
+    }
+    if (at >= trunk && wood * gust > .28) {
+      creak(at, wood * gust, outside);
+      trunk = at + between(6, 19);
+    }
+    if (home && gust > .36 && at >= draught) {
+      bend(at, between(112, 184), between(2.1, 4.3), .26 * gust, between(-.3, .3), roof);
+      draught = at + between(4, 11);
+    }
+    if (home && gust > .48 && at >= beam) {
+      creak(at, gust, roof);
+      beam = at + between(13, 37);
+    }
 
     // Book only the next few tenths of a second. After a hidden tab comes back, skip what went by.
     if (!notes.length && at >= music) {
@@ -258,8 +352,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }
   }
 
-  // Half as loud again as it is mixed: a calm wood is still far under a voice.
-  function volume(v: number) { out.gain.setTargetAtTime(v * 1.6, c.currentTime, .036); }
+  function volume(v: number) { out.gain.setTargetAtTime(v, c.currentTime, v ? .19 : .036); }
   function stop() {
     volume(0);
     for (const source of playing) source.stop(c.currentTime + .32);

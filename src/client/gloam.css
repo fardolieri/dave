@@ -18,3 +18,10 @@
 .gloam.loading::before { content: '🏮'; position: absolute; left: 50%; top: 45%; translate: -50% -50%; font-size: 40px; }
 @media (prefers-reduced-motion: no-preference) { .gloam.loading::before { animation: gloam-wait 1.6s ease-in-out infinite alternate; } }
 @keyframes gloam-wait { from { opacity: .25; } }
+/* In fullscreen the picture has the whole screen, dave's bars lie over it, faint until one goes there, and the buttons and the
+   hint keep clear of them. */
+.share.game.share-fs[data-game="gloam"] :is(.share-head, .share-bar) { background: none; text-shadow: 0 1px 3px #000c; opacity: .55; }
+.share.game.share-fs[data-game="gloam"] :is(.share-head, .share-bar):is(:hover, :focus-within) { background: rgba(0,0,0,.55); opacity: 1; }
+.share-fs .gloam-top { top: 44px; }
+.share-fs .gloam-hint { bottom: 44px; }
+.share-fs .gloam-thumbs { bottom: 56px; }

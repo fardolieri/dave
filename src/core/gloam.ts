@@ -36,6 +36,35 @@ function fbm(x: number, y: number, octaves: number, seed: number): number {
 
 /** Where everyone comes in: a flat place at the wood's edge, open to the west, where the sun goes into the sea. */
 export const CAMP = { x: -96, z: 26 } as const;
+/**
+ * The hall over the camp: eight walls around a hearth under one tall roof, its door to the west, so the last sun falls in.
+ * `ground`: the terrace it stands on, `floor`: how high its boards lie over that. `half`: from its middle to a wall's
+ * inside, `thick`: the wall, `door`: half the doorway's width, `lintel`: its height over the floor.
+ */
+export const HALL = { x: -79, z: 30, ground: 7.4, floor: 0.34, half: 5.2, thick: 0.36, door: 0.85, lintel: 2.15 } as const;
+/** Its roof from the eaves to the smoke hole: how far from the middle, how high over the floor. Flat below, steep above, like a wayfarer's hat. */
+export const ROOF: readonly (readonly [number, number])[] = [[6.6, 2.3], [5.2, 2.85], [3.6, 4.2], [2.0, 6.3], [0.6, 8.7]];
+/** How far a spot is from the hall's middle, measured toward the nearest wall. */
+export function hallOff(x: number, z: number): number {
+  const a = Math.abs(x - HALL.x), b = Math.abs(z - HALL.z);
+  return Math.max(a, b, (a + b) * Math.SQRT1_2);
+}
+/** The roof's height over the floor, so far from the middle. */
+export function roofAt(off: number): number {
+  let i = 1;
+  while (i < ROOF.length - 1 && off < ROOF[i]![0]) i++;
+  const [a, h] = ROOF[i - 1]!, [b, k] = ROOF[i]!;
+  return mix(k, h, (off - b) / (a - b));
+}
+/** Whether a spot is under the hall's roof and between its walls. */
+export const housed = (x: number, y: number, z: number): boolean => { const off = hallOff(x, z); return off < HALL.half + HALL.thick && y < HALL.ground + HALL.floor + roofAt(off) && y > HALL.ground - 1; };
+/** Whether a spot is in a wall or the roof, or within `near` of them: nothing sees through there. The doorway is free. */
+export function walled(x: number, y: number, z: number, near: number): boolean {
+  const off = hallOff(x, z), up = y - HALL.ground - HALL.floor;
+  if (off > ROOF[0]![0] + near || up < -0.3) return false;
+  if (Math.abs(up - roofAt(off)) < near + 0.25) return true;
+  return off > HALL.half - near && off < HALL.half + HALL.thick + near && up < roofAt(off) && !(x < HALL.x && Math.abs(z - HALL.z) < HALL.door - near && up < HALL.lintel - near);
+}
 /** The bare hill with the standing stones. */
 export const TOR = { x: 74, z: -78 } as const;
 /** The tarn in the middle of the wood. */
@@ -65,6 +94,7 @@ function grown(x: number, z: number): number {
   const west = CAMP.x - x, aside = Math.abs(z - CAMP.z + 0.12 * west);
   const vale = smooth(2, 16, west) * (1 - smooth(14 + 0.3 * west, 34 + 0.62 * west, aside));
   h = mix(h, Math.min(h, 5.2 - 0.062 * Math.max(0, west - 6)), vale);
+  h = mix(HALL.ground, h, smooth(8, 16, d(HALL)));
   const tor = d(TOR);
   h = mix(39 - 0.0065 * tor * tor, h, smooth(26, 74, tor));
   const tarn = d(TARN);
@@ -88,6 +118,35 @@ export function groundAt(land: Land, x: number, z: number): number {
   // The two triangles the cell is drawn as (client/gloamland.ts), so nobody's feet sink in.
   return s + t <= 1 ? a + (b - a) * s + (c - a) * t : d + (c - d) * (1 - s) + (b - d) * (1 - t);
 }
+/** How high one stands there: on the ground, on the hall's boards, or on the step at its door. */
+export function floorAt(land: Land, x: number, z: number): number {
+  const y = groundAt(land, x, z), off = hallOff(x, z), up = HALL.ground + HALL.floor;
+  if (off < HALL.half + HALL.thick) return Math.max(y, up);
+  if (x > HALL.x) return y;
+  // Down to the grass on its three sides, nowhere too steep to walk up.
+  return Math.max(y, up - 0.5 * (off - HALL.half - HALL.thick) - 0.9 * Math.max(0, Math.abs(z - HALL.z) - HALL.door - 0.2));
+}
+/** What stands about in the hall (client/gloamhall.ts), [x, z, r] from its middle: the table with its bench and stools, firewood, a chest, barrels, sacks, crocks and baskets, and the door's leaf that stands open outside. */
+const FURNITURE: readonly (readonly [number, number, number])[] = [
+  [3.85, 0, 0.5], [3.85, 0.8, 0.5], [3.85, -0.8, 0.5], [4.7, 0, 0.3], [4.7, 0.9, 0.3], [4.7, -0.9, 0.3], [3.05, -0.75, 0.2], [3, 0.1, 0.2], [3.1, 0.85, 0.2], [0.94, -2.26, 0.2],
+  [-4.88, 1.25, 0.35], [-4.88, 1.75, 0.35], [-4.2, 1.74, 0.28], [-4.53, 1.99, 0.26], [-1.86, -4.49, 0.34], [-1.6, -4.6, 0.34], [-2.12, -4.38, 0.34],
+  [4.62, 1.91, 0.34], [4.62, -1.91, 0.34], [4.01, 2.2, 0.25], [4.42, 1.34, 0.25], [-1.34, 4.44, 0.25],
+  [1.91, 4.62, 0.28], [1.38, 4.43, 0.22], [2.19, 4.18, 0.24], [4.1, -2.13, 0.2], [-1.89, 4.57, 0.26], [-2.19, 4.07, 0.26], [2.18, -4.08, 0.26],
+  [-5.85, -0.99, 0.08], [-6.1, -1.03, 0.08], [-6.36, -1.07, 0.08],
+];
+/** What stops one at the hall: its walls but for the door, its hearth, its four pillars, and what stands about in it. */
+export function hallPosts(): Post[] {
+  const out: Post[] = [{ x: HALL.x, z: HALL.z, r: 0.95, over: true }], r = 0.24, off = HALL.half + HALL.thick / 2, long = off * Math.tan(Math.PI / 8);
+  for (let side = 0; side < 8; side++) {
+    const a = (side * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a);
+    for (let k = -8; k <= 8; k++) { const by = (k / 8) * long; if (side === 4 && Math.abs(by) < HALL.door + r) continue; out.push({ x: HALL.x + c * off - s * by, z: HALL.z + s * off + c * by, r, over: true }); }
+    if (side % 2) out.push({ x: HALL.x + c * 3, z: HALL.z + s * 3, r: 0.2, over: false });
+    // A bench along every wall but the door's and the table's.
+    if (side % 4) for (const by of [-0.95, -0.32, 0.32, 0.95]) out.push({ x: HALL.x + c * 4.9 - s * by, z: HALL.z + s * 4.9 + c * by, r: 0.34, over: true });
+  }
+  for (const [x, z, r] of FURNITURE) out.push({ x: HALL.x + x, z: HALL.z + z, r, over: true });
+  return out;
+}
 /** How steep it is there: 0 flat, 1 for 45 degrees. */
 export function steepAt(land: Land, x: number, z: number): number {
   const e = CELL;
@@ -96,23 +155,84 @@ export function steepAt(land: Land, x: number, z: number): number {
 
 /** What stands on the land, and where: the same on every screen. `turn` in radians; `kind`, which of its look. */
 export type Thing = { x: number; y: number; z: number; size: number; turn: number; kind: number };
-export type Wood = { spires: Thing[]; lanterns: Thing[]; rocks: Thing[]; ferns: Thing[] };
+export type Wood = {
+  /** Needle trees, leafy ones, the pale ones with the glowing pods. */
+  spires: Thing[]; broads: Thing[]; lanterns: Thing[];
+  shrubs: Thing[]; ferns: Thing[]; blooms: Thing[];
+  /** Loose stones, rock that breaks out of a slope (`turn`: its face looks down it), and what fell in the wood. */
+  rocks: Thing[]; crags: Thing[]; logs: Thing[];
+};
+/** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, and down to the tarn. */
+const PATHS: readonly (readonly (readonly [number, number])[])[] = [
+  [[-93, 27], [-89, 29.5], [-84, 30]],
+  [[-99, 27], [-118, 33], [-141, 29], [-166, 31]],
+  [[-93, 23], [-78, 9], [-58, 2], [-40, -10], [-22, -29], [2, -38], [27, -51], [48, -61], [62, -70]],
+  [[-40, -10], [-24, 8], [-9, 21], [2, 37], [9, 47]],
+];
+/** Whether a path may come within `near` metres of a spot: quickly told, for whoever asks for a whole land of spots. */
+export const pathBy = (x: number, z: number, near: number): boolean => {
+  for (const p of PATHS) for (let i = 1; i < p.length; i++) {
+    const [ax, az] = p[i - 1]!, [bx, bz] = p[i]!, r = near + 3.6;
+    if (x > Math.min(ax, bx) - r && x < Math.max(ax, bx) + r && z > Math.min(az, bz) - r && z < Math.max(az, bz) + r) return true;
+  }
+  return false;
+};
+/** How far a spot is from the nearest path, in metres; it wanders a little. */
+export function pathAt(x: number, z: number): number {
+  // They wander by 3.6 m at most, so far from all of them it need not be known how.
+  const far = straight(x, z);
+  if (far > 9) return far;
+  return straight(x + (noise(x / 9, z / 9, SEED + 60) - 0.5) * 5, z + (noise(x / 9 + 50, z / 9, SEED + 61) - 0.5) * 5);
+}
+function straight(u: number, v: number): number {
+  let best = 1e9;
+  for (const p of PATHS) for (let i = 1; i < p.length; i++) {
+    const [ax, az] = p[i - 1]!, [bx, bz] = p[i]!, dx = bx - ax, dz = bz - az, t = clamp(((u - ax) * dx + (v - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, (u - ax - dx * t) ** 2 + (v - az - dz * t) ** 2);
+  }
+  return Math.sqrt(best);
+}
+/** How thick the wood is at a spot, 0 open meadow to 1. */
+export const woodAt = (x: number, z: number): number => smooth(0.42, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
+
 export function growWood(land: Land): Wood {
-  const wood: Wood = { spires: [], lanterns: [], rocks: [], ferns: [] };
+  const wood: Wood = { spires: [], broads: [], lanterns: [], shrubs: [], ferns: [], blooms: [], rocks: [], crags: [], logs: [] };
   const step = 5;
   for (let gx = -LAND / 2; gx < LAND / 2; gx += step) for (let gz = -LAND / 2; gz < LAND / 2; gz += step) {
     const i = gx / step, j = gz / step;
     const x = gx + hash(i, j, 1) * step, z = gz + hash(i, j, 2) * step, y = groundAt(land, x, z), steep = steepAt(land, x, z);
-    const roll = hash(i, j, 3), turn = hash(i, j, 4) * Math.PI * 2, kind = Math.floor(hash(i, j, 5) * 3), s = hash(i, j, 6);
-    const camp = Math.hypot(x - CAMP.x, z - CAMP.z), tor = Math.hypot(x - TOR.x, z - TOR.z);
+    if (hallOff(x, z) < 11.5) continue;
+    const roll = hash(i, j, 3), turn = hash(i, j, 4) * Math.PI * 2, kind = Math.floor(hash(i, j, 5) * 3), s = hash(i, j, 6), pick = hash(i, j, 7);
+    const camp = Math.hypot(x - CAMP.x, z - CAMP.z), tor = Math.hypot(x - TOR.x, z - TOR.z), path = pathAt(x, z);
     // Woods come in patches, with glades between; none on the tor, on the sand, or between the fire and the sunset.
-    const thick = smooth(0.42, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
-    const west = x < CAMP.x && Math.abs(z - CAMP.z) < 16 + 0.5 * (CAMP.x - x), big = 0.5 + s * s * 2.6;
-    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > 40 && !west;
-    if (grows && roll < 0.62 * thick) wood.spires.push({ x, y, z, turn, kind, size: 0.75 + s * 0.65 });
-    else if (grows && roll > 0.62 && roll < 0.62 + 0.05 * (1.3 - thick)) wood.lanterns.push({ x, y, z, turn, kind, size: 0.8 + s * 0.5 });
-    else if (y > -1 && camp > 11 && roll > 0.955) wood.rocks.push({ x, y, z, turn, kind, size: west ? Math.min(big, 0.6) : big });
-    else if (y > 2.4 && steep < 0.8 && camp > 7 && roll > 0.7 && roll < 0.7 + 0.12 * (0.35 + thick)) wood.ferns.push({ x, y, z, turn, kind, size: 0.7 + s * 0.7 });
+    const thick = woodAt(x, z), edge = 4 * thick * (1 - thick);
+    const west = x < CAMP.x && Math.abs(z - CAMP.z) < 16 + 0.5 * (CAMP.x - x), big = 0.3 + s * s * 1.3;
+    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > 40 && !west && path > 2.2;
+    if (steep > 0.72 && y > 0.5 && tor > 20 && roll < 0.34) {
+      const e = CELL, dx = groundAt(land, x - e, z) - groundAt(land, x + e, z), dz = groundAt(land, x, z - e) - groundAt(land, x, z + e);
+      wood.crags.push({ x, y, z, turn: Math.atan2(-dx, -dz) + (s - 0.5) * 0.7, kind, size: 0.7 + pick * pick * 1.3 });
+    } else if (grows && roll < 0.56 * thick && pick > 0.55 * edge) wood.spires.push({ x, y, z, turn, kind, size: 0.75 + s * 0.65 });
+    // The leafy ones like the light: they line the wood and stand about in the meadows.
+    else if (grows && y < 26 && roll < 0.46 * edge + 0.05) wood.broads.push({ x, y, z, turn, kind, size: 0.75 + s * 0.5 });
+    else if (grows && roll > 0.62 && roll < 0.62 + 0.035 * (1.3 - thick)) wood.lanterns.push({ x, y, z, turn, kind, size: 0.8 + s * 0.5 });
+    else if (grows && thick > 0.45 && roll > 0.68 && roll < 0.705) wood.logs.push({ x, y, z, turn, kind, size: 0.8 + s * 0.4 });
+    else if (y > 2.6 && steep < 0.85 && camp > 9 && path > 1.6 && !west && roll > 0.72 && roll < 0.74 + 0.14 * edge) wood.shrubs.push({ x, y, z, turn, kind, size: 0.6 + s * 0.7 });
+    else if (y > -1 && camp > 11 && path > 1.8 && roll > 0.955) wood.rocks.push({ x, y, z, turn, kind, size: west ? Math.min(big, 0.4) : big });
+  }
+  // The low ones stand close: ferns in the shade, flowers in drifts out in the light.
+  const near = 2.2;
+  for (let gx = -LAND / 2; gx < LAND / 2; gx += near) for (let gz = -LAND / 2; gz < LAND / 2; gz += near) {
+    const i = Math.round(gx / near), j = Math.round(gz / near), roll = hash(i, j, 11);
+    if (roll > 0.42) continue;
+    const x = gx + hash(i, j, 12) * near, z = gz + hash(i, j, 13) * near, thick = woodAt(x, z);
+    const drift = smooth(0.58, 0.72, noise(x / 17 + 90, z / 17, SEED + 40)), fern = 0.3 * smooth(0.25, 0.7, thick) * smooth(0.35, 0.6, noise(x / 13, z / 13 + 40, SEED + 41));
+    if (roll > Math.max(0.42 * drift * (1 - thick), fern) || pathAt(x, z) < 1.3 || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 || hallOff(x, z) < 7.4) continue;
+    const y = groundAt(land, x, z);
+    if (y < 2.6 || steepAt(land, x, z) > 0.8) continue;
+    const turn = hash(i, j, 14) * Math.PI * 2, s = hash(i, j, 15);
+    if (roll < fern) wood.ferns.push({ x, y, z, turn, kind: Math.floor(hash(i, j, 16) * 3), size: 0.7 + s * 0.7 });
+    // One drift is of one kind.
+    else wood.blooms.push({ x, y, z, turn, kind: Math.floor(noise(x / 60, z / 60 + 7, SEED + 42) * 5.999) % 3, size: 0.75 + s * 0.5 });
   }
   return wood;
 }
@@ -171,10 +291,10 @@ const GRAVITY = 19, JUMP = 7.2, STEEPEST = 1.25;
 /** How deep a wayfarer stands in water before they swim. */
 export const FLOATS = 1.15;
 /** What stops a wayfarer: a trunk or a rock, a circle seen from above. */
-export type Post = { x: number; z: number; r: number };
+export type Post = { x: number; z: number; r: number; /** The eye passes over it, or is stopped otherwise (`walled`). */ over?: boolean };
 
 export function bodyAt(land: Land, x: number, z: number, yaw = 0): Body {
-  return { x, y: groundAt(land, x, z), z, vx: 0, vy: 0, vz: 0, yaw, ground: true, swims: false };
+  return { x, y: floorAt(land, x, z), z, vx: 0, vy: 0, vz: 0, yaw, ground: true, swims: false };
 }
 
 /** A step of `dt` seconds. `wish` is which way to go, at most 1 long. Changes `b`. */
@@ -187,7 +307,7 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
   // Too steep to climb: along the slope instead, as far as that goes.
   const climbs = (nx: number, nz: number) => {
     const far = Math.hypot(nx - b.x, nz - b.z);
-    return far > 1e-6 && b.y - groundAt(land, b.x, b.z) < 0.4 && (groundAt(land, nx, nz) - groundAt(land, b.x, b.z)) / far > STEEPEST;
+    return far > 1e-6 && b.y - floorAt(land, b.x, b.z) < 0.4 && (floorAt(land, nx, nz) - floorAt(land, b.x, b.z)) / far > STEEPEST;
   };
   if (climbs(x, z)) { if (!climbs(x, b.z)) z = b.z; else if (!climbs(b.x, z)) x = b.x; else { x = b.x; z = b.z; } }
   for (const p of posts) {
@@ -196,7 +316,7 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
   }
   const edge = LAND / 2 - 6;
   b.x = clamp(x, -edge, edge); b.z = clamp(z, -edge, edge);
-  const floor = groundAt(land, b.x, b.z);
+  const floor = floorAt(land, b.x, b.z);
   b.swims = floor < -FLOATS && b.y < -FLOATS + 0.35;
   if (b.swims) { b.vy = 0; b.y += (-FLOATS - b.y) * (1 - Math.exp(-6 * dt)); b.ground = false; }
   else {

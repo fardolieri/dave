@@ -2,11 +2,14 @@
 // shadows, the sun's shadow maps, the shading of a surface), and the material of everything that is a model
 // (client/gloamtypes.ts), in two versions: seen, and as the sun sees it, for the shadow maps.
 import * as THREE from 'three';
-import { LAND, hash } from '../core/gloam';
-import type { Land } from '../core/gloam';
+import { HALL, LAND, ROOF, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
+import type { Land, Wood } from '../core/gloam';
+import { SKIN, SKINS } from './gloamtypes';
 
 /** Fires and lamps the shaders know at once: the nearest ones. */
 export const FIRES = 4;
+/** Wayfarers the grass bends for at once. */
+export const FEET = 4;
 
 /** Soft noise that repeats, in four sizes of grain, one per channel: 256 texels across. */
 export function noiseTexture(): THREE.DataTexture {
@@ -37,12 +40,68 @@ export function landTexture(land: Land): THREE.DataTexture {
   return t;
 }
 
+/** The lowest ground the map below knows, and how much higher its highest is. */
+const LOWEST = -16, RISE = 64;
+/** Paths are known this far to each side, in metres. */
+const TROD = 4;
+/**
+ * What a spot of the land is like, metre by metre: red, how thick the crowns stand over it; green, how much of the sky the
+ * hills leave it; blue, how high its ground is; alpha, how near the middle of a path. Worked out once, so a wood is dim
+ * inside and a hollow dimmer than a hill.
+ */
+export function shelterMap(land: Land, wood: Wood) {
+  const n = 512, cell = LAND / n, data = new Uint8Array(n * n * 4), open = new Float32Array(n * n).fill(1), w = land.n + 1, by = land.n / n;
+  for (const [things, wide, much] of [[wood.spires, 4.4, 0.62], [wood.broads, 5.6, 0.7], [wood.lanterns, 4.6, 0.5]] as const) for (const t of things) {
+    const u = (t.x + LAND / 2) / cell - 0.5, v = (t.z + LAND / 2) / cell - 0.5, r = (wide * t.size) / cell, far = Math.ceil(r * 1.6);
+    for (let j = Math.max(0, Math.floor(v) - far); j <= Math.min(n - 1, Math.floor(v) + far); j++) for (let i = Math.max(0, Math.floor(u) - far); i <= Math.min(n - 1, Math.floor(u) + far); i++) {
+      open[j * n + i]! *= 1 - much * Math.exp(-((i - u) ** 2 + (j - v) ** 2) / (r * r));
+    }
+  }
+  const h = (i: number, j: number) => land.heights[Math.min(land.n, Math.max(0, Math.round((j + 0.5) * by))) * w + Math.min(land.n, Math.max(0, Math.round((i + 0.5) * by)))]!;
+  const ways = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)] as const);
+  for (let j = 0; j < n; j += 2) for (let i = 0; i < n; i += 2) {
+    const y = h(i, j);
+    let sky = 0;
+    for (const [a, b] of ways) {
+      let rise = 0;
+      for (const d of [4, 10, 22, 40]) rise = Math.max(rise, (h(Math.round(i + a * d), Math.round(j + b * d)) - y) / (d * cell));
+      sky += 1 - rise / Math.sqrt(1 + rise * rise);
+    }
+    for (const [p, q] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]] as const) data[(q * n + p) * 4 + 1] = Math.round((sky / ways.length) * 255);
+  }
+  // Most of the land has no path near: asked once for each square of 16 m.
+  const near = Array.from({ length: 32 * 32 }, (_, k) => pathBy(((k % 32) + 0.5) * 16 - LAND / 2, (Math.floor(k / 32) + 0.5) * 16 - LAND / 2, TROD + 8));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const o = (j * n + i) * 4, y = h(i, j);
+    data[o] = Math.round((1 - open[j * n + i]!) * 255);
+    data[o + 2] = Math.round(Math.min(1, Math.max(0, (y - LOWEST) / RISE)) * 255);
+    const x = (i + 0.5) * cell - LAND / 2, z = (j + 0.5) * cell - LAND / 2;
+    // Around the hall nothing grows close to the walls either.
+    data[o + 3] = y < -1 ? 0 : Math.round(Math.max(0, near[(j >> 4) * 32 + (i >> 4)] ? 1 - pathAt(x, z) / TROD : 0, smooth(7.9, 6.7, hallOff(x, z))) * 255);
+  }
+  const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return {
+    texture,
+    /** How thick the crowns stand over a spot, 0 to 1. */
+    crowns(x: number, z: number): number {
+      const i = Math.floor((x + LAND / 2) / cell), j = Math.floor((z + LAND / 2) / cell);
+      return i < 0 || j < 0 || i >= n || j >= n ? 0 : 1 - open[j * n + i]!;
+    },
+  };
+}
+
 export type Lit = ReturnType<typeof litUniforms>;
-export function litUniforms(noise: THREE.Texture, land: THREE.Texture) {
+export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: THREE.Texture, skins: THREE.Texture) {
   const u = <T>(value: T): { value: T } => ({ value });
   return {
-    uNoise: u(noise), uLand: u(land),
+    uNoise: u(noise), uLand: u(land), uShelter: u(shelter), uSkins: u(skins),
     uTime: u(0), uEye: u(new THREE.Vector3()),
+    /** Whom the eye follows: what grows between the two gives way. The eye's own place when it follows nobody. */
+    uWho: u(new THREE.Vector3()),
+    /** Whose feet the grass gives way to: x, height, z, and how much. */
+    uFeet: u(Array.from({ length: FEET }, () => new THREE.Vector4(0, -999, 0, 0))),
     /** Which way the wind goes, and how hard. */
     uWind: u(new THREE.Vector3(0.8, 0.6, 0.3)),
     uDir: u(new THREE.Vector3(0, 1, 0)), uSun: u(new THREE.Vector3(0, 1, 0)), uMoon: u(new THREE.Vector3(0, 1, 0)),
@@ -54,21 +113,36 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture) {
     uShadows: u(1),
     uFire: u(Array.from({ length: FIRES }, () => new THREE.Vector4(0, -999, 0, 1))),
     uFireCol: u(Array.from({ length: FIRES }, () => new THREE.Color(0, 0, 0))),
+    /** Which of them burn in the hall (1): through its walls their light does not go. */
+    uFireIn: u(new Array<number>(FIRES).fill(0)),
+    /** How much of the light of the one that throws shadows goes through the hall's door: eased, as another takes over. */
+    uSpill: u(0),
+    /** Which of them throws shadows, or -1; what it sees, six ways, and how a spot is found there. */
+    uThrows: u(-1), uFireSees: u<THREE.Texture | null>(null), uFireAt: u(Array.from({ length: 6 }, () => new THREE.Matrix4())),
   };
 }
 
+/** For a machine without a graphics card: the shaders leave out what costs most, to make and to run. */
+export const bare = (m: THREE.Material | THREE.Material[]): void => { for (const one of Array.isArray(m) ? m : [m]) if (one instanceof THREE.ShaderMaterial) one.defines = { BARE: 1 }; };
 /** What every shader below may use. */
 export const COMMON = /* glsl */`
 precision highp float;
 precision highp sampler2DShadow;
-uniform sampler2D uNoise, uLand;
+precision highp sampler2DArray;
+${SKINS.map((name, i) => `#define SKIN_${name} ${i}.0`).join('\n')}
+uniform sampler2DArray uSkins;
+uniform sampler2D uNoise, uLand, uShelter;
 uniform float uTime, uNight, uCloud, uWet, uFlash, uShadows;
-uniform vec3 uEye, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
+uniform vec3 uEye, uWho, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
 uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide its edge
-uniform sampler2DShadow uNear, uFar;
+uniform sampler2DShadow uNear, uFar, uFireSees;
+uniform mat4 uFireAt[6];
+uniform int uThrows;
+uniform vec4 uFeet[${FEET}];
 uniform mat4 uNearAt, uFarAt;
 uniform vec4 uFire[${FIRES}];
 uniform vec3 uFireCol[${FIRES}];
+uniform float uFireIn[${FIRES}], uSpill;
 float sq(float v) { return v * v; }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float landAt(vec2 xz) {
@@ -78,8 +152,40 @@ float landAt(vec2 xz) {
   float c = texelFetch(uLand, i + ivec2(0, 1), 0).r, d = texelFetch(uLand, i + ivec2(1, 1), 0).r;
   return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
 }
+/* How near the middle of a path a spot is, 0 to 1. */
+float trodAt(vec2 xz) { return texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).a; }
+/* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */
+float housed(vec3 p) {
+  vec2 a = abs(p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)}));
+  float off = max(max(a.x, a.y), (a.x + a.y) * 0.70711), up = p.y - ${(HALL.ground + HALL.floor).toFixed(2)};
+  if (off > ${(HALL.half + 0.4).toFixed(2)} || up > ${ROOF.at(-1)![1].toFixed(1)} || up < -2.0) return 0.0;
+  float roof = ${ROOF.slice(1).reduceRight((rest, [a, h], i) => { const [b, k] = ROOF[i]!; return `off > ${a.toFixed(2)} ? mix(${h.toFixed(2)}, ${k.toFixed(2)}, (off - ${a.toFixed(2)}) / ${(b - a).toFixed(2)}) : (${rest})`; }, ROOF.at(-1)![1].toFixed(2))};
+  return smoothstep(${(HALL.half + HALL.thick * 0.7).toFixed(2)}, ${(HALL.half + HALL.thick * 0.3).toFixed(2)}, off) * smoothstep(0.02, -0.12, up - roof);
+}
+/* What the hall leaves a spot in it of the light outside: a little through the smoke hole, more the nearer the door. n is which way it faces, 0 for the air. */
+float byDoor(vec3 p, vec3 n) {
+  vec3 to = vec3(${(HALL.x - HALL.half - HALL.thick).toFixed(2)}, ${(HALL.ground + HALL.floor + HALL.lintel * 0.5).toFixed(2)}, ${HALL.z.toFixed(1)}) - p;
+  float far = dot(to, to);
+  to /= sqrt(max(far, 1e-3));
+  return 0.012 + max(-to.x, 0.0) * 1.25 / (1.0 + far) * (dot(n, n) > 0.0 ? 0.25 + 0.75 * max(dot(n, to), 0.0) : 1.0);
+}
+/* What stands over a spot: x, the crowns, thinner the higher one is among them; y, how much of the sky it sees. */
+vec2 shelterAt(vec3 p) {
+  vec3 t = texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).rgb;
+  float over = p.y - (t.b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}), crowns = t.r * (1.0 - smoothstep(3.0, 14.0, over));
+  return vec2(crowns, mix(t.g, 1.0, clamp(over / 24.0, 0.0, 1.0)) * (1.0 - 0.52 * crowns));
+}
+/* How much of a thing that stands in the eye's way is still there: gone right before the eye and around the line to whom it follows. */
+float stays(vec3 p, float wide) {
+  vec3 to = uWho - uEye, from = p - uEye;
+  float along = clamp(dot(from, to) / max(dot(to, to), 1e-4), 0.0, 0.86);
+  return smoothstep(wide * 0.45, wide, length(from - to * along) + 0.5 * wide * smoothstep(0.8, 1.0, along / 0.86));
+}
 /* How much of the sun gets through the clouds over a spot: their shadows drift over the land. */
 float cloudShade(vec3 p) {
+#ifdef BARE
+  return 1.0;
+#endif
   vec2 q = (p.xz + uDir.xz * (90.0 - p.y) / max(uDir.y, 0.16)) * 0.0021 + uTime * uWind.xy * 0.0016;
   float n = texture2D(uNoise, q).r * 0.65 + texture2D(uNoise, q * 2.7 + 0.31).g * 0.35;
   return mix(1.0, smoothstep(0.62, 0.36, n), 0.72 * smoothstep(0.08, 0.5, uCloud) * (1.0 - 0.6 * smoothstep(0.75, 1.0, uCloud)));
@@ -104,23 +210,35 @@ vec3 airIn(vec3 d) {
   c += uKey * uNight * 0.25 * pow(max(dot(d, uMoon), 0.0), 60.0);
   return c;
 }
+/* How high clouds are heaped over a spot: rounded lumps on slow swells. */
+float heap(vec2 q, float fine) {
+  float n = texture2D(uNoise, q).r * 0.5 + texture2D(uNoise, q * 2.3 + 0.17).g * 0.3;
+  float lump = 1.0 - abs(texture2D(uNoise, q * 4.1 + 0.5).g * 2.0 - 1.0);
+  n += lump * 0.13;
+  if (fine > 0.5) n += (1.0 - abs(texture2D(uNoise, q * 9.7).b * 2.0 - 1.0)) * 0.05 + texture2D(uNoise, q * 11.0 + 0.3).a * 0.045;
+  else n += 0.05;
+  return n;
+}
 vec3 skyIn(vec3 d, float fine) {
   vec3 c = airIn(d);
-  float up = max(d.y, 0.0);
-  float s = dot(d, uSun), m = dot(d, uMoon);
-  // Clouds lie on a flat ceiling, two layers of them, thinner toward the sun, whose light edges them.
-  float far = 1.0 / (up + 0.09);
-  vec2 q = d.xz * far * 0.055 + uTime * uWind.xy * 0.00055 + uEye.xz * 0.00004;
-  float a = texture2D(uNoise, q).r * 0.6 + texture2D(uNoise, q * 2.9 + 0.17).g * 0.28 + texture2D(uNoise, q * 9.0 - uTime * 0.0004).b * 0.12 * fine;
-  vec2 to = normalize(uDir.xz + 1e-4) * 0.012;
-  float b = texture2D(uNoise, q + to).r * 0.6 + texture2D(uNoise, (q + to) * 2.9 + 0.17).g * 0.28;
-  float edge = mix(0.63, 0.24, uCloud);
-  float thick = smoothstep(edge, edge + mix(0.2, 0.34, uCloud), a) * smoothstep(0.0, 0.13, up);
-  float lit = clamp((a * 0.88 - b) * 5.0 + 0.45, 0.0, 1.0);
+  float up = max(d.y, 0.0), s = dot(d, uSun), m = dot(d, uMoon);
+  // Clouds: heaps of them on a flat ceiling overhead, and far off a bank that towers from the horizon, drifting with the wind.
+  float far = 1.0 / (up + 0.11), drift = uTime * 0.0005;
+  vec2 q = d.xz * far * 0.05 + drift * uWind.xy + uEye.xz * 0.00004, to = normalize(uDir.xz + 1e-4);
+  vec2 bend = (texture2D(uNoise, q * 1.7 + 0.21).rg - 0.5) * 0.09;
+  float a = heap(q + bend, fine), b = heap(q + bend + to * 0.016, 0.0);
+  float edge = mix(0.6, 0.2, uCloud), thick = smoothstep(edge, edge + mix(0.13, 0.3, uCloud), a) * smoothstep(0.03, 0.2, up);
+  vec2 round2 = d.xz / max(length(d.xz), 1e-4), w = round2 * (0.62 + up * 1.05) + drift * uWind.xy * 0.6;
+  float bankA = heap(w, fine), bankB = heap(w + to * 0.016 + round2 * 0.02, 0.0);
+  float bank = smoothstep(0.0, 0.09, bankA - 0.46 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
+  float lit = mix(clamp((a - b) * 7.0 + 0.62, 0.0, 1.0), clamp((bankA - bankB) * 6.0 + 0.6, 0.0, 1.0), bank);
   float near = pow(max(dot(d, uDir), 0.0), 6.0);
-  vec3 body = mix(uShade * 1.25 + uRim * 0.32, uShade * 1.1, uCloud);
-  vec3 light = uKey * (0.13 + 0.3 * near) + uGlow * (0.1 + 0.4 * near);
+  vec3 body = mix(uShade * 1.15 + uUp * 0.55 + uRim * 0.2, uShade * 1.15 + uUp * 0.1, uCloud);
+  vec3 light = uKey * (0.15 + 0.32 * near) + uGlow * (0.1 + 0.4 * near);
+  thick = max(thick, bank * 0.92);
   vec3 cloud = body + light * lit * mix(1.0, 0.35, thick * uCloud);
+  // The farther off, the more of the air's own colour.
+  cloud = mix(cloud, c, 0.5 * exp(-up * 9.0));
   // Stars, and behind the clouds the two that wander.
   if (uNight > 0.01 && fine > 0.5) {
     vec3 g = d * 190.0, id = floor(g);
@@ -128,10 +246,10 @@ vec3 skyIn(vec3 d, float fine) {
     float star = step(0.9965, r) * smoothstep(0.5, 0.12, length(fract(g) - 0.5)) * (0.6 + 0.4 * sin(uTime * (1.0 + 3.0 * fract(r * 91.0)) + r * 900.0));
     c += vec3(0.75, 0.88, 1.0) * star * 0.55 * uNight * smoothstep(0.02, 0.3, up);
   }
-  c += (uGlow * 5.0 + uKey * 3.0) * smoothstep(0.99955, 0.99975, s) * (1.0 - uNight) * fine;
+  c += (uGlow * 9.0 + uKey * 9.0) * (smoothstep(0.9988, 0.9998, s) + 0.12 * pow(max(s, 0.0), 1400.0) + 0.025 * pow(max(s, 0.0), 160.0)) * (1.0 - uNight) * fine;
   float disc = smoothstep(0.99925, 0.9994, m);
   c += vec3(0.8, 0.92, 1.0) * disc * (0.55 + 0.45 * texture2D(uNoise, d.xy * 7.0).g) * 1.5 * uNight * fine;
-  c = mix(c, cloud, thick * mix(0.85, 0.97, uCloud));
+  c = mix(c, cloud, thick * mix(0.94, 0.98, uCloud));
   return c + uFlash * vec3(0.5, 0.6, 0.85) * (0.3 + 0.7 * thick);
 }
 `;
@@ -143,13 +261,19 @@ bool inside(vec3 c, float e) { return all(greaterThan(c, vec3(e, e, 0.0))) && al
 /* One look, for the haze. */
 float sunThrough(vec3 p) {
   if (uShadows < 0.5) return 1.0;
-  vec3 c = (uNearAt * vec4(p, 1.0)).xyz;
+  vec3 c;
+#ifndef BARE
+  c = (uNearAt * vec4(p, 1.0)).xyz;
   if (inside(c, 0.01)) return inMap(uNear, c);
+#endif
   c = (uFarAt * vec4(p, 1.0)).xyz;
   return inside(c, 0.01) ? inMap(uFar, c) : 1.0;
 }
 /* Many, turned from pixel to pixel, for a surface. */
 float sunOn(vec3 p, vec3 n, float turn) {
+#ifdef BARE
+  return sunThrough(p + n * 0.5);
+#else
   if (uShadows < 0.5) return 1.0;
   float slope = 1.0 - max(dot(n, uDir), 0.0);
   vec3 c = (uNearAt * vec4(p + n * (0.03 + 0.09 * slope), 1.0)).xyz;
@@ -163,11 +287,51 @@ float sunOn(vec3 p, vec3 n, float turn) {
     a += 2.39996;
   }
   return sum / 6.0;
+#endif
+}
+`;
+
+/** The skins on a surface: their paint, their cut-outs, and the relief their light and dark stand for. Only for pixels. */
+export const SKINNED = /* glsl */`
+vec4 skinAt(float skin, vec2 uv) { return texture(uSkins, vec3(uv, skin)); }
+/* How many texels one pixel spans, as a power of two. */
+float melts(vec2 uv) { vec2 a = dFdx(uv) * ${SKIN.toFixed(1)}, b = dFdy(uv) * ${SKIN.toFixed(1)}; return 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-6)); }
+/* How much of a cut-out is there. Afar its holes melt into it, so it is taken for fuller there and keeps its size. */
+float cutAt(vec2 uv, float a) { a *= 1.0 + 0.3 * max(melts(uv), 0.0); return clamp((a - 0.5) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0); }
+float paleness(vec3 c) { return dot(sqrt(c), vec3(0.3, 0.55, 0.15)); }
+/* The way a surface faces, texel by texel: pale paint stands out, dark paint lies deep. */
+vec3 relief(vec3 n, vec3 p, float skin, vec2 uv, float here, float much) {
+#ifdef BARE
+  return n;
+#endif
+  vec2 e = vec2(${(1 / SKIN).toFixed(8)}, 0.0), a = dFdx(uv), b = dFdy(uv);
+  much *= 1.0 - smoothstep(-0.6, 1.2, melts(uv));
+  if (much <= 0.01) return n;
+  uv = (floor(uv * ${SKIN.toFixed(1)}) + 0.5) * e.x;
+  vec3 px = dFdx(p), py = dFdy(p);
+  float turn = sign(a.x * b.y - b.x * a.y);
+  vec3 u = px * b.y - py * a.y, v = py * a.x - px * b.x;
+  float du = paleness(textureLod(uSkins, vec3(uv + e.xy, skin), 0.0).rgb) - here, dv = paleness(textureLod(uSkins, vec3(uv + e.yx, skin), 0.0).rgb) - here;
+  return normalize(n - turn * much * (du * u / max(length(u), 1e-9) + dv * v / max(length(v), 1e-9)));
 }
 `;
 
 /** A surface's colour in all the light there is. */
 export const SURFACE = /* glsl */`
+/* How much of the fire's light reaches a spot. */
+float fireOn(vec3 p, vec3 n, vec3 from, float turn) {
+  vec3 d = p - from, a = abs(d);
+  int way = a.x > a.y && a.x > a.z ? (d.x > 0.0 ? 0 : 1) : a.y > a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5);
+  vec4 c = uFireAt[way] * vec4(p + n * 0.06 - d * 0.02, 1.0);
+  c.xyz /= c.w;
+  float x = float(way % 3) / 3.0, y = float(way / 3) / 2.0, sum = 0.0, g = turn * 6.2832;
+  for (int i = 0; i < 4; i++) {
+    vec2 q = c.xy + vec2(cos(g), sin(g)) * vec2(0.0022, 0.0033) * sqrt((float(i) + 0.5) / 2.0);
+    sum += texture(uFireSees, vec3(clamp(q, vec2(x, y) + 0.002, vec2(x + 0.3333, y + 0.5) - 0.002), c.z));
+    g += 2.39996;
+  }
+  return sum * 0.25;
+}
 vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float turn) {
   vec3 v = normalize(uEye - p);
   float sun = sunOn(p, n, turn) * cloudShade(p);
@@ -179,20 +343,34 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   // The sky from above, the ground's own light from below, and the horizon's from the side.
   float up = n.y * 0.5 + 0.5;
   vec3 sky = mix(uShade * vec3(0.52, 0.5, 0.42), uShade * 1.18 + uUp * 0.24, up) + uRim * 0.1 * (1.0 - abs(n.y));
+  // Under the crowns and between the hills there is less of it, and what comes through needles is green.
+  vec2 cover = shelterAt(p);
+  float home = housed(p + n * 0.16);
+  if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
+  sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
   c += albedo * sky * (1.0 + uFlash * 9.0);
   // Rain leaves a gloss, and so does low sun on anything seen edge on.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
   float gloss = shine * uWet;
   c += uKey * sun * pow(max(dot(n, h), 0.0), mix(12.0, 70.0, gloss)) * (0.02 + 0.5 * gloss) * step(0.0, d);
-  c += (uRim + uUp) * edge * (0.05 + 0.3 * gloss) * (0.35 + 0.65 * up);
+  c += (uRim + uUp) * edge * (0.05 + 0.3 * gloss) * (0.35 + 0.65 * up) * cover.y;
+#ifdef BARE
+  for (int i = 0; i < 1; i++) {
+#else
   for (int i = 0; i < ${FIRES}; i++) {
+#endif
     vec3 to = uFire[i].xyz - p;
     float far = length(to);
     if (far > uFire[i].w) continue;
     vec3 l = to / max(far, 0.01);
     float fall = sq(1.0 - sq(sq(far / uFire[i].w))) / (0.6 + far * far);
-    c += albedo * uFireCol[i] * fall * (max((dot(n, l) + 0.3) / 1.3, 0.0) + through * 0.35);
+    float apart = abs(home - uFireIn[i]);
+#ifndef BARE
+    if (i == uThrows) { fall *= fireOn(p, n, uFire[i].xyz, turn) * mix(1.0, uSpill, apart); apart = 0.0; }
+#endif
+    fall *= 1.0 - apart;
+    c += albedo * uFireCol[i] * fall * (max((dot(n, l) + 0.2) / 1.2, 0.0) + through * 0.35);
   }
   return c;
 }
@@ -215,59 +393,91 @@ export type Look = {
   /** The same shape for the shadow maps. */
   cast: THREE.ShaderMaterial;
 };
-/** The material of models (client/gloamtypes.ts). `sways`: rooted, so the wind moves it. `own`: a colour laid over it. */
-export function modelLook(lit: Lit, opts: { sways?: boolean; own?: THREE.Color; glow?: { value: number } } = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 } };
+type LookOptions = {
+  /** Rooted, so the wind moves it. */
+  sways?: boolean;
+  /** A colour laid over it. */
+  own?: THREE.Color;
+  glow?: { value: number };
+  /** A cloak down its back (z > 0) that trails: to the side, back, and how much it flutters. */
+  trails?: { value: THREE.Vector3 };
+  /** It gives way to the eye, so many metres around. */
+  way?: number;
+  /** The picture has several samples a pixel, so a cut-out's edge can be soft. */
+  soft?: boolean;
+  /** Drawn only up to so many metres from the eye, or only from there on: it melts into what takes its place. */
+  upTo?: number;
+  from?: number;
+};
+/** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
+export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uTrail: opts.trails ?? { value: new THREE.Vector3() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
+    uniform vec3 uTrail;
     attribute vec4 trait;
-    attribute vec3 color;
-    varying vec3 vAt, vNormal2, vColor2;
-    varying vec4 vTrait;
+    attribute vec3 color, tile;
+    varying vec3 vAt, vNormal2, vColor2, vTile;
+    varying vec4 vTrait; varying float vOff;
     void main() {
       mat4 m = modelMatrix;
       #ifdef USE_INSTANCING
         m = m * instanceMatrix;
       #endif
-      vec4 p = m * vec4(position, 1.0);
+      vec3 at = position;
+      ${opts.sways ? '' : `float hem = smoothstep(0.42, -0.6, at.y); hem *= hem * smoothstep(0.1, 0.24, length(at.xz)) * smoothstep(-0.16, 0.12, at.z);
+      at += hem * vec3(uTrail.x + 0.6 * uTrail.z * sin(uTime * 5.0 + at.y * 4.0), 0.36 * uTrail.y, uTrail.y + uTrail.z * sin(uTime * 7.3 - at.y * 5.0 + at.x * 5.0));`}
+      vec4 p = m * vec4(at, 1.0);
       ${opts.sways ? 'p.xyz = sway(p.xyz, m[3].xyz, trait.x, 1.0);' : ''}
-      vAt = p.xyz;
+      vAt = p.xyz; vOff = length(m[3].xz - uEye.xz);
       vNormal2 = normalize(mat3(m) * normal);
       float vary = fract(sin(dot(floor(m[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0))' : ''};
+      vTile = tile;
       vTrait = trait;
       gl_Position = projectionMatrix * viewMatrix * p;
     }`;
   const seen = new THREE.ShaderMaterial({
-    uniforms, vertexShader: vertex, side: THREE.DoubleSide,
+    uniforms, vertexShader: vertex, side: THREE.DoubleSide, alphaToCoverage: !!opts.soft,
     fragmentShader: /* glsl */`
       ${COMMON}
       ${SHADOW}
       ${SURFACE}
+      ${SKINNED}
       uniform vec3 uOwn;
-      uniform float uGlows;
-      varying vec3 vAt, vNormal2, vColor2;
-      varying vec4 vTrait;
+      uniform float uGlows, uWay;
+      uniform vec2 uSpan; // drawn from so many metres off, and up to so many
+      varying vec3 vAt, vNormal2, vColor2, vTile;
+      varying vec4 vTrait; varying float vOff;
       void main() {
+        float grain = ign(gl_FragCoord.xy);
+        if (1.0 - smoothstep(uSpan.y - 7.0, uSpan.y, vOff) <= grain || 1.0 - smoothstep(uSpan.x - 7.0, uSpan.x, vOff) > grain) discard;
+        if (uWay > 0.0 && stays(vAt, uWay) <= ign(gl_FragCoord.xy + 3.7)) discard;
+        float skin = floor(vTile.z + 0.5);
+        vec4 paint = skinAt(skin, vTile.xy);
+        float there = cutAt(vTile.xy, paint.a);
+        if (there < ${opts.soft ? '0.02' : '0.5'}) discard;
         vec3 n = normalize(vNormal2);
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
-        vec3 albedo = vColor2 * uOwn;
-        float grain = texture2D(uNoise, vAt.xz * 0.35 + vAt.y * 0.21).a;
-        albedo *= 0.86 + 0.28 * grain;
+        ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
+        vec3 albedo = vColor2 * uOwn * paint.rgb;
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
-        vec3 c = shadeAll(vAt, n, albedo, vTrait.y, vTrait.w, ign(gl_FragCoord.xy));
+        vec3 c = shadeAll(vAt, n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;
-        c += vColor2 * vTrait.z * on * 6.0;
-        gl_FragColor = vec4(c, 1.0);
+        c += vColor2 * paint.rgb * vTrait.z * on * 6.0;
+        gl_FragColor = vec4(c, there);
       }`,
   });
-  const cast = new THREE.ShaderMaterial({ uniforms, vertexShader: vertex, side: THREE.DoubleSide, colorWrite: false, fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
+  const cast = new THREE.ShaderMaterial({
+    uniforms, vertexShader: vertex, side: THREE.DoubleSide, colorWrite: false,
+    fragmentShader: `${COMMON} varying vec3 vTile; void main() { if (texture(uSkins, vec3(vTile.xy, floor(vTile.z + 0.5))).a < 0.5) discard; gl_FragColor = vec4(1.0); }`,
+  });
   return { seen, cast };
 }
 
 /** One of the sun's two shadow maps: a square `reach` metres to each side of a spot, looked at from the sun. */
-export function shadowMap(size: number, reach: number) {
+export function shadowMap(size: number, reach: number, layer: number) {
   const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, generateMipmaps: false });
   const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
@@ -275,7 +485,7 @@ export function shadowMap(size: number, reach: number) {
   target.depthTexture = depth;
   const deep = 220;
   const camera = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 1, deep * 2);
-  camera.layers.set(1); // only what throws a shadow
+  camera.layers.set(layer); // only what throws a shadow
   const at = new THREE.Matrix4(), half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const flat = new THREE.Vector3(), eye = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   return {
@@ -294,6 +504,39 @@ export function shadowMap(size: number, reach: number) {
       camera.position.copy(flat).addScaledVector(dir, deep);
       camera.updateMatrixWorld();
       at.copy(half).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+    },
+    dispose(): void { depth.dispose(); target.dispose(); },
+  };
+}
+
+/** What a fire sees around it, six ways in one map, three beside each other in two rows. */
+export function fireMap(size: number, reach: number) {
+  const target = new THREE.WebGLRenderTarget(size * 3, size * 2, { depthBuffer: true, generateMipmaps: false });
+  const depth = new THREE.DepthTexture(size * 3, size * 2, THREE.UnsignedIntType);
+  depth.compareFunction = THREE.LessEqualCompare;
+  depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  target.depthTexture = depth;
+  target.scissorTest = true;
+  const ways: readonly (readonly [number, number, number])[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  const cameras = ways.map(([x, y]) => { const c = new THREE.PerspectiveCamera(92, 1, 0.25, reach); c.up.set(0, y ? 0 : 1, y ? 1 : 0); c.layers.set(1); void x; return c; });
+  const at = ways.map(() => new THREE.Matrix4()), into = new THREE.Matrix4(), look = new THREE.Vector3();
+  return {
+    target, at,
+    /** Draws all six from a spot. */
+    see(renderer: THREE.WebGLRenderer, scene: THREE.Scene, spot: THREE.Vector3): void {
+      cameras.forEach((c, i) => {
+        const x = i % 3, y = Math.floor(i / 3), way = ways[i]!;
+        c.position.copy(spot);
+        c.lookAt(look.set(spot.x + way[0], spot.y + way[1], spot.z + way[2]));
+        c.updateMatrixWorld();
+        target.viewport.set(x * size, y * size, size, size);
+        target.scissor.copy(target.viewport);
+        renderer.setRenderTarget(target);
+        renderer.clear(false, true, false);
+        renderer.render(scene, c);
+        into.set(1 / 6, 0, 0, (x + 0.5) / 3, 0, 1 / 4, 0, (y + 0.5) / 2, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+        at[i]!.copy(into).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+      });
     },
     dispose(): void { depth.dispose(); target.dispose(); },
   };

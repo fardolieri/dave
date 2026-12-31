@@ -2,13 +2,13 @@
 // maps at hand, so light falls in shafts between the trees and a fire has a halo; then the bloom, and the picture's last
 // colours. The scene is drawn into a target of its own first, brighter than a screen can show, with its depths.
 import * as THREE from 'three';
-import { COMMON, SHADOW, SKY, type Lit } from './gloamlight';
+import { COMMON, SHADOW, SKY, bare, type Lit } from './gloamlight';
 
 const FULL = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-export type AirOptions = { samples: number; steps: number; /** The haze's share of the picture's width. */ share: number; bloom: number };
+export type AirOptions = { samples: number; steps: number; /** The haze's share of the picture's width. */ share: number; bloom: number; /** Corners and folds are darker: looks a pixel. 0 without. */ folds: number; /** What is far off, or right before the eye, blurs. */ lens: boolean };
 
-export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOptions) {
+export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOptions, plain = false) {
   const hdr = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false } as const;
   const scene = new THREE.WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, samples: opts.samples });
   const depth = scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -24,6 +24,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
   const made: THREE.ShaderMaterial[] = [];
   const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => {
     const m = new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+    if (plain) bare(m);
     made.push(m);
     return m;
   };
@@ -67,13 +68,15 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         next = end * mix((float(i) + 1.0) / ${opts.steps.toFixed(1)}, sq((float(i) + 1.0) / ${opts.steps.toFixed(1)}), 0.62);
         float step1 = next - was; was = next;
         vec3 p = uEye + d * at;
-        float t = thick(p), gone = 1.0 - exp(-t * step1);
-        vec3 light = around + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.5, 0.6, 0.9);
+        // In the hall hangs its fire's smoke, and no sky lights it but what the door lets in.
+        float home = housed(p), t = mix(thick(p), 0.03, home), gone = 1.0 - exp(-t * step1);
+        // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
+        vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.5, 0.6, 0.9);
         sum += left * gone * light;
         for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;
           float far2 = dot(to, to), r = uFire[f].w;
-          sum += left * uFireCol[f] * (0.0016 + 0.35 * t) * step1 * sq(max(1.0 - far2 / (r * r), 0.0)) / (1.2 + far2);
+          sum += left * uFireCol[f] * (1.0 - abs(home - uFireIn[f])) * (0.0016 + mix(0.35, 0.12, home) * t) * step1 * sq(max(1.0 - far2 / (r * r), 0.0)) / (1.2 + far2);
         }
         left *= 1.0 - gone;
       }
@@ -86,35 +89,67 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       gl_FragColor = vec4(sum, left);
     }`, { ...lit, ...seen });
 
+  // How much of the sky's light the folds of things keep out: what stands close before a spot, a hand to an arm away.
+  const folds = opts.folds ? new THREE.WebGLRenderTarget(4, 4, { ...hdr, type: THREE.UnsignedByteType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
+  const fold = pass(/* glsl */`
+    precision highp float;
+    ${PLACE}
+    uniform vec2 uHalf; uniform float uTallest;
+    varying vec2 vUv;
+    void main() {
+      float z = texture2D(uDepth, vUv).r;
+      if (z >= 0.999999) { gl_FragColor = vec4(1.0); return; }
+      vec3 p = viewAt(vUv, z);
+      vec2 e = 1.0 / uHalf;
+      vec3 r = viewAt(vUv + vec2(e.x, 0.0), texture2D(uDepth, vUv + vec2(e.x, 0.0)).r) - p, l = p - viewAt(vUv - vec2(e.x, 0.0), texture2D(uDepth, vUv - vec2(e.x, 0.0)).r);
+      vec3 u = viewAt(vUv + vec2(0.0, e.y), texture2D(uDepth, vUv + vec2(0.0, e.y)).r) - p, d = p - viewAt(vUv - vec2(0.0, e.y), texture2D(uDepth, vUv - vec2(0.0, e.y)).r);
+      vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+      float reach = 0.75, wide = clamp(reach * uTallest / max(-p.z, 0.1), 2.0, 0.16 * uHalf.y), sum = 0.0;
+      float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
+      for (int i = 0; i < ${opts.folds}; i++) {
+        float far = sqrt((float(i) + 0.6) / ${opts.folds.toFixed(1)}) * wide;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * far * e;
+        vec3 q = viewAt(uv, texture2D(uDepth, uv).r) - p;
+        float q2 = dot(q, q);
+        sum += max(dot(q, n) - 0.012 * -p.z - 0.02, 0.0) / (q2 + 0.05) * max(1.0 - q2 / (reach * reach * 2.2), 0.0);
+        a += 2.39996;
+      }
+      gl_FragColor = vec4(clamp(1.0 - sum * ${(1.5 / Math.max(1, opts.folds)).toFixed(4)}, 0.0, 1.0), 0.0, 0.0, 1.0);
+    }`, { ...seen, uHalf: { value: new THREE.Vector2() }, uTallest: { value: 500 } });
+
   const texel = { value: new THREE.Vector2() }, small = { value: new THREE.Vector2() };
   const mixing = pass(/* glsl */`
     precision highp float;
     ${PLACE}
-    uniform sampler2D uScene, uHazed;
+    uniform sampler2D uScene, uHazed, uFolds;
     uniform vec2 uSmall;
     varying vec2 vUv;
     void main() {
       float z = -viewAt(vUv, texture2D(uDepth, vUv).r).z;
       // Of the haze's coarse pixels around this one, those as far away as it: no halo around a trunk.
       vec2 base = (floor(vUv * uSmall - 0.5) + 0.5) / uSmall;
-      vec4 sum = vec4(0.0); float all = 0.0;
+      vec4 sum = vec4(0.0); float all = 0.0, open = 0.0;
       for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
         vec2 uv = base + vec2(float(x), float(y)) / uSmall;
         float there = -viewAt(uv, texture2D(uDepth, uv).r).z;
         vec2 off = (uv - vUv) * uSmall;
         float w = exp(-dot(off, off) * 0.45) / (0.002 + abs(there - z) / (0.4 + 0.06 * min(z, there)));
         sum += texture2D(uHazed, uv) * w; all += w;
+        ${opts.folds ? 'open += texture2D(uFolds, uv).r * w;' : ''}
       }
       sum /= all;
-      gl_FragColor = vec4(min(texture2D(uScene, vUv).rgb, vec3(60.0)) * sum.a + sum.rgb, 1.0);
-    }`, { ...seen, uScene: { value: scene.texture }, uHazed: { value: haze.texture }, uSmall: small });
+      vec3 c = min(texture2D(uScene, vUv).rgb, vec3(60.0));
+      // Folds are darker, less so in full light, and lean to blue.
+      ${opts.folds ? 'float shut = 1.0 - open / all; c *= mix(vec3(1.0), pow(vec3(1.0 - shut), vec3(1.15, 1.0, 0.92)), 1.0 / (1.0 + 0.35 * dot(c, vec3(0.3, 0.5, 0.2))));' : ''}
+      gl_FragColor = vec4(c * sum.a + sum.rgb, 1.0);
+    }`, { ...seen, uFolds: { value: folds?.texture ?? null }, uScene: { value: scene.texture }, uHazed: { value: haze.texture }, uSmall: small });
 
   const from = { value: null as THREE.Texture | null }, over = { value: null as THREE.Texture | null }, first = { value: 0 };
   const shrink = pass(/* glsl */`
     precision highp float;
     uniform sampler2D uFrom; uniform vec2 uTexel; uniform float uFirst;
     varying vec2 vUv;
-    vec3 at(vec2 o) { vec3 c = texture2D(uFrom, vUv + o * uTexel).rgb; return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.25) : c; }
+    vec3 at(vec2 o) { vec3 c = texture2D(uFrom, vUv + o * uTexel).rgb; return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.07) : c; }
     void main() {
       vec3 c = at(vec2(0.0)) * 0.25 + (at(vec2(-1.0, -1.0)) + at(vec2(1.0, -1.0)) + at(vec2(-1.0, 1.0)) + at(vec2(1.0, 1.0))) * 0.1875;
       gl_FragColor = vec4(c, 1.0);
@@ -132,17 +167,51 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       gl_FragColor = vec4(mix(texture2D(uOver, vUv).rgb, c, 0.62), 1.0);
     }`, { uFrom: from, uOver: over, uTexel: texel });
 
+  // What the lens lets go soft: half as fine, gathered over a disc, by how far out of focus each spot is.
+  const soft = opts.lens ? new THREE.WebGLRenderTarget(4, 4, hdr) : null;
+  const FOCUS = /* glsl */`
+    /* How far out of focus: negative before the eye, positive afar, where it stays gentle. */
+    float focus(float z) { return smoothstep(26.0, 190.0, z) * 0.85 - smoothstep(1.9, 0.5, z); }
+  `;
+  const gather = pass(/* glsl */`
+    precision highp float;
+    ${PLACE} ${FOCUS}
+    uniform sampler2D uSharp; uniform vec2 uStep;
+    varying vec2 vUv;
+    void main() {
+      float mine = abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)), all = 1.0;
+      vec3 sum = texture2D(uSharp, vUv).rgb;
+      float a = 0.0;
+      for (int i = 1; i < 22; i++) {
+        a += 2.39996;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 21.0) * uStep;
+        float its = focus(-viewAt(uv, texture2D(uDepth, uv).r).z);
+        // What is sharp does not bleed into what is soft beside it; what is close does.
+        float w = its < 0.0 ? 1.0 : min(1.0, 0.04 + abs(its) * 1.2);
+        vec3 c = texture2D(uSharp, uv).rgb;
+        sum += min(c, vec3(14.0)) * w; all += w;
+      }
+      gl_FragColor = vec4(sum / all, 1.0);
+    }`, { ...seen, uSharp: { value: air.texture }, uStep: { value: new THREE.Vector2() } });
+
   const last = {
+    ...seen, uSoft: { value: soft?.texture ?? null },
     uAir: { value: air.texture }, uBloom: { value: null as THREE.Texture | null }, uOpen: { value: 1 }, uRich: { value: 1 },
     uNight: lit.uNight, uTime: lit.uTime, uSize: { value: new THREE.Vector2() }, uDip: { value: 0 },
   };
   const finish = pass(/* glsl */`
     precision highp float;
-    uniform sampler2D uAir, uBloom; uniform float uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
+    ${PLACE} ${opts.lens ? FOCUS : ''}
+    uniform sampler2D uAir, uBloom, uSoft; uniform float uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
     varying vec2 vUv;
     vec3 film(vec3 x) { x *= 0.62; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     void main() {
-      vec3 c = texture2D(uAir, vUv).rgb;
+      // The lens parts the colours a little toward its rim, and is sharp only at a walk's distance.
+      vec2 out2 = (vUv - 0.5) * ${opts.lens ? '1.0' : '0.0'}; float rim = dot(out2, out2);
+      vec2 part = out2 * rim * 0.011;
+      vec3 c = ${opts.lens ? 'vec3(texture2D(uAir, vUv - part).r, texture2D(uAir, vUv).g, texture2D(uAir, vUv + part).b)' : 'texture2D(uAir, vUv).rgb'};
+      ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.16, 0.5, rim) * 0.6, 0.0, 1.0);
+      c = mix(c, vec3(texture2D(uSoft, vUv - part).r, texture2D(uSoft, vUv).g, texture2D(uSoft, vUv + part).b), blur);` : ''}
       ${opts.bloom ? 'c = mix(c, texture2D(uBloom, vUv).rgb, 0.17);' : ''}
       c *= uOpen;
       // Under water it is dim and green.
@@ -150,7 +219,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // Part by brightness, part by channel: strong light turns pale without losing its colour.
       vec3 a = film(c), b = c * (film(vec3(lum)).r / max(lum, 1e-4));
-      c = mix(a, min(b, vec3(1.0)), 0.28);
+      c = mix(mix(a, min(b, vec3(1.0)), 0.4), vec3(1.0), smoothstep(5.0, 24.0, lum));
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uRich * (1.0 + 0.1 * l));
       // Shadows lean to teal, light to amber.
@@ -173,15 +242,21 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       air.setSize(w, h);
       const hw = Math.max(1, Math.round(w * opts.share)), hh = Math.max(1, Math.round(h * opts.share));
       haze.setSize(hw, hh);
+      folds?.setSize(hw, hh);
+      (fold.uniforms['uHalf']!.value as THREE.Vector2).set(hw, hh);
+      if (soft) { soft.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); (gather.uniforms['uStep']!.value as THREE.Vector2).set((0.0062 * h) / w, 0.0062); }
       small.value.set(hw, hh);
       last.uSize.value.set(w, h);
       blooms.forEach((b, i) => { const s = 2 ** (i + 1), bw = Math.max(1, Math.round(w / s)), bh = Math.max(1, Math.round(h / s)); b.down.setSize(bw, bh); b.up.setSize(bw, bh); });
     },
-    async warm(): Promise<void> { await Promise.all(made.map((m) => { sheet.material = m; return renderer.compileAsync(stage, eye); })); },
+    /** Has every pass's program made, by `make`. */
+    warm(make: (what: THREE.Object3D, eye: THREE.Camera) => void): void { for (const m of made) if ((folds || m !== fold) && (soft || m !== gather)) { sheet.material = m; make(stage, eye); } },
     /** From the scene as drawn to the screen. */
     finish(camera: THREE.PerspectiveCamera, look: { open: number; rich: number; dip: number }): void {
       seen.uInvProj.value.copy(camera.projectionMatrixInverse);
       seen.uCamera.value.copy(camera.matrixWorld);
+      fold.uniforms['uTallest']!.value = haze.height * 0.5 * camera.projectionMatrix.elements[5]!;
+      if (folds) run(fold, folds);
       run(march, haze);
       run(mixing, air);
       if (blooms.length) {
@@ -194,11 +269,12 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         }
         last.uBloom.value = source.texture;
       }
+      if (soft) run(gather, soft);
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;
       run(finish, null);
     },
     dispose(): void {
-      for (const t of [scene, haze, air, ...blooms.flatMap((b) => [b.down, b.up])]) t.dispose();
+      for (const t of [scene, haze, air, ...(folds ? [folds] : []), ...(soft ? [soft] : []), ...blooms.flatMap((b) => [b.down, b.up])]) t.dispose();
       depth.dispose();
       for (const m of made) m.dispose();
       sheet.geometry.dispose();

@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, DAY_MS, SKIES, bodyAt, frameText, groundAt, growLand, growWood, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, sunAt, turnText, walk, weatherAt,
+  CAMP, HALL, housed, DAY_MS, SKIES, bodyAt, frameText, groundAt, growLand, growWood, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
@@ -14,7 +14,7 @@ import { colourOf, isSoftware, isTyping, threeColourOf, type Face } from './game
 import type { GameLinks } from './gamelinks';
 import { createSound } from './gloamsound';
 import type { Heard } from './gloamtypes';
-import { campPlaces, createView, ringStones, type Quality, type View, type Walker } from './gloamview';
+import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View, type Walker } from './gloamview';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
 import { local } from './storage';
@@ -47,12 +47,18 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const land = growLand(), wood = growWood(land);
   // Trunks, rocks and stones stop one: kept by the 8 m square they stand in.
   const posts = new Map<string, Post[]>();
-  const post = (x: number, z: number, r: number) => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k); if (l) l.push({ x, z, r }); else posts.set(k, [{ x, z, r }]); };
-  for (const t of wood.spires) post(t.x, t.z, 0.3 * t.size);
-  for (const t of wood.lanterns) post(t.x, t.z, 0.42 * t.size);
-  for (const t of wood.rocks) if (t.size > 0.8) post(t.x, t.z, 0.8 * t.size);
+  const post = (x: number, z: number, r: number, over = false) => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k); if (l) l.push({ x, z, r, over }); else posts.set(k, [{ x, z, r, over }]); };
+  // As thick as each kind's trunk is at the ground (client/gloamflora.ts).
+  for (const t of wood.spires) post(t.x, t.z, [0.38, 0.34, 0.2][t.kind % 3]! * t.size);
+  for (const t of wood.broads) post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size);
+  for (const t of wood.lanterns) post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size);
+  for (const t of wood.crags) post(t.x, t.z, 2.6 * t.size);
+  for (const t of wood.rocks) if (t.size > 0.45) post(t.x, t.z, 1.2 * t.size);
+  // A fallen trunk is stopped at along its length, a stump all around.
+  for (const t of wood.logs) if (t.kind === 0) for (const by of [-1.5, 0, 1.5]) post(t.x + Math.cos(t.turn) * by * t.size, t.z - Math.sin(t.turn) * by * t.size, 0.4 * t.size, true); else post(t.x, t.z, (t.kind === 1 ? 0.55 : 0.4) * t.size, true);
   for (const s of ringStones()) post(s.x, s.z, 0.85 * s.size);
   for (const p of campPlaces()) if (p.r > 0) post(p.x, p.z, p.r);
+  for (const p of hallPosts()) post(p.x, p.z, p.r, p.over);
   const near: Post[] = [];
   const postsBy = (x: number, z: number): Post[] => {
     near.length = 0;
@@ -82,21 +88,25 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     v?.dispose();
     v?.renderer.domElement.remove();
   };
+  let isle: Isle | null = null;
   const build = () => {
     tear();
+    if (!isle) return; // still growing: it builds when it is done
     const canvas = document.createElement('canvas');
     canvas.className = 'gloam-world';
     root.prepend(canvas);
-    const made = createView(canvas, land, wood, quality);
+    const made = createView(canvas, isle, quality);
     if (!made) {
       hint.textContent = 'No WebGL 2 in this browser';
+      root.classList.remove('loading');
       hint.classList.remove('gone');
       return;
     }
     view = made;
     const gl = made.renderer.getContext() as WebGL2RenderingContext;
     soft = isSoftware(gl);
-    if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; build(); return; }
+    // Asked before anything is drawn, so the first view costs little.
+    if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
     pace = soft ? pacer(gl) : null;
     if (root.clientWidth && root.clientHeight) made.size(root.clientWidth, root.clientHeight);
     // A card that is reset, or out of memory, takes the picture away: made anew, and at the second time one step lighter.
@@ -153,7 +163,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   });
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
   hint.textContent = coarse ? '' : 'WASD · Shift · Space · F';
-  build();
+  root.classList.add('loading');
+  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; build(); });
   names4gear();
   resize.observe(root);
 
@@ -257,20 +268,21 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const aim = () => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55;
-    // Over the right shoulder, nearer where the land or a trunk would come between.
+    // Over the right shoulder, nearer where the land or a trunk would come between: up to the head itself, back to a wall.
+    const beside = (d: number) => 0.45 * Math.min(1, d / 1.3);
     let room = back;
-    for (let d = 0.6; d <= back; d += 0.3) {
-      const x = eyeAt.x + cy * 0.45 - fx * d, z = eyeAt.z - sy * 0.45 - fz * d, y = eyeAt.y + head - fy * d;
-      if (y < groundAt(land, x, z) + 0.3 || (y < eyeAt.y + 3 && postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r * 1.35 + 0.2))) { room = Math.max(0.6, d - 0.3); break; }
+    for (let d = 0.12; d <= back; d += 0.16) {
+      const x = eyeAt.x + cy * beside(d) - fx * d, z = eyeAt.z - sy * beside(d) - fz * d, y = eyeAt.y + head - fy * d;
+      if (y < floorAt(land, x, z) + 0.3 || walled(x, y, z, 0.16) || (y < eyeAt.y + 3 && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28))) { room = Math.max(0.05, d - 0.3); break; }
     }
     backNow = room < backNow ? room : mix(backNow, room, 0.08);
     const c = view!.camera;
-    c.position.set(eyeAt.x + cy * 0.45 - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * 0.45 - fz * backNow);
-    c.position.y = Math.max(c.position.y, groundAt(land, c.position.x, c.position.z) + 0.28);
+    c.position.set(eyeAt.x + cy * beside(backNow) - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * beside(backNow) - fz * backNow);
+    c.position.y = Math.max(c.position.y, floorAt(land, c.position.x, c.position.z) + 0.28);
     c.rotation.set(pitch, yaw, 0, 'YXZ');
   };
 
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', wood: 0, shore: 0, fire: 0, firePan: 0 };
+  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, shore: 0, fire: 0, firePan: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
   const listen = (dt: number, hour: number) => {
@@ -279,11 +291,15 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       shore = 160;
       for (let a = 0; a < 8; a++) for (let d = 0; d < shore; d += 5) if (groundAt(land, body.x + Math.cos(a * 0.785) * d, body.z + Math.sin(a * 0.785) * d) < 0) { shore = d; break; }
     }
-    const dx = CAMP.x - body.x, dz = CAMP.z - body.z, far = Math.hypot(dx, dz), y = groundAt(land, body.x, body.z);
+    // The nearer of the two fires; from the other side of the hall's wall only the open one is heard.
+    const home = housed(body.x, body.y + 1, body.z), hearth = home || Math.hypot(HALL.x - body.x, HALL.z - body.z) < 6 ? HALL : CAMP;
+    const dx = hearth.x - body.x, dz = hearth.z - body.z, far = Math.hypot(dx, dz), y = groundAt(land, body.x, body.z);
     heard.dt = dt; heard.hour = hour; heard.weather = weather;
     heard.x = body.x; heard.y = body.y; heard.z = body.z;
     heard.speed = Math.hypot(body.vx, body.vz); heard.ground = body.ground; heard.swims = body.swims;
-    heard.floor = y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : 'grass';
+    // Through the doorway it changes over two steps.
+    heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
+    heard.floor = home ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : 'grass';
     // The same patches the wood grows in (core `growWood`).
     heard.wood = smooth(0.42, 0.62, noise(body.x / 46 + 3, body.z / 46 + 8, 4147)) * smooth(2, 4, y);
     heard.shore = shore; heard.fire = far;
@@ -344,7 +360,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const w = walkerOf(key, o, now);
       if (w) walkers.push(w);
     }
-    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, walkers });
+    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, walkers, follows: me });
     pace?.drawn(now);
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);

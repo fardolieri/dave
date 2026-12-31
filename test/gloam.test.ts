@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CAMP, DAY_MS, FLOATS, bodyAt, frameText, groundAt, growLand, growWood, hourAt, parseFrame, parseTurn, turnText, walk, type Post } from '../src/core/gloam';
+import { CAMP, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 
 const land = growLand();
 
@@ -24,6 +24,31 @@ it('GLOAM: a wayfarer stops at a trunk, stays on the ground, and swims in the se
   for (let i = 0; i < 60 * 40; i++) walk(land, b, { x: -1, z: 0, run: true, jump: false }, [], 1 / 60);
   expect(b.swims).toBe(true);
   expect(b.y).toBeCloseTo(-FLOATS, 1);
+});
+
+it('GLOAM: one walks into the hall by its door, up onto its boards, and through no wall', () => {
+  const posts = hallPosts();
+  /** Six seconds one way; where one first stood within the walls. */
+  const go = (x: number, z: number, dx: number, dz: number, run: boolean) => {
+    const b = bodyAt(land, x, z);
+    let into: { x: number; z: number } | null = null;
+    for (let i = 0; i < 60 * 6; i++) { walk(land, b, { x: dx, z: dz, run, jump: run && i % 50 === 0 }, posts, 1 / 60); if (!into && hallOff(b.x, b.z) < HALL.half + HALL.thick) into = { x: b.x, z: b.z }; }
+    return { b, into };
+  };
+  // From the fire's side straight in, as far as the hearth in its middle.
+  const { b } = go(HALL.x - 12, HALL.z, 1, 0, false);
+  expect(housed(b.x, b.y + 1, b.z)).toBe(true);
+  expect(b.x).toBeLessThan(HALL.x - 1);
+  expect(b.y).toBeCloseTo(HALL.ground + HALL.floor, 1);
+  // Against every wall, running and jumping: one slides along it, and if in at all, then through the doorway.
+  for (let side = 0; side < 8; side++) {
+    const a = (side * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a), { into } = go(HALL.x + c * 8, HALL.z + s * 8, -c, -s, true);
+    if (into) { expect(into.x).toBeLessThan(HALL.x); expect(Math.abs(into.z - HALL.z)).toBeLessThan(HALL.door); }
+    if (side !== 4) expect(walled(HALL.x + c * (HALL.half + 0.1), HALL.ground + 1.5, HALL.z + s * (HALL.half + 0.1), 0)).toBe(true);
+  }
+  // The eye sees in at the door and not through the roof.
+  expect(walled(HALL.x - HALL.half - 0.1, HALL.ground + 1.7, HALL.z, 0.16)).toBe(false);
+  expect(walled(HALL.x + 3.6, HALL.ground + HALL.floor + 4.2, HALL.z, 0.16)).toBe(true);
 });
 
 it('GLOAM: what players send is read back, and anything off is not', () => {

@@ -3,7 +3,7 @@
 // place in a square that repeats, so nothing is moved from here as one walks.
 import * as THREE from 'three';
 import { CAMP, LAND, hash, type Land } from '../core/gloam';
-import { COMMON, SHADOW, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
@@ -11,14 +11,16 @@ const GROUND = /* glsl */`
 uniform vec3 uGrass, uDry, uMoss, uSand, uWetSand, uRock, uSoil;
 /* How much grass grows at a spot, 0 to 1. */
 float grassy(vec2 xz, float y, float up) {
-  float n = texture2D(uNoise, xz * 0.013).g;
-  float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5));
-  return smoothstep(1.5, 2.9, y + (n - 0.5) * 1.6) * smoothstep(0.76, 0.88, up) * path * smoothstep(0.24, 0.42, n + 0.12);
+  float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
+  float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
+  float shade = 1.0 - 0.75 * smoothstep(0.35, 0.8, texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r + 0.5 * (m - 0.5));
+  return smoothstep(1.5, 2.9, y + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12);
 }
+/* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
   float a = texture2D(uNoise, xz * 0.0052).r, b = texture2D(uNoise, xz * 0.021 + 0.4).g;
-  vec3 c = mix(uGrass, uDry, smoothstep(0.38, 0.66, a * 0.7 + b * 0.3 + y * 0.004));
-  return mix(c, uMoss, smoothstep(0.5, 0.72, b) * 0.6);
+  vec3 c = mix(uGrass, uDry, smoothstep(0.5, 0.74, a * 0.7 + b * 0.3 + y * 0.003));
+  return mix(c, uMoss, smoothstep(0.46, 0.7, b) * 0.7);
 }
 `;
 
@@ -27,57 +29,90 @@ const groundUniforms = (p: Palette) => ({
   uGrass: { value: p.grass }, uDry: { value: p.dry }, uMoss: { value: p.moss }, uSand: { value: p.sand }, uWetSand: { value: p.wetSand }, uRock: { value: p.rock }, uSoil: { value: p.soil },
 });
 
-export function landMesh(land: Land, lit: Lit, palette: Palette): { mesh: THREE.Mesh; cast: THREE.ShaderMaterial } {
+/** The ground, in squares, so that only those in sight are drawn, by the eye and by every light. */
+export function landMesh(land: Land, lit: Lit, palette: Palette): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
   const w = land.n + 1, cell = LAND / land.n;
-  const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3), index = new Uint32Array(land.n * land.n * 6);
+  const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3);
   const h = (i: number, j: number) => land.heights[Math.min(land.n, Math.max(0, j)) * w + Math.min(land.n, Math.max(0, i))]!;
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
     const o = (j * w + i) * 3, nx = h(i - 1, j) - h(i + 1, j), nz = h(i, j - 1) - h(i, j + 1), ny = 2 * cell, l = Math.hypot(nx, ny, nz);
     place[o] = i * cell - LAND / 2; place[o + 1] = h(i, j); place[o + 2] = j * cell - LAND / 2;
     normal[o] = nx / l; normal[o + 1] = ny / l; normal[o + 2] = nz / l;
   }
-  let k = 0;
-  for (let j = 0; j < land.n; j++) for (let i = 0; i < land.n; i++) {
-    const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
-    index[k++] = a; index[k++] = c; index[k++] = b; index[k++] = b; index[k++] = c; index[k++] = d;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(place, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), side = 32;
   const vertexShader = 'varying vec3 vAt, vUp; void main() { vAt = position; vUp = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   const seen = new THREE.ShaderMaterial({
     uniforms: { ...lit, ...groundUniforms(palette) }, vertexShader,
     fragmentShader: /* glsl */`
-      ${COMMON} ${SHADOW} ${SURFACE} ${GROUND}
+      ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} ${GROUND}
       varying vec3 vAt, vUp;
+      /* A ground skin, 8 m wide, from one of two places, so its repeats are not seen. */
+      vec2 spread(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.125, -0.125) + 0.37 : xz * 0.125; }
       void main() {
         vec3 n = normalize(vUp);
-        vec4 a = texture2D(uNoise, vAt.xz * 0.045), b = texture2D(uNoise, vAt.xz * 0.21 + vAt.y * 0.05), f = texture2D(uNoise, vAt.xz * 0.9);
-        float far = length(uEye - vAt), fine = 1.0 - smoothstep(18.0, 60.0, far);
-        // Uneven underfoot: the slope of the noise bends the way it faces.
-        vec2 bump = (vec2(b.r, b.g) - 0.5) * 0.34 + (vec2(f.g, f.b) - 0.5) * 0.4 * fine;
-        n = normalize(n + vec3(bump.x, 0.0, bump.y) * (0.6 + 0.9 * (1.0 - n.y)));
-        float grass = grassy(vAt.xz, vAt.y, vUp.y);
-        vec3 sand = mix(uWetSand, uSand, smoothstep(0.25, 1.15, vAt.y + 0.4 * (a.g - 0.5) + 0.07 * sin(uTime * 0.5)));
-        vec3 bare = mix(uSoil, sand, smoothstep(2.7, 1.5, vAt.y + 1.4 * (a.r - 0.5)));
-        // Rock lies in bands where it is steep.
-        float band = texture2D(uNoise, vec2(vAt.y * 0.09 + a.r * 0.35, (vAt.x + vAt.z) * 0.007)).g;
-        vec3 rock = uRock * (0.62 + 0.8 * band) * (0.82 + 0.36 * b.a);
-        float steep = smoothstep(0.86, 0.72, vUp.y + 0.12 * (b.r - 0.5));
-        vec3 c = mix(bare * (0.8 + 0.4 * b.g), turf(vAt.xz, vAt.y) * (0.72 + 0.42 * f.a), grass);
-        c = mix(c, rock, steep);
-        c *= 0.88 + 0.24 * a.b;
+        float far = length(uEye - vAt);
+        // What lies where is decided texel by texel, as if painted by hand; afar, where they melt, evenly.
+        float melt = smoothstep(-0.5, 1.5, melts(vAt.xz * 0.125));
+        vec2 q = mix((floor(vAt.xz * 16.0) + 0.5) / 16.0, vAt.xz, melt);
+        vec4 a = texture2D(uNoise, q * 0.045), b = texture2D(uNoise, q * 0.21), f = texture2D(uNoise, q * 0.55);
+        float pick = step(0.5, a.b * 0.7 + f.g * 0.3);
+        vec2 uv = spread(vAt.xz, pick);
+
+        float grass = grassy(q, vAt.y, vUp.y), trod = trodAt(q), cover = texture2D(uShelter, q / ${LAND.toFixed(1)} + 0.5).r;
+        float shore = smoothstep(2.7, 1.5, vAt.y + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
+        // From what lies lowest to what grows on it.
+        float skin = shore > 0.5 ? SKIN_sand : leafy > 0.5 && trod < 0.75 ? SKIN_litter : SKIN_soil;
+        vec3 paint = skinAt(skin, uv).rgb, c = paint;
+        if (skin == SKIN_sand) c *= mix(vec3(0.42, 0.4, 0.36), vec3(0.98, 0.95, 0.9), smoothstep(0.25, 1.15, vAt.y + 0.4 * (a.g - 0.5) + 0.07 * sin(uTime * 0.5)));
+        float green = step(0.42 + 0.35 * (f.a - 0.5), grass);
+        green = mix(green, smoothstep(0.25, 0.6, grass), melt);
+        float blade = b.g > 0.52 ? SKIN_meadow : SKIN_turf;
+        vec3 lawn = skinAt(blade, uv).rgb;
+        c = mix(c, lawn * turf(q, vAt.y) * 1.35, green);
+        if (green > 0.5) { skin = blade; paint = lawn; }
+
+        // Where it is steep the rock shows, its beds lying along the wall, with moss where a ledge holds any soil.
+        float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * (b.r - 0.5));
+        vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1;
+        float steep = 0.83 - vUp.y + 0.16 * (b.r - 0.5) + 0.1 * (f.g - 0.5);
+        float bare = mix(step(0.0, steep), smoothstep(-0.04, 0.04, steep), melt);
+        if (bare > 0.0) {
+          vec3 rock = skinAt(SKIN_cliff, wall).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * a.g);
+          float moss = step(0.66, paleness(rock) * 0.55 + a.a * 0.35 + 0.45 * vUp.y * b.b);
+          stone = mix(stone, lawn * uMoss * 2.4, moss * 0.85);
+          c = mix(c, stone, bare);
+          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; paint = rock; }
+        }
+        n = relief(n, vAt, skin, uv, paleness(paint), skin == SKIN_cliff ? 2.6 : skin == SKIN_sand ? 0.8 : 1.4);
+        n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
+
+        c *= 0.86 + 0.28 * a.b;
+        // Between the blades it is dark.
+        c *= 1.0 - 0.45 * green * (1.0 - bare) * (1.0 - smoothstep(14.0, 34.0, far));
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
         c *= 1.0 - 0.28 * uWet;
-        vec3 o = shadeAll(vAt, n, c, 0.0, (1.0 - grass * 0.75) * wet, ign(gl_FragCoord.xy));
+        vec3 o = shadeAll(vAt, n, c, 0.0, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
         gl_FragColor = vec4(o, 1.0);
       }`,
   });
   const cast = new THREE.ShaderMaterial({ vertexShader, fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }', colorWrite: false, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(g, seen);
-  mesh.frustumCulled = false;
-  return { mesh, cast };
+  const squares: THREE.Mesh[] = [];
+  for (let q = 0; q < land.n; q += side) for (let p = 0; p < land.n; p += side) {
+    const index = new Uint32Array(side * side * 6);
+    let k = 0, low = Infinity, high = -Infinity;
+    for (let j = q; j < q + side; j++) for (let i = p; i < p + side; i++) {
+      const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
+      index[k++] = a; index[k++] = c; index[k++] = b; index[k++] = b; index[k++] = c; index[k++] = d;
+    }
+    for (let j = q; j <= q + side; j++) for (let i = p; i <= p + side; i++) { low = Math.min(low, h(i, j)); high = Math.max(high, h(i, j)); }
+    const g = new THREE.BufferGeometry(), wide = (side * cell) / 2;
+    g.setAttribute('position', places);
+    g.setAttribute('normal', normals);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(p * cell - LAND / 2 + wide, (low + high) / 2, q * cell - LAND / 2 + wide), Math.hypot(wide, wide, (high - low) / 2));
+    squares.push(new THREE.Mesh(g, seen));
+  }
+  return { squares, seen, cast };
 }
 
 export function seaMesh(lit: Lit): THREE.Mesh {
@@ -93,7 +128,9 @@ export function seaMesh(lit: Lit): THREE.Mesh {
       void main() {
         vec3 p = position + vec3(uEye.x, 0.0, uEye.z);
         float far = length(position.xz);
-        p.y = (sin(p.x * 0.16 + uTime * 0.9) + sin(p.z * 0.21 - uTime * 0.75 + p.x * 0.05)) * 0.055 * (0.6 + uWind.z) * smoothstep(260.0, 20.0, far);
+        // A swell that is low by the shore and long and high farther out.
+        float out2 = max(abs(p.x), abs(p.z)) < ${(LAND / 2 - 1).toFixed(1)} ? smoothstep(0.6, 9.0, -landAt(p.xz)) : 1.0;
+        p.y = (sin(p.x * 0.16 + uTime * 0.9) + sin(p.z * 0.21 - uTime * 0.75 + p.x * 0.05) + 1.5 * sin(dot(p.xz, uWind.xy) * 0.085 - uTime * 0.8)) * mix(0.05, 0.17, out2) * (0.6 + 1.2 * uWind.z) * (1.0 - smoothstep(60.0, 380.0, far));
         vAt = p;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -109,6 +146,23 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         vec2 s2 = vec2(texture2D(uNoise, w2 + vec2(e, 0.0)).b - texture2D(uNoise, w2 - vec2(e, 0.0)).b, texture2D(uNoise, w2 + vec2(0.0, e)).b - texture2D(uNoise, w2 - vec2(0.0, e)).b);
         vec2 s3 = (texture2D(uNoise, w3).ba - 0.5) * 0.1;
         vec2 slope = (s1 * 2.4 + s2 * 1.1 + s3 * calm) * (0.55 + 0.9 * uWind.z);
+        // Rings run out from whoever wades or swims, and from every drop of rain.
+        float stirred = 0.0;
+        for (int i = 0; i < ${FEET}; i++) {
+          vec2 off = vAt.xz - uFeet[i].xz; float l = length(off), wades = uFeet[i].w * step(uFeet[i].y, 0.3) * step(-3.0, uFeet[i].y);
+          if (wades <= 0.0 || l > 6.0) continue;
+          float ring = sin(l * 6.0 - uTime * 6.5 + (s3.x + s3.y) * 20.0) * exp(-l * 0.75) * smoothstep(0.1, 0.5, l) * wades;
+          slope += off / max(l, 0.05) * ring * 0.42;
+          stirred += smoothstep(0.3, 0.75, ring) + 0.5 * smoothstep(0.75, 0.3, l) * wades;
+        }
+        #ifndef BARE
+        if (uWet > 0.03 && far < 45.0) for (int i = 0; i < 2; i++) {
+          vec2 q = vAt.xz * (1.5 + float(i) * 0.9) + float(i) * 3.7, id = floor(q);
+          float own = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453), t = fract(uTime * 1.3 + own * 9.0);
+          vec2 f = fract(q) - 0.5 - (vec2(own, fract(own * 57.0)) - 0.5) * 0.4; float l = length(f);
+          slope += f / max(l, 0.02) * smoothstep(0.07, 0.0, abs(l - t * 0.36)) * (1.0 - t) * uWet * 0.55 * (1.0 - far / 45.0);
+        }
+        #endif
         vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
         vec3 r = reflect(d, n); r.y = abs(r.y) + 0.015; r = normalize(r);
         float facing = clamp(dot(-d, n), 0.0, 1.0), mirror = 0.025 + 0.975 * pow(1.0 - facing, 5.0);
@@ -122,17 +176,22 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         vec3 c = mix(water, skyIn(r, 0.0), mirror);
         vec3 h = normalize(uDir - d);
         c += uKey * sun * (pow(max(dot(n, h), 0.0), 420.0) * 16.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.55) * (0.3 + 0.7 * mirror + 0.2);
-        // The surf runs up the sand and back.
-        float beat = uTime * 0.42 + texture2D(uNoise, vAt.xz * 0.012).r * 7.0, run2 = 0.5 + 0.5 * sin(beat);
+        // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
+        // crests break.
         float lace = texture2D(uNoise, vAt.xz * 0.16 + uTime * 0.012).a * 0.6 + texture2D(uNoise, vAt.xz * 0.05 - uTime * 0.01).b * 0.4;
-        float foam = smoothstep(0.5 + 0.35 * run2, 0.04, deep) * smoothstep(0.3, 0.62, lace + 0.2);
-        foam += smoothstep(0.09, 0.0, abs(deep - 0.75 - 0.75 * fract(-beat / 6.2832 + 0.2))) * smoothstep(0.42, 0.66, lace) * 0.55 * smoothstep(1.9, 0.9, deep);
-        c = mix(c, vec3(0.86, 0.92, 0.92) * (uKey * max(uDir.y, 0.12) * sun * 0.75 + uShade * 1.5), clamp(foam, 0.0, 1.0) * 0.82);
+        float slow = texture2D(uNoise, vAt.xz * 0.012).r, foam = 0.55 * stirred * smoothstep(0.35, 0.6, lace);
+        for (int i = 0; i < 2; i++) {
+          float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = deep - at2 - (lace - 0.5) * 0.35;
+          foam += (smoothstep(0.1, 0.0, abs(off)) + 0.55 * smoothstep(0.5, 0.0, off) * step(0.0, off) * smoothstep(0.46, 0.62, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t);
+        }
+        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace);
+        foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
+        c = mix(c, vec3(0.86, 0.92, 0.92) * (uKey * max(uDir.y, 0.12) * sun * 0.55 + uShade * 1.4), clamp(foam, 0.0, 1.0) * 0.85);
         for (int i = 0; i < ${2}; i++) {
           vec3 q = uFire[i].xyz - vAt; float l = length(q);
           c += uFireCol[i] * pow(max(dot(r, q / l), 0.0), 40.0) * 2.0 * sq(max(1.0 - l / (uFire[i].w * 2.4), 0.0)) / (1.0 + l);
         }
-        gl_FragColor = vec4(c, clamp(smoothstep(-0.02, 0.5, deep) * 0.75 + mirror + foam + smoothstep(0.6, 3.0, deep) * 0.25, 0.0, 1.0));
+        gl_FragColor = vec4(c, clamp(smoothstep(-0.02, 1.6, deep) * 0.7 + mirror + foam * 0.9 + smoothstep(1.2, 4.5, deep) * 0.3, 0.0, 1.0));
       }`,
   }));
   mesh.frustumCulled = false;
@@ -140,43 +199,62 @@ export function seaMesh(lit: Lit): THREE.Mesh {
   return mesh;
 }
 
-/** `count` tufts in a square `reach` metres wide around the eye. */
-export function grassMesh(tuft: Model, count: number, reach: number, lit: Lit, palette: Palette): THREE.Mesh {
+/** `count` tufts of one kind in a square `reach` metres wide around the eye. `dry`: it grows where the land is dry. */
+export function grassMesh(tuft: Model, count: number, reach: number, seed: number, dry: boolean, soft: boolean, lit: Lit, palette: Palette): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry();
   g.index = tuft.index;
-  for (const k of ['position', 'normal', 'color', 'trait']) g.setAttribute(k, tuft.getAttribute(k));
+  for (const k of ['position', 'normal', 'color', 'trait', 'tile']) g.setAttribute(k, tuft.getAttribute(k));
   const seat = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) seat[i * 4 + c] = hash(i, c, 60);
+  for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) seat[i * 4 + c] = hash(i, c, seed);
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, ...groundUniforms(palette) }, side: THREE.DoubleSide,
+    uniforms: { ...lit, ...groundUniforms(palette), uSeeds: { value: dry ? 1 : 0 } }, side: THREE.DoubleSide, alphaToCoverage: soft,
     vertexShader: /* glsl */`
       ${COMMON} ${SWAY} ${GROUND}
-      attribute vec4 seat, trait; attribute vec3 color;
-      varying vec3 vAt, vUp, vTint; varying float vTip;
+      uniform float uSeeds;
+      attribute vec4 seat, trait; attribute vec3 color, tile;
+      varying vec3 vAt, vUp, vTint, vTile; varying float vTip;
       void main() {
         vec2 xz = uEye.xz + mod(seat.xy * ${reach.toFixed(1)} - uEye.xz + ${(reach / 2).toFixed(1)}, ${reach.toFixed(1)}) - ${(reach / 2).toFixed(1)};
         float y = landAt(xz), e = 1.5;
         vec3 up = normalize(vec3(landAt(xz - vec2(e, 0.0)) - landAt(xz + vec2(e, 0.0)), 2.0 * e, landAt(xz - vec2(0.0, e)) - landAt(xz + vec2(0.0, e))));
-        float grows = grassy(xz, y, up.y);
-        float far = length(xz - uEye.xz), size = step(seat.z * 0.85, grows) * (0.55 + 0.75 * seat.w) * (0.45 + 0.55 * grows);
-        size *= 1.0 - smoothstep(${(reach * 0.36).toFixed(1)}, ${(reach * 0.5).toFixed(1)}, far);
+        float grows = grassy(xz, y, up.y), tall = texture2D(uNoise, xz * 0.03 + 0.2).g;
+        if (uSeeds > 0.5) grows *= smoothstep(0.42, 0.66, texture2D(uNoise, xz * 0.0052).r * 0.7 + texture2D(uNoise, xz * 0.021 + 0.4).g * 0.3 + 0.08);
+        float far = length(xz - uEye.xz), size = step(0.1 + seat.z * 0.6, grows) * (0.7 + 0.5 * seat.w) * (0.5 + 0.9 * tall) * (0.4 + 0.6 * grows);
+        // Farther out fewer of them stand, each a little bigger, so the meadow keeps its thickness; the last ones sink.
+        size *= 1.0 - smoothstep(${(reach * 0.38).toFixed(1)}, ${(reach * 0.5).toFixed(1)}, far);
+        // A blade right before the eye would hide the island behind it.
+        size *= smoothstep(0.6, 1.9, length(vec3(xz.x, y + 0.3, xz.y) - uEye));
         float a = seat.z * 40.0, s = sin(a), c = cos(a);
-        vec3 q = position * vec3(1.15, 1.0, 1.15) * size;
-        vec3 p = vec3(xz.x + q.x * c - q.z * s, y + q.y - 0.03, xz.y + q.x * s + q.z * c);
+        vec3 q = position * vec3(1.25, 1.0, 1.25) * size;
+        vec3 p = vec3(xz.x + q.x * c - q.z * s, y + q.y - 0.04, xz.y + q.x * s + q.z * c);
+        // On a slope its foot follows the ground.
+        p.y -= dot(up.xz, p.xz - xz) / max(up.y, 0.4);
         p = sway(p, vec3(xz.x, y, xz.y), trait.x * 1.7 * size, 0.0);
         // A gust runs through it in waves.
         float gust = texture2D(uNoise, xz * 0.012 - uTime * uWind.xy * 0.06).g;
         p.xz += uWind.xy * uWind.z * trait.x * size * 0.55 * smoothstep(0.35, 0.8, gust);
-        vAt = p; vUp = up; vTip = trait.x;
-        vTint = turf(xz, y) * (0.86 + 0.3 * seat.w) * mix(0.55, 1.28, trait.x) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z);
-        gl_Position = size <= 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+        // It parts for whoever wades through it.
+        for (int i = 0; i < ${FEET}; i++) {
+          vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), press = uFeet[i].w * smoothstep(0.95, 0.15, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
+          p.xz += off / max(near2, 0.05) * press * 0.42; p.y -= press * q.y * 0.55;
+        }
+        vAt = p; vUp = up; vTip = trait.x; vTile = tile;
+        vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z);
+        gl_Position = size <= 0.03 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      ${COMMON} ${SHADOW} ${SURFACE}
-      varying vec3 vAt, vUp, vTint; varying float vTip;
-      void main() { gl_FragColor = vec4(shadeAll(vAt, normalize(vUp), vTint * (1.0 - 0.2 * uWet), 0.25 + 0.6 * vTip, 0.5, ign(gl_FragCoord.xy)), 1.0); }`,
+      ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED}
+      varying vec3 vAt, vUp, vTint, vTile; varying float vTip;
+      void main() {
+        vec4 paint = skinAt(floor(vTile.z + 0.5), vTile.xy);
+        float there = cutAt(vTile.xy, paint.a);
+        if (there < ${soft ? '0.02' : '0.5'}) discard;
+        // Dark and cool at the root, where no light comes, and warm at the tip, which it shines through.
+        vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.3) * mix(vec3(0.28, 0.5, 0.62), vec3(1.5, 1.12, 0.95), vTip * vTip) * (1.0 - 0.2 * uWet);
+        gl_FragColor = vec4(shadeAll(vAt, normalize(vUp), c, 0.1 + 0.5 * vTip, 0.5, ign(gl_FragCoord.xy)), there);
+      }`,
   }));
   mesh.frustumCulled = false;
   return mesh;
@@ -201,7 +279,7 @@ export function rainMesh(count: number, lit: Lit): THREE.Mesh {
         vec3 p = uEye + mod(seat.xyz * box + fall * uTime - uEye + box * 0.5, box) - box * 0.5;
         vec3 along = normalize(fall), side = normalize(cross(along, p - uEye));
         float far = length(p - uEye);
-        vA = step(seat.w, uRain) * smoothstep(0.6, 2.2, far) * smoothstep(13.0, 7.0, far) * step(landAt(p.xz), p.y);
+        vA = step(seat.w, uRain) * smoothstep(0.6, 2.2, far) * smoothstep(13.0, 7.0, far) * step(landAt(p.xz), p.y) * step(housed(p), 0.5);
         p += side * position.x * 0.0055 * (0.6 + far * 0.13) - along * position.y * 0.62;
         gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -221,26 +299,140 @@ export function moteMesh(count: number, lit: Lit): THREE.Points {
   const points = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: { ...lit, uTall: { value: 600 }, uRain: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-      ${COMMON}
-      uniform float uTall, uRain; attribute float more; varying vec4 vC;
+      ${COMMON} ${SHADOW}
+      uniform float uTall, uRain; attribute float more; varying vec4 vC; varying float vSoft;
       void main() {
-        vec3 box = vec3(38.0, 9.0, 38.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
+        vec3 box = vec3(30.0, 8.0, 30.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
         vec2 xz = uEye.xz + mod(position.xz * box.xz + drift.xz + uTime * uWind.xy * uWind.z * 0.8 * (1.0 - uNight) - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
         float ground = max(landAt(xz), 0.0), fly = step(0.8, more) * uNight;
         vec3 p = vec3(xz.x, ground + 0.25 + position.y * mix(box.y, 1.7, uNight) + drift.y * 0.4, xz.y);
         float far = length(p - uEye), s = max(dot(normalize(p - uEye), uDir), 0.0);
-        float blink = smoothstep(0.1, 0.9, sin(uTime * (0.7 + more) + more * 400.0));
-        vec3 dust = uKey * (0.012 + 0.4 * pow(s, 9.0)) * sunThrough(p) * (1.0 - uNight);
-        vec3 fire = vec3(1.6, 2.3, 0.55) * 2.6 * blink * fly * step(1.2, ground);
-        vC = vec4(dust + fire, smoothstep(0.5, 2.0, far) * smoothstep(19.0, 11.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
+        float blink = smoothstep(0.1, 0.9, sin(uTime * (0.7 + more) + more * 400.0)), glint = pow(0.5 + 0.5 * sin(uTime * (1.3 + 2.0 * more) + more * 300.0), 6.0);
+        vec3 dust = (uKey * (0.035 + 0.5 * pow(s, 9.0)) * (0.5 + 1.6 * glint) * sunThrough(p) + uRim * 0.05) * (1.0 - uNight);
+        vec3 fire = vec3(1.6, 2.3, 0.55) * 2.6 * blink * fly * step(1.2, ground) * step(housed(p), 0.5);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(uTall * mix(0.011, 0.05, fly) / far, 1.0, 26.0);
-      }`.replace('uniform float uTall', `${SHADOW} uniform float uTall`),
-    fragmentShader: 'precision highp float; varying vec4 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * pow(max(1.0 - r, 0.0), 2.2), vC.a); }',
+        // Close before the eye a speck is a wide pale disc, as in any lens.
+        vSoft = smoothstep(4.5, 1.2, far) * (1.0 - fly);
+        float sharp = uTall * mix(0.013, 0.05, fly) / far, wide = sharp + uTall * 0.03 * vSoft / max(far, 0.5);
+        gl_PointSize = clamp(wide, 1.5, 46.0);
+        vC = vec4((dust + fire) * mix(1.0, 0.13, vSoft), smoothstep(0.35, 0.9, far) * smoothstep(15.0, 9.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
+      }`,
+    fragmentShader: `precision highp float; varying vec4 vC; varying float vSoft;
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * mix(pow(max(1.0 - r, 0.0), 1.6) * 1.8, smoothstep(1.0, 0.82, r) * (0.75 + 0.5 * r * r), vSoft), vC.a); }`,
   }));
   points.frustumCulled = false;
-  points.renderOrder = 3;
+  points.renderOrder = 6;
   return points;
+}
+
+/** The wind to be seen: now and then a pale line runs through the air, bends, and is gone. */
+export function streakMesh(count: number, lit: Lit): THREE.Mesh {
+  const parts = 26, g = new THREE.InstancedBufferGeometry(), place = new Float32Array((parts + 1) * 6), index: number[] = [];
+  for (let i = 0; i <= parts; i++) { place.set([i / parts, -1, 0, i / parts, 1, 0], i * 6); if (i < parts) { const o = i * 2; index.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } }
+  g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+  g.setIndex(index);
+  g.setAttribute('seat', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => i), 1));
+  g.instanceCount = count;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: lit, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      ${COMMON}
+      attribute float seat; varying float vA;
+      float dice(float n) { return fract(sin(n * 12.9898 + seat * 78.233) * 43758.5453); }
+      void main() {
+        float every = 7.0 + 5.0 * dice(1.0), turn = uTime / every + dice(2.0) * 9.0, lap = floor(turn), t = fract(turn);
+        vec2 from = floor(uEye.xz / 24.0 + 0.5) * 24.0 + (vec2(dice(lap + 3.0), dice(lap + 5.0)) - 0.5) * 60.0, side = vec2(-uWind.y, uWind.x);
+        float at2 = t * 46.0 - 23.0 + position.x * 9.0, wave = lap * 3.0 + dice(7.0) * 6.0;
+        vec2 xz = from + uWind.xy * at2 + side * (sin(at2 * 0.17 + wave) * 2.4 + sin(at2 * 0.43 + wave) * 0.5);
+        vec3 p = vec3(xz.x, 0.0, xz.y);
+        p.y = max(landAt(xz), 0.0) + 1.4 + 6.0 * dice(lap + 9.0) + sin(at2 * 0.23 + wave * 1.7) * 0.9;
+        float far = length(p - uEye);
+        vec3 along = normalize(vec3(uWind.x, 0.12 * cos(at2 * 0.23), uWind.y)), wide = normalize(cross(along, p - uEye));
+        p += wide * position.y * (0.004 + far * 0.0007);
+        vA = sin(position.x * 3.1416) * smoothstep(0.0, 0.2, t) * smoothstep(1.0, 0.8, t) * smoothstep(3.0, 7.0, far) * smoothstep(60.0, 30.0, far) * smoothstep(0.1, 0.5, uWind.z) * step(housed(p), 0.5);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `${COMMON} varying float vA; void main() { gl_FragColor = vec4(uRim * 1.1 + uKey * 0.12 + uShade * 0.4, 0.42 * vA); }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
+/** Leaves that come down where crowns stand overhead, and are blown along in the open when the wind is up. */
+export function fallMesh(count: number, lit: Lit): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 0, 0.55, 0, 1, 0, 0, 0, -0.55, 0]), 3));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
+  const seat = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) seat[i * 4 + c] = hash(i, c, 64);
+  g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
+  g.instanceCount = count;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: lit, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      ${COMMON}
+      attribute vec4 seat; varying vec3 vAt, vN, vC;
+      void main() {
+        vec3 box = vec3(34.0, 9.0, 34.0);
+        float own = seat.w * 40.0;
+        vec2 blow = uWind.xy * uWind.z * uTime * 1.6 + vec2(sin(uTime * 0.9 + own), cos(uTime * 0.7 + own * 1.3)) * 0.7;
+        vec2 xz = uEye.xz + mod(seat.xz * box.xz + blow - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
+        float ground = landAt(xz), high = mod(seat.y * box.y - uTime * (0.45 + 0.3 * seat.w), box.y);
+        vec3 at = vec3(xz.x, ground + high, xz.y);
+        float over = texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r;
+        float size = (0.035 + 0.03 * seat.w) * step(seat.w * 0.8, over * 1.4 + 0.5 * smoothstep(0.4, 0.9, uWind.z)) * smoothstep(0.0, 0.3, high) * step(1.0, ground) * smoothstep(1.0, 2.0, length(at - uEye)) * step(housed(at), 0.5);
+        float a = uTime * (1.3 + seat.w) + own, b = uTime * 1.7 + own * 2.0;
+        vec3 u = vec3(cos(a), sin(b) * 0.6, sin(a)), v = normalize(cross(u, vec3(sin(b), 0.7, cos(b))));
+        vec3 p = at + (u * position.x + v * position.y) * size;
+        vAt = p; vN = normalize(cross(u, v)); vN *= sign(vN.y);
+        vC = mix(vec3(0.32, 0.36, 0.06), vec3(0.62, 0.24, 0.05), step(0.55, fract(seat.w * 17.0)));
+        gl_Position = size <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `${COMMON} ${SHADOW} ${SURFACE} varying vec3 vAt, vN, vC; void main() { gl_FragColor = vec4(shadeAll(vAt, normalize(vN), vC, 0.7, 0.2, ign(gl_FragCoord.xy)), 1.0); }`,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Smoke over a fire: puffs that swell as they rise, bend with the wind, and glow from below. `foot` is where it burns. */
+export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit: Lit): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const seat = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) { seat[i * 2] = i / count; seat[i * 2 + 1] = hash(i, 1, 65); }
+  g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 2));
+  g.instanceCount = count;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { ...lit, uFoot: { value: foot }, uHigh: { value: high } }, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+      ${COMMON} ${SHADOW}
+      uniform vec3 uFoot; uniform float uHigh; attribute vec2 seat; varying vec2 vUv2, vOwn; varying vec4 vC;
+      void main() {
+        float t = fract(uTime * 0.085 + seat.x), own = seat.y * 6.2832 + floor(uTime * 0.085 + seat.x) * 2.4;
+        vec3 p = uFoot + vec3(cos(own) * 0.15, 0.55 + uHigh * pow(t, 0.8), sin(own) * 0.15);
+        p.xz += uWind.xy * (0.25 + uWind.z) * t * t * uHigh * 0.9 + vec2(sin(own + t * 5.0), cos(own * 1.7 + t * 4.0)) * 0.55 * t;
+        vec3 to = normalize(uEye - p), side = normalize(cross(vec3(0.0, 1.0, 0.0), to)), top = cross(to, side);
+        float size = 0.28 + 1.75 * t, a = own + t * (seat.y > 0.5 ? 1.2 : -1.2);
+        vec2 q = vec2(position.x * cos(a) - position.y * sin(a), position.x * sin(a) + position.y * cos(a)) * size;
+        vUv2 = position.xy; vOwn = vec2(own, t);
+        vec3 light = uShade * 1.25 + uUp * 0.2 + uKey * (0.07 + 0.55 * pow(max(dot(-to, uDir), 0.0), 4.0)) * sunThrough(p) + uFireCol[0] * 0.016 * exp(-t * 7.0) * step(length(uFire[0].xyz - uFoot), 3.0);
+        vC = vec4(light, 0.6 * smoothstep(0.0, 0.07, t) * pow(1.0 - t, 1.1) * smoothstep(0.8, 2.5, length(uEye - p)));
+        gl_Position = projectionMatrix * viewMatrix * vec4(p + side * q.x + top * q.y, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      ${COMMON}
+      varying vec2 vUv2, vOwn; varying vec4 vC;
+      void main() {
+        float n = texture2D(uNoise, vUv2 * 0.11 + vOwn.x * 0.37 + vOwn.y * 0.05).g * 0.6 + texture2D(uNoise, vUv2 * 0.21 + vOwn.x).b * 0.4;
+        float body = 1.0 - smoothstep(0.25, 0.95, length(vUv2) + (n - 0.5) * 1.2);
+        gl_FragColor = vec4(vC.rgb * (0.75 + 0.5 * n), vC.a * body);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 5;
+  return mesh;
 }
 
 /** The sky, behind everything. */
@@ -263,10 +455,11 @@ export function skyMesh(lit: Lit): THREE.Mesh {
 }
 
 /** A fire's flames: a few crossed sheets that always face the eye, and the sparks that rise from it. */
-export function flameMesh(lit: Lit): { mesh: THREE.Group; burn: { value: number } } {
+/** `still`: how much of the wind gets to it. */
+export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { value: number } } {
   const burn = { value: 1 }, group = new THREE.Group();
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1).translate(0, 0.98, 0), new THREE.ShaderMaterial({
-    uniforms: { ...lit, uBurn: burn }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { ...lit, uBurn: burn, uStill: { value: still } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       varying vec2 vUv2;
@@ -278,11 +471,11 @@ export function flameMesh(lit: Lit): { mesh: THREE.Group; burn: { value: number 
       }`,
     fragmentShader: /* glsl */`
       ${COMMON}
-      uniform float uBurn; varying vec2 vUv2;
+      uniform float uBurn, uStill; varying vec2 vUv2;
       void main() {
         vec2 p = vec2(vUv2.x * 2.0 - 1.0, vUv2.y);
         float n = texture2D(uNoise, vec2(p.x * 0.13, p.y * 0.16 - uTime * 0.36)).b * 0.6 + texture2D(uNoise, vec2(p.x * 0.3 + 0.5, p.y * 0.3 - uTime * 0.62)).a * 0.4;
-        float lean = (texture2D(uNoise, vec2(uTime * 0.11, 0.3)).g - 0.5) * 0.7 * p.y + uWind.z * 0.3 * p.y;
+        float lean = (texture2D(uNoise, vec2(uTime * 0.11, 0.3)).g - 0.5) * 0.7 * p.y + uWind.z * 0.3 * uStill * p.y;
         float body = 1.0 - abs(p.x - lean) * (1.35 + 2.4 * p.y) - p.y * 0.86;
         float f = smoothstep(0.0, 0.42, body + (n - 0.5) * 1.15 * (0.35 + p.y)) * smoothstep(0.0, 0.07, vUv2.y);
         float hot = smoothstep(0.22, 0.95, body + (n - 0.5) * 0.7);
@@ -296,14 +489,14 @@ export function flameMesh(lit: Lit): { mesh: THREE.Group; burn: { value: number 
   for (let i = 0; i < n * 3; i++) seat[i] = hash(i, 5, 63);
   g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
   const sparks = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uBurn: burn }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...lit, uBurn: burn, uStill: { value: still } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       ${COMMON}
-      uniform float uBurn; varying float vA;
+      uniform float uBurn, uStill; varying float vA;
       void main() {
         float t = fract(uTime * (0.16 + 0.2 * position.y) + position.x * 7.0), a = position.z * 6.28 + uTime * 0.6;
         vec3 p = modelMatrix[3].xyz + vec3(cos(a) * (0.16 + 0.5 * t), 0.35 + t * (2.2 + 3.2 * position.y), sin(a) * (0.16 + 0.5 * t));
-        p.xz += uWind.xy * uWind.z * t * t * 2.6 + vec2(sin(t * 9.0 + position.x * 60.0), cos(t * 8.0 + position.y * 50.0)) * 0.13 * t;
+        p.xz += uWind.xy * uWind.z * t * t * 2.6 * uStill + vec2(sin(t * 9.0 + position.x * 60.0), cos(t * 8.0 + position.y * 50.0)) * 0.13 * t;
         vA = (1.0 - t) * smoothstep(0.0, 0.08, t) * uBurn;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(26.0 / gl_Position.w, 1.0, 5.0);
@@ -314,4 +507,50 @@ export function flameMesh(lit: Lit): { mesh: THREE.Group; burn: { value: number 
   sparks.renderOrder = 5;
   group.add(sheet, sparks);
   return { mesh: group, burn };
+}
+
+/** What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. */
+export type Puff = 'dust' | 'sand' | 'grass' | 'water';
+const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3 };
+export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number): void } {
+  const each = 8, most = 36 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
+  for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const borns = new THREE.InstancedBufferAttribute(born, 4), kinds = new THREE.InstancedBufferAttribute(kind, 2);
+  borns.setUsage(THREE.DynamicDrawUsage); kinds.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('born', borns); g.setAttribute('kind', kinds);
+  g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 3));
+  g.instanceCount = most;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: lit, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+      ${COMMON} ${SHADOW}
+      attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC;
+      void main() {
+        bool wet = kind.x > 2.5, bits = kind.x > 1.5 && !wet;
+        float life = (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
+        vec3 out2 = vec3(cos(a), 0.0, sin(a)) * (0.35 + 0.9 * seat.z) * (0.5 + kind.y), p = born.xyz;
+        if (wet) p += out2 * s * 1.3 + vec3(0.0, (1.7 + 1.6 * seat.y) * (0.4 + kind.y) * s - 4.9 * s * s, 0.0);
+        else if (bits) p += out2 * s + vec3(0.0, (1.3 + seat.y) * (0.4 + kind.y) * s - 3.4 * s * s, 0.0);
+        else p += out2 * 0.55 * (1.0 - exp(-3.0 * s)) + vec3(0.0, 0.05 + 0.3 * seat.y * s, 0.0) + vec3(uWind.x, 0.0, uWind.y) * uWind.z * s * 0.8;
+        float size = wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
+        vec3 to = normalize(uEye - p), side = normalize(cross(vec3(0.0, 1.0, 0.0), to)), up = cross(to, side);
+        vec3 paint = wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
+        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), (wet ? 0.75 : bits ? 1.0 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
+        vUv2 = position.xy;
+        gl_Position = t < 0.0 || t > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + (side * position.x + up * position.y) * size, 1.0);
+      }`,
+    fragmentShader: 'precision highp float; varying vec2 vUv2; varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(1.0, 0.35, length(vUv2))); }',
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  let next = 0;
+  return {
+    mesh,
+    puff(what, x, y, z, hard, time) {
+      for (let i = 0; i < each; i++, next = (next + 1) % most) { born.set([x, y, z, time % 3600], next * 4); kind.set([PUFFS[what], hard], next * 2); }
+      borns.needsUpdate = true; kinds.needsUpdate = true;
+    },
+  };
 }
