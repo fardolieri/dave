@@ -14,6 +14,7 @@ import { sidebarMenu } from './Sidebar';
 import bonkCover from './covers/bonk.webp';
 import brawlCover from './covers/brawl.webp';
 import clinkCover from './covers/clink.webp';
+import gloamCover from './covers/gloam.webp';
 import haulCover from './covers/haul.webp';
 
 /**
@@ -22,6 +23,7 @@ import haulCover from './covers/haul.webp';
  * thirds, as the words lie over its foot.
  */
 const TITLES: Record<GameName, { title: string; icon: string; tag: string; cover: string; blurb: string }> = {
+  gloam: { title: 'GLOAM', icon: '🏮', tag: 'Walk the island · early demo', cover: gloamCover, blurb: 'An island at the end of the day, to walk together. An early demo.' },
   haul: { title: 'HAUL', icon: '🎣', tag: 'Fish the impossible', cover: haulCover, blurb: 'Cast a line, grow your fleet and haul up the impossible together.' },
   bonk: { title: 'Bonk', icon: '🧊', tag: 'Knock them off the ice', cover: bonkCover, blurb: 'Bonk your friends off a shrinking ice floe. Last one on it wins.' },
   clink: { title: 'Clink', icon: '🪙', tag: 'Grab before it falls', cover: clinkCover, blurb: 'A tower of coins, everyone\'s chips on it. Grab before it falls. Most chips after ten climbs wins.' },
@@ -31,6 +33,7 @@ const TITLES: Record<GameName, { title: string; icon: string; tag: string; cover
 /** Each game, as loaded when someone plays it: a chunk of its own, three.js shared. */
 type Mount = (host: HTMLElement, opts: { game: GameHandle; me: string; links: GameLinks; faceOf: (key: string) => Face }) => () => void;
 const LOAD: Record<GameName, () => Promise<Mount>> = {
+  gloam: () => import('./gloam').then((m) => m.mountGloam),
   haul: () => import('./haul').then((m) => m.mountHaul),
   bonk: () => import('./bonk').then((m) => m.mountBonk),
   clink: () => import('./clink').then((m) => m.mountClink),
@@ -148,6 +151,6 @@ function GameView(props: { name: GameName; game: GameHandle; faceOf: (key: strin
     }, (e: unknown) => console.error('loading the game failed', e));
     return () => { gone = true; stop?.(); };
   });
-  // Stop the room's button and heading rules at HAUL's edge. Its controls are sized for its own lettering.
-  return <div ref={host} class="bonk" data-theme={name === 'haul' ? 'default' : undefined} onClick={(e) => e.stopPropagation()} />;
+  // Stop the room's button and heading rules at HAUL's edge, and at GLOAM's. Their controls are sized for their own lettering.
+  return <div ref={host} class="bonk" data-theme={name === 'haul' || name === 'gloam' ? 'default' : undefined} onClick={(e) => e.stopPropagation()} />;
 }

@@ -107,6 +107,11 @@ export const LOCAL = {
     parse: parseGraphics,
     fixtures: { '2026-12-29, for a slow phone': 'low' },
   },
+  gloamGraphics: {
+    about: 'The graphics chosen for GLOAM. Missing until then (client/gloam.ts).',
+    parse: parseGraphics,
+    fixtures: { '2026-12-31, the first': 'high' },
+  },
   haulBuddy: {
     about: 'The creature travelling with the boat in haulVoyage. Left as it was when everyone started over; not read.',
     parse: parseBuddy,

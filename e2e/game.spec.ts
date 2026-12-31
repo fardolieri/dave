@@ -116,8 +116,8 @@ test('the games are behind one button in the call: a card with a cover of each, 
   const covers = (f: Friend) => f.page.locator('.games-card .cover');
   /** The card and its covers as they are on screen: all in the window, no cover over another, the Games button not covered. */
   const laidOut = async (f: Friend) => {
-    await expect(covers(f)).toHaveCount(4);
-    await expect.poll(() => covers(f).locator('img').evaluateAll((els) => els.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length), { message: 'every cover has its picture' }).toBe(4);
+    await expect(covers(f)).toHaveCount(5);
+    await expect.poll(() => covers(f).locator('img').evaluateAll((els) => els.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length), { message: 'every cover has its picture' }).toBe(5);
     await f.page.locator('.games-card').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     return f.page.evaluate(() => {
       const rect = (el: Element) => el.getBoundingClientRect();

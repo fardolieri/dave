@@ -565,7 +565,7 @@ export class Friend {
     return card;
   }
   /** Into a game from that card: started, or joined where it goes on already. */
-  async startGame(title: 'Bonk' | 'Clink' | 'Puff Puff Pow' | 'HAUL'): Promise<void> {
+  async startGame(title: 'Bonk' | 'Clink' | 'Puff Puff Pow' | 'HAUL' | 'GLOAM'): Promise<void> {
     await (await this.gamesCard()).getByRole('button', { name: new RegExp(`^(Play|Join) ${title}$`) }).click();
   }
 
