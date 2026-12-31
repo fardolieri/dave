@@ -106,8 +106,8 @@ test('Puff Puff Pow: fighters picked, one Start for both, a foe down, the arrow,
 
   // The boss: put down, and the stage is cleared for both.
   await hook(lead, 'boss', 40, 400);
-  // Placed once her app has taken her to the boss's arena, which starts her at its left.
-  await expect.poll(async () => { const v = (await view(alice))!; return v.world.arena === 3 && v.world.foes.some((e) => e.kind === 'janitor'); }, { message: 'Alice sees the boss' }).toBe(true);
+  // Placed once her app has taken her to the boss's arena, which starts her at its left: a picture after the world is there.
+  await expect.poll(async () => { const v = (await view(alice))!; return v.world.arena === 3 && v.me.arena === 3 && v.world.foes.some((e) => e.kind === 'janitor'); }, { message: 'Alice sees the boss' }).toBe(true);
   await hook(alice, 'place', 340, 95);
   await expect.poll(async () => (await view(alice))!.me.x).toBe(340);
   await shot(alice, '7-boss');

@@ -1,6 +1,6 @@
 # 121 · The Puff Puff Pow test puts Alice in the boss's arena before her own app has moved her there
 
-Status: open, cause known (a race in the test)
+Status: fixed in the test 2027-01-01 (see Fix); fixed once its ledger row stops growing
 Type: flake
 
 On 2026-12-25 UTC in the preview gate of #337 at a716f75a (a local build), run 51792343206 attempt 1, Chromium shard 5
@@ -21,7 +21,9 @@ Read from the code, not reproduced.
 The gap is one picture, long on a runner without a GPU. Not the change of #337, which removes the voice repair setting and
 touches neither the game nor its test. A friend cannot meet it: only the test's hook places a fighter.
 
-## Fix, not made yet
+Seen again on 2027-01-01 in the gate of #360 (run 53053711602, Chromium shard 6): the same line, the same 20.
 
-Have the hook tell the arena her fighter is in (`myArena`) next to `world.arena`, and let the test wait for that before it
+## Fix
+
+The hook tells the arena her fighter is in (`me.arena`) next to `world.arena`, and the test waits for both before it
 places her. Placing her again and again until she stays would hide it instead.

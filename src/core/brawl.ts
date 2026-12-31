@@ -1084,7 +1084,7 @@ export type BrawlView = {
   phase: Round['phase']; round: number; leader: string | null; leading: boolean; playing: boolean; connected: number;
   /** The fighter I picked, and the round after which I asked to start (or which I asked to jump into), -1 for none. */
   pick: FighterId; go: number;
-  me: { c: FighterId; x: number; y: number; z: number; act: Act; hp: number; mp: number; lives: number; w: Weapon | null; am: number; shots: number };
+  me: { arena: number; c: FighterId; x: number; y: number; z: number; act: Act; hp: number; mp: number; lives: number; w: Weapon | null; am: number; shots: number };
   others: { key: string; c: FighterId; x: number; y: number; act: Act; hp: number; w: Weapon | null; shots: number }[];
   world: { stage: number; arena: number; kills: number; quota: number; go: boolean; outcome: 0 | 1 | 2; foes: { id: number; kind: FoeKind; x: number; y: number; hp: number; act: FoeAct }[]; items: { id: number; kind: ItemKind; x: number; y: number }[]; kos: Record<string, number> };
   wins: Record<string, number>;

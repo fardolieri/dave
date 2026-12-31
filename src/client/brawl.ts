@@ -1113,7 +1113,7 @@ export function mountBrawl(host: HTMLElement, opts: { me: string; links: GameLin
       const now = performance.now();
       return {
         game: 'brawl', phase: round.phase, round: round.n, leader, leading, playing: fighter !== null && playing === round.n, connected: links.connected().length, pick, go,
-        me: { c: fighter?.c ?? pick, x: fighter?.x ?? 0, y: fighter?.y ?? 0, z: fighter?.z ?? 0, act: fighter?.act ?? 'idle', hp: fighter?.hp ?? 0, mp: fighter?.mp ?? 0, lives: fighter?.lives ?? 0, w: fighter?.w ?? null, am: fighter?.am ?? 0, shots: myShots.length },
+        me: { arena: myArena, c: fighter?.c ?? pick, x: fighter?.x ?? 0, y: fighter?.y ?? 0, z: fighter?.z ?? 0, act: fighter?.act ?? 'idle', hp: fighter?.hp ?? 0, mp: fighter?.mp ?? 0, lives: fighter?.lives ?? 0, w: fighter?.w ?? null, am: fighter?.am ?? 0, shots: myShots.length },
         others: heard(now).map((o) => ({ key: o.key, c: o.frame.c, x: o.frame.x, y: o.frame.y, act: o.frame.a, hp: o.frame.hp, w: o.frame.w, shots: o.frame.s.length })),
         world: {
           stage: world.stage, arena: world.arena, kills: world.kills, quota: world.quota, go: world.go, outcome: world.outcome,
