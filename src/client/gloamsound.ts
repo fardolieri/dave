@@ -12,7 +12,7 @@ function tread(c: BaseAudioContext, floor: Heard['floor']) {
   const b = c.createBuffer(1, 4800, 24000), data = b.getChannelData(0);
   const [pitch, grain, decay] = ({
     grass: [142, .29, 22], needles: [103, .14, 28], sand: [125, .17, 15], rock: [246, .52, 48],
-    boards: [182, .23, 35], water: [112, .36, 14],
+    boards: [182, .23, 35], water: [112, .36, 14], snow: [116, .33, 18],
   } as const)[floor];
   let low = 0, high = 0;
   for (let i = 0; i < data.length; i++) {
@@ -21,8 +21,10 @@ function tread(c: BaseAudioContext, floor: Heard['floor']) {
     high += grain * (sample - high);
     const knock = Math.sin(2 * Math.PI * pitch * t) * (floor === 'boards' ? .35 : .14);
     const scuff = (high - low) * (floor === 'water' ? smooth(0, .04, t) : .6);
+    const press = floor === 'snow' ? smooth(.021, .084, t) : 0;
+    const squeak = press ? press * .082 * Math.sin(2 * Math.PI * t * (636 + 735 * t)) : 0;
     data[i] = smooth(0, .012, t) * (1 - smooth(.15, .2, t))
-      * ((low + knock) * Math.exp(-25 * t) + scuff * Math.exp(-decay * t));
+      * ((low + knock) * Math.exp(-25 * t) + (scuff * (1 + press) + squeak) * Math.exp(-decay * t));
   }
   return b;
 }
@@ -82,18 +84,20 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   const mix = keep(c.createGain()), echo = keep(c.createConvolver()), wet = keep(c.createGain());
   const low = keep(filter('highpass', 46, -2)), speech = keep(filter('peaking', 1760, .8));
   const top = keep(filter('lowpass', 5100, -3)), limit = keep(c.createWaveShaper()), out = keep(c.createGain());
+  const ceiling = keep(c.createGain()), calm = .44;
   speech.gain.value = -10;
   echo.buffer = impulse;
   wet.gain.value = out.gain.value = 0;
   // Leave the middle to friends' voices. Only round off the tops of the loudest sounds. A clap of
   // thunder can reach -5 dB without turning down the wind that follows it.
-  mix.gain.value = 5.3;
+  ceiling.gain.value = calm;
+  mix.gain.value = 5.3 / calm;
   limit.curve = Float32Array.from({ length: 2049 }, (_, i) => {
     const x = i / 1024 - 1, over = Math.abs(x) - .31;
     return over <= 0 ? x : Math.sign(x) * (.31 + .25 * Math.tanh(over / .25));
   });
   mix.connect(echo).connect(wet).connect(low);
-  mix.connect(low).connect(speech).connect(top).connect(limit).connect(out).connect(c.destination);
+  mix.connect(low).connect(speech).connect(top).connect(limit).connect(ceiling).connect(out).connect(c.destination);
 
   // Shut out the weather at the door, even a roll of thunder already on its way.
   const outside = keep(c.createGain()), walls = keep(filter('lowpass', c.sampleRate / 2, -3));
@@ -117,10 +121,11 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     level.gain.value = 0;
     source.connect(colour).connect(level).connect(to);
     start(source, c.currentTime);
-    return (at: number, hz: number, gain: number) => {
+    return (at: number, hz: number, gain: number, focus?: number) => {
       // Drift through the noise so even the steady parts of the wind don't repeat.
       source.playbackRate.setTargetAtTime(rate * (.9 + .2 * noise(at * .43, rate * 10)), at, .3);
       colour.frequency.setTargetAtTime(hz, at, .24);
+      if (focus !== undefined) colour.Q.setTargetAtTime(focus, at, .24);
       level.gain.setTargetAtTime(gain, at, .19);
     };
   }
@@ -185,7 +190,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     source.buffer = floors.get(floor)!;
     source.playbackRate.value = between(.91, 1.12) * (hoof ? .74 : 1);
     level.gain.value = (hoof ? .080 : .064) * (.4 + .6 * hard) * (1 - smooth(15, 32, metres)) / (1 + metres / 5);
-    if (floor === 'needles') level.gain.value *= .68;
+    if (floor === 'needles' || floor === 'snow') level.gain.value *= .68;
     side.pan.value = pan;
     source.connect(level).connect(side).connect(floor === 'boards' && indoors ? mix : outside);
     steps.set(source, { metres, level });
@@ -202,8 +207,14 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     const toe = at + between(.055, .105) * (1.25 - .45 * hard);
     foot = -foot;
     // The heel takes the weight first. What gives way under the toes comes a little later.
-    if (floor !== 'water' && floor !== 'needles') rush(at, (184 - 58 * hard) * pitch, .29, .22 * strength, .022, foot);
+    if (floor !== 'water' && floor !== 'needles' && floor !== 'snow') rush(at, (184 - 58 * hard) * pitch, .29, .22 * strength, .022, foot);
     switch (floor) {
+      case 'snow':
+        // The soft fall, then the grains packing together and squeaking under the weight.
+        rush(at, 128 * pitch, .36, .116 * strength, .037, foot);
+        rush(at + .023, 1390 * pitch, .38, .049 * strength, .072, foot);
+        bend(toe, between(540, 840), between(.23, .36), .093 * strength, foot, mix);
+        break;
       case 'needles':
         rush(at, 119 * pitch, .37, .149 * strength, .046, foot);
         rush(toe, between(720, 1280), .32, .04 * strength, .061, foot);
@@ -427,9 +438,9 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       rush(at + .23, 410, .94, .058 * pull, .19, -hand * .48);
       stroke = at + between(.72, .91) / pull;
     }
-    if (h.shore < 60 && at >= gull && h.hour >= .25 && h.hour < 19 / 24 && h.weather.rain < .1) {
+    if (h.shore < 60 && h.high < .8 && at >= gull && h.hour >= .25 && h.hour < 19 / 24 && h.weather.rain < .1) {
       const pan = between(-.85, .85), hz = between(950, 1510);
-      const gain = .018 * (1 - smooth(5, 60, h.shore)) * (1 - .92 * h.deep);
+      const gain = .018 * (1 - smooth(5, 60, h.shore)) * (1 - .92 * h.deep) * (1 - smooth(0, .8, h.high));
       ring(at, hz * 1.27, hz * .76, .93, gain, pan, .165, outside);
       ring(at, hz * 2.53, hz * 1.52, .75, .32 * gain, pan, .13, outside);
       if (Math.random() < .38) ring(at + between(.86, 1.53), hz, hz * .68, .69, .66 * gain, pan * .74, .11, outside);
@@ -549,6 +560,56 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }
   }
 
+  let below = false, arrival = 0, raven = 0;
+  function summit(at: number, high: number) {
+    if (high < .65) below = true;
+    if (high < .5) return;
+    if (below && high > .9) {
+      below = false;
+      if (at >= arrival) {
+        // Take the pitch of the bow if a passage is under way. The last note hangs above it alone.
+        let root = 146.83;
+        for (const n of notes) if (n.bow && n.seconds >= 6 && music + n.at <= at) root = n.hz;
+        note(at, { at: 0, hz: root, seconds: 7.6, gain: .45, bow: true });
+        note(at + 1.68, { at: 0, hz: root * 1.5, seconds: 7.2, gain: .34, bow: true });
+        note(at + 4.7, { at: 0, hz: root * 3, seconds: 5.9, gain: .22, bow: false });
+        if (!notes.length) music = Math.max(music, at + 16);
+        returnAt = Math.max(returnAt, at + 12);
+        arrival = at + between(310, 490);
+      }
+    }
+    if (!raven) raven = at + between(12, 41);
+    if (at >= raven) {
+      const side = between(-.85, .85), hz = between(354, 517);
+      const calls = Math.random() < .43 ? 2 : 1;
+      for (let i = 0; i < calls; i++) {
+        const when = at + i * between(.83, 1.46), pitch = hz * between(.9, 1.04);
+        bend(when, pitch, .66, .113 * high, side, outside);
+        ring(when, pitch * .96, pitch * .68, .51, .007 * high, side, .094, outside);
+      }
+      raven = at + between(58, 144);
+    }
+  }
+
+  // Two glass rims beat slowly against one another. Leave a long silence between swells
+  // even when the light stays bright.
+  let glow = 0, glass: GainNode | undefined, gone = 0;
+  function shimmer(at: number, lights: number) {
+    if (glass && at >= gone) { glass.disconnect(); glass = undefined; }
+    if (!glass && lights > .12 && at >= glow) {
+      glass = c.createGain();
+      glass.gain.value = 0;
+      glass.connect(mix);
+      const hz = between(865, 1290), length = between(19, 28);
+      ring(at, hz, hz * 1.004, length, .0027, -.52, length * .41, glass);
+      ring(at, hz + 1.7, hz * 1.004 + .45, length, .0022, .54, length * .48, glass);
+      ring(at + 2, hz * 2.014, hz * 2.009, length - 3, .0014, .14, length * .35, glass);
+      gone = at + length;
+      glow = at + length + between(19, 53);
+    }
+    glass?.gain.setTargetAtTime(lights, at, .84);
+  }
+
   let bird = c.currentTime + between(3, 10), ember = 0, drop = 0;
   let music = c.currentTime + between(42, 105), notes: StringNote[] = [], next = 0;
   const phase = between(0, 300);
@@ -556,27 +617,32 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   let draught = 0, beam = c.currentTime + between(5, 11);
   let soaked = 0, lastRain = c.currentTime;
   function hear(h: Heard) {
-    const at = c.currentTime, t = at + phase, { weather, home, aboard } = h;
-    const deep = h.deep * (1 - home) * (1 - aboard), wood = Math.max(h.wood, deep);
+    const at = c.currentTime, t = at + phase, { weather, home, aboard, high } = h;
+    const deep = h.deep * (1 - home) * (1 - aboard) * (1 - high), wood = Math.max(h.wood * (1 - high), deep);
     indoors = home > 0;
-    const hill = smooth(10, 37, h.y), shore = (1 - smooth(0, 68, h.shore)) * (1 - .89 * deep);
+    const hill = smooth(10, 37, h.y), shore = (1 - smooth(0, 68, h.shore)) * (1 - .89 * deep) * (1 - high);
     const heat = (1 - smooth(6, 24, h.fire)) / (1 + (h.fire / 5) ** 2);
     const gust = weather.wind * (.21 + .74 * noise(t * .22, 1) + .31 * noise(t * .73, 2));
     const swell = .94 * t + 2.4 * noise(t * .12, 3), size = .49 + .65 * noise(t * .23, 4);
     const wave = (.5 + .5 * Math.sin(swell)) ** 2 * size;
     const wash = (.5 + .5 * Math.sin(swell - .93)) ** 2 * size;
     const breath = .58 + noise(t * 1.18, 5) * .72;
-    wind(at, 136 + gust * 136, (.047 + gust * .057) * (1 + .12 * hill - .68 * wood) * (1 - .68 * deep));
+    // At the horn each gust takes several seconds to build. The low moan rises with it.
+    const sweep = high ? (.19 + .81 * weather.wind) * (.22 + .96 * noise(t * .105, 10) + .23 * noise(t * .32, 11)) : 0;
+    const breeze = (.047 + gust * .057) * (1 + .12 * hill - .68 * wood) * (1 - .68 * deep);
+    wind(at, (136 + gust * 136) * (1 - high) + high * (88 + 61 * sweep),
+      breeze * (1 - high) + high * (.02 + .064 * sweep), 1.25 + 2.85 * high);
     const rustle = (.016 + .036 * gust) * (.68 + .62 * noise(t * 2.6, 6)) * (1 - .5 * weather.rain);
     // At ground level the air is nearly still. The wind moves through the crowns in long swells.
     const crown = deep ? weather.wind * (.21 + .89 * noise(t * .089, 8) + .23 * noise(t * .24, 9)) : 0;
-    const high = (980 + 2310 * wood) * (.84 + gust * .37) * (1 - deep) + deep * (1850 + 1050 * crown);
+    const treble = (980 + 2310 * wood) * (.84 + gust * .37) * (1 - deep) + deep * (1850 + 1050 * crown);
     const rustling = rustle * (1 - .42 * wood) * (1 - .76 * shore) * (1 - deep) + deep * (.0055 + .017 * crown);
     // At sea the same filters carry the strain of the sail and the wake along the planks.
     const way = Math.min(1, h.goes / 9), draw = aboard * h.sail * h.full;
-    leaves(at, aboard ? 159 + 51 * gust + 32 * way : high, aboard ? draw * (.031 + .018 * gust) : rustling);
+    leaves(at, aboard ? 159 + 51 * gust + 32 * way : treble * (1 - high) + high * (2060 + 1360 * sweep),
+      aboard ? draw * (.031 + .018 * gust) : rustling * (1 - high) + high * (.004 + .018 * sweep), 1.12 + .85 * high);
     // The low roll reaches shore first. The water runs back down the sand as it subsides.
-    sea(at, 145 + shore * (136 + wave * 280), (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust) * (1 - .31 * aboard - .68 * deep));
+    sea(at, 145 + shore * (136 + wave * 280), (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust) * (1 - .31 * aboard - .68 * deep) * (1 - .78 * high));
     foam(at, aboard ? 365 + way * 785 + 280 * wash : 910 + 1640 * wash,
       aboard ? aboard * (.009 + .037 * way) * (.87 + .37 * wash) : shore * (.006 + .021 * wash));
     rain(at, 4200 - wood * 2700 - 480 * deep, weather.rain * (.025 - .011 * deep));
@@ -589,7 +655,10 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     roof.gain.setTargetAtTime(home, at, .14);
     room.gain.setTargetAtTime(.17 * home + .12 * deep, at, .16);
     wet.gain.setTargetAtTime((.17 + .22 * weather.mist + .17 * hill) * (1 - .62 * wood) * (1 - home), at, .28);
-    mix.gain.setTargetAtTime(5.3 - .58 * home, at, .19);
+    // Keep footsteps under -12 dB. Give thunder its headroom back without changing the quiet sounds.
+    const headroom = calm + (1 - calm) * smooth(.6, 1, weather.rain);
+    ceiling.gain.setTargetAtTime(headroom, at, .19);
+    mix.gain.setTargetAtTime((5.3 - .58 * home) / headroom, at, .19);
     top.frequency.setTargetAtTime(h.swims ? 425 : 5100 - 1650 * home, at, .095);
 
     // The needles take a few seconds to wet through, and drip long after the rain has stopped.
@@ -622,10 +691,12 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     water(at, h, wave, gust);
     boat(at, h, wave, wash, gust, way);
     pines(at, deep, h.hour, weather.rain);
-    if (at >= bird) bird = at + call(at, h.hour, weather.rain, wood, deep);
+    summit(at, high);
+    shimmer(at, h.lights);
+    if (at >= bird) bird = at + call(at, h.hour, weather.rain, wood, deep + high);
     if (at >= insect) {
       const dusk = h.hour >= .69 && h.hour < .84, night = h.hour < .19 || h.hour >= .84;
-      const strength = (1 - smooth(0, .45, weather.rain)) * (1 - .85 * shore) * (1 - .6 * wood) * (1 - deep);
+      const strength = (1 - smooth(0, .45, weather.rain)) * (1 - .85 * shore) * (1 - .6 * wood) * (1 - deep - high);
       if (strength > .1) chirp(at, strength);
       insect = at + (dusk ? between(2, 8) : night ? between(6, 18) : between(10, 26));
     }
@@ -682,6 +753,8 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       playing.clear();
       steps.clear();
       for (const node of nodes) node.disconnect();
+      glass?.disconnect();
+      glass = undefined;
     }, 420);
   }
   return { c, hear, step, other, thunder, volume, stop };

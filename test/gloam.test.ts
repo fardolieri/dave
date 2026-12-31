@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CAMP, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
+import { CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { herdsAt } from '../src/core/gloamherd';
 
@@ -27,6 +27,17 @@ it('GLOAM: a wayfarer stops at a trunk, stays on the ground, and swims in the se
   for (let i = 0; i < 60 * 40; i++) walk(land, b, { x: -1, z: 0, run: true, jump: false }, [], 1 / 60);
   expect(b.swims).toBe(true);
   expect(b.y).toBeCloseTo(-FLOATS, 1);
+});
+
+it('GLOAM: one can walk the path up the mountain to its top, past every tree and rock', () => {
+  const wood = growWood(land), up = [...CLIMB].reverse(), [x, z] = up[0]!, b = bodyAt(land, x, z);
+  const posts: Post[] = [...wood.crags.map((t) => ({ x: t.x, z: t.z, r: 2.6 * t.size })), ...wood.rocks.map((t) => ({ x: t.x, z: t.z, r: 1.2 * t.size })), ...[...wood.spires, ...wood.pines, ...wood.broads].map((t) => ({ x: t.x, z: t.z, r: 0.62 * t.size }))].filter((p) => Math.hypot(p.x - CLIMB[0]![0], p.z - CLIMB[0]![1]) < 100);
+  for (const [px, pz] of up) for (let k = 0; k < 200 && Math.hypot(px - b.x, pz - b.z) > 0.9; k++) { const d = Math.hypot(px - b.x, pz - b.z); walk(land, b, { x: (px - b.x) / d, z: (pz - b.z) / d, run: false, jump: false }, posts, 1 / 20); }
+  expect(b.y).toBeGreaterThan(75);
+  // The northern lights: some nights, not every night.
+  const nights = Array.from({ length: 40 }, (_, n) => lightsAt(n * DAY_MS) > 0);
+  expect(nights).toContain(true);
+  expect(nights).toContain(false);
 });
 
 it('GLOAM: one walks into the hall by its door, up onto its boards, and through no wall', () => {

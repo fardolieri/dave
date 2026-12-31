@@ -2,7 +2,7 @@
 // what drifts in the air. Grass, rain and motes are thrown around the eye by the graphics card itself: each has a fixed
 // place in a square that repeats, so nothing is moved from here as one walks.
 import * as THREE from 'three';
-import { CAMP, LAND, hash, type Land } from '../core/gloam';
+import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
 
@@ -14,7 +14,7 @@ float grassy(vec2 xz, float y, float up) {
   float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
   float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
   float shade = 1.0 - 0.75 * smoothstep(0.35, 0.8, texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r + 0.5 * (m - 0.5));
-  return smoothstep(1.5, 2.9, y + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12);
+  return smoothstep(1.5, 2.9, y + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
 }
 /* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
@@ -50,7 +50,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
       ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} ${GROUND}
       varying vec3 vAt, vUp;
       /* A ground skin, 8 m wide, from one of two places, so its repeats are not seen. */
-      vec2 spread(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.125, -0.125) + 0.37 : xz * 0.125; }
+      vec2 turned(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.125, -0.125) : xz * 0.125; }
+      vec2 spread(vec2 xz, float pick) { return turned(xz, pick) + 0.37 * pick; }
       void main() {
         vec3 n = normalize(vUp);
         float far = length(uEye - vAt);
@@ -60,6 +61,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         vec4 a = texture2D(uNoise, q * 0.045), b = texture2D(uNoise, q * 0.21), f = texture2D(uNoise, q * 0.55);
         float pick = step(0.5, a.b * 0.7 + f.g * 0.3);
         vec2 uv = spread(vAt.xz, pick);
+        // How far the spot goes from one pixel to the next, for what jumps from texel to texel.
+        vec3 px = dFdx(vAt), py = dFdy(vAt);
+        vec2 ua = turned(px.xz, pick), ub = turned(py.xz, pick);
 
         float grass = grassy(q, vAt.y, vUp.y), trod = trodAt(q), cover = texture2D(uShelter, q / ${LAND.toFixed(1)} + 0.5).r;
         float shore = smoothstep(2.7, 1.5, vAt.y + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
@@ -71,7 +75,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         float laid = smoothstep(-66.0, -80.0, vAt.x) * smoothstep(17.0, 23.0, vAt.z) * smoothstep(1.4, 2.2, vAt.y);
         vec2 flag = vAt.xz * 0.27;
         if (trod * laid > 0.46 + 0.4 * (texture2D(uNoise, floor(flag * ${7}.0) * 0.137).r - 0.5) + 0.12 * (f.a - 0.5)) {
-          skin = SKIN_paving; uv = flag; paint = skinAt(skin, uv).rgb; c = paint * vec3(0.98, 0.95, 0.9);
+          skin = SKIN_paving; uv = flag; ua = px.xz * 0.27; ub = py.xz * 0.27; paint = skinAt(skin, uv).rgb; c = paint * vec3(0.98, 0.95, 0.9);
         }
         float green = step(0.42 + 0.35 * (f.a - 0.5), grass);
         green = mix(green, smoothstep(0.25, 0.6, grass), melt);
@@ -82,17 +86,26 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
 
         // Where it is steep the rock shows, its beds lying along the wall, with moss where a ledge holds any soil.
         float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * (b.r - 0.5));
-        vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1;
+        vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1, wa = (side > 0.5 ? px.zy : px.xy) * 0.1, wb = (side > 0.5 ? py.zy : py.xy) * 0.1;
         float steep = 0.83 - vUp.y + 0.16 * (b.r - 0.5) + 0.1 * (f.g - 0.5);
         float bare = mix(step(0.0, steep), smoothstep(-0.04, 0.04, steep), melt);
         if (bare > 0.0) {
-          vec3 rock = skinAt(SKIN_cliff, wall).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * a.g);
+          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * a.g);
           float moss = step(0.66, paleness(rock) * 0.55 + a.a * 0.35 + 0.45 * vUp.y * b.b);
           stone = mix(stone, lawn * uMoss * 2.4, moss * 0.85);
           c = mix(c, stone, bare);
-          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; paint = rock; }
+          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; }
         }
-        n = relief(n, vAt, skin, uv, paleness(paint), skin == SKIN_cliff ? 2.6 : skin == SKIN_sand ? 0.8 : 1.4);
+        // High on the mountain snow lies on all of it but the walls, thinner where feet have been.
+        if (vAt.y > ${(SNOW - 15).toFixed(1)}) {
+          // It keeps to the slope as a whole, not to the ground's own corners, and to every ledge of the rock.
+          float slack = 2.0 * 3.4 / length(vec3(landAt(q + vec2(3.4, 0.0)) - landAt(q - vec2(3.4, 0.0)), 2.0 * 3.4, landAt(q + vec2(0.0, 3.4)) - landAt(q - vec2(0.0, 3.4))));
+          float lies = snowOn(vec3(q.x, vAt.y, q.y), mix(vUp.y, slack, 0.8) + 0.3 * (f.g - 0.5) + 0.2 * (b.r - 0.5) + bare * 0.5 * (paleness(paint) - 0.42)) - 0.55 * trod * (0.55 + 0.9 * f.r), snow = mix(step(0.42 + 0.3 * (f.a - 0.5), lies), smoothstep(0.2, 0.7, lies), melt);
+          vec3 white = skinAt(SKIN_snow, uv).rgb;
+          if (snow > 0.5) { skin = SKIN_snow; paint = textureGrad(uSkins, vec3(uv, skin), ua, ub).rgb; green = 0.0; }
+          c = mix(c, white * vec3(0.7, 0.75, 0.82) * (0.8 + 0.4 * a.g) * (0.86 + 0.28 * step(0.5, b.a * 0.6 + f.g * 0.4)), snow);
+        }
+        n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 2.6 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 3.4 : 1.4);
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
 
         c *= 0.86 + 0.28 * a.b;
@@ -196,7 +209,7 @@ export function seaMesh(lit: Lit): THREE.Mesh {
         float facing = clamp(dot(-d, n), 0.0, 1.0), mirror = 0.025 + 0.975 * pow(1.0 - facing, 5.0);
         bool inLand = max(abs(vAt.x), abs(vAt.z)) < ${(LAND / 2 - 1).toFixed(1)};
         float deep = inLand ? vAt.y - landAt(vAt.xz) : 14.0;
-        float sun = sunOn(vAt, vec3(0.0, 1.0, 0.0), ign(gl_FragCoord.xy)) * cloudShade(vAt);
+        float sun = sunOn(vAt, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), ign(gl_FragCoord.xy)) * cloudShade(vAt);
         vec3 lit = uKey * max(uDir.y, 0.0) * sun * 0.5 + uShade * 0.9 + uUp * 0.3;
         vec3 water = mix(vec3(0.05, 0.2, 0.19), vec3(0.008, 0.05, 0.075), smoothstep(0.5, 9.0, deep)) * lit;
         // Low sun shines through the swell.
@@ -333,16 +346,19 @@ export function moteMesh(count: number, lit: Lit): THREE.Points {
         // Half of them keep close, where the lens makes discs of them.
         vec3 box = more < 0.5 ? vec3(12.0, 5.0, 12.0) : vec3(30.0, 8.0, 30.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
         vec2 xz = uEye.xz + mod(position.xz * box.xz + drift.xz + uTime * uWind.xy * uWind.z * 0.8 * (1.0 - uNight) - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
-        float ground = max(landAt(xz), 0.0), fly = step(0.8, more) * uNight;
-        vec3 p = vec3(xz.x, ground + 0.25 + position.y * mix(box.y, 1.7, uNight) + drift.y * 0.4, xz.y);
+        // Up on the mountain they are flakes, and fall.
+        float cold = smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW + 4).toFixed(1)}, uEye.y);
+        float ground = max(landAt(xz), 0.0), fly = step(0.8, more) * uNight * step(cold, 0.01);
+        vec3 p = vec3(xz.x, ground + 0.25 + mod(position.y * box.y - uTime * cold * (0.7 + 0.6 * more), box.y) * mix(1.0, 1.7 / box.y, uNight * (1.0 - cold)) + drift.y * 0.4, xz.y);
         float far = length(p - uEye), s = max(dot(normalize(p - uEye), uDir), 0.0);
         float blink = smoothstep(0.1, 0.9, sin(uTime * (0.7 + more) + more * 400.0)), glint = pow(0.5 + 0.5 * sin(uTime * (1.3 + 2.0 * more) + more * 300.0), 6.0);
         vec3 dust = (uKey * (0.07 + 0.5 * pow(s, 9.0)) * (0.5 + 1.6 * glint) * sunThrough(p) + uRim * 0.24 * shelterAt(p).y) * (1.0 - uNight);
         vec3 fire = vec3(1.6, 2.3, 0.55) * 2.6 * blink * fly * step(1.2, ground) * step(housed(p), 0.5);
+        dust = mix(dust, (uShade * 1.7 + uRim * 0.4 + uKey * 0.1 * sunThrough(p)) * 1.6, cold);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         // Close before the eye a speck is a wide pale disc, as in any lens.
         vSoft = smoothstep(6.0, 1.6, far) * (1.0 - fly);
-        float sharp = uTall * mix(0.013, 0.05, fly) / far, wide = sharp + uTall * 0.085 * (0.45 + more) * vSoft / max(far, 0.5);
+        float sharp = uTall * mix(mix(0.013, 0.034, cold), 0.05, fly) / far, wide = sharp + uTall * 0.085 * (0.45 + more) * vSoft / max(far, 0.5);
         gl_PointSize = clamp(wide, 1.5, uTall * 0.06);
         vC = vec4((dust + fire) * mix(1.6, 0.36, vSoft), smoothstep(0.35, 0.9, far) * smoothstep(15.0, 9.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
       }`,
@@ -539,8 +555,8 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
 }
 
 /** What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. */
-export type Puff = 'dust' | 'sand' | 'grass' | 'water';
-const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3 };
+export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow';
+const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4 };
 export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number): void } {
   const each = 8, most = 36 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
   for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
@@ -557,7 +573,7 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
       ${COMMON} ${SHADOW}
       attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC;
       void main() {
-        bool wet = kind.x > 2.5, bits = kind.x > 1.5 && !wet;
+        bool snow = kind.x > 3.5, wet = kind.x > 2.5 && !snow, bits = kind.x > 1.5 && kind.x < 2.5;
         float life = (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
         vec3 out2 = vec3(cos(a), 0.0, sin(a)) * (0.35 + 0.9 * seat.z) * (0.5 + kind.y), p = born.xyz;
         if (wet) p += out2 * s * 1.3 + vec3(0.0, (1.7 + 1.6 * seat.y) * (0.4 + kind.y) * s - 4.9 * s * s, 0.0);
@@ -565,8 +581,8 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
         else p += out2 * 0.55 * (1.0 - exp(-3.0 * s)) + vec3(0.0, 0.05 + 0.3 * seat.y * s, 0.0) + vec3(uWind.x, 0.0, uWind.y) * uWind.z * s * 0.8;
         float size = wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
         vec3 to = normalize(uEye - p), side = normalize(cross(vec3(0.0, 1.0, 0.0), to)), up = cross(to, side);
-        vec3 paint = wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
-        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), (wet ? 0.75 : bits ? 1.0 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
+        vec3 paint = snow ? vec3(0.86, 0.93, 1.0) : wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
+        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
         vUv2 = position.xy;
         gl_Position = t < 0.0 || t > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + (side * position.x + up * position.y) * size, 1.0);
       }`,
@@ -580,6 +596,52 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
     puff(what, x, y, z, hard, time) {
       for (let i = 0; i < each; i++, next = (next + 1) % most) { born.set([x, y, z, time % 3600], next * 4); kind.set([PUFFS[what], hard], next * 2); }
       borns.needsUpdate = true; kinds.needsUpdate = true;
+    },
+  };
+}
+
+/** What feet leave behind in snow and sand, for a while. */
+export function printMesh(lit: Lit): { mesh: THREE.Mesh; print(x: number, z: number, yaw: number, left: boolean, snow: boolean, time: number): void } {
+  const most = 320, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-9999), way = new Float32Array(most * 2);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
+  g.setIndex([0, 2, 1, 1, 2, 3]);
+  const borns = new THREE.InstancedBufferAttribute(born, 4), ways = new THREE.InstancedBufferAttribute(way, 2);
+  borns.setUsage(THREE.DynamicDrawUsage); ways.setUsage(THREE.DynamicDrawUsage);
+  // x, z, which way, when; then which foot and in what.
+  g.setAttribute('born', borns); g.setAttribute('kind', ways);
+  g.instanceCount = most;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: lit, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    // It darkens what is there: the light on it is already right.
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: /* glsl */`
+      ${COMMON}
+      attribute vec4 born; attribute vec2 kind; varying vec2 vOn; varying float vLeft, vSnow;
+      void main() {
+        float age = uTime - born.w, last = kind.y > 0.5 ? 150.0 : 60.0;
+        vec2 on = position.xz * vec2(0.155, 0.24), xz = born.xy + vec2(on.x * cos(born.z) + on.y * sin(born.z), on.y * cos(born.z) - on.x * sin(born.z));
+        vOn = vec2(position.x * kind.x, position.z); vSnow = kind.y; vLeft = smoothstep(last, last * 0.5, age);
+        gl_Position = age < 0.0 || age > last || distance(born.xy, uEye.xz) > 45.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(xz.x, landAt(xz) + 0.012, xz.y, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      precision highp float; varying vec2 vOn; varying float vLeft, vSnow;
+      float sole(vec2 p) { return min(length((p - vec2(-0.08, -0.36)) * vec2(1.7, 1.75)), length((p - vec2(0.0, 0.52)) * vec2(2.1, 2.5))); }
+      void main() {
+        // In the same texels as all paint here, 16 to a metre, but half their size: a foot is small.
+        vec2 p = (floor(vOn * vec2(5.0, 8.0)) + 0.5) / vec2(5.0, 8.0);
+        float in2 = step(sole(p), 1.0), rim = step(sole(p + vec2(0.0, 0.2)), 1.0) * (1.0 - in2);
+        vec3 dark = mix(vec3(0.66, 0.62, 0.58), vec3(0.42, 0.56, 0.78), vSnow);
+        gl_FragColor = vec4(mix(vec3(1.0), in2 > 0.5 ? dark : vec3(1.0 + 0.14 * rim), vLeft), 1.0);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1.5;
+  let next = 0;
+  return {
+    mesh,
+    print(x, z, yaw, left, snow, time) {
+      born.set([x, z, yaw, time % 3600], next * 4); way.set([left ? -1 : 1, snow ? 1 : 0], next * 2);
+      next = (next + 1) % most; borns.needsUpdate = true; ways.needsUpdate = true;
     },
   };
 }

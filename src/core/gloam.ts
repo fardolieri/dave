@@ -67,8 +67,26 @@ export function walled(x: number, y: number, z: number, near: number): boolean {
   if (Math.abs(up - roofAt(off)) < near + 0.25) return true;
   return off > HALL.half - near && off < HALL.half + HALL.thick + near && up < roofAt(off) && !(x < HALL.x && Math.abs(z - HALL.z) < HALL.door - near && up < HALL.lintel - near);
 }
-/** The bare hill with the standing stones. */
-export const TOR = { x: 74, z: -78 } as const;
+/** The mountain. Near its top, in a bowl open to the west with a horn of rock behind it, stand the stones. `bowl`: how high that lies, `foot`: how far from its middle the mountain ends. */
+export const TOR = { x: 74, z: -78, bowl: 78, foot: 86 } as const;
+/** Over this it is snow that lies, not grass. */
+export const SNOW = 47;
+/** How high the mountain is `r` metres from its middle, were it smooth: steeper toward the top. */
+const slope = (r: number): number => { const t = clamp((TOR.foot - r) / (TOR.foot - 13), 0, 1); return 6 + (TOR.bowl - 6) * (0.35 * t + 0.65 * t * t); };
+/** The way up it, from the bowl down: around it once and a bit, nowhere steeper than one goes easily. */
+export const CLIMB: readonly (readonly [x: number, z: number, y: number])[] = (() => {
+  const out: [number, number, number][] = [], step = 4;
+  let r = 9, a = 3.6;
+  while (r < TOR.foot - 8) {
+    const y = slope(r);
+    out.push([TOR.x + Math.cos(a) * r, TOR.z + Math.sin(a) * r, y]);
+    let to = r + 0.02;
+    while (y - slope(to) < 0.285 * step && to < r + step * 0.96) to += 0.02;
+    a -= Math.sqrt(step * step - (to - r) ** 2) / to;
+    r = to;
+  }
+  return out;
+})();
 /** The tarn in the middle of the wood. */
 export const TARN = { x: 34, z: 62, r: 30 } as const;
 
@@ -96,9 +114,28 @@ function grown(x: number, z: number): number {
   const west = CAMP.x - x, aside = Math.abs(z - CAMP.z + 0.12 * west);
   const vale = smooth(2, 16, west) * (1 - smooth(14 + 0.3 * west, 34 + 0.62 * west, aside));
   h = mix(h, Math.min(h, 5.2 - 0.062 * Math.max(0, west - 6)), vale);
+  // And a valley leads toward the mountain, so that it is seen from there, over the path to it.
+  const far = Math.sqrt((TOR.x - CAMP.x) ** 2 + (TOR.z - CAMP.z) ** 2), ux = (TOR.x - CAMP.x) / far, uz = (TOR.z - CAMP.z) / far, along = (x - CAMP.x) * ux + (z - CAMP.z) * uz, off = Math.abs((x - CAMP.x) * uz - (z - CAMP.z) * ux);
+  const cut = smooth(8, 26, along) * (1 - smooth(120, 165, along)) * (1 - smooth(10 + 0.1 * along, 32 + 0.2 * along, off + 14 * (noise(x / 24, z / 24, SEED + 93) - 0.5)));
+  h = mix(h, Math.min(h, 7.6 + 0.085 * along), cut);
   h = mix(HALL.ground, h, smooth(8, 16, d(HALL)));
   const tor = d(TOR);
-  h = mix(39 - 0.0065 * tor * tor, h, smooth(26, 74, tor));
+  if (tor < TOR.foot + 14) {
+    const u = x - TOR.x, v = z - TOR.z, bare = smooth(12, 30, tor) * smooth(TOR.foot, 50, tor);
+    // Backs of rock run down it, gullies between them; over the bowl's east and north side stands the horn.
+    const back = 1 - Math.abs(2 * fbm(x / 34 + 3, z / 34 + 70, 4, SEED + 91) - 1);
+    let m = slope(tor) + bare * ((back - 0.62) * 34 + (fbm(x / 11, z / 11, 3, SEED + 92) - 0.5) * 7);
+    m += 27 * Math.exp(-((u - 17) ** 2 + (v + 13) ** 2) / 120) + 13 * Math.exp(-((u - 3) ** 2 + (v + 24) ** 2) / 60) + 9 * Math.exp(-((u - 24) ** 2 + (v - 8) ** 2) / 50);
+    m = mix(TOR.bowl + 0.05 * u, m, smooth(11.5, 17, tor));
+    // The way up is cut into it.
+    let near = 1e9, high = 0;
+    for (let i = 1; i < CLIMB.length; i++) {
+      const [ax, az, ay] = CLIMB[i - 1]!, [bx, bz, by] = CLIMB[i]!, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), off = (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2;
+      if (off < near) { near = off; high = mix(ay, by, t); }
+    }
+    m = mix(high, m, smooth(2.2, 7.5, Math.sqrt(near)));
+    h = mix(m, h, smooth(TOR.foot - 22, TOR.foot + 12, tor));
+  }
   const tarn = d(TARN);
   h = mix(-3.4 + 5.4 * smooth(6, TARN.r, tarn), h, smooth(TARN.r - 2, TARN.r + 30, tarn));
   return h;
@@ -186,7 +223,7 @@ export type Wood = {
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   [[-93, 27], [-89, 29.5], [-84, 30]],
   [[-99, 27], [-118, 33], [-141, 29], [-166, 31], [-178, 30]],
-  [[-93, 23], [-78, 9], [-58, 2], [-40, -10], [-22, -29], [2, -38], [27, -51], [48, -61], [62, -70]],
+  [[-93, 23], [-78, 9], [-58, 2], [-40, -10], [-22, -29], ...[...CLIMB].reverse().map(([x, z]): readonly [number, number] => [x, z])],
   [[-40, -10], [-24, 8], [-9, 21], [2, 37], [9, 47]],
 ];
 /** Whether a path may come within `near` metres of a spot: quickly told, for whoever asks for a whole land of spots. */
@@ -201,17 +238,25 @@ export const pathBy = (x: number, z: number, near: number): boolean => {
 export function pathAt(x: number, z: number): number {
   // They wander by 3.6 m at most, so far from all of them it need not be known how.
   const far = straight(x, z);
-  if (far > 9) return far;
-  return straight(x + (noise(x / 9, z / 9, SEED + 60) - 0.5) * 5, z + (noise(x / 9 + 50, z / 9, SEED + 61) - 0.5) * 5);
+  // On the mountain it keeps to where it was cut.
+  const by = 5 * smooth(TOR.foot - 16, TOR.foot + 4, Math.hypot(x - TOR.x, z - TOR.z));
+  if (far > 9 || by === 0) return far;
+  return straight(x + (noise(x / 9, z / 9, SEED + 60) - 0.5) * by, z + (noise(x / 9 + 50, z / 9, SEED + 61) - 0.5) * by);
 }
 function straight(u: number, v: number): number {
-  let best = 1e9;
+  let best = 1e9, by = 1e9;
   for (const p of PATHS) for (let i = 1; i < p.length; i++) {
-    const [ax, az] = p[i - 1]!, [bx, bz] = p[i]!, dx = bx - ax, dz = bz - az, t = clamp(((u - ax) * dx + (v - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    best = Math.min(best, (u - ax - dx * t) ** 2 + (v - az - dz * t) ** 2);
+    const [ax, az] = p[i - 1]!, [bx, bz] = p[i]!;
+    // Asked for every spot of the land: a piece whose box is farther than the nearest so far is passed over.
+    if (u < Math.min(ax, bx) - by || u > Math.max(ax, bx) + by || v < Math.min(az, bz) - by || v > Math.max(az, bz) + by) continue;
+    const dx = bx - ax, dz = bz - az, t = clamp(((u - ax) * dx + (v - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    const d = (u - ax - dx * t) ** 2 + (v - az - dz * t) ** 2;
+    if (d < best) { best = d; by = Math.sqrt(d); }
   }
-  return Math.sqrt(best);
+  return by;
 }
+/** Whether snow lies underfoot at a spot, its ground `y` metres up: on the way up the mountain only where nobody treads. */
+export const snowyAt = (x: number, z: number, y: number): boolean => y > SNOW - 1 && (y > SNOW + 22 || pathAt(x, z) > 1.1);
 /** How thick the wood is at a spot, 0 open meadow to 1. */
 export const woodAt = (x: number, z: number): number => smooth(0.42, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
 /** How deep in it one is: 0 at its edge to 1 where it is old, the trees tall and far apart. */
@@ -229,8 +274,8 @@ export function growWood(land: Land): Wood {
     // Woods come in patches, with glades between; none on the tor, on the sand, or between the fire and the sunset.
     const thick = woodAt(x, z), deep = deepAt(x, z), edge = 4 * thick * (1 - thick);
     const west = x < CAMP.x && Math.abs(z - CAMP.z) < 16 + 0.5 * (CAMP.x - x), big = 0.3 + s * s * 1.3;
-    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > 40 && !west && path > 2.2;
-    if (steep > 0.72 && y > 0.5 && tor > 20 && roll < 0.34) {
+    const grows = y > 3 && steep < 0.75 && camp > 15 && tor > TOR.foot - 26 && !west && path > 2.2;
+    if (steep > 0.72 && y > 0.5 && tor > 20 && path > 5.5 && roll < (tor < TOR.foot ? 0.2 : 0.34)) {
       const e = CELL, dx = groundAt(land, x - e, z) - groundAt(land, x + e, z), dz = groundAt(land, x, z - e) - groundAt(land, x, z + e);
       wood.crags.push({ x, y, z, turn: Math.atan2(-dx, -dz) + (s - 0.5) * 0.7, kind, size: 0.7 + pick * pick * 1.3 });
     } else if (grows && y < 34 && deep > 0.5) {
@@ -244,6 +289,8 @@ export function growWood(land: Land): Wood {
     // The leafy ones like the light: they line the wood and stand about in the meadows.
     else if (grows && y < 26 && roll < 0.46 * edge + 0.05) wood.broads.push({ x, y, z, turn, kind, size: 0.75 + s * 0.5 });
     else if (grows && roll > 0.62 && roll < 0.62 + 0.035 * (1.3 - thick)) wood.lanterns.push({ x, y, z, turn, kind, size: 0.8 + s * 0.5 });
+    // Up the mountain the last firs stand small and alone, some of them in the snow.
+    else if (tor < TOR.foot - 26 && tor > 22 && y < SNOW + 14 && steep < 1.05 && path > 2.4 && roll < 0.2) wood.spires.push({ x, y, z, turn, kind, size: mix(0.62, 0.26, smooth(24, SNOW + 12, y)) * (0.8 + s * 0.5) });
     else if (grows && thick > 0.45 && roll > 0.68 && roll < 0.705) wood.logs.push({ x, y, z, turn, kind, size: 0.8 + s * 0.4 });
     else if (y > 2.6 && steep < 0.85 && camp > 9 && path > 1.6 && !west && roll > 0.72 && roll < 0.74 + 0.14 * edge) wood.shrubs.push({ x, y, z, turn, kind, size: 0.6 + s * 0.7 });
     else if (y > -1 && camp > 11 && path > 1.8 && roll > 0.955) wood.rocks.push({ x, y, z, turn, kind, size: west ? Math.min(big, 0.4) : big });
@@ -271,7 +318,7 @@ export function growWood(land: Land): Wood {
     const low = deep > 0.3 && wood.pines.some((t) => Math.abs(t.x - x) < 9 && Math.hypot(t.x - x, t.z - z) < 9) ? 0.4 * smooth(0.3, 0.8, deep) : 0;
     if (roll > Math.max(0.42 * drift * (1 - thick), fern, low) || pathAt(x, z) < 1.3 || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 || hallOff(x, z) < 7.4) continue;
     const y = groundAt(land, x, z);
-    if (y < 2.6 || steepAt(land, x, z) > 0.8 || dead.some((by) => by({ x, z }) < 1.1)) continue;
+    if (y < 2.6 || y > SNOW - 12 || steepAt(land, x, z) > 0.8 || dead.some((by) => by({ x, z }) < 1.1)) continue;
     const turn = hash(i, j, 14) * Math.PI * 2, s = hash(i, j, 15);
     if (roll < fern) wood.ferns.push({ x, y, z, turn, kind: Math.floor(hash(i, j, 16) * 3), size: 0.7 + s * 0.7 });
     else if (roll < low) { const patch = noise(x / 11 + 20, z / 11, SEED + 43); wood.under.push({ x, y, z, turn, kind: patch > 0.52 ? 0 : hash(i, j, 17) < 0.16 ? 1 : 2, size: 0.75 + s * 0.6 }); }
@@ -325,6 +372,12 @@ export function weatherAt(now: number): Weather {
   const n = Math.floor(now / SKY_MS), t = smooth(0.7, 1, now / SKY_MS - n);
   const a = SKIES[skyOf(n)], b = SKIES[skyOf(n + 1)];
   return { mist: mix(a.mist, b.mist, t), cloud: mix(a.cloud, b.cloud, t), rain: mix(a.rain, b.rain, t), wind: mix(a.wind, b.wind, t) };
+}
+
+/** How strong the northern lights stand in a night, 0 to 1: in about every second one, and never the whole night the same. */
+export function lightsAt(now: number): number {
+  const n = now / DAY_MS + 0.5, night = Math.floor(n), much = hash(night, 3, SEED + 410);
+  return much < 0.45 ? 0 : (0.55 + 0.45 * much) * (0.6 + 0.4 * Math.sin(n * 40 + much * 20));
 }
 
 /** A wayfarer: where they stand, which way they look (`yaw`, 0 north, turning left), how fast they go. */

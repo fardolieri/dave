@@ -2,7 +2,7 @@
 // shadows, the sun's shadow maps, the shading of a surface), and the material of everything that is a model
 // (client/gloamtypes.ts), in two versions: seen, and as the sun sees it, for the shadow maps.
 import * as THREE from 'three';
-import { HALL, LAND, ROOF, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
+import { HALL, LAND, ROOF, SNOW, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
 import type { Land, Wood } from '../core/gloam';
 import { SKIN, SKINS } from './gloamtypes';
 
@@ -41,7 +41,7 @@ export function landTexture(land: Land): THREE.DataTexture {
 }
 
 /** The lowest ground the map below knows, and how much higher its highest is. */
-const LOWEST = -16, RISE = 64;
+const LOWEST = -16, RISE = 128;
 /** Paths are known this far to each side, in metres. */
 const TROD = 4;
 /**
@@ -108,7 +108,7 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uWind: u(new THREE.Vector3(0.8, 0.6, 0.3)),
     uDir: u(new THREE.Vector3(0, 1, 0)), uSun: u(new THREE.Vector3(0, 1, 0)), uMoon: u(new THREE.Vector3(0, 1, 0)),
     uKey: u(new THREE.Color()), uUp: u(new THREE.Color()), uRim: u(new THREE.Color()), uGlow: u(new THREE.Color()), uShade: u(new THREE.Color()),
-    uNight: u(0), uCloud: u(0), uWet: u(0), uFlash: u(0),
+    uNight: u(0), uCloud: u(0), uWet: u(0), uFlash: u(0), uLights: u(0),
     uHaze: u(new THREE.Vector4()),
     uNear: u<THREE.Texture | null>(null), uFar: u<THREE.Texture | null>(null),
     uNearAt: u(new THREE.Matrix4()), uFarAt: u(new THREE.Matrix4()),
@@ -134,7 +134,7 @@ precision highp sampler2DArray;
 ${SKINS.map((name, i) => `#define SKIN_${name} ${i}.0`).join('\n')}
 uniform sampler2DArray uSkins;
 uniform sampler2D uNoise, uLand, uShelter;
-uniform float uTime, uNight, uCloud, uWet, uFlash, uShadows;
+uniform float uTime, uNight, uCloud, uWet, uFlash, uLights, uShadows;
 uniform vec3 uEye, uWho, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
 uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide its edge
 uniform sampler2DShadow uNear, uFar, uFireSees;
@@ -153,6 +153,11 @@ float landAt(vec2 xz) {
   float a = texelFetch(uLand, i, 0).r, b = texelFetch(uLand, i + ivec2(1, 0), 0).r;
   float c = texelFetch(uLand, i + ivec2(0, 1), 0).r, d = texelFetch(uLand, i + ivec2(1, 1), 0).r;
   return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
+}
+/* How much snow lies on what faces up so much at a spot: none low on the land; high on the mountain only walls are bare. */
+float snowOn(vec3 p, float up) {
+  float n = texture2D(uNoise, p.xz * 0.031).r * 0.7 + texture2D(uNoise, p.xz * 0.17).g * 0.3, high = smoothstep(-7.0, 9.0, p.y - ${SNOW.toFixed(1)} + 16.0 * (n - 0.5));
+  return high * smoothstep(0.72 - 0.34 * high, 0.86 - 0.34 * high, up + 0.22 * (n - 0.5));
 }
 /* How near the middle of a path a spot is, 0 to 1. */
 float trodAt(vec2 xz) { return texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).a; }
@@ -221,6 +226,34 @@ float heap(vec2 q, float fine) {
   else n += 0.05;
   return n;
 }
+/* The northern lights: curtains that hang from far up, folded by the noise, green at their hem and rose where they end. */
+vec3 lightsIn(vec3 d, float steps, float grain) {
+  float side = smoothstep(-0.55, 0.6, dot(normalize(d.xz + 1e-4), vec2(0.62, -0.78)));
+  if (d.y < 0.015 || side <= 0.0) return vec3(0.0);
+  vec2 flat2 = d.xz / (d.y + 0.16), slow = vec2(uTime * 0.0011, uTime * -0.0007);
+  vec3 sum = vec3(0.0);
+  for (float i = 0.0; i < steps; i += 1.0) {
+    float h = (i + grain) / steps;
+    vec2 q = flat2 * (0.052 + 0.03 * h);
+    vec2 fold = texture2D(uNoise, q * 0.9 + slow).rg - 0.5;
+    vec4 n = texture2D(uNoise, q * vec2(0.8, 1.25) + fold * 0.42 - slow * 1.7);
+    float hem = 1.0 - abs(n.r * 2.0 - 1.0) * 1.0;
+    hem = smoothstep(0.8, 0.985, hem);
+    // Rays stand in it, side by side, and wander along it.
+    float rays = 0.45 + 1.1 * texture2D(uNoise, vec2(dot(q, vec2(2.6, 1.9)) + fold.x * 1.7 + uTime * 0.0045, 0.3)).g;
+    float reach2 = smoothstep(0.35, 0.65, texture2D(uNoise, q * 0.31 + 0.7 + slow).b);
+    vec3 hue = mix(vec3(0.1, 1.0, 0.52), vec3(0.62, 0.22, 0.86), smoothstep(0.12, 0.85, h));
+    sum += hue * hem * rays * reach2 * exp(-h * 2.1) * smoothstep(0.0, 0.08, h);
+  }
+  return sum / steps * side * smoothstep(0.015, 0.16, d.y);
+}
+/* The band of far stars across the night, with dark lanes in it. */
+float bandIn(vec3 d) {
+  float off = dot(d, vec3(0.66, 0.36, -0.66));
+  vec2 q = vec2(dot(d, vec3(-0.71, 0.0, -0.71)), dot(d, vec3(-0.25, 0.93, 0.25)));
+  float n = texture2D(uNoise, q * 0.55 + 0.1).g, lane = texture2D(uNoise, q * 0.9 + off * 0.6 + 0.4).g;
+  return exp(-sq(off + 0.18 * (n - 0.5)) * 26.0) * (0.35 + 1.0 * n) * smoothstep(0.32, 0.62, lane + abs(off) * 1.4);
+}
 vec3 skyIn(vec3 d, float fine) {
   vec3 c = airIn(d);
   float up = max(d.y, 0.0), s = dot(d, uSun), m = dot(d, uMoon);
@@ -246,8 +279,20 @@ vec3 skyIn(vec3 d, float fine) {
     vec3 g = d * 190.0, id = floor(g);
     float r = fract(sin(dot(id, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float star = step(0.9965, r) * smoothstep(0.5, 0.12, length(fract(g) - 0.5)) * (0.6 + 0.4 * sin(uTime * (1.0 + 3.0 * fract(r * 91.0)) + r * 900.0));
-    c += vec3(0.75, 0.88, 1.0) * star * 0.55 * uNight * smoothstep(0.02, 0.3, up);
+    float milk = bandIn(d);
+    vec3 g2 = d * 320.0, id2 = floor(g2);
+    float r2 = fract(sin(dot(id2, vec3(39.346, 11.135, 83.155))) * 24634.6345), dust = step(0.997 - 0.02 * milk, r2) * smoothstep(0.6, 0.1, length(fract(g2) - 0.5));
+    // A few are warm, most are cold.
+    vec3 tint = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.8, 0.6), step(0.8, fract(r * 37.0)));
+    c += (tint * star * 0.75 + vec3(0.8, 0.88, 1.0) * dust * 0.28 + (mix(vec3(0.3, 0.42, 0.8), vec3(0.86, 0.6, 0.62), milk * 0.6)) * milk * 0.12) * uNight * smoothstep(0.02, 0.3, up);
   }
+  float show = uLights * uNight * (1.0 - smoothstep(0.3, 0.75, uCloud));
+#ifdef BARE
+  float steps = 5.0;
+#else
+  float steps = fine > 0.5 ? 16.0 : 5.0;
+#endif
+  if (show > 0.01) c += lightsIn(d, steps, ign(gl_FragCoord.xy)) * show * 1.5;
   c += (uGlow * 9.0 + uKey * 9.0) * (smoothstep(0.9988, 0.9998, s) + 0.12 * pow(max(s, 0.0), 1400.0) + 0.025 * pow(max(s, 0.0), 160.0)) * (1.0 - uNight) * fine;
   float disc = smoothstep(0.99925, 0.9994, m);
   c += vec3(0.8, 0.92, 1.0) * disc * (0.55 + 0.45 * texture2D(uNoise, d.xy * 7.0).g) * 1.5 * uNight * fine;
@@ -271,20 +316,29 @@ float sunThrough(vec3 p) {
   c = (uFarAt * vec4(p, 1.0)).xyz;
   return inside(c, 0.01) ? inMap(uFar, c) : 1.0;
 }
-/* Many, turned from pixel to pixel, for a surface. */
-float sunOn(vec3 p, vec3 n, float turn) {
+/* How deep a plane goes in a map for each step across it, so that a flat thing askew to the sun throws no shadow on itself. */
+vec2 tilted(mat4 at, vec3 face) {
+  vec3 x = vec3(at[0].x, at[1].x, at[2].x), y = vec3(at[0].y, at[1].y, at[2].y), z = vec3(at[0].z, at[1].z, at[2].z);
+  float down = dot(z, face) / dot(z, z), wide = length(x), deep = length(z);
+  vec2 t = -vec2(dot(x, face), dot(y, face)) / (wide * wide) / (abs(down) < 1e-6 ? 1e-6 : down);
+  return t * min(1.0, 4.0 * deep / wide / max(length(t), 1e-9));
+}
+/* Many, turned from pixel to pixel, for a surface. n is which way it is lit from, face which way it lies. */
+float sunOn(vec3 p, vec3 n, vec3 face, float turn) {
 #ifdef BARE
   return sunThrough(p + n * 0.5);
 #else
   if (uShadows < 0.5) return 1.0;
   float slope = 1.0 - max(dot(n, uDir), 0.0);
-  vec3 c = (uNearAt * vec4(p + n * (0.03 + 0.09 * slope), 1.0)).xyz;
+  vec3 c = (uNearAt * vec4(p + n * (0.02 + 0.05 * slope), 1.0)).xyz;
   bool fine = inside(c, 0.02);
   if (!fine) { c = (uFarAt * vec4(p + n * (0.25 + 0.5 * slope), 1.0)).xyz; if (!inside(c, 0.01)) return 1.0; }
-  float sum = 0.0, a = turn * 6.2832;
+  vec2 lean = fine ? tilted(uNearAt, face) : tilted(uFarAt, face);
+  float sum = 0.0, a = turn * 6.2832, step2 = 0.6 * (abs(lean.x) + abs(lean.y)) / float(fine ? textureSize(uNear, 0).x : textureSize(uFar, 0).x);
   for (int i = 0; i < 6; i++) {
     float r = sqrt((float(i) + 0.5) / 6.0) * (fine ? 0.0016 : 0.0014);
-    vec3 q = vec3(c.xy + vec2(cos(a), sin(a)) * r, c.z);
+    vec2 off = vec2(cos(a), sin(a)) * r;
+    vec3 q = vec3(c.xy + off, c.z + dot(lean, off) - step2);
     sum += fine ? inMap(uNear, q) : inMap(uFar, q);
     a += 2.39996;
   }
@@ -297,17 +351,19 @@ float sunOn(vec3 p, vec3 n, float turn) {
 export const SKINNED = /* glsl */`
 vec4 skinAt(float skin, vec2 uv) { return texture(uSkins, vec3(uv, skin)); }
 /* How many texels one pixel spans, as a power of two. */
-float melts(vec2 uv) { vec2 a = dFdx(uv) * ${SKIN.toFixed(1)}, b = dFdy(uv) * ${SKIN.toFixed(1)}; return 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-6)); }
+float meltsBy(vec2 a, vec2 b) { return 0.5 * log2(max(max(dot(a, a), dot(b, b)) * ${(SKIN * SKIN).toFixed(1)}, 1e-6)); }
+float melts(vec2 uv) { return meltsBy(dFdx(uv), dFdy(uv)); }
 /* How much of a cut-out is there. Afar its holes melt into it, so it is taken for fuller there and keeps its size. */
 float cutAt(vec2 uv, float a) { a *= 1.0 + 0.3 * max(melts(uv), 0.0); return clamp((a - 0.5) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0); }
 float paleness(vec3 c) { return dot(sqrt(c), vec3(0.3, 0.55, 0.15)); }
-/* The way a surface faces, texel by texel: pale paint stands out, dark paint lies deep. */
-vec3 relief(vec3 n, vec3 p, float skin, vec2 uv, float here, float much) {
+/* The way a surface faces, texel by texel: pale paint stands out, dark paint lies deep. a and b are how uv goes from one
+   pixel to the next, across and down: told, not measured, where uv jumps, as a seam would show there. */
+vec3 reliefBy(vec3 n, vec3 p, float skin, vec2 uv, vec2 a, vec2 b, float here, float much) {
 #ifdef BARE
   return n;
 #endif
-  vec2 e = vec2(${(1 / SKIN).toFixed(8)}, 0.0), a = dFdx(uv), b = dFdy(uv);
-  much *= 1.0 - smoothstep(-0.6, 1.2, melts(uv));
+  vec2 e = vec2(${(1 / SKIN).toFixed(8)}, 0.0);
+  much *= 1.0 - smoothstep(-0.6, 1.2, meltsBy(a, b));
   if (much <= 0.01) return n;
   uv = (floor(uv * ${SKIN.toFixed(1)}) + 0.5) * e.x;
   vec3 px = dFdx(p), py = dFdy(p);
@@ -316,6 +372,7 @@ vec3 relief(vec3 n, vec3 p, float skin, vec2 uv, float here, float much) {
   float du = paleness(textureLod(uSkins, vec3(uv + e.xy, skin), 0.0).rgb) - here, dv = paleness(textureLod(uSkins, vec3(uv + e.yx, skin), 0.0).rgb) - here;
   return normalize(n - turn * much * (du * u / max(length(u), 1e-9) + dv * v / max(length(v), 1e-9)));
 }
+vec3 relief(vec3 n, vec3 p, float skin, vec2 uv, float here, float much) { return reliefBy(n, p, skin, uv, dFdx(uv), dFdy(uv), here, much); }
 `;
 
 /** A surface's colour in all the light there is. */
@@ -336,7 +393,7 @@ float fireOn(vec3 p, vec3 n, vec3 from, float turn) {
 }
 vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float turn) {
   vec3 v = normalize(uEye - p);
-  float sun = sunOn(p, n, turn) * cloudShade(p);
+  float sun = sunOn(p, n, normalize(cross(dFdx(p), dFdy(p)) + 1e-12), turn) * cloudShade(p);
   float d = dot(n, uDir);
   // Light wraps a little around what lets some through.
   float front = max((d + through * 0.35) / (1.0 + through * 0.35), 0.0);
@@ -468,6 +525,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
         vec3 albedo = vColor2 * uOwn * paint.rgb;
+        ${opts.own || opts.trails || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
         vec3 c = shadeAll(vAt, n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;

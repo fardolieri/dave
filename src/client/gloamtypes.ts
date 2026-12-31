@@ -14,7 +14,7 @@ export const SKINS = [
   // What lies and stands (client/gloammodels.ts).
   'rock', 'moss', 'stone', 'log', 'logEnd', 'plank', 'beam', 'thatch', 'hide', 'fur', 'felt', 'cloth', 'leather', 'straw', 'metal', 'face', 'rope', 'ash', 'floor', 'footing', 'carving', 'weave', 'clay', 'herbs', 'wicker', 'net',
   // The ground (client/gloamskins.ts).
-  'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving',
+  'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving', 'snow',
   // The animals (client/gloambeasts.ts).
   'coat', 'shag', 'hartFace', 'hare', 'gull',
   // The harbour (client/gloamharbour.ts).
@@ -170,12 +170,15 @@ export type Heard = {
   speed: number;
   ground: boolean;
   swims: boolean;
-  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards' | 'needles';
+  floor: 'grass' | 'sand' | 'rock' | 'water' | 'boards' | 'needles' | 'snow';
   /** 0 outside, 1 in the hall: wood all around, the weather shut out but for the door and the roof it drums on. */
   home: number;
   wood: number;
   /** The same for the old wood in the midst of it, high and dim. */
   deep: number;
+  /** How far up the mountain, 0 below its snow to 1 on top of it, and the northern lights over a clear night, 0 to 1. */
+  high: number;
+  lights: number;
   shore: number;
   fire: number;
   /** Which way the fire is from where I look: -1 left, 1 right. */

@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
+  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, TOR,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -382,11 +382,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
   };
 
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, deep: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
+  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, deep: 0, high: 0, lights: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
   const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
-  const listen = (dt: number, hour: number) => {
+  /** What is underfoot at a spot in the open, its ground `y` metres up. */
+  const floorOf = (x: number, z: number, y: number): Heard['floor'] => y < 0.05 ? 'water' : y < 2 ? 'sand' : snowyAt(x, z, y) ? 'snow' : old(x, z) > 0.5 ? 'needles' : 'grass';
+  const listen = (dt: number, hour: number, lit: number) => {
     if (performance.now() - looked > 400) {
       looked = performance.now();
       shore = 160;
@@ -401,9 +403,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // Through the doorway it changes over two steps.
     heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
     const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
-    heard.floor = home || planks ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : old(body.x, body.z) > 0.5 ? 'needles' : 'grass';
+    heard.floor = home || planks ? 'boards' : y > 0.05 && steepAt(land, body.x, body.z) > 0.7 ? 'rock' : floorOf(body.x, body.z, y);
     // The same patches the wood grows in (core `growWood`).
     heard.deep = old(body.x, body.z);
+    heard.high = smooth(SNOW - 12, TOR.bowl - 4, y);
+    heard.lights = lit;
     heard.wood = smooth(0.42, 0.62, noise(body.x / 46 + 3, body.z / 46 + 8, 4147)) * smooth(2, 4, y);
     heard.shore = shore; heard.fire = far;
     heard.firePan = far < 0.5 ? 0 : (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / far;
@@ -413,13 +417,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const far2 = Math.hypot(h.x - body.x, h.z - body.z);
       if (far2 < heard.hart) { heard.hart = far2; heard.hartPan = pan(h.x, h.z); heard.hartRuns = Math.min(1, h.speed / 7); }
       const n = Math.floor(h.way * 1.1);
-      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: old(h.x, h.z) > 0.5 ? 'needles' : 'grass', hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
+      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: floorOf(h.x, h.z, groundAt(land, h.x, h.z)), hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
       hooves[i] = n;
     });
     for (const o of others.values()) {
       const f = o.frames[o.frames.length - 1]!.f, n = Math.floor((o.way * (2.5 - 0.75 * Math.min(1, Math.max(0, (f.speed - 3.6) / 3.4)))) / Math.PI), far2 = Math.hypot(o.x - body.x, o.z - body.z);
       if (n !== o.foot && far2 < 40 && f.speed > 0.6 && !f.air && f.seat === undefined) {
-        const g = groundAt(land, o.x, o.z), floor = housed(o.x, f.y + 1, o.z) || jettyAt(o.x, o.z) !== null ? 'boards' : g < 0.05 ? 'water' : g < 2 ? 'sand' : old(o.x, o.z) > 0.5 ? 'needles' : 'grass';
+        const g = groundAt(land, o.x, o.z), floor = housed(o.x, f.y + 1, o.z) || jettyAt(o.x, o.z) !== null ? 'boards' : floorOf(o.x, o.z, g);
         sound.foot({ floor, hoof: false, metres: far2, pan: pan(o.x, o.z), hard: Math.min(1, 0.35 + f.speed / 12) });
       }
       o.foot = n;
@@ -498,7 +502,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       if (nextFlash) { flash = 1; sound.thunder(250 + Math.random() * 2600); }
       nextFlash = now + 6000 + Math.random() * 17000;
     } else if (weather.rain < 0.6) nextFlash = 0;
-    listen(dt, hour);
+    const lights = lightsAt(clock);
+    listen(dt, hour, lights * smooth(0.12, -0.12, sunAt(hour).y) * (1 - smooth(0.3, 0.75, weather.cloud)));
 
     if (now - lastSent > SEND_MS) {
       lastSent = now;
@@ -511,7 +516,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, way, lamp, air: !body.ground && !body.swims, swims: body.swims, colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
-    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, walkers, harts, hares, ship, follows: me });
+    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, ship, follows: me });
     pace?.drawn(now);
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);

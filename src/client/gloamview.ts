@@ -2,10 +2,10 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { CAMP, HALL, JETTY, ROOF, TOR, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { CAMP, HALL, JETTY, ROOF, TOR, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
-import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
+import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
@@ -37,6 +37,8 @@ export type Scene = {
   weather: Weather;
   /** Lightning now, 0 to 1. */
   flash: number;
+  /** The northern lights, 0 to 1 (`lightsAt`): seen on a clear night. */
+  lights: number;
   walkers: readonly Walker[];
   harts: readonly Hart[];
   hares: readonly Hare[];
@@ -239,7 +241,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     }
   };
   const feet = puffMesh(lit);
-  scene.add(feet.mesh);
+  const prints = printMesh(lit);
+  scene.add(feet.mesh, prints.mesh);
   const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
   scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit));
   spare.push(fauna);
@@ -312,7 +315,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     if (steps !== p.steps && go > 0.25 && !w.air && w.seat === undefined && jettyAt(w.x, w.z) === null) {
       const side = steps % 2 ? 0.12 : -0.12, x = w.x + Math.cos(w.yaw) * side, z = w.z - Math.sin(w.yaw) * side, y = groundAt(land, x, z);
       if (w.swims || y < 0) feet.puff('water', x, Math.max(y, 0) + 0.02, z, 0.3 + 0.7 * run, time);
-      else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (y < 1.8) feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
+      else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (snowyAt(x, z, y)) { feet.puff('snow', x, y, z, 0.3 + 0.7 * run, time); prints.print(x, z, w.yaw, side < 0, true, time); } else if (y < 1.8) { feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); prints.print(x, z, w.yaw, side < 0, false, time); } else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
     }
     p.steps = steps;
     p.yaw = w.yaw; p.y = w.y; p.at = time;
@@ -404,7 +407,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uWind.value.set(WIND.x, WIND.z, s.weather.wind);
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
-      lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash;
+      lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
       lit.uHaze.value.set(light.haze, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
       flames.burn.value = 1 - 0.35 * s.weather.rain;
       const burning = fires(s);

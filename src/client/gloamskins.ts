@@ -81,7 +81,23 @@ const GROUND_SKINS: Partial<Record<Skin, Painter>> = {
       const lip = f > 0.86 ? 0.2 : f < 0.12 ? -0.3 : 0;
       return [steps(pots, 0.16 + 0.3 * own + 0.55 * grains(x, y, 9, 53, 3) + lip - 0.1), 0.95 + 0.1 * hash(x, y, 54)];
     });
-    for (let n = 0; n < 9; n++) { let x = at(n, 0, 55) * N, y = at(n, 1, 55) * N; for (let i = 0; i < 26; i++) { dot(px, x, y, pots[0]!, 0.72); dot(px, x + 1, y, pots[3]!); x += (at(n, i + 2, 56) - 0.5) * 2.2; y -= 1; } }
+    // They run straight for a few texels, then break aside: one that wavers at every texel looks sewn.
+    for (let n = 0; n < 7; n++) {
+      let x = Math.floor(at(n, 0, 55) * N), y = Math.floor(at(n, 1, 55) * N);
+      const long = 14 + Math.floor(at(n, 2, 55) * 20), way = at(n, 3, 55) > 0.5 ? 1 : -1;
+      for (let i = 0; i < long; i++) {
+        dot(px, x, y, pots[0]!, i > 2 && i < long - 4 ? 0.74 : 0.9);
+        if (i > 4 && i < long * 0.6) dot(px, x + 1, y, pots[0]!, 0.95);
+        if (at(n, i + 4, 56) > 0.72) x += at(n, i + 40, 56) > 0.25 ? way : -way;
+        y -= 1;
+      }
+    }
+  },
+  snow(px) {
+    // Wind has laid it in low waves, crusted on top, blue where they turn away; a few grains catch the light.
+    const pots = [ink(0xc4d2e2), ink(0xd2deea), ink(0xdee7f0), ink(0xe8eff5), ink(0xf2f6fa)];
+    fill(px, (x, y) => { const w = Math.sin(((y + 15 * grain(x, y, 3, 81)) / N) * Math.PI * 2 * 5) * 0.13; return [steps(pots, grains(x, y, 6, 82) * 1.05 + 0.02 + w), 0.985 + 0.03 * hash(x, y, 83)]; });
+    for (let n = 0; n < 70; n++) dot(px, at(n, 0, 84) * N, at(n, 1, 84) * N, at(n, 2, 84) > 0.3 ? ink(0xffffff) : ink(0x93a9c6));
   },
   paving(px) {
     // Flat stones laid by hand, no two alike, with earth and moss between them.
