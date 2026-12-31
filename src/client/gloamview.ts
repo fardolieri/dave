@@ -14,7 +14,7 @@ import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharb
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
-import { createFolk, type Step, type Walker } from './gloamfolk';
+import { createFolk, type Rest, type Step, type Walker } from './gloamfolk';
 import { THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
@@ -277,6 +277,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
   const wayfarers = createFolk({
     scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, afloat, casts,
+    tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
+    rest: (x, y, z, taken) => restBy(land, x, y, z, taken),
     forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
   });
   /** What a foot throws up where it comes down, and the print it leaves. */
@@ -434,6 +436,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       tag.project(camera);
       return tag.z > 1 || tag.z < -1 ? null : { x: tag.x * 0.5 + 0.5, y: 0.5 - tag.y * 0.5, far: d };
     },
+    /** The same for the spot over a wayfarer's head, where it is now: sat down it is lower, and beside where they stand. */
+    above(w: Walker): { x: number; y: number; far: number } | null { return wayfarers.headOf(w.key, lampAt) ? this.project(lampAt.x, lampAt.y + 0.42, lampAt.z) : this.project(w.x, w.y + 2, w.z); },
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
@@ -460,10 +464,25 @@ export function ringStones(): Thing[] {
   }
   return out;
 }
+/** Where one sits down who stands at a spot: on the log by the camp's fire that is near, or on the ground around it, or on the hall's boards by its hearth. */
+function restBy(land: Land, x: number, y: number, z: number, taken: (x: number, z: number) => boolean): Rest | null {
+  const camp = Math.hypot(x - CAMP.x, z - CAMP.z), hall = Math.hypot(x - HALL.x, z - HALL.z), facing = (px: number, pz: number, o: { x: number; z: number }) => Math.atan2(px - o.x, pz - o.z);
+  if (hall < 2.6 && Math.abs(y - HALL.ground - HALL.floor) < 0.4) { const r = Math.max(hall, 1.55), px = HALL.x + ((x - HALL.x) / hall) * r, pz = HALL.z + ((z - HALL.z) / hall) * r; return taken(px, pz) ? null : { x: px, y, z: pz, yaw: facing(px, pz, HALL), high: 0.03 }; }
+  if (camp > 4.6) return null;
+  let best: Rest | null = null, near = 1.35;
+  for (const s of campPlaces()) if (s.what === 'seat') for (const u of [-0.55, 0.12]) {
+    // Along the log, whose front is to the fire.
+    const px = s.x + Math.cos(s.turn) * u, pz = s.z - Math.sin(s.turn) * u, d = Math.hypot(px - x, pz - z);
+    if (d < near && !taken(px, pz)) { near = d; best = { x: px, y: groundAt(land, px, pz), z: pz, yaw: s.turn, high: 0.45 }; }
+  }
+  if (best || camp > 3.4 || taken(x, z)) return best;
+  const r = Math.max(camp, 1.7), px = CAMP.x + ((x - CAMP.x) / camp) * r, pz = CAMP.z + ((z - CAMP.z) / camp) * r;
+  return { x: px, y: groundAt(land, px, pz), z: pz, yaw: facing(px, pz, CAMP), high: 0.03 };
+}
 /** What stands at the camp: the shelter's open side and the seats face the fire, and the west beyond it is left free. */
 export const campPlaces = () => [
   { what: 'hearth', x: CAMP.x, z: CAMP.z, turn: 0, r: 0.75 },
-  { what: 'seat', x: CAMP.x + 2.3, z: CAMP.z + 1.5, turn: 2.15, r: 0.45 },
-  { what: 'seat', x: CAMP.x + 0.4, z: CAMP.z - 2.8, turn: 0.15, r: 0.45 },
+  { what: 'seat', x: CAMP.x + 2.3, z: CAMP.z + 1.5, turn: 0.99, r: 0.45 },
+  { what: 'seat', x: CAMP.x + 0.4, z: CAMP.z - 2.8, turn: 3, r: 0.45 },
   { what: 'shelter', x: CAMP.x + 6.6, z: CAMP.z - 2.4, turn: 1.25, r: 0 },
 ] as const;

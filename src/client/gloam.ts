@@ -184,7 +184,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
   hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F';
   root.classList.add('loading');
-  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r); build(); });
+  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
   names4gear();
   resize.observe(root);
 
@@ -559,7 +559,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const seen = new Set<string>();
     for (const w of walkers) {
       if (w.key === me) continue;
-      const p = view!.project(w.x, w.y + 2.0, w.z);
+      const p = view!.above(w);
       if (!p || p.far > 90) continue;
       seen.add(w.key);
       let t = tags.get(w.key);
