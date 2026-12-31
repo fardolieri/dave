@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredText } from '../src/core/chatlog';
-import { GIVE_AGAIN_MS, type PushPlace, type PushSetup } from '../src/core/push';
+import { GIVE_AGAIN_MS, PUSH_OPEN_MS, type PushPlace, type PushSetup } from '../src/core/push';
 
 // The page's part in notifications (ADR 0017) where its storage fails it, on a disk that can refuse: what is not written is
 // not said to be, neither as a setting nor as how far this browser has a conversation.
 
-const disk = vi.hoisted(() => ({ kv: new Map<string, unknown>(), local: new Map<string, unknown>(), refuses: (_key: string): boolean => false, written: [] as string[], unreadable: false, noPasses: false }));
-vi.mock('../src/client/posthog', () => ({ default: { capture: () => {} } }));
+const disk = vi.hoisted(() => ({ kv: new Map<string, unknown>(), local: new Map<string, unknown>(), refuses: (_key: string): boolean => false, written: [] as string[], unreadable: false, noPasses: false, told: [] as unknown[][] }));
+vi.mock('../src/client/posthog', () => ({ default: { capture: (...event: unknown[]) => { disk.told.push(event); } } }));
 vi.mock('../src/client/storage', () => {
   const put = async (k: string, v: unknown): Promise<void> => {
     if (disk.refuses(k)) throw new Error('QuotaExceededError');
@@ -29,7 +29,7 @@ vi.mock('../src/client/storage', () => {
     },
   };
 });
-beforeEach(() => { disk.kv.clear(); disk.local.clear(); disk.refuses = () => false; disk.written = []; disk.unreadable = false; disk.noPasses = false; vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+beforeEach(() => { disk.kv.clear(); disk.local.clear(); disk.refuses = () => false; disk.written = []; disk.unreadable = false; disk.noPasses = false; disk.told = []; vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe('how far this browser has a conversation, as told to the service worker', () => {
@@ -161,7 +161,7 @@ describe('a list that could not be written', () => {
 describe('the page\'s settings and subscription', () => {
   type Pushes = {
     state: () => string; preview: () => string; muted: () => readonly string[]; setPreview: (p: string) => Promise<boolean>; setMuted: (f: string, mute: boolean) => Promise<boolean>; disable: () => Promise<boolean>; enable: () => Promise<void>; isOn: () => boolean; ask: () => void; offered: () => boolean;
-    want: (f: string) => { on: boolean; gen: string } | null; take: () => Promise<{ pass: string } | null>; leave: () => void; stop: () => void;
+    onOpen: (f: (friend: unknown) => void) => void; want: (f: string) => { on: boolean; gen: string } | null; take: () => Promise<{ pass: string } | null>; leave: () => void; stop: () => void;
     add: (f: string, room: unknown) => () => void;
   };
   let subscribed: boolean;
@@ -521,5 +521,78 @@ describe('the page\'s settings and subscription', () => {
     expect(push.shown).toHaveBeenCalledTimes(2);
     pushes.stop();
     expect(s.word('opened')).toEqual([false]);
+  });
+
+  describe('a tapped notification that opens its conversation is told to PostHog once, and not whose it was', () => {
+    const tap = (ago = 0) => { disk.kv.set('pushOpen', { friend: { publicKey: 'pkBob', fingerprint: 'X', name: 'Bob' }, at: Date.now() - ago }); };
+    const told = () => disk.told.filter(([event]) => event === 'push_opened');
+    /** A page, as far as taps go, by a clock of the test's own. */
+    async function page() {
+      const s = await setUp();
+      const { pushes } = s.start();
+      const opens = vi.fn();
+      pushes.onOpen(opens);
+      await vi.advanceTimersByTimeAsync(10);
+      return { word: s.word, pushes, opens };
+    }
+    beforeEach(() => { vi.useFakeTimers(); });
+
+    it('with dave open, however often the page looks for it', async () => {
+      const { word, pushes, opens } = await page();
+      await vi.advanceTimersByTimeAsync(5_000);
+      for (let n = 1; n <= 2; n++) {
+        tap();
+        word('opened');
+        onVisible();
+        await vi.advanceTimersByTimeAsync(500);
+        onVisible();
+        await vi.advanceTimersByTimeAsync(3_000);
+        onVisible();
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect([opens.mock.calls.length, told()], `tap ${n}`).toEqual([n, Array(n).fill(['push_opened', { started: false }])]);
+      }
+      pushes.stop();
+    });
+
+    it('two in the same second are two', async () => {
+      const { word, pushes, opens } = await page();
+      for (let n = 0; n < 2; n++) { tap(); word('opened'); await vi.advanceTimersByTimeAsync(500); }
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([opens.mock.calls.length, told().length, disk.kv.has('pushOpen')]).toEqual([2, 2, false]);
+      pushes.stop();
+    });
+
+    it('that started dave, though the page is reloaded before the tap is let go of', async () => {
+      tap(300);
+      const first = await page();
+      await vi.advanceTimersByTimeAsync(500);
+      expect([first.opens.mock.calls.length, told()]).toEqual([1, []]);
+      vi.clearAllTimers(); // the page is gone
+      vi.resetModules();
+      const second = await page();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([second.opens.mock.calls.length, told()]).toEqual([1, [['push_opened', { started: true }]]]);
+      vi.resetModules();
+      const third = await page();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([third.opens.mock.calls.length, told().length], 'let go of').toEqual([0, 1]);
+      for (const p of [first, second, third]) p.pushes.stop();
+    });
+
+    it('nor again by a second page that followed it too', async () => {
+      tap(300);
+      const pages = [await page(), (vi.resetModules(), await page())];
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([pages.map((p) => p.opens.mock.calls.length), told().length]).toEqual([[1, 1], 1]);
+      for (const p of pages) p.pushes.stop();
+    });
+
+    it('but not one too old to open anything', async () => {
+      tap(PUSH_OPEN_MS);
+      const { pushes, opens } = await page();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([opens.mock.calls.length, told(), disk.kv.has('pushOpen')]).toEqual([0, [], false]);
+      pushes.stop();
+    });
   });
 });

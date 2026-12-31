@@ -46,6 +46,8 @@ const TAKE_AGAIN_MS = [30_000, 2 * 60_000, 10 * 60_000];
 const WORKER_MS = 10_000;
 /** How long after a tapped notification's conversation opened the tap is let go of. */
 const LET_GO_MS = 1_000;
+/** When dave began to run in this page: a tap from before is what started it. */
+const RUNS_SINCE = Date.now();
 /** How often a page that stays open looks whether a friend's pass is old enough to be given anew (`GIVE_AGAIN_MS`). */
 const RENEW_LOOK_MS = 12 * 3600_000;
 
@@ -314,15 +316,22 @@ export function createPushes(opts: { nameOf: (friend: string, was?: Identity) =>
   /**
    * The conversation of the notification I tapped, once: the service worker leaves it for the page. That is deleted a
    * little later, unless it is another tap's by then: a page that just opened has the messages to read first.
+   *
+   * PostHog hears of a tap that opened something only then, from the page that still found it there: a reload in between
+   * follows it again. Whose notification it was stays out of it (ADR 0011).
    */
   async function takeOpen(): Promise<void> {
     if (!openers.size) return;
     const open = parsePushOpen(await idbGet<unknown>('pushOpen').catch(() => null));
     if (!open || stopped || open.at === opened) return;
     opened = open.at;
-    if (Date.now() - open.at < PUSH_OPEN_MS) for (const f of openers) f(open.friend);
+    const followed = Date.now() - open.at < PUSH_OPEN_MS;
+    if (followed) for (const f of openers) f(open.friend);
     setTimeout(() => {
-      void idbUpdate('pushOpen', (now) => (parsePushOpen(now)?.at === open.at ? undefined : now)).catch((e: unknown) => console.warn('a tapped notification not let go of', e));
+      let there = false; // this tap, or a later one in its place
+      void idbUpdate('pushOpen', (now) => { const at = parsePushOpen(now)?.at; there = at !== undefined; return at === open.at ? undefined : now; })
+        .then(() => { if (followed && there) posthog.capture('push_opened', { started: open.at < RUNS_SINCE }); })
+        .catch((e: unknown) => console.warn('a tapped notification not let go of', e));
     }, LET_GO_MS);
   }
 

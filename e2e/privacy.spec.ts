@@ -1,7 +1,8 @@
 import type { Page, Request } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { target } from './browsers';
-import { expect, needHooks, test, openMenu, pickTheme, themeNames } from './fixtures';
+import { expect, needHooks, test, openMenu, pickTheme, themeNames, type Crowd } from './fixtures';
+import { roomIdOf } from '../src/core/rooms';
 
 // PostHog is opt-in (ticket 32): a browser that has not said yes sends nothing there and keeps nothing of it.
 
@@ -265,6 +266,96 @@ test('a page the browser discarded while hidden is told by the page after it, wh
   const told = sent.find((e) => e.event === 'page_discarded')!.properties!;
   expect(told['hidden_ms'], 'the time hidden, from when the time hidden began').toBeGreaterThanOrEqual(600_000);
   expect(await alice.page.evaluate(() => JSON.parse(sessionStorage.getItem('dave.away') ?? 'null')), 'and not kept to be told again').toBeNull();
+});
+
+/** A friend, with what a tap on Bob's notification does to them. Only a person can tap: what the service worker leaves for the page then (test/push.test.ts) is left by hand. */
+async function withTaps(crowd: Crowd, telemetry: 'on' | 'off') {
+  const alice = await crowd.open('Alice', { plainUserAgent: true, telemetry });
+  await crowd.open('Bob');
+  await alice.settledOnline('Bob');
+  const room = await roomIdOf(crowd.room.secret);
+  const mine = alice.wire.frames<{ publicKey: string }>('up', 'auth', room)[0]!.publicKey;
+  const { publicKey, fingerprint } = alice.wire.frames<{ people: Array<{ publicKey: string; fingerprint: string }> }>('down', 'presence', room).at(-1)!.people.find((p) => p.publicKey !== mine)!;
+  const tap = () => alice.page.evaluate((friend) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('dave', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => { const tx = open.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put({ friend, at: Date.now() }, 'pushOpen'); tx.oncomplete = () => { open.result.close(); resolve(); }; };
+  }), { publicKey, fingerprint, name: 'Bob' });
+  /** The conversation is open, and the page is done with the tap. */
+  const followed = async () => {
+    await expect(alice.page.locator('.private-head')).toContainText('Bob');
+    await expect.poll(() => alice.page.evaluate(() => new Promise<unknown>((resolve) => {
+      const open = indexedDB.open('dave', 1);
+      open.onsuccess = () => { const get = open.result.transaction('kv').objectStore('kv').get('pushOpen'); get.onsuccess = () => { open.result.close(); resolve(get.result ?? null); }; };
+    })), { message: 'the tap is let go of' }).toBeNull();
+  };
+  /** The page looks for a tap, as it does each time it is shown. */
+  const shown = () => alice.page.evaluate(() => { for (let i = 0; i < 3; i++) document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); });
+  /** The page hands PostHog what it holds, as it does when it goes. */
+  const leave = () => alice.page.evaluate(() => { dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); });
+  return { alice, mine, bob: { publicKey, fingerprint }, tap, followed, shown, leave };
+}
+
+test('a tapped notification is told once, whether dave was open or started by it, and never whose it was', async ({ crowd }) => {
+  const { alice, mine, bob, tap, followed, shown, leave } = await withTaps(crowd, 'on');
+  const sent: Sent[] = [];
+  await alice.context.route(/\/diag\//, (route) => { sent.push(...eventsOf(route.request())); return route.fallback(); });
+  const told = () => sent.filter((e) => e.event === 'push_opened').map((e) => e.properties!['started']);
+
+  // Dave is open.
+  await tap();
+  await shown();
+  await followed();
+  await shown();
+  await leave();
+  await expect.poll(told, { message: 'sent as the page went' }).toEqual([false]);
+
+  // The tap starts dave, and PostHog is there only long after the conversation. Without the service worker, whose cache
+  // would have it at once; the recorder is what the SDK waits for (vite.config.ts names its file).
+  await alice.page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.unregister(); });
+  let release!: () => void;
+  const released = new Promise<void>((r) => { release = r; });
+  let held = 0;
+  await alice.context.route(/\/assets\/replay-[^/]+\.js$/, async (route) => { held++; await released; return route.fallback(); });
+  await tap();
+  await alice.page.reload({ waitUntil: 'commit' }); // to Firefox a page has not loaded while a file it imports is on its way
+  await followed();
+  expect(held, 'PostHog is still on its way').toBeGreaterThan(0);
+  expect(told()).toEqual([false]);
+  release();
+  await expect.poll(told, { message: 'kept until PostHog was there' }).toEqual([false, true]);
+
+  // Not again by the next page. What it holds goes together: with its room_entered, a tap it told would be here.
+  const entered = () => sent.filter((e) => e.event === 'room_entered').length;
+  const before = entered();
+  await alice.page.reload();
+  await alice.connected();
+  await alice.page.waitForTimeout(1_500); // past the second after which a tap is told
+  await expect(alice.page.locator('.private-head')).toHaveCount(0);
+  await leave();
+  await expect.poll(entered).toBeGreaterThan(before);
+  expect(told()).toEqual([false, true]);
+
+  // Nothing of all that was sent, the SDK's own events included, says whose it was. Alice is who sent it.
+  const all = JSON.stringify(sent).replaceAll(mine, '');
+  const rooms = new Set(alice.wire.log.map((l) => new URL(l.url).pathname.split('/').at(-1)!));
+  expect(rooms.size, 'the room, and our room of two').toBe(2);
+  for (const secret of [bob.publicKey, bob.fingerprint, 'Bob', ...rooms]) expect(all).not.toContain(secret);
+  const own = Object.keys(sent.find((e) => e.event === 'push_opened')!.properties!).filter((k) => !k.startsWith('$'));
+  expect(own.sort(), 'and of our own only this').toEqual(['build_commit', 'build_target', 'distinct_id', 'is_test_account', 'started', 'theme', 'token']);
+});
+
+test('a tapped notification tells PostHog nothing after a no', async ({ crowd }) => {
+  const { alice, tap, followed, shown, leave } = await withTaps(crowd, 'off');
+  await tap();
+  await shown();
+  await followed();
+  await tap();
+  await alice.page.reload();
+  await followed();
+  await leave();
+  await alice.page.waitForTimeout(1_000);
+  expect(alice.posthog).toEqual([]);
 });
 
 test('regression: a friend who said yes is recorded past a tracker blocker that blocks PostHog\'s recorder script by name', async ({ crowd }) => {
