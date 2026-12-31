@@ -1,7 +1,7 @@
-// What grows in GLOAM (gloamtypes.ts, `Flora`), and the skins it wears. A crown is made of cards: flat sheets wearing a
-// picture of twigs and leaves that its alpha cuts out, so the sky shows between them. A card is lit as the crown it
-// belongs to: its normals point out of the crown's middle, and its `color` is dark and cool deep inside and warm on the
-// outside, which is all the depth a crown has. Every card is one sheet, drawn from both sides.
+// What grows in GLOAM (gloamtypes.ts, `Flora`), and the skins it wears. A leafy crown is clumps of sprays along its
+// branches: each spray a small card with a twig and a dozen leaves cut out of it, folded along the twig, so the sky and
+// the branches show between them. A clump is lit as one soft ball: its cards' normals point out of its middle, and their
+// `color` is dark and cool inside it and under it and warm at the sprays' ends. Every card is drawn from both sides.
 import * as THREE from 'three';
 import { hash, mix, smooth } from '../core/gloam';
 import { blend, dot, fill, grain, grains, ink, steps, type Ink } from './gloamskins';
@@ -16,10 +16,12 @@ const pick = <T>(roll: Roll, from: readonly T[]): T => from[min(from.length - 1,
 
 // ---- The skins.
 
-// A cut-out that does not repeat keeps off its skin's edges, where `dot` would bring it in again at the other side.
-let fenced = false;
+// A cut-out that does not repeat keeps off the edges of its pen, where `dot` would bring it in again at the other side or
+// in its neighbour: the whole skin, or one square of a skin that holds several pictures. A leaf stays `shy` texels off them.
+type Pen = readonly [x0: number, y0: number, x1: number, y1: number, shy: number];
+let pen: Pen | null = null;
 const mark = (px: Float32Array, x: number, y: number, c: Ink, light = 1): void => {
-  if (fenced && (x < 1.5 || y < 1.5 || x >= N - 2 || y >= N - 2)) return;
+  if (pen && (x < pen[0] + 1.5 || y < pen[1] + 1.5 || x >= pen[2] - 2 || y >= pen[3] - 2)) return;
   dot(px, x, y, c, light);
 };
 /** A stroke from one spot to another, `w0` texels wide where it starts and `w1` where it ends; `c` by how far along it is and how far off its middle. */
@@ -34,7 +36,7 @@ function stroke(px: Float32Array, x0: number, y0: number, x1: number, y1: number
 function leaf(px: Float32Array, x: number, y: number, a: number, long: number, wide: number, c: Ink, under: Ink): void {
   const ca = cos(a), sa = sin(a), r = ceil(long) + 1, down = ca >= 0 ? -1 : 1, tx = x + ca * long, ty = y + sa * long;
   // One the fence would cut is left out, so no outline runs straight.
-  if (fenced && (min(x, y, tx, ty) < 4 || max(x, y, tx, ty) > N - 5)) return;
+  if (pen && (min(x, tx) < pen[0] + pen[4] || min(y, ty) < pen[1] + pen[4] || max(x, tx) > pen[2] - pen[4] - 1 || max(y, ty) > pen[3] - pen[4] - 1)) return;
   for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
     const s = (i * ca + j * sa) / long, t = (j * ca - i * sa) / wide;
     if (s < 0 || s > 1 || abs(t) > 0.5 * sin(PI * s ** 0.7) + 0.1) continue;
@@ -61,41 +63,60 @@ function bleed(px: Float32Array): void {
   }
 }
 /** A cut-out: painted on nothing, with row `row` of the dice. `repeats`: to the sides, so its strokes run over the edges. */
-const cut = (row: number, paint: (px: Float32Array, roll: Roll) => void, repeats = false): Painter => (px) => { px.fill(0); fenced = !repeats; paint(px, dice(row)); fenced = false; bleed(px); };
+const cut = (row: number, paint: (px: Float32Array, roll: Roll) => void, repeats = false): Painter => (px) => { px.fill(0); pen = repeats ? null : [0, 0, N, N, 4]; paint(px, dice(row)); pen = null; bleed(px); };
 
 /** A painter's pots for leaves: what lies deep, what is between, and what the light finds. */
 type Pots = { deep: readonly Ink[]; mid: readonly Ink[]; light: readonly Ink[] };
+/** A kind of tree's sprays: how many leaves each has, a leaf's length and width in texels, how far the leaves hang from the twig, and their pots. */
+type Sprays = { leaves: readonly [number, number]; long: number; wide: number; hang: number; pots: Pots; twig: Ink };
 /**
- * A clump of leaves around a twig's end: dark ones all through it first, then the ones between, then light ones where
- * `lit` points, each leaf pointing out of the clump and hanging by `hang`.
+ * A spray: a twig from x, y toward `a`, `far` texels long, that bends as it goes, a leaf to either side by turns and one
+ * at its end. The dark leaves first; those toward its end and on its upper side catch the light, by `lit`.
  */
-function clump(px: Float32Array, roll: Roll, x: number, y: number, r: number, lit: number, long: number, wide: number, pots: Pots, hang = 0, thick = 1): void {
-  const lay = (n: number, pot: readonly Ink[], from: number, to: number, spread: number) => {
-    for (let i = 0; i < n; i++) {
-      const a = lit + (roll() - 0.5) * spread, d = r * mix(from, to, sqrt(roll())), c = pick(roll, pot);
-      let turn = a + (roll() - 0.5) * 1.3;
-      // Hanging: its end is pulled down.
-      turn = Math.atan2(sin(turn) - hang, cos(turn));
-      leaf(px, x + cos(a) * d - cos(turn) * long * 0.3, y + sin(a) * d - sin(turn) * long * 0.3, turn, long * (0.75 + 0.5 * roll()), wide * (0.8 + 0.4 * roll()), c, blend(c, pots.deep[0]!, 0.45));
-    }
-  };
-  const n = thick * r * r / (long * wide);
-  lay(round(n * 3.2), pots.deep, 0, 1, 2 * PI);
-  lay(round(n * 2.3), pots.mid, 0.15, 1, 4.4);
-  lay(round(n * 1.3), pots.light, 0.4, 1.05, 2.6);
-}
-/** A cloud of leaves that fills its card but for the corners: clumps in two rings around a middle one, twigs to each, lit from the upper right. */
-function cloud(px: Float32Array, roll: Roll, g: { rx: number; ry: number; clumps: number; r: number; long: number; wide: number; hang?: number; thick?: number; y?: number }, pots: Pots, twig: Ink): void {
-  const cx = N / 2, cy = g.y ?? N / 2, spots: [number, number, number][] = [[cx, cy, g.r * 1.1]];
-  for (let i = 0; i < g.clumps; i++) {
-    const near = i % 3 === 0, a = (i + 0.6 * roll()) * 2 * PI / g.clumps, d = near ? 0.42 + 0.14 * roll() : 0.8 + 0.2 * roll();
-    spots.push([cx + cos(a) * g.rx * d, cy + sin(a) * g.ry * d, g.r * (0.75 + 0.5 * roll())]);
+function spray(px: Float32Array, roll: Roll, x: number, y: number, a: number, far: number, g: Sprays, lit = 1): void {
+  const n = round(mix(g.leaves[0], g.leaves[1], roll())), bend = (roll() - 0.5) * 1.1 / far, leaves: [number, number, number, number, number][] = [];
+  let next = 1;
+  for (let k = 0; k <= far; k++) {
+    const q = k / far;
+    a += bend;
+    x += cos(a); y += sin(a);
+    mark(px, round(x), round(y), g.twig);
+    if (k < far * (0.14 + 0.86 * next / (n - 1)) && k < far) continue;
+    const end = k >= far, side = next % 2 ? 1 : -1;
+    let turn = end ? a : a + side * (1.1 - 0.4 * q + (roll() - 0.5) * 0.4);
+    turn = Math.atan2(sin(turn) - g.hang, cos(turn));
+    leaves.push([x, y, turn, g.long * (1 - 0.2 * q) * (0.85 + 0.3 * roll()), (0.2 + 0.62 * q + (sin(turn) > 0.2 ? 0.14 : -0.1) + (roll() - 0.5) * 0.36) * lit]);
+    next++;
   }
-  for (const [x, y] of spots) stroke(px, cx, cy - 4, x, y, 2, 1, twig);
-  // From the back to the front: the higher clumps first, so each lower one lies over the lit top of the one behind.
-  spots.sort((a, b) => b[1] - a[1]);
-  for (const [x, y, r] of spots) clump(px, roll, x, y, r, 0.9 + (roll() - 0.5) * 0.5, g.long, g.wide, pots, g.hang, g.thick);
+  for (const [lx, ly, turn, long, tone] of leaves.sort((p, q) => p[4] - q[4])) {
+    const c = pick(roll, tone > 0.68 ? g.pots.light : tone > 0.36 ? g.pots.mid : g.pots.deep);
+    leaf(px, lx, ly, turn, long, g.wide * (0.85 + 0.3 * roll()), c, blend(c, g.pots.deep[0]!, 0.45));
+  }
 }
+/**
+ * A skin of sprays. Eight in its upper half, each in a square of 32 texels, its twig from the middle of the square's
+ * lower edge: these are what a crown's cards wear close by. Under them two bunches of many sprays out of one spot, for
+ * the dark middle of a clump and for a whole clump afar; `down`: the sprays of a bunch hang.
+ */
+const sprays = (row: number, g: Sprays, down = false): Painter => cut(row, (px, roll) => {
+  for (let n = 0; n < 8; n++) {
+    const x0 = (n % 4) * 32, y0 = 64 + floor(n / 4) * 32, lean = (roll() - 0.5) * 0.5;
+    pen = [x0, y0, x0 + 32, y0 + 32, 1];
+    // Its two side twigs first, then the leader over them.
+    [-1, 1, n % 2 ? -1 : 1].forEach((side, k) => spray(px, roll, x0 + 15.5 - lean * (9 - k * 3), y0 + 4 + k * 4.5 + roll() * 2, PI / 2 + lean + side * (0.8 + 0.25 * roll()), 12 + roll() * 3 - k * 2, { ...g, leaves: [4, 5] }, 0.75));
+    spray(px, roll, x0 + 15.5 - lean * 11, y0 + 2, PI / 2 + lean, 22 + roll() * 2, { ...g, leaves: [7, 8] });
+  }
+  for (let n = 0; n < 2; n++) {
+    pen = [n * 64, 0, n * 64 + 64, 64, 1];
+    const x = n * 64 + 32, y = down ? 58 : 23;
+    // The dark ones all around first, then those the light finds.
+    for (let i = 0; i < 34; i++) {
+      const front = i >= 15, turn = (roll() - 0.5) * (down ? 1.5 : front ? 3.2 : 4.8), a = (down ? -PI / 2 : PI / 2) + turn, off = roll() * 12;
+      spray(px, roll, x + cos(a) * off + (down ? (roll() - 0.5) * 34 : 0), y + sin(a) * off, a, (down ? 30 + roll() * 16 : 17 + roll() * 9) * (1 - 0.1 * abs(turn)), g, front ? 0.75 + 0.35 * (1 - abs(turn) / 2.3) : 0.3);
+    }
+  }
+  pen = [0, 0, N, N, 4];
+});
 
 // Four plants to a picture, each in its own quarter, its foot at the middle of the quarter's lower edge.
 const quarters = (row: number, plant: (px: Float32Array, roll: Roll, x: number, y: number, n: number) => void): Painter =>
@@ -150,26 +171,9 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
     });
   },
   // A cloud of leaves on its twigs, for a crown.
-  leaves: cut(3, (px, roll) => cloud(px, roll, { rx: 48, ry: 47, clumps: 18, r: 14, long: 7.5, wide: 4.6, thick: 1.15 },
-    { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, ink(0x2c241c))),
-  // Hanging sprays: thin twigs from a rounded top, a small leaf to either side all the way down.
-  leavesLight: cut(4, (px, roll) => {
-    const deep = [ink(0x2c5a34), ink(0x3a6e30)], mid = [ink(0x5b8f33), ink(0x7aa838)], light = [ink(0xa3c648), ink(0xcbd960)], wood = ink(0x4a3f2c);
-    for (let i = 0; i < 46; i++) {
-      const front = i / 45, short = i % 3 === 0, x0 = 14 + roll() * 100, off = (x0 - 64) / 50, y0 = 120 - 30 * off * off - 8 * roll();
-      const far = short ? 24 + 30 * roll() : (62 + 52 * roll()) * (1 - 0.3 * off * off), lean = off * 0.2 + (roll() - 0.5) * 0.16, wave = roll() * 6;
-      let x = x0, y = y0;
-      for (let k = 0; k < far && y > 5; k++) {
-        const q = k / far;
-        x = min(118, max(9, x + lean + 0.35 * sin(k * 0.16 + wave))); y -= 1;
-        dot(px, x, y, wood);
-        if (k % 4 === (i % 4)) {
-          const side = (k >> 2) % 2 ? 1 : -1, tone = front * 0.55 + q * 0.5 + (roll() - 0.5) * 0.3, c = tone > 0.72 ? pick(roll, light) : tone > 0.4 ? pick(roll, mid) : pick(roll, deep);
-          leaf(px, x + side, y, -PI / 2 + side * (0.75 + 0.4 * roll()), 6.5 + 2 * roll(), 4.6, c, blend(c, deep[0]!, 0.4));
-        }
-      }
-    }
-  }),
+  leaves: sprays(3, { leaves: [9, 13], long: 4.7, wide: 3.1, hang: 0.15, pots: { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, twig: ink(0x2c241c) }),
+  // The pale tree's: narrow leaves in pairs, on twigs that hang.
+  leavesLight: sprays(4, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2c5a34), ink(0x3a6e30)], mid: [ink(0x5b8f33), ink(0x7aa838)], light: [ink(0xa3c648), ink(0xcbd960)] }, twig: ink(0x4a3f2c) }, true),
   // Ridges that run up the trunk and break, deep furrows between them, moss in patches.
   broadBark(px) {
     const pots = [ink(0x221d19), ink(0x383029), ink(0x4f453a), ink(0x675b4c), ink(0x80725d)], moss = [ink(0x3f4d28), ink(0x566732)];
@@ -181,9 +185,8 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
       return [green > 0.5 && tone > 0.3 ? moss[tone > 0.62 ? 1 : 0]! : steps(pots, tone), 0.95 + 0.1 * hash(x, y, 36)];
     });
   },
-  // The lantern trees' leaves: long ones that hang, in clumps one over the other.
-  copper: cut(6, (px, roll) => cloud(px, roll, { rx: 47, ry: 43, clumps: 18, r: 14, long: 10, wide: 4.4, hang: 0.9, thick: 1.6, y: 70 },
-    { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, ink(0x8a8272))),
+  // The lantern trees' leaves: long ones that hang. Their twigs are dark: pale ones stand in a crown like needles.
+  copper: sprays(6, { leaves: [8, 12], long: 5.3, wide: 2.5, hang: 0.7, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
   // Pale and smooth, its grain turning around the trunk, with the dark eyes old boughs leave.
   paleBark(px) {
     const pots = [ink(0x6a6253), ink(0x8f8674), ink(0xaaa08c), ink(0xc2b9a3), ink(0xd8d0bb)], dark = ink(0x3b332b);
@@ -246,8 +249,7 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
     stroke(px, 96, 0, 96, 125, 2, 1, rust[0]!);
   }),
   // Small round leaves, close together.
-  shrub: cut(10, (px, roll) => cloud(px, roll, { rx: 49, ry: 48, clumps: 21, r: 13, long: 5.2, wide: 4.4, thick: 1.25 },
-    { deep: [ink(0x16301f), ink(0x234425)], mid: [ink(0x36602a), ink(0x4b7a2e)], light: [ink(0x7a9f3a), ink(0xa6bd4e)] }, ink(0x3a2f24))),
+  shrub: sprays(10, { leaves: [10, 14], long: 3.6, wide: 3, hang: 0, pots: { deep: [ink(0x16301f), ink(0x234425)], mid: [ink(0x36602a), ink(0x4b7a2e)], light: [ink(0x7a9f3a), ink(0xa6bd4e)] }, twig: ink(0x3a2f24) }),
   // Bulrushes: stalks with long leaves, and dark heads on the tall ones. It repeats to the sides.
   reed: cut(11, (px, roll) => {
     const greens = [ink(0x2f4a2c), ink(0x4a6a33), ink(0x6b8a3e), ink(0x93a653)], head = [ink(0x2e1c14), ink(0x4a2f1f), ink(0x6a4a30)];
@@ -519,7 +521,7 @@ function spire(kind: number, far: boolean): Model {
   return m.finish();
 }
 
-/** Where a cluster of leaves sits: a twig's end, and how far the cluster reaches around it. `of`: the branch it is on; `inner`: where twigs part, inside the crown. */
+/** Where a clump of leaves sits: a twig's end, and how far the clump reaches around it. `of`: the branch it is on; `inner`: where twigs part, inside the crown. */
 type Bud = { at: V3; r: number; of: number; inner: boolean };
 /** How a tree grows: every number by how many forks lie between a branch and the root, the trunk first. */
 type Habit = {
@@ -530,12 +532,12 @@ type Habit = {
   forks: readonly number[]; open: readonly number[]; lead: number; thin: number;
   /** How much a branch turns up as it goes, how crooked it is, and which way the wind has bent it. */
   up: readonly number[]; kink: number; wind: V3;
-  /** A cluster's reach. `spikes`: afar its second branches are drawn too, where the crown does not hide them. */
-  r: number; spikes?: boolean;
+  /** A clump's reach. */
+  r: number;
 };
 /**
  * A branch and all that grows out of it. Each has its own dice by its `id`, so the tree is the same close by and afar,
- * where only the trunk and its first branches are drawn and a few big clusters stand for the many.
+ * where its twigs are not drawn.
  */
 function branch(m: Maker, h: Habit, buds: Bud[], far: boolean, id: number, level: number, from: V3, dir: V3, thick: number): void {
   const roll = dice(h.row * 977 + id), n = h.parts[level]!, twig = level >= h.forks.length, length = h.far[level]! * (level ? 0.78 + 0.44 * roll() : 1);
@@ -551,12 +553,11 @@ function branch(m: Maker, h: Habit, buds: Bud[], far: boolean, id: number, level
   const sway = (q: number) => 0.3 * smooth(h.tall * 0.3, h.tall, mix(from[1], end[1], q)) * (level ? 1 : q * q);
   const tint = (u: number) => times(h.tint, level ? 1 - 0.25 * u : 1), around = thick > 0.3 ? 2 : 1;
   if (!far) limb(m, path, path.map((_, i) => wide(i / n)), h.sides[level]!, h.bark, tint, sway, around);
-  // Afar the trunk is one piece from under the ground, its branches are spikes, and a branch's twigs are one cluster.
+  // Afar the trunk is one piece from under the ground and its branches are spikes, their twigs left out; the clumps are where they are close by.
   else if (level === 0) limb(m, [[0, -0.6, 0], end], [h.foot * 1.35, wide(1)], 3, h.bark, tint, sway, around);
-  else if (level < 2 || h.spikes) limb(m, [from, end], [thick, 0], 3, h.bark, tint, sway);
+  else if (!twig) limb(m, [from, end], [thick, 0], 3, h.bark, tint, sway);
   if (twig) { buds.push({ at: end, r: h.r * (0.75 + 0.5 * roll()), of: id >> 2, inner: false }); return; }
-  if (far && level === h.forks.length - 1) { buds.push({ at: plus(end, times(d, h.far[level + 1]! * 0.45)), r: h.r * 1.65, of: id, inner: false }); return; }
-  if (level && !far) buds.push({ at: end, r: h.r * 1.1, of: id, inner: true });
+  if (level) buds.push({ at: end, r: h.r * 1.1, of: id, inner: true });
   const at = (q: number): V3 => { const f = q * n, i = min(n - 1, floor(f)); return between(path[i]!, path[i + 1]!, f - i); };
   const forks = h.forks[level]!, around2 = roll() * 2 * PI;
   for (let k = 0; k < forks; k++) {
@@ -575,61 +576,94 @@ function grow(m: Maker, h: Habit, far: boolean): Bud[] {
 }
 
 /**
- * What its leaves are lit as: the crown's middle, how far it reaches each way, its skin, and what is laid over its paint
- * outside. `upright`: its cards hang from their twigs, higher than wide. `squat`: how high its clusters are for their width.
+ * A crown's leaves: its middle and how far it reaches each way, its skin, what is laid over the paint at the sprays' ends
+ * and deep inside. `squat`: how high its clumps are for their width; `hang`: how far its sprays hang, 1 straight down,
+ * less only those at a clump's rim; `long`: a spray's length; `thick`: the sprays to a clump that reaches a metre.
  */
-type Crown = { heart: V3; r: V3; skin: Skin; out: V3; deep: V3; upright: boolean; squat: number };
-const crownOf = (buds: readonly Bud[], skin: Skin, out: V3, upright = false, squat = 1, deep = DEEP): Crown => {
+type Leafage = { skin: Skin; out: V3; deep: V3; squat: number; hang: number; long: readonly [number, number]; thick: number; /** Small enough to be lit as one ball, not clump by clump. */ whole?: boolean };
+type Crown = Leafage & { heart: V3; r: V3 };
+const crownOf = (buds: readonly Bud[], g: Leafage): Crown => {
   const heart = times(buds.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / buds.length);
   const r = buds.reduce((far, b): V3 => [max(far[0], abs(b.at[0] - heart[0]) + b.r), max(far[1], abs(b.at[1] - heart[1]) + b.r), max(far[2], abs(b.at[2] - heart[2]) + b.r)], [1, 1, 1] as V3);
-  return { heart, r, skin, out, deep, upright, squat };
+  return { ...g, heart, r };
 };
+// A leaf skin's squares (`sprays`): one of the eight sprays, one of the two bunches.
+const SPRAY = (n: number): readonly [number, number, number, number] => { const x = (n % 4) * 32, y = 64 + floor(n / 4) * 32; return [(x + 1) / N, (y + 1) / N, (x + 31) / N, (y + 31) / N]; };
+const BUNCH = (n: number): readonly [number, number, number, number] => [(n * 64 + 1) / N, 1 / N, (n * 64 + 63) / N, 63 / N];
+const turned = (part: readonly [number, number, number, number]): readonly [number, number, number, number] => [part[2], part[1], part[0], part[3]];
+/** A spray on its card: from `root` along `to`, `half` wide to each side, folded along its twig, its halves rising toward `face` by `fold`. */
+function sprig(m: Maker, root: V3, to: V3, half: number, face: V3, fold: number, skin: Skin, part: readonly [number, number, number, number], shade: Shade): void {
+  const side = times(unit(cross(to, face)), half * cos(fold)), lift = times(face, half * sin(fold)), tip = plus(root, to);
+  sheet(m, [[plus(less(root, side), lift), root, plus(plus(root, side), lift)], [plus(less(tip, side), lift), tip, plus(plus(tip, side), lift)]], skin, part, shade);
+}
 /**
- * A cluster of leaves around `at`: `core` cards that cross in its middle, dark, the heart one looks into, and `outer`
- * ones off the middle that face out of the crown and catch the light.
+ * A clump of leaves around `at`. Close by: a few boughs of many sprays, folded, that open out of its middle like a
+ * rosette, which is its mass, and single sprays out of it to all sides but straight down, each turned a little off the
+ * way out so that it shows its face, a few of them long. Afar: three cards of many sprays that cross, as large as the
+ * clump. `lit`: how light it is; `share` of the sprays a whole clump has.
  */
-function cluster(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, core: number, outer: number, lit = 1): void {
+function bunch(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boolean, lit = 1, share = 1): void {
   const rel: V3 = [(at[0] - crown.heart[0]) / crown.r[0], (at[1] - crown.heart[1]) / crown.r[1], (at[2] - crown.heart[2]) / crown.r[2]];
-  const o = unit(plus(unit(rel), [0, 0.5, 0]));
-  const base = times(between(crown.deep, crown.out, smooth(0.2, 0.9, long(rel))), lit * mix(0.7, 1.06, smooth(-0.8, 0.7, rel[1])));
-  const high = crown.squat * (crown.upright ? 1.25 : 1), hang: V3 = crown.upright ? [0, -0.5 * r, 0] : [0, 0, 0];
-  const card = (mid: V3, right: V3, up: V3, tone: number, through: number) => {
-    sheet(m, flat(less(mid, up), times(up, 2), right), crown.skin, roll() > 0.5 ? TURNED : WHOLE, (p, _, v) => ({
-      n: plus(plus(o, times(unit(less(p, at)), 0.7)), [0, 0.2, 0]), c: times(base, tone * (0.88 + 0.24 * v)), t: [0.55 + 0.45 * (crown.upright ? 1 - v : v), through, 0, LEAF],
-    }));
+  const o = unit(plus(unit(rel), [0, 0.5, 0])), down = crown.hang >= 1, reach = r + 0.55 * crown.long[1];
+  // How much of the day finds it: less deep in the crown and at its underside.
+  const open = lit * mix(0.62, 1, smooth(0.15, 0.85, long(rel))) * mix(0.76, 1, smooth(-0.9, 0.5, rel[1]));
+  const shade = (tone: number, through: number): Shade => (p, _, v) => {
+    const d = less(p, crown.whole ? [crown.heart[0], crown.heart[1] * 0.6, crown.heart[2]] : at), q = long([d[0], d[1] / crown.squat, d[2]]) / (crown.whole ? max(crown.r[0], crown.r[2]) : reach), light = open * tone * mix(0.34, 1, smooth(0.1, 0.9, q)) * mix(0.7, 1, smooth(-0.9, 0.4, (p[1] - at[1]) / reach));
+    return { n: plus(plus(unit(d), times(o, 0.45)), [0, 0.3, 0]), c: times(between(crown.deep, crown.out, light), mix(0.8, 1.05, light)), t: [0.4 + 0.5 * v, through, 0, LEAF] };
   };
-  const yaw = roll() * PI;
-  for (let i = 0; i < core; i++) {
-    const a = yaw + i * PI / 2 + (roll() - 0.5) * 0.5, lean = (roll() - 0.5) * 0.5;
-    // Two that stand, and one that lies under them: the ceiling one sees from below.
-    if (i < 2) card(plus(at, hang), [cos(a) * r, 0, sin(a) * r], [-sin(a) * lean * r, r * high, cos(a) * lean * r], core === 1 ? 0.78 : 0.52, 0.7);
-    else card(plus(at, [0, -0.3 * r, 0]), [cos(a) * r, 0.2 * lean * r, sin(a) * r], [-sin(a) * r, 0.25 * r, cos(a) * r], 0.46, 0.85);
+  const yaw = roll() * PI, whole = (q: readonly [number, number, number, number]) => q;
+  if (far) {
+    // Two that stand and one that lies, what one sees of a clump from below.
+    const wide = down ? 0.7 * reach : reach, high = wide * (down ? 1.6 : 1.15 * crown.squat);
+    for (let i = 0; i < 3; i++) {
+      const a = yaw + i * PI / 2 + (roll() - 0.5) * 0.5, lean = (roll() - 0.5) * 0.4, part = (roll() > 0.5 ? turned : whole)(BUNCH(i % 2));
+      if (i < 2) sheet(m, flat(plus(at, down ? [0, high * 0.42, 0] : [0, -high * 0.7, 0]), down ? [-sin(a) * lean * wide, -high * 2, cos(a) * lean * wide] : [-sin(a) * lean * wide, high * 2, cos(a) * lean * wide], [cos(a) * wide, 0, sin(a) * wide]), crown.skin, part, shade(0.87, 0.75));
+      else if (!down) sheet(m, flat(plus(at, [sin(a) * wide * 0.66, 0.1 * r, -cos(a) * wide * 0.66]), [-sin(a) * wide * 2, 0.12 * r, cos(a) * wide * 2], [cos(a) * wide, 0, sin(a) * wide]), crown.skin, part, shade(0.8, 0.85));
+    }
+    return;
   }
-  for (let i = 0; i < outer; i++) {
-    const a = roll() * 2 * PI, y = roll() * 1.4 - 0.5, w: V3 = [cos(a), y, sin(a)];
-    let dir = unit(plus(o, times(w, 0.95)));
-    if (crown.upright) dir = unit([dir[0], dir[1] * 0.3, dir[2]]);
-    const flatways = unit(cross(abs(dir[1]) > 0.95 ? [1, 0, 0] : UP, dir)), upward = cross(dir, flatways), spin = crown.upright ? (roll() - 0.5) * 0.4 : (roll() - 0.5) * 1.6, half = r * (0.78 + 0.3 * roll());
-    card(plus(plus(at, hang), times(dir, r * 0.55)), times(plus(times(flatways, cos(spin)), times(upward, sin(spin))), half), times(plus(times(upward, cos(spin)), times(flatways, -sin(spin))), half * high), 1 + 0.12 * roll(), 0.9);
+  const squash = (d: V3): V3 => [d[0], d[1] * crown.squat, d[2]];
+  for (let i = 0; i < (share < 1 ? 2 : 6); i++) {
+    // Four around and two that cross on top; where sprays hang, three curtains through its middle.
+    const a = yaw + i * PI / 2 + (roll() - 0.5) * 0.7, wide = reach * (0.52 + 0.14 * roll()), part = (roll() > 0.5 ? turned : whole)(BUNCH(i % 2));
+    if (down) { if (i < 3) sprig(m, plus(at, [0, wide * 0.8, 0]), [sin(a) * 0.3 * wide, -wide * (2.3 + 1.7 * roll()), cos(a) * 0.3 * wide], wide * 0.8, [-sin(a + i * 0.6), 0, cos(a + i * 0.6)], 0.7, crown.skin, part, shade(0.8, 0.8)); continue; }
+    const d = i < 4 ? unit(plus([cos(a) * 0.8, 0.3 + 0.4 * roll(), sin(a) * 0.8], times(o, 0.4))) : unit(plus(plus(o, [0, 0.9, 0]), [cos(a) * 0.35, 0, sin(a) * 0.35]));
+    sprig(m, plus(at, squash(times(d, -0.5 * wide))), squash(times(d, 1.9 * wide)), wide, unit(less(i < 4 ? UP : [cos(a), 0, sin(a)], times(d, i < 4 ? d[1] : inner(d, [cos(a), 0, sin(a)])))), 0.5 + 0.35 * roll(), crown.skin, part, shade(0.84, 0.8));
+  }
+  const n = round(crown.thick * share * (0.35 + 0.65 * r)), deep = 0;
+  for (let i = 0; i < n + deep; i++) {
+    const within = i >= n;
+    const y = within ? 1 - (i - n + 0.5) / deep * 2 : 1 - (i + 0.5) / n * 1.5, turn = yaw + i * 2.4, flatly = sqrt(max(0, 1 - y * y));
+    const d = unit(plus(plus([flatly * cos(turn), y, flatly * sin(turn)], times(o, 0.3)), [(roll() - 0.5) * 0.4, (roll() - 0.5) * 0.4, (roll() - 0.5) * 0.4]));
+    const root = plus(at, down ? [d[0] * r * (0.3 + 0.6 * roll()), r * (0.5 - 0.5 * roll()), d[2] * r * (0.3 + 0.6 * roll())] : times(squash(d), r * (within ? 0.05 : 0.2 + 0.5 * roll())));
+    const off = unit(plus(unit(cross(d, [roll() - 0.5, roll() - 0.5, roll() - 0.5])), [0, 0.6 * (1 - d[1] * d[1]), 0])), tilt = 0.35 + 0.65 * roll();
+    const hangs = down ? 1.7 : crown.hang * smooth(0.6, -0.3, d[1]) * 1.3;
+    const to = unit(plus(plus(times(d, cos(tilt)), times(off, sin(tilt))), [0, -hangs, 0])), length = mix(crown.long[0], crown.long[1], roll()) * min(1.1, 0.55 + 0.5 * r) * (within ? 0.8 : roll() < 0.12 ? 1.3 : 1);
+    // Turned around its twig as it comes: were all their faces to look out of the clump, every one at its rim would be seen
+    // from its edge, a line. Folded deep, one half of it shows from wherever.
+    const out: V3 = [roll() - 0.5, roll() - 0.5, roll() - 0.5], across = less(out, times(to, inner(out, to))), face = long(across) > 0.1 ? unit(across) : unit(cross(to, off));
+    sprig(m, root, times(to, length), length * (0.5 + 0.1 * roll()), face, (0.65 + 0.35 * roll()) * (roll() < 0.5 ? 1 : -1), crown.skin, (roll() > 0.5 ? turned : whole)(SPRAY(floor(roll() * 8))), shade(1, 0.88));
+    // A strand: a second spray goes on from the first one's end, and from some a third.
+    if (down && i % 2) for (let k = 1; k <= (i % 4 === 1 ? 2 : 1); k++) sprig(m, plus(root, times(to, length * 0.9 * k)), times(unit(plus(to, [(roll() - 0.5) * 0.3, -0.4, (roll() - 0.5) * 0.3])), length * 0.9), length * 0.42, face, -(0.55 + 0.3 * roll()), crown.skin, SPRAY(floor(roll() * 8)), shade(1, 0.9));
   }
 }
 
 // The broad trees: one slender and pale, its leaves in hanging sprays; one stout, forked low, its crown wide; one that
 // the wind has bent, its crown streaming away from it.
-const BROADS: readonly (Habit & { leaf: Skin; out: V3; squat: number })[] = [
-  { row: 40, tall: 11.5, leaf: 'leavesLight', out: [1.1, 1.08, 0.9], squat: 1, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.2, lean: unit([0.04, 1, -0.03]),
+const BROADS: readonly (Habit & { leaf: Skin; out: V3; squat: number; thick: number })[] = [
+  { row: 40, tall: 11.5, leaf: 'leavesLight', out: [1.1, 1.08, 0.9], squat: 1, thick: 17, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.2, lean: unit([0.04, 1, -0.03]),
     far: [5.2, 3.3, 2.2, 1.2], parts: [3, 3, 2, 1], forks: [4, 3, 2], open: [0.62, 0.7, 0.8], lead: 0.14, thin: 0.48, up: [0, 0.5, 0.3, -0.2], kink: 0.13, wind: [0, 0, 0], r: 0.82 },
-  { row: 41, tall: 10, leaf: 'leaves', out: OUT, squat: 1, bark: 'broadBark', tint: [1, 1, 1], sides: [7, 5, 3, 3], foot: 0.5, lean: unit([0.05, 1, 0.02]),
+  { row: 41, tall: 10, leaf: 'leaves', out: OUT, squat: 1, thick: 17, bark: 'broadBark', tint: [1, 1, 1], sides: [7, 5, 3, 3], foot: 0.5, lean: unit([0.05, 1, 0.02]),
     far: [2.2, 3.7, 2.8, 1.9], parts: [3, 3, 2, 1], forks: [3, 4, 3], open: [0.8, 0.9, 1], lead: 0.8, thin: 0.66, up: [0, 0.36, 0.26, 0.15], kink: 0.2, wind: [0, 0, 0], r: 1 },
-  { row: 42, tall: 7.5, leaf: 'leaves', out: [1.02, 1, 0.8], squat: 0.7, bark: 'broadBark', tint: [0.86, 0.84, 0.86], sides: [6, 5, 3, 3], foot: 0.28, lean: unit([0.36, 1, 0.08]),
-    far: [3.6, 3.2, 2.6, 1.9], parts: [3, 3, 2, 1], forks: [2, 3, 3], open: [0.5, 0.6, 0.8], lead: 0.7, thin: 0.66, up: [0, 0.16, 0, -0.05], kink: 0.2, wind: [0.9, -0.08, 0.22], r: 0.95, spikes: true },
+  { row: 42, tall: 7.5, leaf: 'leaves', out: [1.02, 1, 0.8], squat: 0.7, thick: 19, bark: 'broadBark', tint: [0.86, 0.84, 0.86], sides: [6, 5, 3, 3], foot: 0.28, lean: unit([0.36, 1, 0.08]),
+    far: [3.6, 3.2, 2.6, 1.9], parts: [3, 3, 2, 1], forks: [2, 3, 3], open: [0.5, 0.6, 0.8], lead: 0.7, thin: 0.66, up: [0, 0.16, 0, -0.05], kink: 0.2, wind: [0.9, -0.08, 0.22], r: 0.95 },
 ];
 function broad(kind: number, far: boolean): Model {
   const m = maker(), h = BROADS[kind]!, roll = dice(h.row + 7), buds = grow(m, h, far);
-  const crown = crownOf(buds, h.leaf, h.out, kind === 0, h.squat, kind ? DEEP : [0.55, 0.66, 0.62]);
-  // The pale one is thin enough to see through: fewer cards to a twig.
-  // Afar no dark hearts show between the cards, so the cards themselves are darker.
-  for (const b of buds) cluster(m, roll, b.at, b.r, crown, b.inner ? (kind ? 2 : 1) : far || !kind ? 1 : 3, b.inner ? 1 : far || !kind ? 2 : 3, far ? (kind ? 0.8 : 0.92) : 1);
+  // The pale one's sprays hang, long and thin enough to see through.
+  const crown = crownOf(buds, { skin: h.leaf, out: h.out, deep: kind ? DEEP : [0.55, 0.66, 0.62], squat: h.squat, hang: kind ? 0.25 : 1, long: kind ? [0.6, 0.9] : [0.7, 0.9], thick: h.thick });
+  // Where its twigs part there are only a few sprays: one looks into the crown there, at its branches.
+  for (const b of buds) if (!b.inner) bunch(m, roll, b.at, b.r, crown, far); else bunch(m, roll, b.at, b.r * (far ? 0.45 : 0.6), crown, far, 0.8, 0.3);
   // The wind's side is bare: dead twigs stand against it.
   if (kind === 2 && !far) for (const b of buds.filter((b) => b.inner).slice(0, 4)) {
     const l = 1.2 + 0.6 * roll(), d: V3 = [-0.8, 0.5 + 0.4 * roll(), (roll() - 0.5) * 0.8];
@@ -656,26 +690,17 @@ function lantern(kind: number, far: boolean): Model {
     const a = i * 2.1 + roll(), d: V3 = [cos(a), 0, sin(a)];
     limb(m, [plus(times(d, h.foot * 0.5), [0, 0.5, 0]), plus(times(d, h.foot * 1.9), [0, 0.12, 0]), plus(times(d, h.foot * 3.2), [0, -0.3, 0])], [h.foot * 0.5, h.foot * 0.36, h.foot * 0.16], 4, h.bark, () => [0.86, 0.84, 0.8], () => 0);
   }
-  // A cloud to each limb, over the ends of its twigs.
-  const limbs = [...new Set(buds.map((b) => b.of))], heart = times(buds.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / buds.length);
-  for (const of of limbs) {
-    const own = buds.filter((b) => b.of === of), mid = times(own.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / own.length);
-    const at = plus(mid, [0, far ? 0.5 : 0.35, 0]), r = (far ? 2 : own.reduce((most, b) => max(most, hypot(b.at[0] - mid[0], b.at[2] - mid[2])), 0) + 1.25) * (0.92 + 0.16 * roll());
-    const rel = less(at, heart), top = smooth(-1.5, 1.5, rel[1]), base = times(COPPER, mix(0.78, 1.06, top));
-    const shade = (tone: number, through: number): Shade => (p, _, v) => ({ n: plus(plus(unit(less(p, plus(at, [0, -0.8, 0]))), times(unit(rel), 0.4)), [0, 0.35, 0]), c: times(base, tone * (0.86 + 0.28 * v)), t: [0.5 + 0.5 * (1 - v), through, 0, LEAF] });
-    const turn = roll() * PI, part = () => roll() > 0.5 ? TURNED : WHOLE;
-    // The cloud's top: a sheet that lies, high in its middle and hanging at its corners.
-    const c = cos(turn), z = sin(turn);
-    sheet(m, [-1, 0, 1].map((v) => [-1, 0, 1].map((u): V3 => plus(at, [(u * c - v * z) * r * 0.86, (0.3 - 0.36 * (u * u + v * v) + (far ? 0 : 0.1 * (roll() - 0.5))) * r, (u * z + v * c) * r * 0.86]))), 'copper', part(), (p, u, v) => ({ ...shade(1, 0.9)(p, u, v), c: times(base, u === 0.5 && v === 0.5 ? 1.1 : 0.98), t: [0.6, 0.9, 0, LEAF] }));
-    // Its rim: cards that hang, leaning out at the bottom, and two that cross in its middle, dark.
-    const hangs = far ? 3 : 7;
-    for (let i = 0; i < hangs + (far ? 0 : 2); i++) {
-      const inside = i >= hangs, a = turn + (inside ? (i - hangs) * PI / 2 : 2 * PI * (i + 0.5 * roll()) / hangs), d: V3 = [cos(a), 0, sin(a)], out = inside ? 0 : r * (far ? 0.42 : 0.42 + 0.3 * roll()), half = r * (inside ? 0.95 : far ? 0.95 : 0.6 + 0.22 * roll()), high = min((at[1] - 1.9) / 0.8, (far ? 2 : 1.5 + 0.7 * roll()) * (inside ? 0.8 : 1));
-      sheet(m, flat(plus(at, [d[0] * (out + 0.2 * high), -high * 0.8, d[2] * (out + 0.2 * high)]), [-d[0] * 0.28 * high, high, -d[2] * 0.28 * high], [-d[2] * half, 0, d[0] * half]), 'copper', part(), shade(inside ? 0.6 : 0.94, inside ? 0.7 : 0.9));
-    }
+  // A cloud to each limb: flat clumps over the ends of its twigs and between them, the sprays at their rims hanging.
+  const ends = buds.filter((b) => !b.inner), crown = crownOf(ends, { skin: 'copper', out: COPPER, deep: [0.5, 0.4, 0.46], squat: 0.6, hang: 0.55, long: [0.55, 0.85], thick: 18 });
+  for (const of of new Set(ends.map((b) => b.of))) {
+    // The same places close by and afar.
+    const own = ends.filter((b) => b.of === of), place = dice(h.row * 31 + of), mid = times(own.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / own.length);
+    const at: V3 = [mid[0], max(mid[1] + 0.35, 3.4), mid[2]], r = own.reduce((most, b) => max(most, hypot(b.at[0] - mid[0], b.at[2] - mid[2])), 0) + 1.25;
+    for (const b of own) bunch(m, roll, [b.at[0], max(b.at[1] + 0.3, 3.3), b.at[2]], b.r * 1.15, crown, far);
+    for (let i = 0; i < 3; i++) { const a = place() * 2 * PI, d = r * (0.25 + 0.3 * place()); bunch(m, roll, plus(at, [cos(a) * d, 0.3 * place(), sin(a) * d]), 0.9 + 0.3 * place(), crown, far); }
     // The pods, under the cloud so they hang against the sky.
     for (let i = 0; i < (far ? 1 : 2); i++) {
-      const a = roll() * 2 * PI, off = r * (0.2 + 0.4 * roll()), size = 1.15 + 0.45 * roll(), from: V3 = [at[0] + cos(a) * off, at[1] - 0.3, at[2] + sin(a) * off], string = min(0.7 + 0.9 * roll(), from[1] - 0.44 * size - 1.75), low = plus(from, [0, -string, 0]);
+      const a = place() * 2 * PI, off = r * (0.2 + 0.4 * place()), size = 1.15 + 0.45 * place(), from: V3 = [at[0] + cos(a) * off, at[1] - 0.3, at[2] + sin(a) * off], string = min(0.7 + 0.9 * place(), from[1] - 0.44 * size - 1.75), low = plus(from, [0, -string, 0]);
       if (far) {
         // Afar a pod is two cards on their points.
         for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
@@ -710,17 +735,17 @@ function shrub(kind: number, far: boolean): Model {
   const round = kind === 1, wide = round ? 1.1 : 1, high = round ? 1.6 : 1.1, n = far ? 3 : round ? 12 : 8, buds: Bud[] = [];
   for (let i = 0; i < n; i++) {
     // A dome of them: a ring low and outside, a ring over it, some on top.
-    const t = far ? 0.5 : i / (n - 1), a = i * 2.4 + roll(), out = (far ? 0.4 : sqrt(1 - t * 0.9)) * (0.75 + 0.25 * roll()), r = (round ? 0.48 : 0.36) * (0.8 + 0.4 * roll()) * (far ? 1.6 : 1);
+    const t = far ? 0.5 : i / (n - 1), a = i * 2.4 + roll(), out = (far ? 0.4 : sqrt(1 - t * 0.9)) * (0.75 + 0.25 * roll()), r = (round ? 0.48 : 0.36) * (0.8 + 0.4 * roll()) * (far ? 1.15 : 1);
     buds.push({ at: [cos(a) * out * wide * 0.72, high * (far ? 0.48 : mix(0.28, 0.7, t ** 0.8) * (round ? 1 : 0.55 + 0.9 * roll())), sin(a) * out * wide * 0.72], r, of: 0, inner: false });
   }
-  const crown = crownOf(buds, 'shrub', round ? OUT : [1.02, 0.94, 0.74], false, round ? 1 : 0.8);
+  const crown = crownOf(buds, { skin: 'shrub', out: round ? [0.92, 0.98, 0.8] : [0.96, 0.9, 0.72], deep: DEEP, squat: round ? 1 : 0.8, hang: 0, long: [0.32, 0.5], thick: round ? 12 : 9, whole: true });
   // Its stems: bare twigs from the ground, and on the heath more of them than leaves.
   const stems = far ? (round ? 0 : 2) : round ? 3 : 7;
   for (let i = 0; i < stems; i++) {
     const a = i * 2.4 + roll() * 2, l = round ? 1.2 : 0.9 + 0.7 * roll(), lean = round ? 0.25 : 0.25 + 0.5 * roll(), d: V3 = [cos(a) * lean, 1, sin(a) * lean];
     sheet(m, flat([cos(a) * 0.08, -0.15, sin(a) * 0.08], times(unit(d), l + 0.15), [-sin(a + 0.6) * l * 0.42, 0, cos(a + 0.6) * l * 0.42]), 'twigs', WHOLE, (_, __, v) => ({ n: [d[0], 0.8, d[2]], c: round ? [0.8, 0.78, 0.74] : [0.95, 0.86, 0.8], t: [0.6 * v, 0, 0, 0.3] }));
   }
-  for (const b of buds) cluster(m, roll, b.at, b.r, crown, far ? 1 : 2, far ? (round ? 2 : 1) : round ? 3 : 2, round ? 1 : 0.86);
+  for (const b of buds) bunch(m, roll, b.at, b.r * 0.85, crown, far, round ? 0.8 : 0.76);
   return m.finish();
 }
 
