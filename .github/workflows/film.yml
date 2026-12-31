@@ -1,0 +1,36 @@
+# A film of GLOAM, drawn picture by picture without a graphics card: each push here draws scenes.json with the app at the
+# commit in `app`, in parts, and leaves the pictures as artifacts. The cut is made where they are fetched.
+name: film
+on: { push: { branches: ['media/gloam'] } }
+concurrency: { group: film, cancel-in-progress: true }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { app: '${{ steps.s.outputs.app }}', parts: '${{ steps.s.outputs.parts }}', of: '${{ steps.s.outputs.of }}', size: '${{ steps.s.outputs.size }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - id: s
+        run: |
+          . ./film.env
+          { echo "app=$APP"; echo "of=$PARTS"; echo "size=$SIZE"; echo "parts=[$(seq -s, "$PARTS")]"; } >> "$GITHUB_OUTPUT"
+  draw:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { part: '${{ fromJSON(needs.plan.outputs.parts) }}' } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: film }
+      - uses: actions/checkout@v5
+        with: { path: app, ref: '${{ needs.plan.outputs.app }}' }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: CHROME=/usr/bin/google-chrome node film/film.mjs "$PWD/app" "$PWD/out" ${{ matrix.part }}/${{ needs.plan.outputs.of }} ${{ needs.plan.outputs.size }} medium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'part-${{ matrix.part }}', path: out, retention-days: 3 }

@@ -1,0 +1,81 @@
+// The pictures of a film of GLOAM: `frame(scene, i)` draws the i-th of a scene and returns it as a JPEG.
+import * as THREE from 'three';
+import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, walk } from 'app/core/gloam';
+import { herdsAt } from 'app/core/gloamherd';
+import { swellAt } from 'app/core/gloamboat';
+import { createView, growIsle } from 'app/client/gloamview';
+
+const land = growLand(), wood = growWood(land), wave = swellAt as any;
+type P = number[];
+/** Along a line of points at an even pace: where one is after `far` metres. */
+const along = (p: P[], far: number) => {
+  let i = 0;
+  for (; i < p.length - 2; i++) { const l = Math.hypot(p[i + 1]![0]! - p[i]![0]!, p[i + 1]![1]! - p[i]![1]!); if (far <= l) break; far -= l; }
+  const a = p[i]!, b = p[Math.min(i + 1, p.length - 1)]!, l = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) || 1, t = p.length < 2 ? 0 : far / l;
+  return { x: a[0]! + (b[0]! - a[0]!) * t, z: a[1]! + (b[1]! - a[1]!) * t, yaw: Math.atan2(a[0]! - b[0]!, a[1]! - b[1]!) };
+};
+/** Through points of [x, z, height over the ground], softly: `q` from 0 to 1. */
+const through = (p: P[], q: number): P => {
+  if (p.length === 1) return p[0]!;
+  const s = Math.min(q, 0.9999) * (p.length - 1), i = Math.floor(s), t = s - i, g = (k: number) => p[Math.max(0, Math.min(p.length - 1, k))]!;
+  return [0, 1, 2].map((n) => { const [a, b, c, d] = [g(i - 1)[n]!, g(i)[n]!, g(i + 1)[n]!, g(i + 2)[n]!]; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); });
+};
+const over = (p: P): THREE.Vector3 => new THREE.Vector3(p[0], (p[3] ?? Math.max(groundAt(land, p[0]!, p[1]!), 0)) + p[2]!, p[1]);
+
+let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
+/** A walker who is played: `at` where they start, `keys` what is held from when on ([second, x, z, run, jump]). By the game's own rules. */
+const bodies = new Map<string, { body: any; step: number }>();
+const played = (w: any, k: number, i: number, fps: number) => {
+  const key = 'w' + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
+  if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
+  for (; b.step < steps; b.step++) { const t = b.step / 60, now = w.keys.filter((q: number[]) => q[0]! <= t).at(-1) ?? [0, 0, 0, 0, 0], fresh = w.keys.some((q: number[]) => q[4] && Math.abs(q[0]! - t) < 1 / 121), l = Math.hypot(now[1], now[2]) || 1; walk(land, b.body, { x: now[1] / Math.max(1, l), z: now[2] / Math.max(1, l), run: !!now[3], jump: fresh }, [], 1 / 60); }
+  const o = b.body;
+  return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+};
+const pace = (s: any, i: number) => {
+  const dt = 1 / s.fps, t = i * dt;
+  const walkers = (s.walkers ?? []).map((w: any, k: number) => {
+    if (w.keys) return played(w, k, i, s.fps);
+    const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
+    return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined ? {} : { seat: w.seat }), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+  });
+  const me = walkers[0];
+  if (me && !s.eye) {
+    if (!i) { yawNow = me.yaw; yNow = me.y; }
+    yawNow += Math.atan2(Math.sin(me.yaw - yawNow), Math.cos(me.yaw - yawNow)) * (1 - Math.exp(-2.2 * dt)); yNow += (me.y - yNow) * (1 - Math.exp(-9 * dt));
+  }
+  return { t, walkers, me };
+};
+(window as any).frame = async (s: any, i: number) => {
+  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); }
+  const canvas = document.querySelector('canvas')!;
+  isle ??= await growIsle(land, wood);
+  view ??= createView(canvas, isle, s.quality);
+  const c = view.camera;
+  const one = (n: number) => {
+    const { t, walkers, me } = pace(s, n), q = n / (s.long * s.fps);
+    const boat = s.ship ? { ...along(s.ship.path, s.ship.speed * t), v: s.ship.speed, set: s.ship.set ?? 1, rudder: s.ship.rudder ? s.ship.rudder * Math.sin(t * 1.5) : 0, turn: 0, gear: 3 } : { x: -200.5, z: 25.9, yaw: 1.571, v: 0, set: 0, rudder: 0, turn: 0, gear: 0 };
+    for (const w of walkers) if (w.seat !== undefined) { w.x = boat.x; w.z = boat.z; w.yaw = boat.yaw; w.speed = 0; }
+    if (s.beside) {
+      const h = s.high ?? 0; c.position.set(me.x + s.beside[0], me.y * (s.level ? 0 : 1) + (s.level ?? 0) + s.beside[2], me.z + s.beside[1]); c.lookAt(me.x, (s.level ?? me.y) + 0.95 + h, me.z);
+    } else if (s.eye) {
+      const eye = over(through(s.eye, q)), to = over(through(s.to, q));
+      if (s.rides) { eye.x += boat.x; eye.z += boat.z; to.x += boat.x; to.z += boat.z; }
+      if (s.floats) eye.y += 0.6 * wave(eye.x, eye.z, 31 + t, (SKIES as any)[s.sky ?? 'clear'].wind, groundAt(land, eye.x, eye.z));
+      c.position.copy(eye); c.lookAt(to);
+    } else {
+      const look = yawNow + (s.side ?? 0) + (s.turn ?? 0) * t, pitch = s.pitch ?? -0.05, back = s.back ?? 4.8, fx = -Math.sin(look) * Math.cos(pitch), fz = -Math.cos(look) * Math.cos(pitch), x = me.x + Math.cos(look) * 0.45 - fx * back, z = me.z - Math.sin(look) * 0.45 - fz * back;
+      c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 0.3), z); c.rotation.set(pitch, look, 0, 'YXZ');
+    }
+    const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
+    view.draw({ time: 31 + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] });
+  };
+  if (done < 0 || i !== done + 1) {
+    // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
+    view.size(96, 54);
+    for (let n = 0; n < i; n++) if (s.quick || n < i - s.fps || n % 3) pace(s, n); else one(n);
+  }
+  view.size(canvas.clientWidth, canvas.clientHeight);
+  one(i); done = i;
+  return canvas.toDataURL('image/jpeg', 0.94);
+};
