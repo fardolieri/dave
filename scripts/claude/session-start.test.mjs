@@ -85,7 +85,7 @@ test('a directory with no lockfile is left alone', () => {
   assert.deepEqual(called, []);
 });
 
-test('the live site running out of its day is a warning, the previews alone are not', () => {
+test('the live site or the account running out of its day is a warning, the previews alone are not', () => {
   // GitHub's answer to the question for open `quota` issues; to every other question, nothing.
   const github = join(dir, 'github');
   mkdirSync(github);
@@ -97,10 +97,12 @@ test('the live site running out of its day is a warning, the previews alone are 
   };
   const live = { number: 8, title: 'Free plan 2026-12-29: told at 70 % (the live site, Requests to Durable Objects)' };
   const previews = { number: 7, title: 'Free plan 2026-12-29: told at 90 % (the previews, Requests to Durable Objects)' };
+  const account = { number: 9, title: 'Free plan 2026-12-29: told at 50 % (the whole account, Durable Object time (GB-s, a Room awake))' };
   const warning = /^- WARNING: the free plan's day is running out .*\n    #8 .*\(the live site,/m;
   assert.doesNotMatch(said(), /free plan/);
   assert.match(said(live), warning);
   assert.doesNotMatch(said(previews), /WARNING: the free plan/);
-  assert.match(said(previews), /^- The previews used much of their share of the free plan's day \(#7\): nothing to do/m);
+  assert.match(said(previews), /^- The previews used much of their share of the free plan's day \(#7\): no need to act/m);
   assert.match(said(previews, live), warning);
+  assert.match(said(previews, account), /^- WARNING: the free plan's day is running out .*\n    #9 .*\(the whole account,/m);
 });

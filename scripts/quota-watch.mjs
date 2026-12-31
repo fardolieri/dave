@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 /**
  * Tells the owner when the live site or the previews have used much of their share of one of the Workers Free plan's
- * daily limits (quota-watch.yml, every quarter of an hour): at 70 % and at 90 % of it (core/relayusage.ts, ALERT_SHARES,
- * SIDE_SHARES), each once a day. Past its share a side lets no one into its rooms until midnight UTC; past the limit
- * itself every Durable Object of the account fails, and nothing said so before it did (ticket 84: 2026-11-16, no room
- * let anyone in from 18:42 UTC; 2026-11-17, from 20:44, the previews' runs).
+ * daily limits, at 70 % and at 90 % of it (core/relayusage.ts, ALERT_SHARES, SIDE_SHARES), and when the whole account has
+ * used much of a limit itself, whichever side did (ACCOUNT_ALERT_SHARES), each once a day. quota-watch.yml asks for a run
+ * every quarter of an hour; GitHub starts one a few times a day (1 to 6 from 2026-11-17 to 12-31, 7 hours apart at the
+ * median, 26 at most). Past its share a side lets no one into its rooms until midnight UTC; past the limit itself every
+ * Durable Object of the account fails, and nothing said so before it did (ticket 84: 2026-11-16, no room let anyone in
+ * from 18:42 UTC; 2026-11-17, from 20:44, the previews' runs).
  *
  * It asks Cloudflare itself, as the Worker does for the About dialog (the same question and the same reading of the
- * answer, core/relayusage.ts), so it tells with the live site down too. One issue labelled `quota` per side and day, its
- * title saying the step told; a higher step is a comment there. A step of the live site's told for the first time ends
- * the run red, which is what mails the owner. The previews' does not: nobody has to do anything then, the gate goes on
- * against a local build by itself (gate-mode.mjs). Every other run is green, one in which GitHub or Cloudflare did not
- * answer too. Issues of days gone by are closed, on every run.
+ * answer, core/relayusage.ts), so it tells with the live site down too. One issue labelled `quota` a day for each of the
+ * three, its title saying the step told; a side's higher step is a comment there. News of the live site or the account
+ * ends the run red, which is what mails the owner, also when GitHub does not take the issue or say what was told before.
+ * The previews' does not: their share used up locks no friend out, and a gate started then goes against a local build by
+ * itself (gate-mode.mjs). Every other run is green, one in which Cloudflare did not answer too. Issues of days gone by
+ * are closed, on every run.
  *
  *   node scripts/quota-watch.mjs [--dry-run]
  *
@@ -19,7 +22,7 @@
  * GH_TOKEN and GITHUB_REPOSITORY. `--dry-run` asks Cloudflare and says what it would do. RUN_URL is linked.
  */
 import { appendFileSync } from 'node:fs';
-import { DAILY_LIMITS, FREE_PLAN, SIDE_SHARES, alertStep, dayEnds, elapsedOf, freePlanRequest, fullestOf, monthSoFar, parseFreePlan, sideOf } from '../src/core/relayusage.ts';
+import { ACCOUNT_ALERT_SHARES, DAILY_LIMITS, FREE_PLAN, SIDE_SHARES, accountAlert, alertStep, dayEnds, elapsedOf, freePlanRequest, fullestOf, monthSoFar, parseFreePlan, sideOf } from '../src/core/relayusage.ts';
 
 const dry = process.argv.includes('--dry-run');
 const now = Date.now();
@@ -44,9 +47,9 @@ const today = await fetch(req.url, { method: req.method, headers: req.headers, b
 // Not known is not an alarm: Cloudflare's API fails now and then, and the next run asks again.
 if (!today) { say(`::warning::quota watch: Cloudflare did not say what ${day} has used`); process.exit(0); }
 
-// Each side, against its share: the live site, and the previews together. Each its own step and its own issue a day: the
-// previews told at 90 % do not keep the live site's 70 % from being told.
-const SIDES = { live: 'the live site', preview: 'the previews' };
+// Each side, against its share: the live site, and the previews together; and the account, against the limits themselves.
+// Each its own step and its own issue a day: the previews told at 90 % do not keep the live site's 70 % from being told.
+const TELLS = { live: 'the live site', account: 'the whole account', preview: 'the previews' };
 const elapsed = elapsedOf('day', now);
 const at = new Date(now).toISOString().slice(11, 16);
 const live = sideOf(today, 'live');
@@ -58,20 +61,20 @@ const table = [
   '|---|---|---|---|---|---|',
   ...DAILY_LIMITS.map((k) => `| ${NAMES[k]} | ${part(live, 'live', k)} | ${part(previews, 'preview', k)} | ${count(today[k])} | ${FREE_PLAN[k].toLocaleString('en')} | ${percent(today[k] / FREE_PLAN[k])} |`),
 ].join('\n');
-const news = Object.entries(SIDES).map(([side, who]) => {
-  const { limit, share } = fullestOf(today, side);
-  const step = alertStep(share);
-  const of = `${side === 'live' ? 'its' : 'their'} ${percent(SIDE_SHARES[side])} share of`;
-  say(`${day} ${at} UTC: ${who} used ${percent(share)} of ${of} the day's ${NAMES[limit]}, ${percent(elapsed)} of the day gone.`);
-  // The step first, then the side, as TOLD reads them.
+const news = Object.entries(TELLS).map(([side, who]) => {
+  const { limit, share, step = alertStep(share) } = side === 'account' ? accountAlert(today) : fullestOf(today, side);
+  const of = side === 'account' ? '' : `${side === 'live' ? 'its' : 'their'} ${percent(SIDE_SHARES[side])} share of `;
+  say(`${day} ${at} UTC: ${who} used ${percent(share)} of ${of}the day's ${NAMES[limit]}, ${percent(elapsed)} of the day gone.`);
+  // The step first, then who, as TOLD reads them.
   const title = `Free plan ${day}: told at ${step} % (${who}, ${NAMES[limit]})`;
-  // When the side's share is gone at this pace: said only if that is before the day ends.
+  // When the share, or the limit, is gone at this pace: said only if that is before the day ends.
   const gone = elapsed > 0 && share > 0 ? now - elapsed * 86_400_000 + (elapsed * 86_400_000) / share : Infinity;
   const pace = share < 1 && gone < dayEnds(now) ? ` At this pace it is used up at about ${new Date(gone).toISOString().slice(11, 16)} UTC.` : '';
   const body = [
-    `**${who[0].toUpperCase()}${who.slice(1)} used ${percent(share)} of ${of} the day's ${NAMES[limit]}, at ${at} UTC** (${percent(elapsed)} of the day gone).${pace}`,
+    `**${who[0].toUpperCase()}${who.slice(1)} used ${percent(share)} of ${of}the day's ${NAMES[limit]}, at ${at} UTC** (${percent(elapsed)} of the day gone).${pace}`,
     '',
-    `The live site gets ${percent(SIDE_SHARES.live)} of every daily limit and the previews ${percent(SIDE_SHARES.preview)} (\`SIDE_SHARES\`, src/core/relayusage.ts; \`FREE_PLAN_SHARES\`, wrangler.jsonc): past its share, a side's Worker lets no new socket into a room until 00:00 UTC, and the other side goes on. For the live site that is the friends locked out. For the previews nobody has to do anything: a pull request's preview lets no one in until then, and the gate, from when their share has no room for two more runs of the browser suite, tests a local build of the pull request instead (scripts/gate-mode.mjs). Past a limit itself every Durable Object of the account fails, both sides'.`,
+    ...(side === 'account' ? [`Past the limit itself every Durable Object of the account fails until 00:00 UTC, the live site's rooms with the previews', whichever used it: what uses it has to be found and stopped before then. The table says which side it is. A side's share does not stop it: that keeps new sockets out, and rooms already awake go on.`, ''] : []),
+    `The live site gets ${percent(SIDE_SHARES.live)} of every daily limit and the previews ${percent(SIDE_SHARES.preview)} (\`SIDE_SHARES\`, src/core/relayusage.ts; \`FREE_PLAN_SHARES\`, wrangler.jsonc): past its share, a side's Worker lets no new socket into a room until 00:00 UTC, and the other side goes on. For the live site that is the friends locked out. For the previews, a pull request's preview lets no one in until then, and a gate started once their share has no room for two more runs of the browser suite tests a local build of the pull request by itself (scripts/gate-mode.mjs); only a gate already under way when the share runs out fails, with 4007, and has to be started again.${side === 'account' ? '' : ` Past a limit itself every Durable Object of the account fails, both sides': that is told on its own, at ${percent(ACCOUNT_ALERT_SHARES.compute)} of the Durable Object time and ${percent(ACCOUNT_ALERT_SHARES.objectRequests)} of any other.`}`,
     '',
     table,
     '',
@@ -100,10 +103,10 @@ const api = async (path, init = {}) => {
   return res.status === 204 ? null : res.json();
 };
 
-// What was told already, per side, and the issues of days gone by closed: on every run, a quiet one too, or yesterday's
-// issue would stay open, and in every session's briefing, until a later day had something to tell. Today's are looked
-// for among the closed ones as well: the owner closing one does not make its step news again. An issue from before the
-// sides (no side in its title) is no side's.
+// What was told already, of each of the three, and the issues of days gone by closed: on every run, a quiet one too, or
+// yesterday's issue would stay open, and in every session's briefing, until a later day had something to tell. Today's
+// are looked for among the closed ones as well: the owner closing one does not make its step news again. An issue from
+// before the sides (no side in its title) is no side's.
 const TOLD = /^Free plan (\d{4}-\d{2}-\d{2}): told at (\d+) %(?: \(([^,]+),)?/;
 const mine = {};
 try {
@@ -115,19 +118,22 @@ try {
     else if (m[1] < day && issue.state === 'open') await api(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) });
   }
 } catch (e) {
-  // GitHub failing is not news about the plan: no red run for it. The next run looks again.
-  say(`::warning::quota watch: GitHub did not answer (${String(e).slice(0, 200)})`);
-  process.exit(0);
+  // What was told already is not known then. Red all the same with the live site or the account at a step: the next run
+  // may be hours off, and a mail too many is the lesser harm. GitHub failing alone is no news of the plan: green.
+  const red = news.some((n) => n.side !== 'preview' && n.step > 0);
+  say(`::${red ? 'error' : 'warning'}::quota watch: GitHub did not answer (${String(e).slice(0, 200)})`);
+  process.exit(red ? 1 : 0);
 }
 
 let red = false;
 for (const { side, who, step, title, body } of news) {
   const issue = mine[who];
   if (step === 0) continue;
-  if (issue && issue.told >= step) { say(`${who}: told already at ${issue.told} % (#${issue.number}).`); continue; }
-  // Before the issue is written: the live site's news mails the owner also when GitHub does not take it.
-  if (side === 'live') red = true;
-  // Each side on its own: a call that fails for one keeps nothing of the other's from being told.
+  // The account once a day, whichever of its limits came first: their steps are not one ladder.
+  if (issue && (issue.told >= step || side === 'account')) { say(`${who}: told already at ${issue.told} % (#${issue.number}).`); continue; }
+  // Before the issue is written: the news mails the owner also when GitHub does not take it.
+  if (side !== 'preview') red = true;
+  // Each on its own: a call that fails for one keeps nothing of the others' from being told.
   try {
     if (issue) {
       // The title first: it is what says the step was told, should the comment fail.
@@ -141,8 +147,8 @@ for (const { side, who, step, title, body } of news) {
       say(`${who}: told at ${step} %, issue #${made.number}.`);
     }
   } catch (e) {
-    say(`::${side === 'live' ? 'error' : 'warning'}::quota watch: ${who} at ${step} %, and GitHub did not take all of it (${String(e).slice(0, 200)})`);
+    say(`::${side === 'preview' ? 'warning' : 'error'}::quota watch: ${who} at ${step} %, and GitHub did not take all of it (${String(e).slice(0, 200)})`);
   }
 }
-// Red on purpose, for the live site alone: a failed run is what mails the owner (AGENTS.md).
+// Red on purpose, for all but the previews' share: a failed run is what mails the owner (AGENTS.md).
 process.exit(red ? 1 : 0);

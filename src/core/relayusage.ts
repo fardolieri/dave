@@ -133,6 +133,17 @@ export function dayEnds(now: number): number {
  */
 export const ALERT_SHARES = [0.7, 0.9] as const;
 
+/**
+ * How much of a daily limit itself the account has used when the owner is told by issue and by mail, whichever side used
+ * it. A side's share only keeps new sockets out, and rooms already awake go on: two of a preview's, kept awake as the
+ * live site's were in ticket 84, use up the day's Durable Object time in some 14 hours, with the live site far below its
+ * own share, and its rooms fail with theirs. GitHub starts the watch a few times a day, 7 hours apart at the median, so
+ * that limit is told at half: replayed over the 43 days to 2026-12-30, such a day was told in time on 37, at 80 % on 12.
+ * Nine suite runs use 24 % of it (RUN_COST). The others are told above a full day of the previews' (65 %) with the live
+ * site's busiest beside it (13 %, SIDE_SHARES).
+ */
+export const ACCOUNT_ALERT_SHARES: Readonly<DailyFigures> = { compute: 0.5, objectRequests: 0.8, workerRequests: 0.8, rowsWritten: 0.8, rowsRead: 0.8 };
+
 /** The limits a day starts anew: all but `stored`, a total that the history's window keeps (ADR 0009). */
 export const DAILY_LIMITS = ['compute', 'objectRequests', 'workerRequests', 'rowsWritten', 'rowsRead'] as const satisfies ReadonlyArray<keyof Omit<FreePlanToday, 'day' | 'live'>>;
 
@@ -151,6 +162,16 @@ export function roomFor(today: FreePlanToday, side: Side, cost: DailyFigures, sh
 /** The highest of ALERT_SHARES that `share` has reached, as a whole percentage (70, 90), or 0 for none. */
 export function alertStep(share: number): number {
   return Math.round(Math.max(0, ...ALERT_SHARES.filter((s) => share >= s)) * 100);
+}
+
+/**
+ * The daily limit the account is furthest along to its own step of (ACCOUNT_ALERT_SHARES), not the one it used most of:
+ * how much of it is used, and the step as a whole percentage, or 0 with every limit below its own.
+ */
+export function accountAlert(today: FreePlanToday): { limit: (typeof DAILY_LIMITS)[number]; share: number; step: number } {
+  const along = (k: (typeof DAILY_LIMITS)[number]) => today[k] / (FREE_PLAN[k] * ACCOUNT_ALERT_SHARES[k]);
+  const limit = DAILY_LIMITS.reduce((a, b) => (along(b) > along(a) ? b : a));
+  return { limit, share: today[limit] / FREE_PLAN[limit], step: along(limit) >= 1 ? Math.round(ACCOUNT_ALERT_SHARES[limit] * 100) : 0 };
 }
 
 /** The first day of `now`'s month and `now`'s day, UTC, as the API's `Date`s. A month never spans more than the 31 days it keeps. */
