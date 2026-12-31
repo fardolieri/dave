@@ -2,10 +2,14 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { CAMP, HALL, ROOF, TOR, groundAt, hallOff, hash, housed, mix, pathAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { CAMP, HALL, JETTY, ROOF, TOR, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, landMesh, moteMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
+import { BEAST_SKINS, growBeasts } from './gloambeasts';
+import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
+import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, growHall } from './gloamhall';
 import { HAND, THING_SKINS, growModels } from './gloammodels';
@@ -25,7 +29,7 @@ const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near:
 const NEAR_REACH = 32, FAR_REACH = 150;
 
 /** A wayfarer as drawn. `way`: metres walked so far, which moves the legs. */
-export type Walker = { key: string; x: number; y: number; z: number; yaw: number; speed: number; way: number; lamp: boolean; air: boolean; swims: boolean; colour: THREE.Color };
+export type Walker = { key: string; x: number; y: number; z: number; yaw: number; speed: number; way: number; lamp: boolean; air: boolean; swims: boolean; colour: THREE.Color; /** Which seat of the boat: its first stands at the helm. */ seat?: number };
 export type Scene = {
   /** Seconds, for all that moves by itself. */
   time: number;
@@ -34,6 +38,9 @@ export type Scene = {
   /** Lightning now, 0 to 1. */
   flash: number;
   walkers: readonly Walker[];
+  harts: readonly Hart[];
+  hares: readonly Hare[];
+  ship: Pick<Ship, 'x' | 'z' | 'yaw' | 'v' | 'set' | 'rudder'>;
   /** Whom the eye follows: the key of one of them. */
   follows?: string;
 };
@@ -43,7 +50,7 @@ export type Isle = { land: Land; wood: Wood } & Awaited<ReturnType<typeof grow>>
 async function grow(land: Land, wood: Wood) {
   // In slices, so that the page goes on meanwhile.
   const rest = () => new Promise((done) => setTimeout(done));
-  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS);
+  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS);
   await rest();
   const shelter = shelterMap(land, wood);
   await rest();
@@ -51,11 +58,15 @@ async function grow(land: Land, wood: Wood) {
   await rest();
   const flora = growFlora();
   await rest();
+  const beasts = growBeasts();
+  await rest();
+  const harbour = growHarbour(), boat = growBoat();
+  await rest();
   const hall = growHall();
   await rest();
   const noise = noiseTexture();
   await rest();
-  return { skins, shelter, models, flora, hall, noise, heights: landTexture(land) };
+  return { skins, shelter, models, flora, beasts, harbour, boat, hall, noise, heights: landTexture(land) };
 }
 export const growIsle = async (land: Land, wood: Wood): Promise<Isle> => ({ land, wood, ...await grow(land, wood) });
 
@@ -70,7 +81,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   renderer.info.autoReset = false;
   renderer.setClearColor(0, 1);
 
-  const { land, wood, noise, heights, shelter, skins, models, flora, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
+  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, hall } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
   const soft = spend.samples > 0, plain = quality === 'bare';
   const near = shadowMap(spend.near, NEAR_REACH, 1), far = shadowMap(spend.far, FAR_REACH, 2);
   lit.uNear.value = near.target.depthTexture;
@@ -186,8 +197,49 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   indoors.mesh.position.set(HALL.x, boards + 0.2, HALL.z);
   scene.add(flames.mesh, smokeMesh(26, flames.mesh.position, 7, lit), indoors.mesh, smokeMesh(18, new THREE.Vector3(HALL.x, boards + ROOF.at(-1)![1] - 0.3, HALL.z), 6, lit));
 
+  for (const [model, look] of [[harbour.jetty, shell], [harbour.gear, solid], [harbour.lamps, shine]] as const) {
+    const mesh = new THREE.Mesh(model, look.seen);
+    // Modelled with the boat on its other side.
+    mesh.position.set(JETTY.x, 0, JETTY.z); mesh.scale.z = -1;
+    scene.add(mesh);
+    casts(mesh, look, look === shell);
+  }
+  // The boat: hull, mast and what hangs on them, around their joints.
+  const ship = new THREE.Group(), B = boat.joints, belly = new THREE.Vector2(), cloth = modelLook(lit, { soft, bellies: { value: belly } });
+  const hang = (model: Model, look: Look, at: readonly [number, number, number]) => { const m = new THREE.Mesh(model, look.seen); m.position.set(...at); ship.add(m); casts(m, look); return m; };
+  hang(boat.hull, solid, [0, 0, 0]); hang(boat.mast, solid, B.mast);
+  const set = hang(boat.sail, cloth, B.sail), furled = hang(boat.furled, solid, B.sail), rudder = hang(boat.rudder, solid, B.rudder), helmLamp = hang(boat.lamp, shine, B.lamp);
+  ship.rotation.order = 'YXZ';
+  scene.add(ship);
+  let sprayed = 0;
+  /** Puts it on the swell, turned, leaning, its sail to the wind. */
+  const float = (s: Scene) => {
+    const b = s.ship, wind = s.weather.wind, t = s.time % 3600, c = Math.cos(b.yaw), n = Math.sin(b.yaw);
+    const swell = (x: number, z: number) => { const wx = b.x + x * c + z * n, wz = b.z - x * n + z * c; return swellAt(wx, wz, t, wind, groundAt(land, wx, wz)); };
+    const bow = swell(0, -3), stern = swell(0, 3), left = swell(-1.2, 0), right = swell(1.2, 0), over = windOver(b.yaw);
+    ship.position.set(b.x, (bow + stern + left + right) / 4 + 0.03 * Math.sin(t * 1.3), b.z);
+    ship.rotation.set((bow - stern) / 6 * 0.9 + 0.012 * Math.sin(t * 0.9) + 0.012 * Math.max(0, b.v), b.yaw, (right - left) / 2.4 * 0.7 + 0.02 * Math.sin(t * 1.1 + 1) + b.set * (0.05 + 0.22 * wind) * Math.sin(over));
+    // Halfway between the bow and the wind; it bellies as far as the wind fills it.
+    set.visible = b.set > 0.02; furled.visible = !set.visible;
+    set.scale.y = 0.12 + 0.88 * b.set;
+    set.rotation.y = Math.max(-1.1, Math.min(1.1, over / 2));
+    const full = Math.max(0, Math.cos(over - set.rotation.y));
+    belly.set(b.set * full * (0.25 + 0.55 * wind), 0.03 + (1 - full) * 0.12 + 0.05 * wind);
+    rudder.rotation.y = b.rudder * 0.6;
+    helmLamp.rotation.set(-ship.rotation.x + 0.06 * Math.sin(t * 1.7), 0, -ship.rotation.z + 0.08 * Math.sin(t * 1.4));
+    ship.updateMatrixWorld();
+    lit.uShip.value.set(b.x, b.z, c, n); lit.uShipGoes.value.set(b.v, 1);
+    if (b.v > 1.8 && s.time - sprayed > 0.11) {
+      sprayed = s.time;
+      const side = Math.random() < 0.5 ? -0.55 : 0.55, x = b.x + side * c - 3.1 * n, z = b.z - side * n - 3.1 * c;
+      feet.puff('water', x, ship.position.y + 0.12, z, Math.min(1, b.v / 7), s.time);
+    }
+  };
   const feet = puffMesh(lit);
   scene.add(feet.mesh);
+  const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
+  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes, lit));
+  spare.push(fauna);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
   // The wayfarers: a body, a head, two arms, two legs and a lamp each, around their joints.
@@ -226,7 +278,6 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     const go = Math.min(1, w.speed / 3), run = Math.min(1, Math.max(0, (w.speed - 3.6) / 3.4)), step = w.way * (2.5 - 0.75 * run);
     const beat = Math.sin(step), idle = Math.sin(time * 1.6 + w.x);
     p.root.position.set(w.x, w.y, w.z);
-    p.root.rotation.y = w.yaw;
     const stride = go * (0.55 + 0.42 * run);
     p.legs[0].rotation.x = w.air ? 0.5 : beat * stride;
     p.legs[1].rotation.x = w.air ? -0.35 : -beat * stride;
@@ -238,6 +289,15 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     p.hips.rotation.x = w.swims ? -1.0 : -(0.05 * go + 0.2 * run);
     p.hips.rotation.z = beat * 0.035 * go;
     p.head.rotation.x = -p.hips.rotation.x * 0.7;
+    if (w.seat !== undefined) {
+      // On the boat one goes with it: the first stands with a hand on the tiller, the others sit.
+      const helm = w.seat === 0, at = boat.seats[w.seat]!;
+      p.root.position.set(at[0], at[1] - (helm ? 0 : J.hip - 0.1), at[2]).applyMatrix4(ship.matrixWorld);
+      p.root.quaternion.copy(ship.quaternion).multiply(turnBy.setFromAxisAngle(UP, helm ? 0 : w.seat === 1 ? Math.PI : w.seat === 2 ? -0.7 : 0.7));
+      for (const [i, l] of p.legs.entries()) l.rotation.x = helm ? (i ? -0.12 : 0.16) : 1.32 + 0.06 * i;
+      p.arms[0].rotation.x = helm ? -0.55 : 0.5; p.arms[1].rotation.x = w.lamp ? 0.85 : 0.45;
+      p.lamp.rotation.x = -p.arms[1].rotation.x;
+    } else p.root.rotation.set(0, w.yaw, 0);
     // The cloak hangs behind what the body does: out to the side in a turn, up in a fall, back in a run.
     const dt = p.at < 0 ? 0 : Math.min(0.1, Math.max(0, time - p.at)), turned = w.yaw - p.yaw, soon = 1 - Math.exp(-7 * dt);
     const side = dt > 0 ? Math.sin(turned) / dt : 0, fell = dt > 0 ? (p.y - w.y) / dt : 0;
@@ -246,7 +306,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     p.trail.z = 0.012 + 0.03 * go + 0.045 * run + (w.air ? 0.04 : 0);
     // Each time a foot comes down it throws up what it lands on.
     const steps = Math.floor(step / Math.PI);
-    if (steps !== p.steps && go > 0.25 && !w.air) {
+    if (steps !== p.steps && go > 0.25 && !w.air && w.seat === undefined && jettyAt(w.x, w.z) === null) {
       const side = steps % 2 ? 0.12 : -0.12, x = w.x + Math.cos(w.yaw) * side, z = w.z - Math.sin(w.yaw) * side, y = groundAt(land, x, z);
       if (w.swims || y < 0) feet.puff('water', x, Math.max(y, 0) + 0.02, z, 0.3 + 0.7 * run, time);
       else if (!housed(x, w.y + 0.5, z)) { const worn = pathAt(x, z) < 1.4 || hallOff(x, z) < 7 || Math.hypot(x - CAMP.x, z - CAMP.z) < 4.5; if (y < 1.8) feet.puff('sand', x, y, z, 0.35 + 0.65 * run, time); else if (worn) feet.puff('dust', x, y, z, 0.3 + 0.7 * run, time); else if (run > 0.3) feet.puff('grass', x, y + 0.1, z, run, time); }
@@ -256,6 +316,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     p.glow.value = w.lamp ? 1 + 0.08 * Math.sin(time * 9 + w.x) : 0.02;
   };
 
+  const turnBy = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
   const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(26, 10.5, 2.9), POD = new THREE.Color(2.6, 1.5, 0.42);
   type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
@@ -271,6 +332,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       all.push({ x: lampAt.x, y: lampAt.y, z: lampAt.z, reach: 13, colour: LAMP, much: 0.25 + 0.75 * light.night, home: at(lampAt.x, lampAt.y, lampAt.z) });
     }
     if (light.night > 0.02) for (const t of wood.lanterns) if (Math.abs(t.x - camera.position.x) < 40 && Math.abs(t.z - camera.position.z) < 40) all.push({ x: t.x, y: t.y + 3.6 * t.size, z: t.z, reach: 12, colour: POD, much: light.night, home: 0 });
+    if (light.night > 0.02) { helmLamp.getWorldPosition(lampAt); all.push({ x: lampAt.x, y: lampAt.y - 0.2, z: lampAt.z, reach: 13, colour: LAMP, much: light.night, home: 0 }); for (const [x, y, z] of HARBOUR_LAMPS) all.push({ x: JETTY.x + x, y: y - 0.3, z: JETTY.z - z, reach: 13, colour: LAMP, much: light.night, home: 0 }); }
+    // The pods in a hart's crown.
+    if (light.night > 0.02) for (const h of s.harts) if (h.crown && Math.abs(h.x - camera.position.x) < 45 && Math.abs(h.z - camera.position.z) < 45) all.push({ x: h.x - Math.sin(h.yaw) * 1.1 * h.size, y: h.y + (2.6 - 1.4 * h.graze) * h.size, z: h.z - Math.cos(h.yaw) * 1.1 * h.size, reach: 9, colour: POD, much: 0.8 * light.night, home: 0 });
     const off = (f: Fire) => Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach;
     return all.sort((a, b) => off(a) - off(b));
   };
@@ -317,6 +381,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     draw(s: Scene): void {
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
+      float(s);
       const here = new Set(s.walkers.map((w) => w.key));
       for (const [key, p] of puppets) if (!here.has(key)) drop(key, p);
       for (const w of s.walkers) {
@@ -326,13 +391,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         // With the eye pushed right up to one's own head one looks out of it.
         p.root.visible = w.key !== s.follows || Math.hypot(w.x - camera.position.x, w.y + 1.5 - camera.position.y, w.z - camera.position.z) > 0.75;
       }
+      fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
       lit.uTime.value = s.time % 3600;
       lit.uEye.value.copy(camera.position);
       const who = s.walkers.find((w) => w.key === s.follows);
       if (who) lit.uWho.value.set(who.x, who.y + 1, who.z); else lit.uWho.value.copy(camera.position);
-      lit.uWind.value.set(0.8, 0.6, s.weather.wind);
+      lit.uWind.value.set(WIND.x, WIND.z, s.weather.wind);
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash;

@@ -2,7 +2,7 @@ import { expect, needHooks, test, type Friend } from './fixtures';
 
 // GLOAM (client/gloam.ts): friends walk one island, and see each other on it. What it looks like is looked at, not tested.
 
-type Hooks = { me: () => { x: number; z: number }; others: () => string[]; turned: () => { sky: string | null } };
+type Hooks = { me: () => { x: number; z: number }; others: () => string[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
 const ask = <T>(f: Friend, get: (g: Hooks) => T): Promise<T | null> => f.page.evaluate((src) => { const g = (window as unknown as { __gloam?: unknown }).__gloam; return g ? (new Function('g', `return (${src})(g)`)(g) as never) : null; }, get.toString());
 
 test('GLOAM: two friends are on the same island, one walks, and a sky turned by one is turned for both', async ({ crowd }) => {
@@ -25,6 +25,22 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.keyboard.up('w');
   await alice.page.locator('.gloam').getByRole('button', { name: 'Weather' }).click();
   await expect.poll(() => ask(bob, (g) => g.turned().sky), { timeout: 60_000 }).toBe('fog');
+
+  // Alice takes the boat's helm and rows out; Bob, who boards after her, sits behind her and goes along.
+  const atJetty = (g: Hooks) => g.put(-202, 31.6, 1.5, -0.1);
+  await ask(alice, atJetty);
+  await alice.page.locator('.gloam-board.near').click();
+  await expect.poll(() => ask(alice, (g) => g.ship().seat)).toBe(0);
+  await expect.poll(() => ask(bob, (g) => g.ship().taken), { timeout: 60_000 }).toEqual([0]);
+  await ask(bob, atJetty);
+  await bob.page.locator('.gloam-board.near').click();
+  await expect.poll(() => ask(bob, (g) => g.ship().seat)).toBe(1);
+  const berth = (await ask(bob, (g) => g.ship()))!;
+  await alice.page.keyboard.press('KeyW');
+  await expect.poll(async () => { const now = (await ask(bob, (g) => ({ ship: g.ship(), me: g.me() })))!; return Math.hypot(now.ship.x - berth.x, now.ship.z - berth.z) > 3 && Math.hypot(now.me.x - now.ship.x, now.me.z - now.ship.z) < 4; }, { timeout: 90_000, message: 'the boat carries Bob along' }).toBe(true);
+  // Its helmsman gone, the boat is his to keep.
+  await alice.page.getByRole('button', { name: 'Leave game' }).click();
+  await expect.poll(() => ask(bob, (g) => g.ship().mine), { timeout: 60_000, message: 'Bob keeps the boat' }).toBe(true);
 });
 
 test('GLOAM in fullscreen: its buttons are clear of the bar over the picture', async ({ crowd, browserName }) => {

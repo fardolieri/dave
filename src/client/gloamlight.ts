@@ -101,6 +101,8 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     /** Whom the eye follows: what grows between the two gives way. The eye's own place when it follows nobody. */
     uWho: u(new THREE.Vector3()),
     /** Whose feet the grass gives way to: x, height, z, and how much. */
+    /** The boat: where, and the cosine and the sine of its yaw; how fast it goes, and 1 where there is one. */
+    uShip: u(new THREE.Vector4(0, 0, 1, 0)), uShipGoes: u(new THREE.Vector2(0, 0)),
     uFeet: u(Array.from({ length: FEET }, () => new THREE.Vector4(0, -999, 0, 0))),
     /** Which way the wind goes, and how hard. */
     uWind: u(new THREE.Vector3(0.8, 0.6, 0.3)),
@@ -401,6 +403,8 @@ type LookOptions = {
   glow?: { value: number };
   /** A cloak down its back (z > 0) that trails: to the side, back, and how much it flutters. */
   trails?: { value: THREE.Vector3 };
+  /** Cloth tied at its edges (`trait.x` 1 in its middle): how far it bellies toward -z, and how much it flutters. */
+  bellies?: { value: THREE.Vector2 };
   /** It gives way to the eye, so many metres around. */
   way?: number;
   /** The picture has several samples a pixel, so a cut-out's edge can be soft. */
@@ -411,11 +415,12 @@ type LookOptions = {
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uTrail: opts.trails ?? { value: new THREE.Vector3() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uTrail: opts.trails ?? { value: new THREE.Vector3() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
     uniform vec3 uTrail;
+    uniform vec2 uBelly;
     attribute vec4 trait;
     attribute vec3 color, tile;
     varying vec3 vAt, vNormal2, vColor2, vTile;
@@ -427,7 +432,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       #endif
       vec3 at = position;
       ${opts.sways ? '' : `float hem = smoothstep(0.42, -0.6, at.y); hem *= hem * smoothstep(0.1, 0.24, length(at.xz)) * smoothstep(-0.16, 0.12, at.z);
-      at += hem * vec3(uTrail.x + 0.6 * uTrail.z * sin(uTime * 5.0 + at.y * 4.0), 0.36 * uTrail.y, uTrail.y + uTrail.z * sin(uTime * 7.3 - at.y * 5.0 + at.x * 5.0));`}
+      at += hem * vec3(uTrail.x + 0.6 * uTrail.z * sin(uTime * 5.0 + at.y * 4.0), 0.36 * uTrail.y, uTrail.y + uTrail.z * sin(uTime * 7.3 - at.y * 5.0 + at.x * 5.0));
+      at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));`}
       vec4 p = m * vec4(at, 1.0);
       ${opts.sways ? 'p.xyz = sway(p.xyz, m[3].xyz, trait.x, 1.0);' : ''}
       vAt = p.xyz; vOff = length(m[3].xz - uEye.xz);

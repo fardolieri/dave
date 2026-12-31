@@ -56,9 +56,11 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       float s = dot(d, uDir);
       // Haze throws most of the light on ahead: bright toward the sun, faint away from it.
       float g = 0.74, ahead = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * s, 1.5);
-      vec3 sun = uKey * (0.05 + 0.105 * ahead);
+      vec3 sun = uKey * (0.016 + 0.105 * ahead);
       vec3 flat2 = normalize(vec3(d.x, max(d.y, 0.0) * 0.7, d.z));
       vec3 around = mix(rimIn(flat2), uUp, 1.0 - exp(-flat2.y * 4.2)) * 0.66 + uShade * 0.3;
+      // By day the air away from the sun is blue to cyan: what is far stands in front of it as in water.
+      around *= mix(vec3(1.0), mix(vec3(0.62, 1.12, 1.4), vec3(1.14, 1.04, 0.9), smoothstep(-0.4, 0.8, s)), 1.0 - uNight);
       vec3 sum = vec3(0.0);
       float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy);
       for (int i = 0; i < ${opts.steps}; i++) {

@@ -183,8 +183,8 @@ const onHip = (side: number, s: number, lift = 0): V3 => { const [off, y] = roof
 
 // Flat pieces gathered into one part. Each has four corners, two below and two above them, looks away from `from`, and
 // lies on its skin as `uv` says, in metres.
-const sheet = (): Part => ({ p: [], c: [], t: [], f: [], uv: [] });
-function quad(s: Part, a: V3, b: V3, c: V3, d: V3, from: V3, uv: readonly [V2, V2, V2, V2], paint: V3 = WHITE, feel: Trait = BARK) {
+export const sheet = (): Part => ({ p: [], c: [], t: [], f: [], uv: [] });
+export function quad(s: Part, a: V3, b: V3, c: V3, d: V3, from: V3, uv: readonly [V2, V2, V2, V2], paint: V3 = WHITE, feel: Trait = BARK) {
   const n = s.p.length, over = dot(cross(less(d, a), less(c, b)), less(between(a, d, .5), from)) < 0;
   s.p.push(a, b, c, d); s.uv!.push(...uv);
   for (let i = 0; i < 4; i++) { s.c.push(paint); s.t.push(feel); }
@@ -209,7 +209,7 @@ function lining(s: Part, a: Lies, b: Lies, [g0, g1, h0, h1]: Hole) {
 }
 // A hewn timber along `path`: `w` across and `h` toward `up`, its corners a little out of true. `ends`: 1 shows its
 // first end sawn through, 2 its last, 3 both.
-function timber(m: Maker, path: V3[], w: number, h: number, look: Look, up: V3 = UP, ends = 0, row = 0) {
+export function timber(m: Maker, path: V3[], w: number, h: number, look: Look, up: V3 = UP, ends = 0, row = 0) {
   const last = path.length - 1, rings: V3[][] = [];
   m.add(skin((u, v) => {
     const i = round(u * last), j = round(v * 4) % 4, on = unit(less(path[min(last, i + 1)]!, path[max(0, i - 1)]!)), side = unit(cross(up, on)), top = cross(on, side), k = 1 + .1 * (hash(i * 4 + j, row, 71) - .5);
@@ -386,9 +386,9 @@ function shell(): Model {
 
 // What stands in the hall is made where that is easy, around its own foot, and then set in its place. Long things lie
 // along z as they are made, with their front toward +x; the rest have it toward -z.
-const slab = (x: number, y: number, z: number, w: number, h: number, d: number): Part => place(box(w, h, d, WHITE, BARK), put(x, y + h / 2, z));
-const sawnWood = (tint: V3 = [.95, .9, .82]): Look => ({ skin: 'plank', size: FINE, wrap: 'box', crease: .9, tint: () => tint });
-const pole: Look = { skin: 'beam', size: FINE, tint: () => [.95, .88, .78] };
+export const slab = (x: number, y: number, z: number, w: number, h: number, d: number): Part => place(box(w, h, d, WHITE, BARK), put(x, y + h / 2, z));
+export const sawnWood = (tint: V3 = [.95, .9, .82]): Look => ({ skin: 'plank', size: FINE, wrap: 'box', crease: .9, tint: () => tint });
+export const pole: Look = { skin: 'beam', size: FINE, tint: () => [.95, .88, .78] };
 const clay = (tint: V3, from = 0): Look => ({ skin: 'clay', fit: [0, from, 2, 1], tint: () => tint });
 const dyed = (tint: V3): Look => ({ skin: 'felt', size: FINE, wrap: 'box', tint: () => tint });
 const TEAL = ink(0x3f7f86), RUST = ink(0xc0623f), FLAX = ink(0xc4b48a), CRUST = ink(0xb9783c), GLAZES = [RUST, TEAL, CREAM, OCHRE, ink(0x6e6a66)];
@@ -401,7 +401,7 @@ const JARS = [
 ] as const;
 const jar = (m: Maker, kind: number, at: V3, tint: V3, size = 1) => m.add(lathe(JARS[kind]!.map(([r, y]) => [r * size, y * size] as const), 5, WHITE, STONE, p => plus(p, at)), clay(tint, kind === 3 ? .3 : 0));
 // A blanket rolled up, in stripes, along z or across; a wayfarer's hat; a fur thrown over the edge of a seat at x = `edge`.
-const rolled = (m: Maker, at: V3, long: number, a: V3, b: V3, across = false) => m.add(tube([-.5, -.17, .17, .5].map((k): V3 => [at[0] + (across ? k * long : 0), at[1], at[2] + (across ? 0 : k * long)]), [.075, .09, .09, .075], 6, u => round(u * 3) % 2 ? a : b, CLOTH), { skin: 'felt', size: FINE });
+export const rolled = (m: Maker, at: V3, long: number, a: V3, b: V3, across = false) => m.add(tube([-.5, -.17, .17, .5].map((k): V3 => [at[0] + (across ? k * long : 0), at[1], at[2] + (across ? 0 : k * long)]), [.075, .09, .09, .075], 6, u => round(u * 3) % 2 ? a : b, CLOTH), { skin: 'felt', size: FINE });
 const hat = (m: Maker, at: T.Matrix4) => m.add(place(lathe([[0, .19], [.07, .15], [.105, .03], [.3, 0]], 7, WHITE, CLOTH, (p, u, v) => [p[0], p[1] - (u === 1 ? .04 * sin(2 * PI * v) : 0), p[2]]), at), { from: new T.Vector3(0, -1, 0).applyMatrix4(at).toArray(), skin: 'felt', size: FINE * .8, wrap: 'box', tint: () => HAT });
 const fur = (m: Maker, edge: number, high: number, z: number, wide: number, tint: V3, row: number) => m.add(skin((u, v) => {
   const t = [0, .16, .32, .6, .95][round(u * 4)]!, zz = z + (v - .5) * wide * (1 + .1 * sin(u * 5 + row)), wave = .015 * sin(v * 9 + row);
@@ -520,7 +520,7 @@ function chest(): Model {
   return m.finish();
 }
 // A barrel, shut or full of water; a sack; a great crock with its lid; a basket of wool, of kindling or of roots.
-function barrel(open: boolean): Model {
+export function barrel(open: boolean): Model {
   const m = model();
   m.add(lathe([[.25, 0], [.31, .2], [.33, .44], [.31, .68], [.26, .86]], 9, WHITE, BARK), { skin: 'plank', size: FINE, tint: () => [.85, .8, .72] });
   for (const y of [.16, .66]) m.add(lathe([[.312 + (y < .4 ? -.008 : .004), y], [.322 - (y < .4 ? -.004 : .008), y + .06]], 9, WHITE, METAL), metal(IRON));
@@ -540,7 +540,7 @@ function crock(tint: V3, size: number): Model {
   m.add(lathe([[0, .585 * size], [.1 * size, .58 * size], [.15 * size, .56 * size]], 7, WHITE, BARK), { from: [0, -1, 0], skin: 'plank', wrap: 'box', size: FINE });
   return m.finish();
 }
-function basket(what: number): Model {
+export function basket(what: number): Model {
   const m = model(), roll = dice(985 + what);
   m.add(lathe([[.15, 0], [.22, .12], [.25, .27]], 8, WHITE, BARK), { skin: 'wicker', fit: [0, .4, 3, 1], tint: () => [.92, .86, .76] });
   m.add(lathe([[0, .19], [.235, .19]], 8, [.3, .26, .2], BARK), { from: [0, -1, 0] });
@@ -553,13 +553,13 @@ function basket(what: number): Model {
   return m.finish();
 }
 // One of the eight things that hang to dry (the skin `herbs`): two cards crossed, hanging from their middle.
-function bundle(n: number): Model {
+export function bundle(n: number): Model {
   const m = model(), cards = sheet(), u = (n % 4) / 4, v = floor(n / 4) / 2;
   for (const [dx, dz] of [[.155, 0], [0, .155]] as const) quad(cards, [-dx, -.62, -dz], [dx, -.62, dz], [-dx, 0, -dz], [dx, 0, dz], [dz * 9, -.3, -dx * 9], [[u, v], [u + .25, v], [u, v + .5], [u + .25, v + .5]], WHITE, [0, .4, 0, .1]);
   m.add(cards, { how: 'flat', wound: true, skin: 'herbs', wrap: 'raw' });
   return m.finish();
 }
-function merge(all: Model[]): Model {
+export function merge(all: Model[]): Model {
   const out = new T.BufferGeometry(), index: number[] = [];
   let base = 0;
   for (const g of all) { const ids = g.getIndex()!; for (let i = 0; i < ids.count; i++) index.push(ids.getX(i) + base); base += g.getAttribute('position').count; }

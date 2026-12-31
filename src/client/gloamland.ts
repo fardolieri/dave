@@ -20,7 +20,10 @@ float grassy(vec2 xz, float y, float up) {
 vec3 turf(vec2 xz, float y) {
   float a = texture2D(uNoise, xz * 0.0052).r, b = texture2D(uNoise, xz * 0.021 + 0.4).g;
   vec3 c = mix(uGrass, uDry, smoothstep(0.5, 0.74, a * 0.7 + b * 0.3 + y * 0.003));
-  return mix(c, uMoss, smoothstep(0.46, 0.7, b) * 0.7);
+  c = mix(c, uMoss, smoothstep(0.46, 0.7, b) * 0.7);
+  // And in every few steps a warmer or a cooler one, so that no meadow is one green.
+  float d = texture2D(uNoise, xz * 0.047 + 0.13).b * 0.65 + texture2D(uNoise, xz * 0.013 + 0.7).a * 0.35;
+  return c * mix(vec3(0.82, 0.93, 1.0), vec3(1.62, 1.14, 0.7), smoothstep(0.36, 0.66, d));
 }
 `;
 
@@ -137,7 +140,12 @@ export function seaMesh(lit: Lit): THREE.Mesh {
     fragmentShader: /* glsl */`
       ${COMMON} ${SKY} ${SHADOW}
       varying vec3 vAt;
+      uniform vec4 uShip; uniform vec2 uShipGoes;
       void main() {
+        // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
+        vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
+        float beam = 1.14 * max(1.0 - (by.y < 0.0 ? sq(by.y / 3.2) : pow(by.y / 3.35, 2.4)), 0.0), hull = abs(by.x) - beam - 0.1, aft = by.y - 2.6;
+        if (uShipGoes.y > 0.5 && abs(by.x) < beam) discard;
         vec3 to = vAt - uEye; float far = length(to); vec3 d = to / far;
         float calm = 1.0 / (1.0 + far * 0.012);
         vec2 w1 = vAt.xz * 0.034 + uTime * vec2(0.011, 0.007), w2 = vAt.xz * 0.083 - uTime * vec2(0.013, -0.009), w3 = vAt.xz * 0.31 + uTime * vec2(0.03, 0.022);
@@ -154,6 +162,18 @@ export function seaMesh(lit: Lit): THREE.Mesh {
           float ring = sin(l * 6.0 - uTime * 6.5 + (s3.x + s3.y) * 20.0) * exp(-l * 0.75) * smoothstep(0.1, 0.5, l) * wades;
           slope += off / max(l, 0.05) * ring * 0.42;
           stirred += smoothstep(0.3, 0.75, ring) + 0.5 * smoothstep(0.75, 0.3, l) * wades;
+        }
+        // The boat parts it: foam along its sides, a wake that opens behind it.
+        float goes = clamp(abs(uShipGoes.x) / 5.0, 0.0, 1.0) * uShipGoes.y, churn = 0.0;
+        if (uShipGoes.y > 0.5 && abs(by.x) < 26.0 && by.y > -6.0 && by.y < 60.0) {
+          float torn = 0.55 + (s3.x + s3.y) * 6.0;
+          if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull) * step(-0.2, hull) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
+          if (aft > 0.0) {
+            float arm = abs(by.x) - 0.7 - aft * 0.32, dies = exp(-aft / (5.0 + 20.0 * goes)) * goes;
+            churn += (smoothstep(0.5 + aft * 0.05, 0.0, abs(arm)) * 0.8 + smoothstep(1.0 + aft * 0.05, 0.2, abs(by.x)) * 0.75) * dies;
+            slope += vec2(uShip.z, -uShip.w) * sign(by.x) * sin(arm * 2.6) * exp(-abs(arm) * 0.5) * dies * 0.5;
+          }
+          stirred += churn * torn * 1.5;
         }
         #ifndef BARE
         if (uWet > 0.03 && far < 45.0) for (int i = 0; i < 2; i++) {

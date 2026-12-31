@@ -5,6 +5,8 @@
 
 /** The land is a square this many metres across, its middle at 0, 0; past its edge there is only sea. */
 export const LAND = 512;
+/** Nobody gets farther from the middle than this, by boat or swimming. */
+export const SEA = 640;
 /** The land's height is known at the corners of cells this wide, and runs straight between them. */
 export const CELL = 2;
 const N = LAND / CELL;
@@ -118,9 +120,23 @@ export function groundAt(land: Land, x: number, z: number): number {
   // The two triangles the cell is drawn as (client/gloamland.ts), so nobody's feet sink in.
   return s + t <= 1 ? a + (b - a) * s + (c - a) * t : d + (c - d) * (1 - s) + (b - d) * (1 - t);
 }
-/** How high one stands there: on the ground, on the hall's boards, or on the step at its door. */
+/**
+ * The jetty on the west beach: it runs out along -x from `x`, `long` metres, its boards `top` over the sea, `half` wide to
+ * either side of `z`; its last `head` metres are wider. A ramp of `ramp` metres leads up from the sand. The ladder out of
+ * the water is on its north side (-z), `ladder` metres out. The boat lies at its south side, `berth`, bow to the open sea.
+ */
+export const JETTY = { x: -178, z: 30, long: 27, half: 1.1, top: 1.05, ramp: 2.4, head: 5, broad: 2.3, ladder: 24.5, berth: { x: -200.5, z: 34.1 } } as const;
+/** How high its boards are there, or null beside it. */
+export function jettyAt(x: number, z: number): number | null {
+  const out = JETTY.x - x, side = Math.abs(z - JETTY.z);
+  if (out < 0 || out > JETTY.long || side > (out > JETTY.long - JETTY.head ? JETTY.broad : JETTY.half)) return null;
+  return JETTY.top * Math.min(1, 0.35 + (0.65 * out) / JETTY.ramp);
+}
+/** How high one stands there: on the ground, on the jetty, on the hall's boards, or on the step at its door. */
 export function floorAt(land: Land, x: number, z: number): number {
-  const y = groundAt(land, x, z), off = hallOff(x, z), up = HALL.ground + HALL.floor;
+  const y = groundAt(land, x, z), planks = jettyAt(x, z);
+  if (planks !== null) return Math.max(y, planks);
+  const off = hallOff(x, z), up = HALL.ground + HALL.floor;
   if (off < HALL.half + HALL.thick) return Math.max(y, up);
   if (x > HALL.x) return y;
   // Down to the grass on its three sides, nowhere too steep to walk up.
@@ -165,7 +181,7 @@ export type Wood = {
 /** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, and down to the tarn. */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   [[-93, 27], [-89, 29.5], [-84, 30]],
-  [[-99, 27], [-118, 33], [-141, 29], [-166, 31]],
+  [[-99, 27], [-118, 33], [-141, 29], [-166, 31], [-178, 30]],
   [[-93, 23], [-78, 9], [-58, 2], [-40, -10], [-22, -29], [2, -38], [27, -51], [48, -61], [62, -70]],
   [[-40, -10], [-24, 8], [-9, 21], [2, 37], [9, 47]],
 ];
@@ -310,12 +326,17 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     return far > 1e-6 && b.y - floorAt(land, b.x, b.z) < 0.4 && (floorAt(land, nx, nz) - floorAt(land, b.x, b.z)) / far > STEEPEST;
   };
   if (climbs(x, z)) { if (!climbs(x, b.z)) z = b.z; else if (!climbs(b.x, z)) x = b.x; else { x = b.x; z = b.z; } }
+  // Up onto the jetty only by its ramp or its ladder, not out of the water at its side.
+  if (floorAt(land, x, z) - Math.max(b.y, floorAt(land, b.x, b.z)) > 0.7) {
+    if (Math.abs(JETTY.x - x - JETTY.ladder) < 0.6 && z < JETTY.z) { b.y += 1.9 * dt; b.vy = 0; b.ground = b.swims = false; if (b.y < JETTY.top - 0.65) return; }
+    else if (floorAt(land, x, b.z) - Math.max(b.y, floorAt(land, b.x, b.z)) <= 0.7) z = b.z; else if (floorAt(land, b.x, z) - Math.max(b.y, floorAt(land, b.x, b.z)) <= 0.7) x = b.x; else { x = b.x; z = b.z; }
+  }
   for (const p of posts) {
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), r = p.r + 0.35;
     if (d < r && d > 1e-6) { x = p.x + (dx / d) * r; z = p.z + (dz / d) * r; }
   }
-  const edge = LAND / 2 - 6;
-  b.x = clamp(x, -edge, edge); b.z = clamp(z, -edge, edge);
+  const held = Math.min(1, SEA / Math.max(1, Math.hypot(x, z)));
+  b.x = x * held; b.z = z * held;
   const floor = floorAt(land, b.x, b.z);
   b.swims = floor < -FLOATS && b.y < -FLOATS + 0.35;
   if (b.swims) { b.vy = 0; b.y += (-FLOATS - b.y) * (1 - Math.exp(-6 * dt)); b.ground = false; }
@@ -335,10 +356,16 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
 }
 
 /** What a player tells the others of themself, many times a second. `t`: their clock, ms, which orders the frames. */
-export type Frame = { t: number; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean };
+export type Frame = { t: number; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean;
+  /** Which seat of the boat they are on, the first at its helm. */
+  seat?: number;
+  /** The boat, told by whoever keeps it. `at`: when its helm was taken, by the Room's clock; the newest holds. */
+  ship?: { at: number; x: number; z: number; yaw: number; v: number; gear: number; rudder: number };
+};
 const r2 = (v: number) => Math.round(v * 100) / 100;
 export const frameText = (f: Frame): string =>
-  JSON.stringify(['w', Math.round(f.t), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw % (Math.PI * 2)), r2(f.speed), (f.lamp ? 1 : 0) | (f.air ? 2 : 0) | (f.swims ? 4 : 0)]);
+  JSON.stringify(['w', Math.round(f.t), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw % (Math.PI * 2)), r2(f.speed), (f.lamp ? 1 : 0) | (f.air ? 2 : 0) | (f.swims ? 4 : 0),
+    ...(f.ship ? [f.seat ?? -1, Math.round(f.ship.at), r2(f.ship.x), r2(f.ship.z), Math.round(f.ship.yaw * 1000) / 1000, r2(f.ship.v), f.ship.gear, r2(f.ship.rudder)] : f.seat === undefined ? [] : [f.seat])]);
 /** A frame as a friend's app sent it, or null for anything off. */
 export function parseFrame(text: unknown): Frame | null {
   if (typeof text !== 'string' || text.length > 200) return null;
@@ -346,8 +373,11 @@ export function parseFrame(text: unknown): Frame | null {
   try { v = JSON.parse(text); } catch { return null; }
   if (!Array.isArray(v) || v.length < 8 || v[0] !== 'w' || !v.slice(1, 8).every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
   const [t, x, y, z, yaw, speed, bits] = v.slice(1, 8) as [number, number, number, number, number, number, number];
-  if (Math.abs(x) > LAND || Math.abs(z) > LAND || Math.abs(y) > 500 || Math.abs(yaw) > 100) return null;
-  return { t, x, y, z, yaw, speed: clamp(speed, 0, 20), lamp: (bits & 1) !== 0, air: (bits & 2) !== 0, swims: (bits & 4) !== 0 };
+  if (Math.abs(x) > 2 * LAND || Math.abs(z) > 2 * LAND || Math.abs(y) > 500 || Math.abs(yaw) > 100) return null;
+  const more = v.slice(8, 16) as number[], fine = more.every((n) => typeof n === 'number' && Number.isFinite(n)), [seat, at, sx, sz, turn, pace, gear, rudder] = more as [number, number, number, number, number, number, number, number];
+  const sits = fine && Number.isInteger(seat) && seat >= 0 && seat < 4, told = fine && more.length === 8 && Math.abs(sx) < 2 * LAND && Math.abs(sz) < 2 * LAND;
+  return { t, x, y, z, yaw, speed: clamp(speed, 0, 20), lamp: (bits & 1) !== 0, air: (bits & 2) !== 0, swims: (bits & 4) !== 0,
+    ...(sits ? { seat } : {}), ...(told ? { ship: { at, x: sx, z: sz, yaw: turn % (Math.PI * 2), v: clamp(pace, -10, 20), gear: clamp(Math.round(gear), -1, 3), rudder: clamp(rudder, -1, 1) } } : {}) };
 }
 
 /**

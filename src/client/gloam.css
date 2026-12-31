@@ -7,6 +7,10 @@
 .gloam-top:hover, .gloam-top:focus-within { opacity: 1; }
 .gloam button { min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid #f6ead226; border-radius: 10px; background: #0c1418a6; color: inherit; font: 600 13px/1 system-ui, sans-serif; text-transform: none; letter-spacing: normal; text-shadow: none; box-shadow: none; cursor: pointer; touch-action: manipulation; }
 .gloam button:focus-visible { outline: 2px solid #ffcf87; }
+/* Where the boat is within reach, and on it. */
+.gloam-board { display: none; position: absolute; left: 50%; bottom: 40px; translate: -50% 0; }
+.gloam .gloam-board { min-width: 56px; min-height: 56px; border-radius: 50%; font-size: 24px; }
+.gloam-board.near { display: block; }
 .gloam-hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity 1.5s; }
 .gloam-hint.gone { opacity: 0; }
 .gloam-stick { display: none; position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border: 2px solid #f6ead244; border-radius: 50%; background: #0c141833; pointer-events: none; }
@@ -25,3 +29,4 @@
 .share-fs .gloam-top { top: 44px; }
 .share-fs .gloam-hint { bottom: 44px; }
 .share-fs .gloam-thumbs { bottom: 56px; }
+.share-fs .gloam-board { bottom: 64px; }

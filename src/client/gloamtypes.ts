@@ -15,6 +15,10 @@ export const SKINS = [
   'rock', 'moss', 'stone', 'log', 'logEnd', 'plank', 'beam', 'thatch', 'hide', 'fur', 'felt', 'cloth', 'leather', 'straw', 'metal', 'face', 'rope', 'ash', 'floor', 'footing', 'carving', 'weave', 'clay', 'herbs', 'wicker', 'net',
   // The ground (client/gloamskins.ts).
   'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter',
+  // The animals (client/gloambeasts.ts).
+  'coat', 'shag', 'hartFace', 'hare', 'gull',
+  // The harbour (client/gloamharbour.ts).
+  'wetWood', 'sail', 'sailSign',
 ] as const;
 export type Skin = (typeof SKINS)[number];
 /** Texels along a skin's side. */
@@ -119,6 +123,35 @@ export type Hall = {
   lamps: Model;
 };
 
+/** The jetty (core `JETTY`): the origin at its land end, on the sea's level (y = 0), running out along -x. */
+export type Harbour = {
+  /** Piles, boards, ramp, ladder. */
+  jetty: Model;
+  /** What stands and hangs on it and on the sand beside it. */
+  gear: Model;
+  /** What always glows: `trait.z`. */
+  lamps: Model;
+  /** What stops one there: [x, z, r] from the origin. */
+  stands: readonly (readonly [number, number, number])[];
+};
+/** The boat, big enough for four: the origin in its middle, on the water's level, its bow toward -z. Each part in metres from its own joint. */
+export type Boat = {
+  hull: Model;
+  /** The mast with its stays, which stands on the hull. */
+  mast: Model;
+  /** The sail with its spars, set; it swings around the mast (y) and bellies toward -z: `trait.x`, 0 where it is tied to a spar to 1 in its middle. */
+  sail: Model;
+  /** The same one taken in, for a boat that lies still. */
+  furled: Model;
+  /** Rudder and tiller, turning around y. */
+  rudder: Model;
+  /** A lantern that swings from its joint. */
+  lamp: Model;
+  joints: { mast: Joint; sail: Joint; rudder: Joint; lamp: Joint };
+  /** Where up to four sit or stand: the first at the tiller. */
+  seats: readonly [Joint, Joint, Joint, Joint];
+};
+
 /** What the sound hears of the world. */
 export type Heard = {
   /** Seconds since the last. */
@@ -139,11 +172,19 @@ export type Heard = {
   fire: number;
   /** Which way the fire is from where I look: -1 left, 1 right. */
   firePan: number;
+  /** The nearest hart: metres, which way, and how fast it goes, 0 grazing to 1 in flight. */
+  hart: number; hartPan: number; hartRuns: number;
+  /** The jetty and the boat that lies at it: metres, 0 on it, and which way. On it the `floor` is 'boards' with `home` 0. */
+  jetty: number; jettyPan: number;
+  /** On the boat (0 to 1, else all of these are 0): how fast it goes in metres a second, how much of its sail is up, how full the wind has it (0: it flaps), and whether it is rowed. */
+  aboard: number; goes: number; sail: number; full: number; oars: number;
 };
 export type Sound = {
   hear(h: Heard): void;
   /** One of my feet came down, 0 to 1 how hard. */
   step(hard: number): void;
+  /** Another's foot came down, a friend's or a hoof (`hoof`), on what, how far away and which way. Called up to some 20 times a second. */
+  foot(f: { floor: Heard['floor']; hoof: boolean; metres: number; pan: number; hard: number }): void;
   /** Lightning, this many metres away: the thunder comes when it comes. */
   thunder(metres: number): void;
   /** 0 to 1. */

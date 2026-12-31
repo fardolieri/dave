@@ -5,14 +5,17 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, HALL, housed, DAY_MS, SKIES, bodyAt, frameText, groundAt, growLand, growWood, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
+  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
+import { SEATS, atBerth, fromShip, holds, sail, toShip, windOver, type Ship } from '../core/gloamboat';
+import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
 import type { GameLinks } from './gamelinks';
 import { createSound } from './gloamsound';
+import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View, type Walker } from './gloamview';
 import { pacer } from './haulpace';
@@ -27,7 +30,7 @@ const HEARD_MS = 6000;
 const STOPS = [0.255, 0.42, 0.722, 0.93] as const;
 const SKY_ICONS: Record<Sky, string> = { clear: '☀️', hazy: '🌤️', fog: '🌫️', grey: '☁️', rain: '🌧️', storm: '⛈️' };
 
-type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; way: number; x: number; z: number };
+type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; way: number; x: number; z: number; foot?: number };
 
 export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: string; links: GameLinks; faceOf: (key: string) => Face }): () => void {
   const { me, links, faceOf } = opts;
@@ -162,22 +165,24 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     names4gear();
   });
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
-  hint.textContent = coarse ? '' : 'WASD · Shift · Space · F';
+  hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F';
   root.classList.add('loading');
-  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; build(); });
+  void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); build(); });
   names4gear();
   resize.observe(root);
 
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
   let jump = false;
-  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF']);
+  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE']);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
     if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.code)) return;
     if (e.target instanceof HTMLButtonElement && e.code === 'Space') return;
     e.preventDefault();
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
+    if (e.code === 'KeyE' && !e.repeat) board();
+    if (seated >= 0 && !e.repeat) { if (e.code === 'KeyW' || e.code === 'ArrowUp') trim(1); if (e.code === 'KeyS' || e.code === 'ArrowDown') trim(-1); }
     if (e.code === 'Space') jump = true;
     held.add(e.code);
     hint.classList.add('gone');
@@ -231,6 +236,45 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   button('⤴', 'Jump', thumbs, () => undefined).addEventListener('pointerdown', () => { jump = true; });
 
   const others = new Map<string, Other>();
+
+  // The boat is everybody's: whoever took its helm last keeps it, and moves it in their own app.
+  let ship: Ship = atBerth(), taken = 0, keeper = '', seated = -1, orphaned = 0, nearIt = 0;
+  const seatOf = (o: Other) => o.frames[o.frames.length - 1]?.f.seat ?? -1;
+  const seatFree = (n: number) => ![...others.values()].some((o) => seatOf(o) === n);
+  const byBoat = () => { const [x, z] = toShip(ship, body.x, body.z); return Math.abs(x) < 3.8 && Math.abs(z) < 5.5; };
+  const sit = (n: number) => {
+    seated = n;
+    if (n === 0) { keeper = me; taken = Math.max(taken + 1, Math.round(roomNow())); }
+    if (!coarse) { hint.textContent = 'W S ⛵ · A D · E'; hint.classList.remove('gone'); setTimeout(() => hint.classList.add('gone'), 7000); }
+  };
+  const board = () => {
+    if (seated < 0) {
+      if (!isle || !byBoat()) return;
+      for (let n = 0; n < SEATS; n++) if (seatFree(n)) { sit(n); return; }
+      return;
+    }
+    if (seated === 0) ship.gear = 0;
+    getOff();
+  };
+  const getOff = () => {
+    seated = -1;
+    // Off it onto the best ground beside it, the jetty above all, or into the water.
+    let best: [number, number] = fromShip(ship, 2.1, 0), high = -Infinity;
+    for (const side of [1.75, -1.75, 2.6, -2.6]) for (const z of [0, -1.5, 1.5, -3, 3]) {
+      const [x, y] = fromShip(ship, side, z), h = floorAt(land, x, y);
+      if (h > high && !postsBy(x, y).some((p) => Math.hypot(p.x - x, p.z - y) < p.r + 0.35)) { high = h; best = [x, y]; }
+    }
+    Object.assign(body, bodyAt(land, best[0], best[1], body.yaw));
+    if (body.y < -FLOATS) { body.y = -FLOATS; body.swims = true; }
+  };
+  /** One step more or less: back, still, oars, half the sail, all of it. Whoever is aboard may take a helm nobody holds. */
+  const trim = (by: number) => {
+    if (seated > 0 && seatFree(0)) sit(0);
+    if (seated === 0) ship.gear = Math.min(3, Math.max(-1, ship.gear + by));
+  };
+  const boardButton = button('⛵', 'Boat', root, board);
+  boardButton.className = 'gloam-board';
+  let flicked = false;
   const stopListening = links.listen((from, data) => {
     const turn = parseTurn(data);
     if (turn) { turnTo(turn); return; }
@@ -244,9 +288,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     o.frames.push({ at: f.t, f });
     if (o.frames.length > 12) o.frames.shift();
     o.heard = now;
+    if (f.ship) {
+      const k = others.get(keeper), steers = keeper === me ? seated === 0 && now - last < 1000 : k !== undefined && seatOf(k) === 0;
+      if (holds({ key: from, at: f.ship.at, steers: f.seat === 0 }, { key: keeper, at: taken, steers })) { keeper = from; taken = f.ship.at; if (seated === 0) seated = -2; }
+      // They took over while I steer: mine is the newer one again, so that they hear it.
+      else if (keeper === me && f.ship.at > taken) taken = f.ship.at + 1;
+    }
   });
 
   const tags = new Map<string, HTMLElement>();
+  const spin = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
   const walkerOf = (key: string, o: Other, now: number): Walker | null => {
     const at = now - o.ahead - BEHIND_MS;
     let i = o.frames.length - 1;
@@ -255,11 +306,14 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (!a || !b) return null;
     const t = b === a ? 0 : Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at)));
     const x = mix(a.f.x, b.f.x, t), z = mix(a.f.z, b.f.z, t);
-    let d = b.f.yaw - a.f.yaw;
-    d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
+    const d = spin(b.f.yaw - a.f.yaw);
     o.way += Math.min(1, Math.hypot(x - o.x, z - o.z));
     o.x = x; o.z = z;
-    return { key, x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), way: o.way, lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, colour: threeColourOf(key) };
+    if (key === keeper && a.f.ship && b.f.ship) {
+      const p = a.f.ship, q = b.f.ship;
+      ship = { ...ship, x: mix(p.x, q.x, t), z: mix(p.z, q.z, t), yaw: p.yaw + spin(q.yaw - p.yaw) * t, v: mix(p.v, q.v, t), rudder: mix(p.rudder, q.rudder, t), gear: q.gear };
+    }
+    return { key, ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), way: o.way, lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, colour: threeColourOf(key) };
   };
 
   const sound = createSound();
@@ -270,19 +324,59 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55;
     // Over the right shoulder, nearer where the land or a trunk would come between: up to the head itself, back to a wall.
     const beside = (d: number) => 0.45 * Math.min(1, d / 1.3);
-    let room = back;
-    for (let d = 0.12; d <= back; d += 0.16) {
+    // The boat is seen from farther off.
+    const wants = seated >= 0 ? back + 4.5 : back;
+    let room = wants;
+    for (let d = 0.12; d <= wants; d += 0.16) {
       const x = eyeAt.x + cy * beside(d) - fx * d, z = eyeAt.z - sy * beside(d) - fz * d, y = eyeAt.y + head - fy * d;
       if (y < floorAt(land, x, z) + 0.3 || walled(x, y, z, 0.16) || (y < eyeAt.y + 3 && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28))) { room = Math.max(0.05, d - 0.3); break; }
     }
     backNow = room < backNow ? room : mix(backNow, room, 0.08);
     const c = view!.camera;
     c.position.set(eyeAt.x + cy * beside(backNow) - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * beside(backNow) - fz * backNow);
-    c.position.y = Math.max(c.position.y, floorAt(land, c.position.x, c.position.z) + 0.28);
+    c.position.y = Math.max(c.position.y, 0.45, floorAt(land, c.position.x, c.position.z) + 0.28);
     c.rotation.set(pitch, yaw, 0, 'YXZ');
   };
 
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, shore: 0, fire: 0, firePan: 0 };
+  // The harts are where the clock has them, but for what drove them off; the hares sit in the grass until someone comes.
+  const drove: { shy: Shy; x: number; z: number }[] = [], harts: Hart[] = [], hares: Hare[] = [];
+  const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; void i; return { at, shy: calm(at) }; });
+  const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
+  const roam = (at: number, comers: readonly Comer[], dt: number) => {
+    harts.length = 0; hares.length = 0;
+    herdsAt(at).forEach((g, i) => {
+      // Round the rocks and trunks in their way, which the clock knows nothing of.
+      let bx = g.x, bz = g.z;
+      for (const p of postsBy(g.x, g.z)) {
+        const dx = bx - p.x, dz = bz - p.z, d = Math.max(1e-3, Math.hypot(dx, dz)), r = p.r + 0.6;
+        if (d < 2 * r) { bx = p.x + (dx / d) * (r + d / 2); bz = p.z + (dz / d) * (r + d / 2); }
+      }
+      const own = drove[i] ??= { shy: calm(g), x: bx - g.x, z: bz - g.z }, f = 1 - Math.exp(-2.5 * dt);
+      own.x += (bx - g.x - own.x) * f; own.z += (bz - g.z - own.z) * f;
+      g.x += own.x; g.z += own.z;
+      const s = own.shy;
+      // Those nobody is near are only where the clock has them.
+      if (Math.hypot(g.x - body.x, g.z - body.z) < 210) shies(g, s, comers, free, dt); else own.shy = calm(g);
+      const x = g.x + s.x, z = g.z + s.z, flees = Math.min(1, Math.hypot(s.vx, s.vz));
+      harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - flees), size: g.size, crown: g.crown });
+    });
+    // Two that come to stand in each other step apart.
+    for (let a = 0; a < harts.length; a++) for (let b = a + 1; b < harts.length; b++) {
+      const dx = harts[a]!.x - harts[b]!.x, dz = harts[a]!.z - harts[b]!.z, d = Math.hypot(dx, dz);
+      if (d > 1.5 || d < 1e-3) continue;
+      const by = ((1.5 - d) * dt) / d, p = drove[a]!.shy, q = drove[b]!.shy;
+      p.x += dx * by; p.z += dz * by; q.x -= dx * by; q.z -= dz * by;
+    }
+    for (const b of burrows) {
+      if (hares.length >= MOST_HARES) break;
+      if (Math.hypot(b.at.x + b.shy.x - body.x, b.at.z + b.shy.z - body.z) > 58) continue;
+      shies(b.at, b.shy, comers, free, dt);
+      const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z;
+      hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size });
+    }
+  };
+
+  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
   const listen = (dt: number, hour: number) => {
@@ -299,21 +393,47 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     heard.speed = Math.hypot(body.vx, body.vz); heard.ground = body.ground; heard.swims = body.swims;
     // Through the doorway it changes over two steps.
     heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
-    heard.floor = home ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : 'grass';
+    const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
+    heard.floor = home || planks ? 'boards' : y < 0.05 ? 'water' : steepAt(land, body.x, body.z) > 0.7 ? 'rock' : y < 2 ? 'sand' : 'grass';
     // The same patches the wood grows in (core `growWood`).
     heard.wood = smooth(0.42, 0.62, noise(body.x / 46 + 3, body.z / 46 + 8, 4147)) * smooth(2, 4, y);
     heard.shore = shore; heard.fire = far;
     heard.firePan = far < 0.5 ? 0 : (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / far;
+    const pan = (x: number, z: number) => { const far2 = Math.hypot(x - body.x, z - body.z); return far2 < 0.5 ? 0 : ((x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw)) / far2; };
+    heard.hart = 200;
+    harts.forEach((h, i) => {
+      const far2 = Math.hypot(h.x - body.x, h.z - body.z);
+      if (far2 < heard.hart) { heard.hart = far2; heard.hartPan = pan(h.x, h.z); heard.hartRuns = Math.min(1, h.speed / 7); }
+      const n = Math.floor(h.way * 1.1);
+      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: 'grass', hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
+      hooves[i] = n;
+    });
+    for (const o of others.values()) {
+      const f = o.frames[o.frames.length - 1]!.f, n = Math.floor((o.way * (2.5 - 0.75 * Math.min(1, Math.max(0, (f.speed - 3.6) / 3.4)))) / Math.PI), far2 = Math.hypot(o.x - body.x, o.z - body.z);
+      if (n !== o.foot && far2 < 40 && f.speed > 0.6 && !f.air && f.seat === undefined) {
+        const g = groundAt(land, o.x, o.z), floor = housed(o.x, f.y + 1, o.z) || jettyAt(o.x, o.z) !== null ? 'boards' : g < 0.05 ? 'water' : g < 2 ? 'sand' : 'grass';
+        sound.foot({ floor, hoof: false, metres: far2, pan: pan(o.x, o.z), hard: Math.min(1, 0.35 + f.speed / 12) });
+      }
+      o.foot = n;
+    }
+    // The jetty and the boat: the nearer of the two.
+    const jx = Math.min(JETTY.x, Math.max(JETTY.x - JETTY.long, body.x)), jetty = Math.max(0, Math.hypot(jx - body.x, JETTY.z - body.z) - JETTY.half), sails = Math.max(0, Math.hypot(ship.x - body.x, ship.z - body.z) - 1.5);
+    heard.jetty = Math.min(jetty, sails); heard.jettyPan = jetty < sails ? pan(jx, JETTY.z) : pan(ship.x, ship.z);
+    const on = seated >= 0 ? 1 : 0;
+    heard.aboard = on; heard.goes = on * Math.abs(ship.v); heard.sail = on * ship.set; heard.full = on * smooth(-0.86, -0.3, Math.cos(windOver(ship.yaw))); heard.oars = on && Math.abs(ship.gear) === 1 ? 1 : 0;
     sound.hear(heard);
   };
+  const hooves: number[] = [];
 
-  let last = performance.now(), raf = 0, gone = false;
+  let last = performance.now(), raf = 0, gone = false, roamed = last;
   /** For pictures and tests: an hour and a sky held still. */
   let pinned: { hour?: number; sky?: Sky } = {};
   const tick = () => {
     if (gone) return;
     raf = requestAnimationFrame(tick);
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+    // After a pause nobody is given up before they had time to be heard again.
+    if (now - last > 1500) for (const o of others.values()) o.heard = now;
     last = now;
     const on = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
     let sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + push.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + push.y;
@@ -322,7 +442,32 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const wish = { x: sx * Math.cos(yaw) + sy * Math.sin(yaw), z: sy * Math.cos(yaw) - sx * Math.sin(yaw), run: on('ShiftLeft', 'ShiftRight') === 1 || Math.hypot(push.x, push.y) > 0.92, jump };
     jump = false;
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
-    for (let rest = dt; rest > 1e-5; rest -= 1 / 60) { walk(land, body, wish, postsBy(body.x, body.z), Math.min(rest, 1 / 60)); wish.jump = false; }
+    for (let rest = seated < 0 ? dt : 0; rest > 1e-5; rest -= 1 / 60) { walk(land, body, wish, postsBy(body.x, body.z), Math.min(rest, 1 / 60)); wish.jump = false; }
+    // The others first, and with them the boat one of them keeps: whoever sits in it sits where it is now, not where it was.
+    const friends: Walker[] = [];
+    for (const [key, o] of others) {
+      if (now - o.heard > HEARD_MS) { others.delete(key); continue; }
+      const w = walkerOf(key, o, now);
+      if (w) friends.push(w);
+    }
+    // On the boat the same keys steer it: left and right the rudder, up and down more sail or less.
+    // Whoever lost the helm, or sat down where another did at the same moment, moves to a free seat, or gets off.
+    if (seated === -2 || (seated > 0 && [...others].some(([k, o]) => k < me && seatOf(o) === seated))) { const n = [1, 2, 3].find(seatFree); if (n) seated = n; else getOff(); }
+    // Whoever kept it is gone, or was not heard of for a while: the next in turn keeps it, if they know of it.
+    if (keeper && keeper !== me && !others.has(keeper)) { orphaned ||= now; if (now - orphaned > 1000 + 1500 * [...others.keys()].filter((k) => k < me).length) { keeper = me; taken++; nearIt = now; } } else orphaned = 0;
+    if (keeper === me) {
+      if (seated !== 0) ship.gear = 0;
+      // Left out at sea it is back at its berth a while after the last one near it is gone, or nobody would ever sail it again.
+      const left = seated < 0 && [body, ...friends].every((b) => Math.hypot(b.x - ship.x, b.z - ship.z) > 45);
+      if (!left) nearIt = now; else if (now - nearIt > 60_000 && Math.hypot(ship.x - JETTY.berth.x, ship.z - JETTY.berth.z) > 12) ship = atBerth();
+      for (let rest = dt; rest > 1e-5; rest -= 1 / 60) sail(land, ship, seated === 0 ? sx : 0, weather.wind, Math.min(rest, 1 / 60));
+    } else ship.set += (Math.min(1, Math.max(0, (ship.gear - 1) / 2)) - ship.set) * (1 - Math.exp(-0.9 * dt));
+    if (seated >= 0) {
+      if (Math.abs(push.y) < 0.3) flicked = false; else if (!flicked && Math.abs(push.y) > 0.7) { flicked = true; trim(push.y < 0 ? 1 : -1); }
+      const at = isle!.boat.seats[seated]!, [x, z] = fromShip(ship, at[0], at[2]);
+      Object.assign(body, { x, z, y: at[1] - (seated ? 0.6 : 0), vx: 0, vy: 0, vz: 0, yaw: ship.yaw, ground: true, swims: false });
+    }
+    boardButton.classList.toggle('near', seated >= 0 || byBoat());
     const speed = Math.hypot(body.vx, body.vz);
     way += speed * dt;
     const stepped = Math.floor((way * (2.5 - 0.75 * Math.min(1, Math.max(0, (speed - 3.6) / 3.4)))) / Math.PI);
@@ -349,18 +494,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
     if (now - lastSent > SEND_MS) {
       lastSent = now;
-      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims }));
+      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims,
+        ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
     if (turned.at && now - lastTurn > 3000) { lastTurn = now; links.broadcast(turnText(turned)); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
     aim();
-    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, way, lamp, air: !body.ground && !body.swims, swims: body.swims, colour: threeColourOf(me) }];
-    for (const [key, o] of others) {
-      if (now - o.heard > HEARD_MS) { others.delete(key); continue; }
-      const w = walkerOf(key, o, now);
-      if (w) walkers.push(w);
-    }
-    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, walkers, follows: me });
+    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, way, lamp, air: !body.ground && !body.swims, swims: body.swims, colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
+    roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
+    roamed = now;
+    view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, walkers, harts, hares, ship, follows: me });
     pace?.drawn(now);
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);
@@ -392,6 +535,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       put: (x: number, z: number, toYaw: number, toPitch: number) => { Object.assign(body, bodyAt(land, x, z, toYaw)); Object.assign(eyeAt, { x, y: body.y, z }); yaw = toYaw; pitch = toPitch; },
       pin: (p: { hour?: number; sky?: Sky }) => { pinned = p; },
       turned: () => turned,
+      ship: () => ({ x: ship.x, z: ship.z, mine: keeper === me, seat: seated, taken: [...others.values()].map(seatOf).filter((n) => n >= 0) }),
     };
   }
 

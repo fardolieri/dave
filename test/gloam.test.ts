@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { CAMP, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
+import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
+import { herdsAt } from '../src/core/gloamherd';
 
 const land = growLand();
 
@@ -59,4 +61,51 @@ it('GLOAM: what players send is read back, and anything off is not', () => {
   expect(parseFrame(turnText(t))).toBeNull();
   expect(parseTurn(frameText(f))).toBeNull();
   for (const bad of ['', '[]', '["w",1]', '["w",1,1e9,0,0,0,0,0]', '["w",1,0,0,0,1e308,0,1]', '["s",1,9000000000000000,null]', '["s",1,2,"hail"]', '["s",-1,2,null]', null, 5]) { expect(parseFrame(bad)).toBeNull(); expect(parseTurn(bad)).toBeNull(); }
+});
+
+it('GLOAM: every friend finds the herds in the same place, on dry ground, and they never jump', () => {
+  const start = 1_800_000_000_000, STEP = 250;
+  let last = herdsAt(start);
+  expect(herdsAt(start)).toEqual(last);
+  for (let t = STEP; t < 12 * 60_000; t += STEP) {
+    const now = herdsAt(start + t);
+    now.forEach((h, i) => { const l = last[i]!, d = Math.hypot(h.x - l.x, h.z - l.z); if (d > 0.6 || groundAt(land, h.x, h.z) < 0.5) throw new Error(`hart ${i} at ${t} ms: ${d} m in ${STEP} ms, ground ${groundAt(land, h.x, h.z)}`); });
+    last = now;
+  }
+});
+
+it('GLOAM: the boat sails out from its berth, not against the wind, never onto the sand, and what is told of it is read back', () => {
+  const s = atBerth();
+  const go = (seconds: number, gear: number, to: number) => {
+    for (let i = 0; i < seconds * 60; i++) { const d = to - s.yaw; s.gear = gear; sail(land, s, Math.max(-1, Math.min(1, -2 * (d - Math.round(d / (Math.PI * 2)) * Math.PI * 2))), 0.3, 1 / 60); }
+  };
+  go(12, 1, Math.PI / 2);
+  go(40, 3, 2.3);
+  expect(s.x).toBeLessThan(-260);
+  expect(s.v).toBeGreaterThan(3.5);
+  // Bow into the wind: no faster than by its oars.
+  go(30, 3, s.yaw + windOver(s.yaw) + Math.PI);
+  expect(s.v).toBeLessThan(2);
+  // Straight at the island until it lies on the beach, and off it again.
+  go(200, 3, -Math.PI / 2);
+  expect(groundAt(land, s.x, s.z)).toBeLessThan(0);
+  const { x } = s;
+  go(20, -1, s.yaw);
+  expect(Math.hypot(s.x - x)).toBeGreaterThan(5);
+
+  // The newest helm holds, but nobody who steers loses it to one who only did not hear them.
+  const k = { key: 'k', at: 5, steers: true }, a = { key: 'a', at: 6, steers: false };
+  expect([holds(a, k), holds({ ...k, at: 7 }, a), holds(a, { ...k, steers: false }), holds({ ...a, steers: true }, k), holds(k, a)]).toEqual([false, true, true, true, false]);
+  expect([holds({ ...a, at: 5 }, { ...k, steers: false }), holds(k, { ...a, at: 5 }), holds(k, k)]).toEqual([true, false, false]);
+
+  // Whoever goes overboard far out stays beside it.
+  const b = bodyAt(land, -420, 30, 0);
+  walk(land, b, { x: 0, z: 1, run: false, jump: false }, [], 1 / 60);
+  expect(Math.hypot(b.x + 420, b.z - 30)).toBeLessThan(0.2);
+
+  const f = { t: 12, x: 1.5, y: 2, z: -3.25, yaw: 0.5, speed: 0, lamp: true, air: false, swims: false, seat: SEATS - 1, ship: { at: 1_800_000_000_000, x: -201.25, z: 25.5, yaw: 1.571, v: 4.2, gear: 3, rudder: -0.5 } };
+  expect(frameText(f).length).toBeLessThan(200);
+  expect(parseFrame(frameText(f))).toEqual(f);
+  const { ship: _, ...passenger } = f;
+  expect(parseFrame(frameText(passenger))).toEqual(passenger);
 });

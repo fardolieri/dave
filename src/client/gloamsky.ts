@@ -86,7 +86,7 @@ export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight
   out.open *= mix(1, 1.22, c);
   out.rich *= mix(1, 0.84, c);
   const low = 1 - smooth(0.05, 0.5, Math.abs(s.y));
-  out.haze = 0.0021 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low;
+  out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low;
   // It gathers at night and burns off through the morning.
   const damp = 0.35 + 0.65 * Math.max(out.night, smooth(0.4, 0.25, hour) * smooth(0.15, 0.25, hour), 0.75 * smooth(0.69, 0.78, hour));
   out.mist = 0.004 + 0.034 * weather.mist * damp;
