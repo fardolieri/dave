@@ -18,7 +18,7 @@ const along = (p: P[], far: number) => {
 const through = (p: P[], q: number): P => {
   if (p.length === 1) return p[0]!;
   const s = Math.min(q, 0.9999) * (p.length - 1), i = Math.floor(s), t = s - i, g = (k: number) => p[Math.max(0, Math.min(p.length - 1, k))]!;
-  return [0, 1, 2].map((n) => { const [a, b, c, d] = [g(i - 1)[n]!, g(i)[n]!, g(i + 1)[n]!, g(i + 2)[n]!]; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); });
+  return (p[0]!.length > 3 ? [0, 1, 2, 3] : [0, 1, 2]).map((n) => { const [a, b, c, d] = [g(i - 1)[n]!, g(i)[n]!, g(i + 1)[n]!, g(i + 2)[n]!]; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); });
 };
 const over = (p: P): THREE.Vector3 => new THREE.Vector3(p[0], (p[3] ?? Math.max(groundAt(land, p[0]!, p[1]!), 0)) + p[2]!, p[1]);
 
@@ -65,7 +65,7 @@ const pace = (s: any, i: number) => {
       c.position.copy(eye); c.lookAt(to);
     } else {
       const look = yawNow + (s.side ?? 0) + (s.turn ?? 0) * t, pitch = s.pitch ?? -0.05, back = s.back ?? 4.8, fx = -Math.sin(look) * Math.cos(pitch), fz = -Math.cos(look) * Math.cos(pitch), x = me.x + Math.cos(look) * 0.45 - fx * back, z = me.z - Math.sin(look) * 0.45 - fz * back;
-      c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 0.3), z); c.rotation.set(pitch, look, 0, 'YXZ');
+      c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
     view.draw({ time: 31 + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] });
