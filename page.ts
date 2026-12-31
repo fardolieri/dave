@@ -1,7 +1,7 @@
 // The pictures of a film of GLOAM: `frame(scene, i)` draws the i-th of a scene and returns it as a JPEG.
 import * as THREE from 'three';
 import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, walk } from 'app/core/gloam';
-import { herdsAt } from 'app/core/gloamherd';
+import { calm, herdsAt, shies } from 'app/core/gloamherd';
 import { swellAt } from 'app/core/gloamboat';
 import { createView, growIsle } from 'app/client/gloamview';
 
@@ -21,6 +21,20 @@ const through = (p: P[], q: number): P => {
   return (p[0]!.length > 3 ? [0, 1, 2, 3] : [0, 1, 2]).map((n) => { const [a, b, c, d] = [g(i - 1)[n]!, g(i)[n]!, g(i + 1)[n]!, g(i + 2)[n]!]; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); });
 };
 const over = (p: P): THREE.Vector3 => new THREE.Vector3(p[0], (p[3] ?? Math.max(groundAt(land, p[0]!, p[1]!), 0)) + p[2]!, p[1]);
+
+/** The harts and hares, shy of who comes, as in the game (client/gloam.ts, `roam`). */
+const posts = [...wood.spires.map((t) => [t.x, t.z, 0.7]), ...wood.lanterns.map((t) => [t.x, t.z, 0.7]), ...wood.rocks.map((t) => [t.x, t.z, t.size])];
+const burrows = () => wood.blooms.filter((_, i) => i % 41 === 0).map((b) => { const at = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at) }; });
+let drove: any[] = [], holes = burrows();
+const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && !posts.some((p) => Math.hypot(p[0]! - x, p[1]! - z) < p[2]! + 0.5);
+const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
+  if (!t) { drove = []; holes = burrows(); }
+  const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
+  const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt); const x = g.x + q.x, z = g.z + q.z; return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, graze: g.graze * (1 - Math.min(1, Math.hypot(q.vx, q.vz))) }; });
+  const hares: any[] = [];
+  for (const b of holes) { if (hares.length > 5) break; if (Math.hypot(b.at.x + b.shy.x - at.x, b.at.z + b.shy.z - at.z) > 58) continue; shies(b.at, b.shy, comers, free, dt); const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z; hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size }); }
+  return { harts, hares };
+};
 
 let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
 /** A walker who is played: `at` where they start, `keys` what is held from when on ([second, x, z, run, jump]). By the game's own rules. */
@@ -44,7 +58,7 @@ const pace = (s: any, i: number) => {
     if (!i) { yawNow = me.yaw; yNow = me.y; }
     yawNow += Math.atan2(Math.sin(me.yaw - yawNow), Math.cos(me.yaw - yawNow)) * (1 - Math.exp(-2.2 * dt)); yNow += (me.y - yNow) * (1 - Math.exp(-9 * dt));
   }
-  return { t, walkers, me };
+  return { t, walkers, me, ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
 };
 (window as any).frame = async (s: any, i: number) => {
   i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); }
@@ -53,7 +67,7 @@ const pace = (s: any, i: number) => {
   view ??= createView(canvas, isle, s.quality);
   const c = view.camera;
   const one = (n: number) => {
-    const { t, walkers, me } = pace(s, n), q = n / (s.long * s.fps);
+    const { t, walkers, me, harts, hares } = pace(s, n), q = n / (s.long * s.fps);
     const boat = s.ship ? { ...along(s.ship.path, s.ship.speed * t), v: s.ship.speed, set: s.ship.set ?? 1, rudder: s.ship.rudder ? s.ship.rudder * Math.sin(t * 1.5) : 0, turn: 0, gear: 3 } : { x: -200.5, z: 25.9, yaw: 1.571, v: 0, set: 0, rudder: 0, turn: 0, gear: 0 };
     for (const w of walkers) if (w.seat !== undefined) { w.x = boat.x; w.z = boat.z; w.yaw = boat.yaw; w.speed = 0; }
     if (s.beside) {
@@ -68,7 +82,7 @@ const pace = (s: any, i: number) => {
       c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
-    view.draw({ time: 31 + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] });
+    view.draw({ time: 31 + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts, hares });
   };
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
