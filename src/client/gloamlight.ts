@@ -494,17 +494,20 @@ type LookOptions = {
   way?: number;
   /** The picture has several samples a pixel, so a cut-out's edge can be soft. */
   soft?: boolean;
+  /** Its skin does not grow with its size: a large rock has more of it, not a coarser one. */
+  even?: boolean;
   /** Drawn only up to so many metres from the eye, or only from there on: it melts into what takes its place. */
   upTo?: number;
   from?: number;
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
     uniform vec4 uBend;
+    uniform float uEven;
     uniform vec2 uBelly;
     vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
     attribute vec4 trait;
@@ -528,6 +531,9 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       float vary = fract(sin(dot(floor(m[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0))' : ''};
       vTile = tile;
+      #ifdef USE_INSTANCING
+        vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
+      #endif
       vTrait = trait;
       gl_Position = projectionMatrix * viewMatrix * p;
     }`;

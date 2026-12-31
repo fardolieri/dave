@@ -116,7 +116,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // Three kinds of tuft; the last is the dry one, with its seeds.
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
 
-  const solid = modelLook(lit, { way: 0.9, soft }), leaf = { sways: true, soft } as const;
+  const solid = modelLook(lit, { way: 0.9, soft }), stone = modelLook(lit, { way: 0.9, soft, even: true }), leaf = { sways: true, soft } as const;
   const crown = modelLook(lit, { ...leaf, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
@@ -160,10 +160,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.bits, shore.bits, { near: low }, { sink: 0.01, to: spend.low * 0.6 });
   scatter(wood.reeds, shore.reeds, { near: low }, { sink: 0, to: spend.low * 1.6, throws: 3 });
   scatter(wood.cairns, shore.cairns, { near: marks }, { sink: 0.14, throws: 6 });
-  scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: solid }, { sink: 0, throws: 30 });
+  scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: stone }, { sink: 0, throws: 30 });
   scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });
-  scatter(wood.rocks, models.rocks, { near: solid }, { sink: 0.06, throws: 6 });
-  scatter(wood.crags, models.crags, { near: solid }, { sink: 0.35, throws: 16 });
+  scatter(wood.rocks, models.rocks, { near: stone }, { sink: 0.06, throws: 6 });
+  scatter(wood.crags, models.crags, { near: stone }, { sink: 0.35, throws: 16 });
   scatter(wood.logs, models.logs, { near: solid }, { sink: 0.05, throws: 6 });
   const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it. */

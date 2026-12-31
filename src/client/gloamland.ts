@@ -205,7 +205,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
           float torn = 0.55 + (s3.x + s3.y) * 6.0;
           if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull) * step(-0.2, hull) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
           if (aft > 0.0) {
-            float arm = abs(by.x) - 0.7 - aft * 0.32, dies = exp(-aft / (5.0 + 20.0 * goes)) * goes;
+            float arm = abs(by.x) - 0.7 - aft * 0.32, dies = exp(-aft / (5.0 + 20.0 * goes)) * goes * smoothstep(0.0, 2.6, aft);
             churn += (smoothstep(0.5 + aft * 0.05, 0.0, abs(arm)) * 0.8 + smoothstep(1.0 + aft * 0.05, 0.2, abs(by.x)) * 0.75) * dies;
             slope += vec2(uShip.z, -uShip.w) * sign(by.x) * sin(arm * 2.6) * exp(-abs(arm) * 0.5) * dies * 0.5;
           }
