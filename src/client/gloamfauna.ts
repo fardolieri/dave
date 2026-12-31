@@ -1,16 +1,17 @@
 // The animals of GLOAM's island as they are drawn: every part of every one of a kind in one call, set anew each picture.
-// Where they are is told (core/gloamherd.ts for the harts); here is how they carry themselves.
+// Where they are is told (core/gloamherd.ts for the harts); how they carry themselves there, hoof by hoof, is counted in
+// core/gloamhoof.ts, one count kept for each animal; here their parts are hung on that.
 import * as THREE from 'three';
-import { groundAt, hash, mix, smooth, type Land } from '../core/gloam';
+import { groundAt, hash, smooth, type Land } from '../core/gloam';
+import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
 import { COMMON, SHADOW, SURFACE, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
 
-/** A hart as drawn. `way`: metres gone, which moves the legs. */
+/** A hart as it is told: where it is, which way it looks, how far its nose is down. How it steps follows from that. */
 export type Hart = { x: number; y: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean };
-/** A hare; `sits`: 1 with its ears up. */
 export type Hare = { x: number; y: number; z: number; yaw: number; speed: number; way: number; size: number };
 
-const { sin, cos, PI, min, max, abs, hypot } = Math;
+const { sin, cos, PI, min, max, hypot, atan2, floor } = Math;
 type Joint = readonly [number, number, number];
 
 /** Puts a kind's parts into one mesh each, `most` of them; `add` hangs a mesh into the view. */
@@ -40,54 +41,95 @@ const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4) => { m.toArray(mesh.in
 export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9;
 
 export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THREE.Mesh, look: Look) => void) {
+  const ground = (x: number, z: number) => groundAt(land, x, z);
   const H = kinds.hart, J = H.joints, harts = drove(look, MOST_HARTS, add);
-  const body = harts.part(H.body), neck = harts.part(H.neck), crown = harts.part(H.crown), tail = harts.part(H.tail);
-  const legs = [[harts.part(H.fore[0], 2), harts.part(H.fore[1], 2), J.fore, J.knee], [harts.part(H.hind[0], 2), harts.part(H.hind[1], 2), J.hind, J.hock]] as const;
-  const upper = new THREE.Matrix4(), lower = new THREE.Matrix4();
+  const body = harts.part(H.body), neck = harts.part(H.neck), crown = harts.part(H.crown), tail = harts.part(H.tail), ear = harts.part(H.ear, 2);
+  const fore = [harts.part(H.fore[0], 2), harts.part(H.fore[1], 2), harts.part(H.fore[2], 2)] as const, hind = [harts.part(H.hind[0], 2), harts.part(H.hind[1], 2), harts.part(H.hind[2], 2)] as const;
+  // The legs in numbers, as they stand: the hoof's joint over its sole, and the toe before it.
+  const limb = (at: Joint, bend: Joint, pastern: Joint, folds: number): Frame['fore'] => ({ at, upper: [bend[1], bend[2]], lower: [pastern[1], pastern[2]], high: at[1] + bend[1] + pastern[1], toe: 0.085, folds });
+  const frame: Frame = { fore: limb(J.fore, J.knee, J.foreHoof, -1), hind: limb(J.hind, J.hock, J.hindHoof, 1) };
+  // One count of steps for each of them, kept from picture to picture.
+  const gaits: Hoofs[] = [];
+  const upper = new THREE.Matrix4(), lower = new THREE.Matrix4(), head = new THREE.Matrix4(), where: [number, number, number] = [0, 0, 0];
   const hart = (b: Hart, i: number, time: number) => {
-    const go = min(1, b.speed / 1.4), run = smooth(2.6, 6, b.speed), sy = sin(b.yaw), cy = cos(b.yaw), long = 0.75 * b.size;
-    // On a slope it stands along it.
-    const rise = groundAt(land, b.x - sy * long, b.z - cy * long) - groundAt(land, b.x + sy * long, b.z + cy * long), lean = Math.atan2(rise, long * 2);
-    const p = b.way * mix(3.3, 1.75, run) / b.size, idle = time * 0.5 + i * 2.1;
-    root.compose(at.set(b.x, b.y - 0.02, b.z), turn.setFromEuler(how.set(lean + sin(p + 0.6) * 0.07 * run, b.yaw, 0, 'YXZ')), size.setScalar(b.size));
-    root.multiply(step.makeTranslation(0, (abs(sin(p)) * 0.035 - 0.015) * go + abs(sin(p)) * 0.09 * run + sin(idle * 1.7) * 0.006, 0));
-    put(body, hang(root, J.body, 0, sin(p) * 0.03 * go, sin(p) * 0.025 * go, into));
-    // Up it looks about; down it moves from tuft to tuft.
-    const about = (sin(idle * 0.7) + sin(idle * 0.31 + 1)) * 0.28 * (1 - b.graze) * (1 - go);
-    hang(root, J.neck, -1.32 * b.graze + 0.16 * (1 - go) * (1 - b.graze) - 0.22 * run + sin(p * 2) * 0.05 * go + sin(time * 2.3 + i) * 0.035 * b.graze, about + sin(idle * 0.9) * 0.16 * b.graze, 0, into);
-    put(neck, into);
-    if (b.crown) put(crown, into);
-    put(tail, hang(root, J.tail, 0.05 - 0.95 * run, max(0, sin(time * 0.9 + i * 1.9) - 0.8) * 5 * sin(time * 13), 0, into));
-    legs.forEach(([top, foot, joint, bend], pair) => {
-      for (const side of [1, -1] as const) {
-        // At a walk one after another, at a run the fore ones and the hind ones nearly together.
-        const f = p + mix(pair * 1.5 + (side < 0 ? PI : 0), pair * 2.6 + (side < 0 ? 0.55 : 0), run), swing = sin(f) * mix(0.36, 0.72, run) * go, fold = max(0, cos(f)) * mix(0.55, 1.15, run) * go;
-        hang(root, joint, swing - lean * 0.9 + (pair ? 0 : fold * 0.25), 0, 0, upper, side);
-        put(top, upper);
-        put(foot, hang(upper, bend, pair ? fold * 0.85 - max(0, swing) * 0.3 : -fold, 0, 0, lower));
-      }
-    });
+    const p = (gaits[i] ??= createHoofs(frame, ground, i)).go(b, time);
+    root.compose(at.set(p.x, p.y, p.z), turn.setFromEuler(how.set(p.pitch, p.yaw, p.roll, 'YXZ')), size.setScalar(b.size));
+    put(body, hang(root, J.body, 0, 0, 0, into));
+    hang(root, J.neck, p.neck.pitch, p.neck.yaw, p.neck.roll, head);
+    put(neck, head);
+    if (b.crown) put(crown, head);
+    // An ear turns forward around what stands up, and lies down around what looks ahead.
+    put(ear, hang(head, J.ear, 0, -p.ears[0].turn, p.ears[0].droop, into));
+    put(ear, hang(head, J.ear, 0, -p.ears[1].turn, p.ears[1].droop, into, -1));
+    put(tail, hang(root, J.tail, p.tail.pitch, p.tail.yaw, 0, into));
+    for (let k = 0; k < 4; k++) {
+      const l = p.legs[k]!, parts = k < 2 ? fore : hind;
+      where[0] = l.x; where[1] = l.y; where[2] = l.z;
+      put(parts[0], hang(root, where, l.swing, 0, l.splay, upper, k % 2 ? -1 : 1));
+      put(parts[1], hang(upper, k < 2 ? J.knee : J.hock, l.bend, 0, 0, lower));
+      put(parts[2], hang(lower, k < 2 ? J.foreHoof : J.hindHoof, l.hoof, 0, 0, into));
+    }
   };
 
-  const R = kinds.hare, hares = drove(look, MOST_HARES, add), hareBody = hares.part(R.body), hareLegs = hares.part(R.legs);
-  const hare = (b: Hare, i: number, time: number) => {
-    const go = min(1, b.speed / 2), leap = (b.way * 0.62) % 1, up = sin(leap * PI) * go, twitch = max(0, sin(time * 1.3 + i * 2.7) - 0.93) * 3;
-    root.compose(at.set(b.x, b.y + up * 0.3, b.z), turn.setFromEuler(how.set(cos(leap * PI) * 0.5 * go + twitch, b.yaw, 0, 'YXZ')), size.setScalar(b.size));
+  const R = kinds.hare, K = R.joints, hares = drove(look, MOST_HARES, add);
+  const hareBody = hares.part(R.body), hareHead = hares.part(R.head), hareEar = hares.part(R.ear, 2), hareFore = hares.part(R.fore), hareThigh = hares.part(R.thigh), hareFoot = hares.part(R.foot);
+  const hopper: Hopper = { hip: [K.hip[1], K.hip[2]], thigh: [K.heel[1], K.heel[2]], foot: [K.toes[1], K.toes[2]], shoulder: [K.shoulder[1], K.shoulder[2]], fore: [K.paw[1], K.paw[2]], middle: [0.11, 0] };
+  // The hares come and go with who is near, so none has a number of its own: each is known again by where it was.
+  const bounds: { hops: Hops; x: number; z: number; seen: number }[] = [];
+  let picture = 0;
+  const hare = (b: Hare, time: number) => {
+    let own = -1, near = 9;
+    for (let j = 0; j < bounds.length; j++) { const o = bounds[j]!, d = (o.x - b.x) ** 2 + (o.z - b.z) ** 2; if (o.seen !== picture && d < near) { near = d; own = j; } }
+    if (own < 0 && bounds.length < MOST_HARES) own = bounds.push({ hops: createHops(hopper, ground, bounds.length), x: 0, z: 0, seen: -1 }) - 1;
+    // None free that was near: the one unseen for longest.
+    if (own < 0) for (let j = 0; j < bounds.length; j++) if (bounds[j]!.seen !== picture && (own < 0 || bounds[j]!.seen < bounds[own]!.seen)) own = j;
+    if (own < 0) return;
+    const o = bounds[own]!, p = o.hops.go(b, time);
+    o.x = b.x; o.z = b.z; o.seen = picture;
+    root.compose(at.set(p.x, p.y, p.z), turn.setFromEuler(how.set(p.pitch, p.yaw, 0, 'YXZ')), size.setScalar(b.size));
     put(hareBody, root);
-    put(hareLegs, hang(root, R.joint, -sin(leap * PI * 2) * 0.9 * go, 0, 0, into));
+    put(hareHead, hang(root, K.head, p.head.pitch, p.head.yaw, 0, head));
+    // An ear lies back around what looks to the side, and turns around what stands up.
+    put(hareEar, hang(head, K.ear, p.ears[0].droop, -p.ears[0].turn, 0, into));
+    put(hareEar, hang(head, K.ear, p.ears[1].droop, -p.ears[1].turn, 0, into, -1));
+    put(hareFore, hang(root, K.shoulder, p.fore, 0, 0, into));
+    put(hareThigh, hang(root, K.hip, p.thigh, 0, 0, upper));
+    put(hareFoot, hang(upper, K.heel, p.foot, 0, 0, into));
   };
 
   const G = kinds.gull, gulls = drove(look, GULLS, add), gullBody = gulls.part(G.body), inner = gulls.part(G.wing[0], 2), outer = gulls.part(G.wing[1], 2);
-  /** They circle over the western shore, by the clock, glide most of the time, and beat their wings where they climb. */
+  /** Where a gull is at a time: around a middle that wanders over the western shore, now wide and now narrow, rising and sinking. */
+  const flown = { x: 0, y: 0, z: 0 };
+  const flies = (i: number, time: number) => {
+    const own = (n: number) => hash(i, n, 91), r = 14 + 22 * own(1), way = (time * (6.5 + 2 * own(2))) / r + own(3) * 6.3, wide = r * (1 + 0.32 * sin(way * 0.43 + i * 1.7));
+    flown.x = -186 + 26 * own(4) + 30 * sin(time * 0.013 + i) + cos(way) * wide; flown.z = -10 + 95 * own(5) + 30 * sin(time * 0.017 + i * 2) + sin(way) * wide;
+    flown.y = 11 + 13 * own(6) + 3.5 * sin(way * 0.7 + i);
+  };
+  /**
+   * By the clock. It glides most of the time, its wings held up a little, and beats them where it climbs: down slowly
+   * and up quickly, the hand folding on the way up. It lies into its turn, the more the faster and tighter that is.
+   */
   const gull = (i: number, time: number, wind: number) => {
-    const own = (n: number) => hash(i, n, 91), r = 14 + 22 * own(1), way = (time * (6.5 + 2 * own(2))) / r + own(3) * 6.3, cx = -186 + 26 * own(4) + 30 * sin(time * 0.013 + i), cz = -10 + 95 * own(5) + 30 * sin(time * 0.017 + i * 2);
-    const x = cx + cos(way) * r, z = cz + sin(way) * r, high = 11 + 13 * own(6) + 3.5 * sin(way * 0.7 + i), beats = smooth(0.1, 0.6, cos(way * 0.7 + i) + 0.35 * wind), flap = sin(time * 9 + i * 2) * 0.55 * beats;
-    root.compose(at.set(x, high + sin(time * 9 + i * 2 + 1.5) * 0.05 * beats, z), turn.setFromEuler(how.set(0.06 * cos(way * 0.7 + i), -way - PI, 0.42 - 0.2 * beats, 'YXZ')), size.setScalar(1));
+    flies(i, time - 0.3);
+    const x0 = flown.x, y0 = flown.y, z0 = flown.z;
+    flies(i, time + 0.3);
+    const x1 = flown.x, y1 = flown.y, z1 = flown.z;
+    flies(i, time);
+    const ax = flown.x - x0, az = flown.z - z0, bx = x1 - flown.x, bz = z1 - flown.z, fast = hypot(x1 - x0, z1 - z0) / 0.6, climbs = (y1 - y0) / 0.6;
+    // How fast it turns, from the way before and the way after.
+    const turns = atan2(ax * bz - az * bx, ax * bx + az * bz) / 0.3, bank = max(-0.6, min(0.6, atan2(fast * turns, 9.81)));
+    const beats = smooth(0.05, 0.5, climbs + 0.12 * wind), q = time * (2.3 + 0.5 * hash(i, 7, 91)) + i * 0.37, phase = q - floor(q);
+    // 1 with the wings up, -1 with them down.
+    const stroke = phase < 0.62 ? cos((phase / 0.62) * PI) : -cos(((phase - 0.62) / 0.38) * PI), folds = phase < 0.62 ? 0 : sin(((phase - 0.62) / 0.38) * PI);
+    const soars = sin(time * 0.7 + i * 2.1) * 0.035 * (1 - beats);
+    root.compose(at.set(flown.x, flown.y - stroke * 0.035 * beats, flown.z), turn.setFromEuler(how.set(max(-0.3, min(0.35, atan2(climbs, fast) * 1.6)) + 0.03 * stroke * beats, atan2(-(x1 - x0), -(z1 - z0)), bank, 'YXZ')), size.setScalar(1));
     put(gullBody, root);
-    for (const side of [1, -1] as const) {
-      hang(root, G.joints.wing, 0, 0, -0.1 - flap, upper, side);
+    for (let k = 0; k < 2; k++) {
+      // The wing on the inside of a turn is held lower.
+      const side = k ? -1 : 1, held = 0.15 + soars - side * bank * 0.12;
+      hang(root, G.joints.wing, 0, -0.1 * folds * beats, -held * (1 - 0.6 * beats) - (0.08 + 0.44 * stroke) * beats, upper, side);
       put(inner, upper);
-      put(outer, hang(upper, G.joints.bend, 0, 0, 0.22 + 0.55 * sin(time * 9 + i * 2 - 1.1) * beats * -1, lower));
+      put(outer, hang(upper, G.joints.bend, 0, -0.25 * folds * beats, 0.24 * (1 - beats) + (0.12 + 0.55 * folds - 0.2 * sin((min(phase, 0.62) / 0.62) * PI)) * beats, lower));
     }
   };
 
@@ -95,8 +137,9 @@ export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THR
     /** All of them for this picture. Those far from the eye are left out. */
     set(all: { harts: readonly Hart[]; hares: readonly Hare[] }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
       harts.clear(); hares.clear(); gulls.clear();
-      all.harts.forEach((b, i) => { if (body.count < MOST_HARTS && hypot(b.x - eye.x, b.z - eye.z) < 190) hart(b, i, time); });
-      all.hares.forEach((b, i) => { if (hareBody.count < MOST_HARES && hypot(b.x - eye.x, b.z - eye.z) < 60) hare(b, i, time); });
+      picture++;
+      for (let i = 0; i < all.harts.length; i++) { const b = all.harts[i]!; if (body.count < MOST_HARTS && hypot(b.x - eye.x, b.z - eye.z) < 190) hart(b, i, time); }
+      for (let i = 0; i < all.hares.length; i++) { const b = all.hares[i]!; if (hareBody.count < MOST_HARES && hypot(b.x - eye.x, b.z - eye.z) < 60) hare(b, time); }
       if (night < 0.5 && eye.x < 20) for (let i = 0; i < GULLS; i++) gull(i, time, wind);
       harts.done(); hares.done(); gulls.done();
     },

@@ -113,19 +113,30 @@ export type Beast = {
   neck: Model;
   /** What only some of them wear on the head, in the neck's own metres. */
   crown: Model;
-  /** The left legs (x < 0), the upper and the lower part; the right ones are these mirrored. */
-  fore: [upper: Model, lower: Model];
-  hind: [upper: Model, lower: Model];
+  /** The left ear, from its root; the right one is its mirror. */
+  ear: Model;
+  /** The left legs (x < 0): the upper part, the cannon under it and the hoof; the right ones are these mirrored. */
+  fore: [upper: Model, cannon: Model, hoof: Model];
+  hind: [upper: Model, cannon: Model, hoof: Model];
   tail: Model;
-  /** Where they hang on the body, from the ground's middle between the feet; `knee` and `hock`: from the upper part's joint to the lower's. */
-  joints: { body: Joint; neck: Joint; tail: Joint; fore: Joint; hind: Joint; knee: Joint; hock: Joint };
+  /**
+   * Where they hang on the body, from the ground's middle between the feet; `knee` and `hock`: from the upper part's
+   * joint to the cannon's; `foreHoof` and `hindHoof`: from the cannon's to the hoof's; `ear`: from the neck's to the
+   * left ear's root.
+   */
+  joints: { body: Joint; neck: Joint; tail: Joint; fore: Joint; hind: Joint; knee: Joint; hock: Joint; foreHoof: Joint; hindHoof: Joint; ear: Joint };
 };
 /** A bird on the wing: its body along -z, and its left wing (x < 0) from the shoulder, in two parts, stretched out flat. */
 export type Bird = { body: Model; wing: [inner: Model, outer: Model]; joints: { wing: Joint; bend: Joint } };
 export type Beasts = {
   hart: Beast;
-  /** Sits in the grass and bounds away: a body with its ears, and a pair of hind legs that stretch, around their joint. */
-  hare: { body: Model; legs: Model; joint: Joint };
+  /**
+   * Sits in the grass and bounds away: its body, its head and the left ear (the right is its mirror), and its legs in
+   * pairs, the forelegs, the thighs and the long feet under them. The joints from the ground under its middle, but
+   * `ear` from the head's, `paw` from the shoulder's and `heel` from the hip's; `toes`: from the heel to where the feet
+   * push off.
+   */
+  hare: { body: Model; head: Model; ear: Model; fore: Model; thigh: Model; foot: Model; joints: { head: Joint; ear: Joint; shoulder: Joint; paw: Joint; hip: Joint; heel: Joint; toes: Joint } };
   gull: Bird;
 };
 

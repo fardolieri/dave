@@ -447,7 +447,7 @@ function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: num
 // ---- The hart. All of it is laid out as it stands, in metres from the ground between its feet; each part is then given
 // from its joint.
 
-const HART = { body: [0, 1.15, 0], neck: [0, 1.22, -0.52], tail: [0, 1.34, 0.82], fore: [-0.235, 1.02, -0.42], hind: [-0.215, 1.08, 0.5], knee: [0, -0.5, 0], hock: [0, -0.5, 0.15] } as const satisfies Beast['joints'];
+const HART = { body: [0, 1.15, 0], neck: [0, 1.22, -0.52], tail: [0, 1.34, 0.82], fore: [-0.235, 1.02, -0.42], hind: [-0.215, 1.08, 0.5], knee: [0, -0.5, 0], hock: [0, -0.5, 0.15], foreHoof: [0, -0.43, 0], hindHoof: [0, -0.49, -0.05] } as const satisfies Omit<Beast['joints'], 'ear'>;
 /** Ribs across a path that runs level: z, the height it is widest at, half its width, its top and its underside. */
 const level = (rows: readonly (readonly [number, number, number, number, number])[]): Rib[] => rows.map(([z, y, wide, top, low]) => [[0, y, z], wide, top - y, y - low]);
 /** Ribs of a leg at `x`: the height, z, half its width, and how far it reaches forward and back. */
@@ -532,15 +532,19 @@ function hartNeck(): Model {
   // A beard under the jaw, and a lock between the ears.
   fringe(m, span(4, 1.6, 4.6).map((s) => onto(HEAD, s, -PI / 2, 1, 0.02)), (_, q) => [0, -0.15 + 0.07 * q, 0.04], FRINGE.short, () => [0.6, 0.2, -0.3], [1.06, 1.04, 1], 0.25, 64);
   fringe(m, [-1, 0, 1].map((x) => plus(onto(HEAD, 0.15, PI / 2 - 0.5 * abs(x), x || 1, 0.015), [0, 0, 0])), (p) => plus(times(NOSE, 0.12), [p[0] * 0.3, 0.02, 0]), FRINGE.tuft, () => [0, 0.8, -0.5], [0.85, 0.83, 0.78], 0.25, 90);
-  // The ears: out to the sides and a little back, hollow to the front; what one sees from behind is fur.
-  for (const side of [-1, 1]) {
-    const root = onto(HEAD, 0.3, 0.95, side, 0.02), to = times(unit([side * 0.8, 0.42, 0.42]), 0.27), wide = times(unit(cross(to, [0, 0.25, -1])), 0.075 * side), back: V3 = [0, -0.012, 0.02], n = unit([side * 0.3, 0.5, -0.8]);
-    for (const [pane, off, tint] of [[[96, 0, 128, 64], [0, 0, 0], WHITE], [[96, 64, 128, 128], back, [0.9, 0.88, 0.84]]] as const) {
-      const a = plus(less(root, wide), off), b = plus(plus(root, wide), off);
-      card(m, a, b, plus(b, to), plus(a, to), 'hartFace', pane, n, tint, [0.08, 0.3, 0, 0.4]);
-    }
-  }
   return m.finish(HART.neck);
+}
+// The ears: out to the sides and a little back, hollow to the front; what one sees from behind is fur. They turn, each
+// for itself, so each is a part of its own, around its root.
+const EAR = onto(HEAD, 0.3, 0.95, -1, 0.02);
+function hartEar(): Model {
+  const m = maker(), side = -1;
+  const to = times(unit([side * 0.8, 0.42, 0.42]), 0.27), wide = times(unit(cross(to, [0, 0.25, -1])), 0.075 * side), back: V3 = [0, -0.012, 0.02], n = unit([side * 0.3, 0.5, -0.8]);
+  for (const [pane, off, tint] of [[[96, 0, 128, 64], [0, 0, 0], WHITE], [[96, 64, 128, 128], back, [0.9, 0.88, 0.84]]] as const) {
+    const a = plus(less(EAR, wide), off), b = plus(plus(EAR, wide), off);
+    card(m, a, b, plus(b, to), plus(a, to), 'hartFace', pane, n, tint, [0.08, 0.3, 0, 0.4]);
+  }
+  return m.finish(EAR);
 }
 
 // The pods' own light, as on the lantern trees, and the bark's tone. A pod cannot swing: it hangs a little forward, between
@@ -581,21 +585,21 @@ function hartCrown(): Model {
   return m.finish(HART.neck);
 }
 
-/** A leg's two parts: `forms` its upper part, its lower and the hoof; `bend`, where the lower one hangs. */
-function hartLeg(forms: readonly [Form, Form, Form], joint: V3, bend: V3, hind: boolean): [Model, Model] {
-  const upper = maker(), lower = maker(), [thigh, shin, hoof] = forms, x = joint[0];
+/** A leg's three parts: `forms` its upper part, its cannon and the hoof; `bend`, where the cannon hangs, and `pastern`, where the hoof turns under it. */
+function hartLeg(forms: readonly [Form, Form, Form], joint: V3, bend: V3, pastern: V3, hind: boolean): [Model, Model, Model] {
+  const upper = maker(), lower = maker(), foot = maker(), [thigh, shin, hoof] = forms, x = joint[0];
   hull(upper, thigh, 5, 'coat', shank(hind ? 0.3 : 0.7, 0.9), (p, up) => times(pelt(p, 0.5 + 0.3 * up), mix(0.86, 1, smooth(0.55, 1, p[1]))), [0.08, 0.035]);
   // Feathers behind it and on its outer side.
   const back = hind ? 0.24 : 0.19;
   fringe(upper, span(4, 1.2, 5).map((s) => onto(thigh, s, -PI / 2, 1, 0.03)), (_, q) => [0, -back * (1 - 0.4 * q), 0.07], FRINGE.short, () => [-0.6, 0.3, 0.6], [0.86, 0.84, 0.8], 0.2, hind ? 40 : 0);
   fringe(upper, span(4, 0.9, 4.3).map((s) => onto(thigh, s, hind ? 0.5 : 0.2, -1, 0.02)), (_, q) => [-0.045, -0.2 + 0.07 * q, 0.03], FRINGE.thin, () => [-1, 0.4, 0], WHITE, 0.16, hind ? 75 : 21);
   hull(lower, shin, 4, 'coat', shank(hind ? 0.1 : 0.45, 0.55), sock, [0.045, 0]);
-  hull(lower, hoof, 4, 'hartFace', paned(0, 64, 32, 96, 0.085), () => [0.9, 0.9, 0.9], [0, 0.004], [0, 0, 0, 0.8]);
+  hull(foot, hoof, 4, 'hartFace', paned(0, 64, 32, 96, 0.085), () => [0.9, 0.9, 0.9], [0, 0.004], [0, 0, 0, 0.8]);
   // The tuft over the hoof, all around, and a few hairs down the shin's back.
   const z = shin.ribs[3]![0][2];
   fringe(lower, [0, 1, 2, 3, 4, 5, 6].map((i): V3 => [x + cos(i * PI / 3) * 0.05, 0.13, z + sin(i * PI / 3) * 0.055]), (p) => [(p[0] - x) * 0.7, -0.115, (p[2] - z) * 0.7], FRINGE.tuft, (p) => unit([p[0] - x, 0.02, p[2] - z]), [1, 0.97, 0.9], 0.12, hind ? 30 : 0);
   fringe(lower, span(3, 0.3, 2.8).map((s) => onto(shin, s, -PI / 2, 1, 0.012)), () => [0, -0.07, 0.05], FRINGE.fluff, () => [-0.6, 0.3, 0.6], [0.7, 0.68, 0.64], 0.12, hind ? 9 : 50);
-  return [upper.finish(joint), lower.finish(plus(joint, bend))];
+  return [upper.finish(joint), lower.finish(plus(joint, bend)), foot.finish(plus(plus(joint, bend), pastern))];
 }
 
 function hartTail(): Model {
@@ -606,23 +610,27 @@ function hartTail(): Model {
 }
 
 function hart(): Beast {
-  return { body: hartBody(), neck: hartNeck(), crown: hartCrown(), fore: hartLeg(FORE, HART.fore, HART.knee, false), hind: hartLeg(HIND, HART.hind, HART.hock, true), tail: hartTail(), joints: { ...HART } as Beast['joints'] };
+  return { body: hartBody(), neck: hartNeck(), crown: hartCrown(), ear: hartEar(), fore: hartLeg(FORE, HART.fore, HART.knee, HART.foreHoof, false), hind: hartLeg(HIND, HART.hind, HART.hock, HART.hindHoof, true), tail: hartTail(), joints: { ...HART, ear: less(EAR, HART.neck) } as Beast['joints'] };
 }
 
 // ---- The hare, as it sits.
 
-const HARE_HIP: V3 = [0, 0.095, 0.075];
+// Its joints: the head on the trunk, the ear's root, the shoulder and the paw under it, the hip, and under that the heel
+// and the toes of the long foot.
+const HARE = { head: [0, 0.19, -0.15], ear: [-0.022, 0.25, -0.18], shoulder: [0, 0.1, -0.12], paw: [0, 0.02, -0.14], hip: [0, 0.095, 0.075], heel: [0, 0.025, 0.12], toes: [0, 0.02, -0.03] } as const;
 function hare(): Beasts['hare'] {
-  const body = maker(), legs = maker(), fur = (p: V3): V3 => WHITE;
+  const body = maker(), skull = maker(), lug = maker(), arms = maker(), thighs = maker(), feet = maker(), fur = (p: V3): V3 => WHITE;
   const trunk: Form = { face: UP, full: 0.95, ribs: level([[-0.16, 0.125, 0.045, 0.18, 0.075], [-0.09, 0.11, 0.068, 0.188, 0.04], [0, 0.105, 0.085, 0.215, 0.02], [0.09, 0.1, 0.09, 0.225, 0.015], [0.165, 0.085, 0.06, 0.16, 0.025]]) };
   hull(body, trunk, 5, 'hare', paned(63, 0, 0, 64, 0.425, 0.05), fur, [0.05, 0.03]);
   const face: V3 = [0, -0.15, -0.99], head: Form = { face: UP, full: 0.95, ribs: along([0, 0.218, -0.165], face, [0, 0.99, -0.15], [[0, 0.043, 0.042, 0.045], [0.05, 0.047, 0.042, 0.045], [0.1, 0.034, 0.03, 0.034], [0.135, 0.022, 0.018, 0.022]]) };
-  hull(body, head, 4, 'hare', paned(64, 0, 96, 64, 0.18, 0.03), fur, [0.03, 0.015]);
+  hull(skull, head, 4, 'hare', paned(64, 0, 96, 64, 0.18, 0.03), fur, [0.03, 0.015]);
+  // A round neck about the joint it turns on, so that no way of holding its head leaves a gap.
+  hull(skull, { face: UP, full: 1, ribs: level([[-0.195, 0.19, 0.043, 0.048, 0.048], [-0.15, 0.182, 0.054, 0.056, 0.056], [-0.11, 0.178, 0.043, 0.044, 0.044]].map(([z, y, wide, top, low]) => [z!, y!, wide!, y! + top!, y! - low!])) }, 4, 'hare', paned(63, 0, 0, 64, 0.425, 0.05), fur, [0, 0.02]);
   // The ears, long, up and a little apart; a pale scut; the forelegs, set down before it.
   for (const side of [-1, 1]) {
     const root: V3 = [side * 0.022, 0.25, -0.18], to: V3 = [side * 0.04, 0.16, 0.055], wide: V3 = [0.027, 0, side * 0.009];
-    card(body, less(root, wide), plus(root, wide), plus(plus(root, wide), to), plus(less(root, wide), to), 'hare', [96, 0, 128, 64], [side * 0.3, 0.2, -1], WHITE, [0.1, 0.4, 0, 0.3]);
-    hull(body, { face: AHEAD, full: 1, ribs: leg(side * 0.042, [[0.1, -0.12, 0.02, 0.02, 0.02], [0.02, -0.14, 0.016, 0.03, 0.014]]) }, 3, 'hare', paned(64, 127, 96, 80, 0.1), fur, [0, 0.015]);
+    if (side < 0) card(lug, less(root, wide), plus(root, wide), plus(plus(root, wide), to), plus(less(root, wide), to), 'hare', [96, 0, 128, 64], [side * 0.3, 0.2, -1], WHITE, [0.1, 0.4, 0, 0.3]);
+    hull(arms, { face: AHEAD, full: 1, ribs: leg(side * 0.042, [[0.1, -0.12, 0.02, 0.02, 0.02], [0.02, -0.14, 0.016, 0.03, 0.014]]) }, 3, 'hare', paned(64, 127, 96, 80, 0.1), fur, [0, 0.015]);
   }
   hull(body, { face: UP, full: 1, ribs: level([[0.175, 0.1, 0.03, 0.135, 0.07], [0.22, 0.11, 0.022, 0.135, 0.085]]) }, 3, 'hare', paned(100, 70, 120, 90, 0.06), () => [1.1, 1.1, 1.1], [0, 0.02]);
   // The heather on its back: three cards that cross.
@@ -632,10 +640,13 @@ function hare(): Beasts['hare'] {
   }
   // The hind legs: a round thigh against the flank and a long foot under it.
   for (const side of [-1, 1]) {
-    hull(legs, { face: UP, full: 1, ribs: level([[0.0, 0.1, 0.02, 0.15, 0.05], [0.07, 0.1, 0.035, 0.185, 0.03], [0.13, 0.085, 0.028, 0.15, 0.03]]).map(([at, ...rest]): Rib => [[side * 0.078, at[1], at[2]], ...rest]) }, 4, 'hare', paned(64, 127, 127, 100, 0.2, 0.03), fur, [0.03, 0.03]);
-    hull(legs, { face: UP, full: 1, ribs: level([[-0.03, 0.018, 0.016, 0.032, 0.004], [0.04, 0.022, 0.021, 0.042, 0.002], [0.12, 0.03, 0.022, 0.055, 0.008]]).map(([at, ...rest]): Rib => [[side * 0.075, at[1], at[2]], ...rest]) }, 3, 'hare', paned(64, 127, 127, 100, 0.19, 0.02), (p) => p[1] < 0.012 ? [1.5, 1.45, 1.35] : WHITE, [0.02, 0.02]);
+    hull(thighs, { face: UP, full: 1, ribs: level([[0.0, 0.1, 0.02, 0.15, 0.05], [0.07, 0.1, 0.035, 0.185, 0.03], [0.13, 0.085, 0.028, 0.15, 0.03]]).map(([at, ...rest]): Rib => [[side * 0.078, at[1], at[2]], ...rest]) }, 4, 'hare', paned(64, 127, 127, 100, 0.2, 0.03), fur, [0.03, 0.03]);
+    hull(feet, { face: UP, full: 1, ribs: level([[-0.03, 0.018, 0.016, 0.032, 0.004], [0.04, 0.022, 0.021, 0.042, 0.002], [0.12, 0.03, 0.022, 0.055, 0.008]]).map(([at, ...rest]): Rib => [[side * 0.075, at[1], at[2]], ...rest]) }, 3, 'hare', paned(64, 127, 127, 100, 0.19, 0.02), (p) => p[1] < 0.012 ? [1.5, 1.45, 1.35] : WHITE, [0.02, 0.02]);
   }
-  return { body: body.finish(), legs: legs.finish(HARE_HIP), joint: [...HARE_HIP] };
+  return {
+    body: body.finish(), head: skull.finish(HARE.head), ear: lug.finish(HARE.ear), fore: arms.finish(HARE.shoulder), thigh: thighs.finish(HARE.hip), foot: feet.finish(HARE.heel),
+    joints: { head: [...HARE.head], ear: less(HARE.ear, HARE.head) as [number, number, number], shoulder: [...HARE.shoulder], paw: less(HARE.paw, HARE.shoulder) as [number, number, number], hip: [...HARE.hip], heel: less(HARE.heel, HARE.hip) as [number, number, number], toes: less(HARE.toes, HARE.heel) as [number, number, number] },
+  };
 }
 
 // ---- The gull, on the wing.
