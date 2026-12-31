@@ -258,11 +258,16 @@ vec3 skyIn(vec3 d, float fine) {
   vec3 c = airIn(d);
   float up = max(d.y, 0.0), s = dot(d, uSun), m = dot(d, uMoon);
   // Clouds: heaps of them on a flat ceiling overhead, and far off a bank that towers from the horizon, drifting with the wind.
-  float far = 1.0 / (up + 0.11), drift = uTime * 0.0005;
-  vec2 q = d.xz * far * 0.05 + drift * uWind.xy + uEye.xz * 0.00004, to = normalize(uDir.xz + 1e-4);
-  vec2 bend = (texture2D(uNoise, q * 1.7 + 0.21).rg - 0.5) * 0.09;
+  float far = 1.0 / (up + 0.17), drift = uTime * 0.0005;
+  vec2 q = d.xz * far * 0.075 + drift * uWind.xy + uEye.xz * 0.00004, to = normalize(uDir.xz + 1e-4);
+  vec2 bend = (texture2D(uNoise, q * 1.7 + 0.21).rg - 0.5) * mix(0.028, 0.09, uCloud);
   float a = heap(q + bend, fine), b = heap(q + bend + to * 0.016, 0.0);
-  float edge = mix(0.6, 0.2, uCloud), thick = smoothstep(edge, edge + mix(0.13, 0.3, uCloud), a) * smoothstep(0.03, 0.2, up);
+  // They stand in flocks, with open sky between; the more of them the thicker each.
+  float flock = (texture2D(uNoise, q * 0.8 + 0.63).r - 0.5) * 0.5 * (1.0 - uCloud);
+  // Heaped up in lumps, large ones with small ones on them.
+  float lumps = (1.0 - abs(texture2D(uNoise, q * 2.9 + bend * 2.0).g * 2.0 - 1.0)) * 0.2 + (1.0 - abs(texture2D(uNoise, q * 7.3).b * 2.0 - 1.0)) * 0.1 * fine - 0.2;
+  a += flock + lumps * (1.0 - uCloud); b += flock - 0.03;
+  float edge = mix(0.61, 0.2, uCloud), thick = smoothstep(edge, edge + mix(0.075, 0.3, uCloud), a) * smoothstep(0.02, 0.13, up);
   vec2 round2 = d.xz / max(length(d.xz), 1e-4), w = round2 * (0.62 + up * 1.05) + drift * uWind.xy * 0.6;
   float bankA = heap(w, fine), bankB = heap(w + to * 0.016 + round2 * 0.02, 0.0);
   float bank = smoothstep(0.0, 0.09, bankA - 0.46 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
