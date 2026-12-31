@@ -9,6 +9,7 @@ import {
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
+import { createPace } from '../core/gloampace';
 import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
@@ -84,7 +85,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   /** Where the eye looks: `yaw` like a body's, `pitch` up. How far back it stands. */
   let yaw = Math.PI / 2, pitch = -0.06, back = 4.8, backNow = 4.8;
 
-  // How finely it is drawn: chosen by whoever plays, never changed by itself in the middle of a walk.
+  // How finely it is drawn: chosen by whoever plays. By itself only its pixels grow fewer on a slow machine, and if that is
+  // not enough and nobody chose, it goes one step lighter.
   const saved = local.read('gloamGraphics');
   const coarse = matchMedia('(pointer: coarse)').matches;
   let quality: Quality = saved ?? (coarse ? 'low' : 'medium'), picked = false;
@@ -97,7 +99,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     v?.dispose();
     v?.renderer.domElement.remove();
   };
-  let isle: Isle | null = null;
+  let isle: Isle | null = null, share = createPace();
+  const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
   const build = () => {
     tear();
     if (!isle) return; // still growing: it builds when it is done
@@ -117,7 +120,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // Asked before anything is drawn, so the first view costs little.
     if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
     pace = soft ? pacer(gl) : null;
-    if (root.clientWidth && root.clientHeight) made.size(root.clientWidth, root.clientHeight);
+    share = createPace();
+    fit();
     // A card that is reset, or out of memory, takes the picture away: made anew, and at the second time one step lighter.
     canvas.addEventListener('webglcontextlost', () => {
       if (view !== made) return;
@@ -128,7 +132,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     root.classList.add('loading');
     void made.warm().then(() => { if (view === made) { ready = true; root.classList.remove('loading'); } });
   };
-  const resize = new ResizeObserver(() => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight); });
+  const resize = new ResizeObserver(fit);
 
   // The hour and the weather follow the Room's clock, until someone turns the sky: then it is turned for everyone.
   let turned: Turn = { at: 0, shift: 0, sky: null };
@@ -445,7 +449,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const tick = () => {
     if (gone) return;
     raf = requestAnimationFrame(tick);
-    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+    const now = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000);
     // After a pause nobody is given up before they had time to be heard again.
     if (now - last > 1500) for (const o of others.values()) o.heard = now;
     last = now;
@@ -516,6 +520,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     if (turned.at && now - lastTurn > 3000) { lastTurn = now; links.broadcast(turnText(turned)); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
+    const wants = pace ? null : share.took(gap);
+    if (wants) fit();
+    if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
     aim();
     const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, way, lamp, air: !body.ground && !body.swims, swims: body.swims, colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));

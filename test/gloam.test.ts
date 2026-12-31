@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { herdsAt } from '../src/core/gloamherd';
+import { createPace } from '../src/core/gloampace';
 
 const land = growLand();
 
@@ -120,4 +121,28 @@ it('GLOAM: the boat sails out from its berth, not against the wind, never onto t
   expect(parseFrame(frameText(f))).toEqual(f);
   const { ship: _, ...passenger } = f;
   expect(parseFrame(frameText(passenger))).toEqual(passenger);
+});
+
+it('GLOAM: a slow machine gets fewer pixels until it goes smoothly, and a lighter picture where that is no help', () => {
+  /** What a machine that takes `each` ms a picture and `pixels` ms for all of its pixels ends with, after `n` pictures. */
+  const plays = (each: number, pixels: number, n = 4000) => {
+    const pace = createPace(), said: string[] = [];
+    for (let i = 0; i < n; i++) { const s = pace.took(Math.max(16.7, each + pixels * pace.share)); if (s) said.push(s); }
+    return { share: pace.share, said };
+  };
+  expect(plays(4, 8)).toEqual({ share: 1, said: [] });
+  const slow = plays(5, 25);
+  expect(5 + 25 * slow.share).toBeLessThan(22);
+  expect(slow.share).toBeGreaterThan(0.5);
+  expect(slow.said).not.toContain('lighter');
+  // Held up by something else, or by a screen that shows 30 a second: all its pixels back, and left alone.
+  expect(plays(33.3, 0)).toEqual({ share: 1, said: Array.from({ length: 6 }, () => 'share') });
+  expect(plays(60, 0).said.filter((s) => s === 'lighter')).toHaveLength(1);
+  expect(plays(60, 0).share).toBe(1);
+  // Busy for some seconds, once: nothing of it is left after a while.
+  const busy = createPace(), heard: string[] = [];
+  for (let i = 0; i < 9000; i++) { const s = busy.took(i > 300 && i < 420 ? 50 : 16.7); if (s) heard.push(s); }
+  expect(busy.share).toBe(1);
+  expect(heard).not.toContain('lighter');
+  expect(plays(20, 80).said.at(-1)).toBe('lighter');
 });
