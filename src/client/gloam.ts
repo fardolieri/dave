@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  CAMP, FLOATS, HALL, JETTY, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, TOR,
+  CAMP, FLOATS, HALL, JETTY, TARN, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, TOR,
   type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -393,7 +393,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let shore = 60, looked = 0;
   const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
   /** What is underfoot at a spot in the open, its ground `y` metres up. */
-  const floorOf = (x: number, z: number, y: number): Heard['floor'] => y < 0.05 ? 'water' : y < 2 ? 'sand' : snowyAt(x, z, y) ? 'snow' : old(x, z) > 0.5 ? 'needles' : 'grass';
+  const floorOf = (x: number, z: number, y: number): Heard['floor'] => y < 0.05 ? 'water' : y < (Math.hypot(x - TARN.x, z - TARN.z) < TARN.r + 8 ? 0.6 : 2) ? 'sand' : snowyAt(x, z, y) ? 'snow' : old(x, z) > 0.5 ? 'needles' : 'grass';
   const listen = (dt: number, hour: number, lit: number) => {
     if (performance.now() - looked > 400) {
       looked = performance.now();

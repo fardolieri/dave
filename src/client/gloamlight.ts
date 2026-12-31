@@ -2,7 +2,7 @@
 // shadows, the sun's shadow maps, the shading of a surface), and the material of everything that is a model
 // (client/gloamtypes.ts), in two versions: seen, and as the sun sees it, for the shadow maps.
 import * as THREE from 'three';
-import { HALL, LAND, ROOF, SNOW, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
+import { HALL, LAND, ROOF, SNOW, TARN, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
 import type { Land, Wood } from '../core/gloam';
 import { SKIN, SKINS } from './gloamtypes';
 
@@ -157,6 +157,8 @@ float landAt(vec2 xz) {
   float c = texelFetch(uLand, i + ivec2(0, 1), 0).r, d = texelFetch(uLand, i + ivec2(1, 1), 0).r;
   return f.x + f.y <= 1.0 ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
 }
+/* Whether a spot is on the tarn or its banks, 0 to 1. */
+float tarnBy(vec2 xz) { return smoothstep(${(TARN.r + 14).toFixed(1)}, ${(TARN.r + 2).toFixed(1)}, distance(xz, vec2(${TARN.x.toFixed(1)}, ${TARN.z.toFixed(1)}))); }
 /* How much snow lies on what faces up so much at a spot: none low on the land; high on the mountain only walls are bare. */
 float snowOn(vec3 p, float up) {
   float n = texture2D(uNoise, p.xz * 0.031).r * 0.7 + texture2D(uNoise, p.xz * 0.17).g * 0.3, high = smoothstep(-7.0, 9.0, p.y - ${SNOW.toFixed(1)} + 16.0 * (n - 0.5));

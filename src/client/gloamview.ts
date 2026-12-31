@@ -360,7 +360,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   return {
     renderer, camera, light, lit,
     /** For a canvas so wide and tall, with a share of the pixels it could have (core/gloampace.ts). */
-    size(w: number, h: number, share: number): void {
+    size(w: number, h: number, share = 1): void {
       const ratio = Math.min(devicePixelRatio || 1, spend.ratio, Math.sqrt(spend.pixels / Math.max(1, w * h))) * Math.sqrt(share);
       wide = Math.max(2, Math.round(w * ratio)); tall = Math.max(2, Math.round(h * ratio));
       renderer.setPixelRatio(1);

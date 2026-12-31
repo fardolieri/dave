@@ -2,7 +2,7 @@
 // what drifts in the air. Grass, rain and motes are thrown around the eye by the graphics card itself: each has a fixed
 // place in a square that repeats, so nothing is moved from here as one walks.
 import * as THREE from 'three';
-import { CAMP, LAND, SNOW, TARN, hash, type Land } from '../core/gloam';
+import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
 import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
@@ -15,7 +15,7 @@ float grassy(vec2 xz, float y, float up) {
   float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
   float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
   float shade = 1.0 - 0.75 * smoothstep(0.35, 0.8, texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r + 0.5 * (m - 0.5));
-  return smoothstep(1.5, 2.9, y + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
+  return smoothstep(1.5, 2.9, y + 1.7 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
 }
 /* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
@@ -67,11 +67,13 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         vec2 ua = turned(px.xz, pick), ub = turned(py.xz, pick);
 
         float grass = grassy(q, vAt.y, vUp.y), trod = trodAt(q), cover = texture2D(uShelter, q / ${LAND.toFixed(1)} + 0.5).r;
-        float shore = smoothstep(2.7, 1.5, vAt.y + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
+        float shore = smoothstep(2.7, 1.5, vAt.y + 1.7 * tarnBy(q) + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
         // From what lies lowest to what grows on it.
         float skin = shore > 0.5 ? SKIN_sand : leafy > 0.5 && trod < 0.75 ? SKIN_litter : SKIN_soil;
         vec3 paint = skinAt(skin, uv).rgb, c = paint;
         if (skin == SKIN_sand) c *= mix(vec3(0.42, 0.4, 0.36), vec3(0.98, 0.95, 0.9), smoothstep(0.25, 1.15, vAt.y + 0.4 * (a.g - 0.5) + 0.07 * sin(uTime * 0.5)));
+        // On the mountain it is grey grit, no brown earth.
+        if (skin == SKIN_soil) c = mix(c, vec3(paleness(c)) * vec3(0.34, 0.36, 0.4), 0.8 * smoothstep(${(SNOW - 14).toFixed(1)}, ${SNOW.toFixed(1)}, vAt.y));
         // From the jetty to the hall somebody laid stones once; toward the path's sides some are gone.
         float laid = smoothstep(-66.0, -80.0, vAt.x) * smoothstep(17.0, 23.0, vAt.z) * smoothstep(1.4, 2.2, vAt.y);
         vec2 flag = vAt.xz * 0.27;
@@ -162,7 +164,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         vec2 xz = p.xz; float far = length(position.xz), rough = pow(uWind.z, 1.6), y = 0.0;
         // Low by the shore, long and high farther out.
         vOut = ${n(SHOAL)} + ${n(1 - SHOAL)} * mix(smoothstep(0.6, 9.0, -landAt(xz)), 1.0, smoothstep(${n(OUT[0])}, ${n(OUT[1])}, max(abs(xz.x), abs(xz.y))));
-        vOut *= mix(${n(POND)}, 1.0, smoothstep(${n(TARN.r + 2)}, ${n(TARN.r + 14)}, distance(xz, vec2(${n(TARN.x)}, ${n(TARN.z)}))));
+        vOut *= mix(${n(POND)}, 1.0, 1.0 - tarnBy(xz));
         ${swell((w) => `y += a * 1.9 * (e - 0.4658) * (1.0 - smoothstep(${n(w.long * (coarse ? 1.2 : 3))}, ${n(w.long * (coarse ? 2.5 : 7))}, far));`)}
         p.y = y * vOut;
         vAt = p;
@@ -236,11 +238,13 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         // crests break.
         float lace = texture2D(uNoise, vAt.xz * 0.16 + uTime * 0.012).a * 0.6 + texture2D(uNoise, vAt.xz * 0.05 - uTime * 0.01).b * 0.4;
         float slow = texture2D(uNoise, vAt.xz * 0.012).r, foam = 0.55 * stirred * smoothstep(0.35, 0.6, lace);
+        // None of it on the tarn.
+        float open = 1.0 - tarnBy(xz);
         for (int i = 0; i < 2; i++) {
           float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = deep - at2 - (lace - 0.5) * 0.35;
-          foam += (smoothstep(0.1, 0.0, abs(off)) + 0.55 * smoothstep(0.5, 0.0, off) * step(0.0, off) * smoothstep(0.46, 0.62, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t);
+          foam += (smoothstep(0.1, 0.0, abs(off)) + 0.55 * smoothstep(0.5, 0.0, off) * step(0.0, off) * smoothstep(0.46, 0.62, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t) * open;
         }
-        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace);
+        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.25 + 0.75 * open);
         foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
         // In a strong wind the crests break, and what they leave is drawn out along it in streaks.
         float blows = smoothstep(0.4, 0.95, uWind.z) * vOut;
