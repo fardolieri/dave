@@ -63,8 +63,11 @@ if [ -n "$token" ]; then
   gh_api "actions/workflows/rollback.yml/runs?status=success&per_page=1" > "$tmp/rollback" & gh_api "contents/top.txt?ref=flake-ledger" > "$tmp/flakes" & wait
   soak=$(jq -r 'if type == "array" then [.[] | "#\(.number) \(.title[0:90])"] | join("\n") else empty end' "$tmp/soak" 2>/dev/null)
   [ -n "$soak" ] && { echo "- Open soak issues (the nightly chaos soak found these; triage before new work):"; echo "$soak" | sed 's/^/    /'; }
-  # Much of a daily limit of Cloudflare's free plan used (quota-watch.yml): past it no room lets anyone in (ticket 84).
-  quota=$(jq -r 'if type == "array" then [.[] | "#\(.number) \(.title[0:90])"] | join("\n") else empty end' "$tmp/quota" 2>/dev/null)
+  # Much of a daily limit of Cloudflare's free plan used (quota-watch.yml): past it no room lets anyone in (ticket 84). The
+  # previews' share alone, as the issue's title says, stops nobody: the gate goes against a local build (gate-mode.mjs).
+  quota=$(jq -r 'if type == "array" then [.[] | select(.title | contains("(the previews,") | not) | "#\(.number) \(.title[0:90])"] | join("\n") else empty end' "$tmp/quota" 2>/dev/null)
+  previews=$(jq -r 'if type == "array" then [.[] | select(.title | contains("(the previews,")) | "#\(.number)"] | join(", ") else empty end' "$tmp/quota" 2>/dev/null)
+  [ -n "$previews" ] && echo "- The previews used much of their share of the free plan's day ($previews): nothing to do, a gate may run against a local build, rung 3 (local)."
   [ -n "$quota" ] && { echo "- WARNING: the free plan's day is running out (find what uses it before new work):"; echo "$quota" | sed 's/^/    /'; }
   repro=$(jq -r 'if type == "array" then [.[] | select(.head.ref | startswith("night-shift/")) | "#\(.number) \(.title[0:90])"] | join("\n") else empty end' "$tmp/pulls" 2>/dev/null)
   [ -n "$repro" ] && { echo "- Night shift reproductions waiting:"; echo "$repro" | sed 's/^/    /'; }

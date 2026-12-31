@@ -33,4 +33,6 @@ jobs:
       - run: pnpm test
       # The agent hooks (scripts/claude/), with real processes: whose a dev server is, and a worktree that installs itself.
       - run: node --test scripts/claude/heavy.test.mjs scripts/claude/session-start.test.mjs
+      # Which news of the free plan mails the owner, Cloudflare and GitHub stood in for.
+      - run: node --test scripts/quota-watch.test.mjs
       - run: pnpm build

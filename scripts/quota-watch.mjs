@@ -7,10 +7,11 @@
  * let anyone in from 18:42 UTC; 2026-11-17, from 20:44, the previews' runs).
  *
  * It asks Cloudflare itself, as the Worker does for the About dialog (the same question and the same reading of the
- * answer, core/relayusage.ts), so it tells with the live site down too. One issue labelled `quota` per day, its title
- * saying the step told; a higher step is a comment there. A step told for the first time ends the run red, which is what
- * mails the owner; every other run is green, one in which GitHub or Cloudflare did not answer too. Issues of days gone
- * by are closed, on every run.
+ * answer, core/relayusage.ts), so it tells with the live site down too. One issue labelled `quota` per side and day, its
+ * title saying the step told; a higher step is a comment there. A step of the live site's told for the first time ends
+ * the run red, which is what mails the owner. The previews' does not: nobody has to do anything then, the gate goes on
+ * against a local build by itself (gate-mode.mjs). Every other run is green, one in which GitHub or Cloudflare did not
+ * answer too. Issues of days gone by are closed, on every run.
  *
  *   node scripts/quota-watch.mjs [--dry-run]
  *
@@ -70,14 +71,14 @@ const news = Object.entries(SIDES).map(([side, who]) => {
   const body = [
     `**${who[0].toUpperCase()}${who.slice(1)} used ${percent(share)} of ${of} the day's ${NAMES[limit]}, at ${at} UTC** (${percent(elapsed)} of the day gone).${pace}`,
     '',
-    `The live site gets ${percent(SIDE_SHARES.live)} of every daily limit and the previews ${percent(SIDE_SHARES.preview)} (\`SIDE_SHARES\`, src/core/relayusage.ts; \`FREE_PLAN_SHARES\`, wrangler.jsonc): past its share, a side's Worker lets no new socket into a room until 00:00 UTC, and the other side goes on. For the live site that is the friends locked out; for the previews, no pull request's preview can run its tests. Past a limit itself every Durable Object of the account fails, both sides'.`,
+    `The live site gets ${percent(SIDE_SHARES.live)} of every daily limit and the previews ${percent(SIDE_SHARES.preview)} (\`SIDE_SHARES\`, src/core/relayusage.ts; \`FREE_PLAN_SHARES\`, wrangler.jsonc): past its share, a side's Worker lets no new socket into a room until 00:00 UTC, and the other side goes on. For the live site that is the friends locked out. For the previews nobody has to do anything: a pull request's preview lets no one in until then, and the gate, from when their share has no room for two more runs of the browser suite, tests a local build of the pull request instead (scripts/gate-mode.mjs). Past a limit itself every Durable Object of the account fails, both sides'.`,
     '',
     table,
     '',
     'What used it: Cloudflare\'s analytics by Worker and by Room (`durableObjectsPeriodicGroups`: `duration` and `activeTime` by `namespaceId`, `objectId`, `datetimeMinute`; `durableObjectsInvocationsAdaptiveGroups`: `requests` by `namespaceId`, `type`). A Room active every second of a minute with no frames is one kept awake (ticket 84); a preview\'s rooms are its suite\'s (ticket 89).',
     ...(process.env.RUN_URL ? ['', `Run: ${process.env.RUN_URL}`] : []),
   ].join('\n');
-  return { who, step, title, body };
+  return { side, who, step, title, body };
 });
 
 if (dry) {
@@ -88,8 +89,11 @@ if (dry) {
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
 const api = async (path, init = {}) => {
+  // A call that hangs is one that fails: left to the job's own 5 minutes, the run would end cancelled, which mails nobody,
+  // and the next one would find the step told.
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     ...init,
+    signal: AbortSignal.timeout(20_000),
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
   });
   if (!res.ok && res.status !== 422) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
@@ -116,23 +120,29 @@ try {
   process.exit(0);
 }
 
-let told = false;
-for (const { who, step, title, body } of news) {
+let red = false;
+for (const { side, who, step, title, body } of news) {
   const issue = mine[who];
   if (step === 0) continue;
   if (issue && issue.told >= step) { say(`${who}: told already at ${issue.told} % (#${issue.number}).`); continue; }
-  if (issue) {
-    // The title first: it is what says the step was told, should the comment fail.
-    await api(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ title, state: 'open' }) });
-    await api(`/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-    say(`${who}: told at ${step} %, a comment on #${issue.number}.`);
-  } else {
-    // The label, once; 422 when it is already there.
-    await api('/labels', { method: 'POST', body: JSON.stringify({ name: 'quota', color: 'b60205', description: "Much of a daily limit of Cloudflare's free plan is used (quota-watch.yml)" }) });
-    const made = await api('/issues', { method: 'POST', body: JSON.stringify({ title, body, labels: ['quota'] }) });
-    say(`${who}: told at ${step} %, issue #${made.number}.`);
+  // Before the issue is written: the live site's news mails the owner also when GitHub does not take it.
+  if (side === 'live') red = true;
+  // Each side on its own: a call that fails for one keeps nothing of the other's from being told.
+  try {
+    if (issue) {
+      // The title first: it is what says the step was told, should the comment fail.
+      await api(`/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ title, state: 'open' }) });
+      await api(`/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+      say(`${who}: told at ${step} %, a comment on #${issue.number}.`);
+    } else {
+      // The label, once; 422 when it is already there.
+      await api('/labels', { method: 'POST', body: JSON.stringify({ name: 'quota', color: 'b60205', description: "Much of a daily limit of Cloudflare's free plan is used (quota-watch.yml)" }) });
+      const made = await api('/issues', { method: 'POST', body: JSON.stringify({ title, body, labels: ['quota'] }) });
+      say(`${who}: told at ${step} %, issue #${made.number}.`);
+    }
+  } catch (e) {
+    say(`::${side === 'live' ? 'error' : 'warning'}::quota watch: ${who} at ${step} %, and GitHub did not take all of it (${String(e).slice(0, 200)})`);
   }
-  told = true;
 }
-// Red on purpose: a failed run is what mails the owner (AGENTS.md).
-process.exit(told ? 1 : 0);
+// Red on purpose, for the live site alone: a failed run is what mails the owner (AGENTS.md).
+process.exit(red ? 1 : 0);

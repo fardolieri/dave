@@ -125,11 +125,11 @@ export function dayEnds(now: number): number {
 
 /**
  * How much of a side's share of a daily limit (SIDE_SHARES) it has used when the owner is told (scripts/quota-watch.mjs),
- * each once a day: early enough to act, and above a day with a few of the previews' suite runs in it, which would
- * otherwise mail every day. A run of the browser suite against a preview (both engines) took, on 2026-11-18, some 7,000
- * requests to Durable Objects, 3,200 to the Worker, 4,300 rows written, 10,900 read and 280 GB-s (RUN_COST): the
- * requests to Durable Objects are what the previews' share runs out of first. Past it, a run goes against a local build
- * on GitHub's runners instead (preview.yml).
+ * each once a day, by an issue, and for the live site by mail too: early enough to act, and above a day with a few of the
+ * previews' suite runs in it, which would otherwise open an issue every day. A run of the browser suite against a preview
+ * (both engines) took, on 2026-11-18, some 7,000 requests to Durable Objects, 3,200 to the Worker, 4,300 rows written,
+ * 10,900 read and 280 GB-s (RUN_COST): the requests to Durable Objects are what the previews' share runs out of first.
+ * Past it, a run goes against a local build on GitHub's runners instead (preview.yml).
  */
 export const ALERT_SHARES = [0.7, 0.9] as const;
 

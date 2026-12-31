@@ -1,4 +1,5 @@
-// The briefing installs a worktree's dependencies when they are missing or old (session-start.sh), with a stand-in pnpm:
+// The briefing installs a worktree's dependencies when they are missing or old, and warns of the free plan's day running
+// out (session-start.sh), with a stand-in pnpm, and gh and curl for the questions asked of GitHub:
 // node --test scripts/claude/session-start.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,9 +32,9 @@ const project = (...files) => {
   return p;
 };
 // No token and no key: the questions asked of GitHub and PostHog stay out of it.
-const briefing = (p) => {
+const briefing = (p, path = bin) => {
   rmSync(calls, { force: true });
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir, XDG_STATE_HOME: dir, CLAUDE_PROJECT_DIR: p, GH_TOKEN: '', GITHUB_TOKEN: '' };
+  const env = { ...process.env, PATH: `${path}:${process.env.PATH}`, HOME: dir, XDG_STATE_HOME: dir, CLAUDE_PROJECT_DIR: p, GH_TOKEN: '', GITHUB_TOKEN: '' };
   const run = spawnSync('bash', [join(here, 'session-start.sh')], { env, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   return { said: run.stdout, called: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [] };
@@ -82,4 +83,24 @@ test('a directory with no lockfile is left alone', () => {
   const { said, called } = briefing(project());
   assert.doesNotMatch(said, /[Dd]ependencies/);
   assert.deepEqual(called, []);
+});
+
+test('the live site running out of its day is a warning, the previews alone are not', () => {
+  // GitHub's answer to the question for open `quota` issues; to every other question, nothing.
+  const github = join(dir, 'github');
+  mkdirSync(github);
+  writeFileSync(join(github, 'gh'), '#!/bin/sh\necho stand-in\n', { mode: 0o755 });
+  writeFileSync(join(github, 'curl'), `#!/bin/sh\ncase "$*" in *labels=quota*) cat "${dir}/quota" ;; *) echo '{}' ;; esac\n`, { mode: 0o755 });
+  const said = (...issues) => {
+    writeFileSync(join(dir, 'quota'), JSON.stringify(issues));
+    return briefing(project(), `${github}:${bin}`).said;
+  };
+  const live = { number: 8, title: 'Free plan 2026-12-29: told at 70 % (the live site, Requests to Durable Objects)' };
+  const previews = { number: 7, title: 'Free plan 2026-12-29: told at 90 % (the previews, Requests to Durable Objects)' };
+  const warning = /^- WARNING: the free plan's day is running out .*\n    #8 .*\(the live site,/m;
+  assert.doesNotMatch(said(), /free plan/);
+  assert.match(said(live), warning);
+  assert.doesNotMatch(said(previews), /WARNING: the free plan/);
+  assert.match(said(previews), /^- The previews used much of their share of the free plan's day \(#7\): nothing to do/m);
+  assert.match(said(previews, live), warning);
 });

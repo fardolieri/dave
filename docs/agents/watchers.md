@@ -21,13 +21,14 @@ session briefing, a `quota` or `soak` issue, a preview, a nightly result or fiel
   sequence; the night shift (`scripts/night-shift/`, on the dev box, 02:30 UTC) turns new problem reports into
   draft "Repro:" PRs.
 - **Every quarter of an hour:** the Workers Free plan's daily limits (`quota-watch.yml`, asked of Cloudflare itself). At
-  70 % and at 90 % of the live site's or the previews' share of one, each once a day: an issue labelled `quota` and a
-  red run, which mails the owner. Past a limit every Durable Object of the account fails until midnight UTC, the
-  previews' with the live site's. The live site lets no new socket into a room once it has used 25 % of any daily limit
-  (`FREE_PLAN_SHARES`, `wrangler.jsonc`), and tells the friends when the rooms are back; the previews, together, stop at
-  65 %, so neither can use up the other's share (`SIDE_SHARES`, `src/core/relayusage.ts`). A preview Worker is kept
-  until the day its PR closed has ended: deleted, its rooms' use leaves Cloudflare's analytics while Cloudflare still
-  counts it against the day (`preview-sweep.yml`).
+  70 % and at 90 % of the live site's or the previews' share of one, each once a day: an issue labelled `quota`, and for
+  the live site a red run, which mails the owner. The previews' leaves the run green and asks nothing of anyone: with no
+  room for two more runs in their share, the gate goes against a local build (`scripts/gate-mode.mjs`). Past a limit
+  every Durable Object of the account fails until midnight UTC, the previews' with the live site's. The live site lets no
+  new socket into a room once it has used 25 % of any daily limit (`FREE_PLAN_SHARES`, `wrangler.jsonc`), and tells the
+  friends when the rooms are back; the previews, together, stop at 65 %, so neither can use up the other's share
+  (`SIDE_SHARES`, `src/core/relayusage.ts`). A preview Worker is kept until the day its PR closed has ended: deleted, its
+  rooms' use leaves Cloudflare's analytics while Cloudflare still counts it against the day (`preview-sweep.yml`).
 - **Every session's briefing** (`scripts/claude/session-start.sh`) says how the unattended parts did: the night shift's last
   run, open soak and `quota` issues, waiting reproductions, whether master's head reached the live site.
 - **In the field:** `invariant_violation`, `$exception` and `bug_report` in PostHog (read recipe in the auto memory).
