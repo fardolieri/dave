@@ -67,7 +67,7 @@ type Sight = { x: number; z: number };
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
   root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; /** Each arm as drawn, its hand closed or loose. */ hands: THREE.Mesh[]; /** What their tunic is of. */ wool: THREE.Color; /** How the arms move what lies over the shoulders. */ lifts: [THREE.Matrix4, THREE.Matrix4]; face: THREE.Mesh; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
-  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** The same of the spray their legs throw up. */ spray: number; /** How much they look at the trunk they strike, and how high the cut is. */ aims: number; strikes: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How far they stepped back from it. */ backs: number; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; flails: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
+  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; /** Where the elbow of the arm that swings it was. */ elbow: THREE.Vector3; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** The same of the spray their legs throw up. */ spray: number; /** How much they look at the trunk they strike, and how high the cut is. */ aims: number; strikes: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How far they stepped back from it. */ backs: number; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; flails: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
   /** The lamp's own weight: where it hangs now and hung before; where what it hangs from was, and how fast that goes. */
@@ -136,7 +136,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     scene.add(root, lamp, axe);
     const drapes = [drape(folk.cloak, CLOAK, cloth, chest), drape(folk.skirt, SKIRT, woollen, hips)];
     for (const d of drapes) scene.add(d.mesh);
-    return { root, hips, chest, head, arms, hands, face, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, mane: V(), maned: V(), combed: V(), hangs, wool, lifts, looks: [cloth, mantle, woollen, plain, lit2, hair, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], rungs: 0, clings: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, hands, face, legs, bends, lamp, axe, draws: 0, wields: 0, elbow: V(), hewed: -99, blow: 0, steps: 0, glow, mane: V(), maned: V(), combed: V(), hangs, wool, lifts, looks: [cloth, mantle, woollen, plain, lit2, hair, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], rungs: 0, clings: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -169,11 +169,13 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   const how = new THREE.Euler();
   const arm = (p: Puppet, a: Arm, k: 0 | 1) => { const side = k ? -1 : 1; p.arms[k].quaternion.setFromEuler(how.set(a.swing, a.turn * side, a.out * side, 'XZY')); p.bends.arms[k].y = a.bend; };
   /** The right arm from its shoulder to a spot in the world, the elbow down and out, or where `elbow` says; `much` of the way from how it was held. */
-  const reach = (p: Puppet, spot: THREE.Vector3, much: number, elbow: readonly [number, number, number] = [0.45, -0.75, 0.5], k: 0 | 1 = 0) => {
+  const reach = (p: Puppet, spot: THREE.Vector3, much: number, elbow: readonly [number, number, number] = [0.45, -0.75, 0.5], k: 0 | 1 = 0, /** Where the elbow was, and how soon it follows: an arm that is all but straight does not spin round itself. */ was?: THREE.Vector3, soon = 1) => {
     const g = p.arms[k], bend = p.bends.arms[k], over = -bend.x, under = hypot(HAND[1] - bend.x, HAND[2]), ahead2 = atan2(-HAND[2], bend.x - HAND[1]);
     p.chest.worldToLocal(to.copy(spot)).sub(g.position);
     const l = clamp(to.length(), 0.2, over + under - 0.012);
-    to.normalize(); pole.set(...elbow); if (k) pole.x *= -1; pole.addScaledVector(to, -pole.dot(to)).normalize();
+    to.normalize(); pole.set(...elbow); if (k) pole.x *= -1; pole.addScaledVector(to, -pole.dot(to));
+    if (was) { was.addScaledVector(to, -was.dot(to)); const sure = soon * smooth(0.05, 0.6, pole.length()); if (was.lengthSq() > 1e-4) pole.normalize().lerp(was.normalize(), 1 - sure); }
+    pole.normalize(); was?.copy(pole);
     const lean = (over * over + l * l - under * under) / (2 * over * l);
     ahead.copy(to).multiplyScalar(lean).addScaledVector(pole, Math.sqrt(max(0, 1 - lean * lean))).negate();
     hinge.crossVectors(pole, to).normalize(); back.crossVectors(hinge, ahead);
@@ -188,6 +190,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   };
 
   const across = V(), edge = V(), lies2 = new THREE.Matrix4(), hung = new THREE.Quaternion(), grip = V();
+  /** Where on the back the axe has its grip, and the elbow of who takes hold of it there. */
+  const HUNG = V().set(0.13, 0, 0.305), DRAWS = [0.9, -0.3, 0.6] as const, bent: [number, number, number] = [0, 0, 0];
   /** How an axe is turned whose haft goes one way from the hand and whose edge looks another. */
   const axed = (haft: THREE.Vector3, looks: THREE.Vector3, out: THREE.Quaternion) => {
     haft.normalize(); looks.addScaledVector(haft, -looks.dot(haft)).normalize();
@@ -197,9 +201,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   /** Where the axe is: across the back, in the hand that hangs, or as a swing has it. */
   const carries = (p: Puppet, hold: ReturnType<typeof swing> | null, much: number) => {
     // On the back, its head over the left shoulder.
-    p.chest.localToWorld(grip.set(0.13, 0, 0.305)); axed(ahead.set(-0.3, 0.5, -0.02).transformDirection(p.chest.matrixWorld), edge.set(-0.85, -0.5, 0).transformDirection(p.chest.matrixWorld), hung);
+    p.chest.localToWorld(grip.copy(HUNG)); axed(ahead.set(-0.3, 0.5, -0.02).transformDirection(p.chest.matrixWorld), edge.set(-0.85, -0.5, 0).transformDirection(p.chest.matrixWorld), hung);
     p.axe.position.copy(grip); p.axe.quaternion.copy(hung);
-    const q = smooth(0, 1, p.draws);
+    const q = smooth(0.4, 0.55, p.draws);
     if (q === 0) { p.axe.updateMatrixWorld(true); return; }
     const arm = p.arms[0], bend = p.bends.arms[0];
     on(arm, bend, HAND[0], HAND[1], HAND[2], spot); on(arm, bend, 0.012, bend.x, 0, knee);
@@ -207,7 +211,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     back.copy(spot).sub(knee).normalize(); ahead.set(0, 0, -1).transformDirection(p.root.matrixWorld).addScaledVector(back, 0.25);
     axed(ahead, edge.copy(back).addScaledVector(UP, -0.3), turn);
     if (hold && much > 0) turn.slerp(axed(ahead.set(...hold.haft).transformDirection(p.root.matrixWorld), edge.set(...hold.edge).transformDirection(p.root.matrixWorld), inv), much);
-    p.axe.position.lerp(spot, q); p.axe.quaternion.slerp(turn, q);
+    p.axe.position.lerp(spot, q); p.axe.quaternion.slerp(turn, smooth(0.45, 1, p.draws));
     p.axe.updateMatrixWorld(true);
   };
 
@@ -508,7 +512,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     }
     // The axe comes off the back for a swing, stays in the hand for a while, and goes back.
     const puts = !hews && (time - p.hewed > 5 || sat || w.swims || !!p.rest);
-    p.draws = clamp(p.draws + (puts ? -dt / 0.5 : dt / 0.13) * (p.hewed > 0 ? 1 : 0), 0, 1); p.wields = clamp(p.wields + (hews ? dt / 0.1 : -dt / 0.3), 0, 1);
+    p.draws = clamp(p.draws + (puts ? -dt / 0.7 : dt / 0.25) * (p.hewed > 0 ? 1 : 0), 0, 1); p.wields = clamp(p.wields + (hews ? dt / 0.1 : -dt / 0.3), 0, 1);
     p.aims += ((hews?.off ? 1 : 0) - p.aims) * (1 - Math.exp(-9 * dt)); if (hews?.off) p.strikes = mix(hews.off.high, p.strikes, Math.exp(-9 * dt));
     const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : 9, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest, p.aims, p.strikes) : null;
     // For it the left foot goes a step ahead, and stays there for the next one.
@@ -553,8 +557,18 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     }
     p.clutch += ((w.air && !sat && p.dropping < -7 ? 1 : 0) - p.clutch) * (1 - Math.exp(-(w.air ? 9 : 5) * dt));
     if (p.clutch > 0.01 && !hold) reach(p, p.head.localToWorld(spot.set(brimless ? 0.15 : 0.2, 0.235, -0.03)), smooth(0, 1, p.clutch));
-    if (hold) reach(p, p.root.localToWorld(spot.set(...hold.hand)), wields, hold.elbow);
-    else if (puts && p.draws > 0) reach(p, p.chest.localToWorld(spot.set(0.13, 0, 0.3)), sin(PI * p.draws) * 0.9, [0.9, -0.3, 0.6]);
+    if (hold) {
+      // For the first blow the hand goes to the axe on the back, and only from there with it to where the blow begins.
+      const has = smooth(0.5, 1, p.draws);
+      for (let n = 0; n < 3; n++) bent[n] = mix(DRAWS[n]!, hold.elbow[n]!, has);
+      p.chest.localToWorld(spot.copy(HUNG)).lerp(p.root.localToWorld(hand.set(...hold.hand)), has);
+      // Out round the shoulder, not through it.
+      spot.addScaledVector(hand.set(1, 0, 0).transformDirection(p.root.matrixWorld), 0.16 * sin(PI * has));
+      reach(p, spot, wields, bent, 0, p.elbow, 1 - Math.exp(-24 * dt));
+    } else {
+      p.elbow.set(0, 0, 0);
+      if (puts && p.draws > 0) reach(p, p.chest.localToWorld(spot.copy(HUNG)), sin(PI * p.draws), DRAWS);
+    }
     carries(p, hold, wields);
     if (p.axe.visible && hews && hews.since > beatOf(hews.kind).back - 0.05 && hews.since < beatOf(hews.kind).hits + 0.14) trails.mark(w.key, time, p.axe.localToWorld(spot.set(0, -0.09, -HAFT - 0.03)), p.axe.localToWorld(knee.set(0, 0.02, -0.18)));
     // The helm's right hand holds the tiller, where on it the arm reaches best.

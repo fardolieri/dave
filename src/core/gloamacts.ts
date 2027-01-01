@@ -65,8 +65,8 @@ const READY: Hold = { chest: [-0.05, -0.12, 0], hips: [-0.05, 0, 0, -0.02, 0], l
 // Drawn back over the right shoulder, the weight on the right foot and the left arm out to where the blow will go.
 const LIFTS: Hold = { chest: [0.02, -0.5, -0.03], hips: [0, -0.2, 0.03, -0.03, 0.03], left: [0.9, 0.35, 0.1, 0.55], hand: [0.46, 1.28, -0.08], haft: [0.2, 0.9, -0.3], edge: [0.1, -0.3, -0.95], elbow: [0.8, -0.5, 0.4] };
 const BACK: Hold = { chest: [0.1, -0.86, -0.08], hips: [0.02, -0.38, 0.06, -0.05, 0.06], left: [1.3, 0.3, 0.1, 0.3], hand: [0.5, 1.56, 0.2], haft: [0.58, 0.72, 0.42], edge: [0.6, -0.1, -0.78], elbow: [0.9, 0.05, 0.3] };
-const SWEEPS: Hold = { chest: [-0.1, -0.1, 0.02], hips: [-0.06, -0.05, 0, -0.08, -0.05], left: [0.5, 0.5, 0.2, 0.6], hand: [0.5, 1.2, -0.36], haft: [0.78, 0.1, -0.6], edge: [-0.55, -0.3, -0.78], elbow: [0.8, -0.5, 0.3] };
-const STRIKES: Hold = { chest: [-0.3, 0.6, 0.06], hips: [-0.16, 0.3, -0.05, -0.11, -0.13], left: [-0.45, 0.5, 0.3, 0.8], hand: [0.16, 0.9, -0.55], haft: [-0.64, -0.16, -0.75], edge: [-0.74, -0.2, 0.64], elbow: [0.75, -0.65, 0.3] };
+const SWEEPS: Hold = { chest: [-0.1, -0.3, 0.02], hips: [-0.06, -0.12, 0, -0.08, -0.05], left: [0.5, 0.5, 0.2, 0.6], hand: [0.5, 1.2, -0.36], haft: [0.78, 0.1, -0.6], edge: [-0.55, -0.3, -0.78], elbow: [0.8, -0.5, 0.3] };
+const STRIKES: Hold = { chest: [-0.34, 0.16, 0.06], hips: [-0.16, 0.1, -0.05, -0.11, -0.13], left: [-0.45, 0.5, 0.3, 0.8], hand: [0.16, 0.9, -0.55], haft: [-0.42, -0.2, -0.885], edge: [-0.88, -0.15, 0.45], elbow: [0.4, -0.85, 0.35] };
 // Nothing stopped it: on round to the left.
 const PAST: Hold = { chest: [-0.24, 0.95, 0.1], hips: [-0.1, 0.42, -0.06, -0.09, -0.1], left: [-0.6, 0.45, 0.4, 0.9], hand: [-0.3, 0.92, -0.42], haft: [-0.82, -0.25, 0.1], edge: [-0.15, -0.25, 0.95], elbow: [0.3, -0.8, -0.3] };
 // Wrenched out of the wood.
@@ -76,19 +76,21 @@ const READY2: Hold = { chest: [-0.06, 0.4, 0.02], hips: [-0.05, 0.14, -0.02, -0.
 const LIFTS2: Hold = { chest: [0, 0.75, 0.04], hips: [0, 0.3, -0.03, -0.03, 0.03], left: [-0.3, 0.55, 0.3, 0.7], hand: [-0.2, 1.24, -0.28], haft: [-0.7, 0.7, 0.05], edge: [0.1, -0.3, -0.95], elbow: [0.4, -0.7, -0.5] };
 const BACK2: Hold = { chest: [0.05, 1.08, 0.08], hips: [0.02, 0.46, -0.06, -0.05, 0.05], left: [-0.6, 0.6, 0.3, 0.7], hand: [-0.3, 1.44, -0.06], haft: [-0.56, 0.62, 0.55], edge: [-0.62, -0.1, -0.76], elbow: [0.1, -0.3, -0.9] };
 const SWEEPS2: Hold = { chest: [-0.12, 0.66, -0.02], hips: [-0.08, 0.26, 0, -0.08, -0.05], left: [-0.3, 0.6, 0.3, 0.8], hand: [-0.3, 1.2, -0.48], haft: [-0.78, 0.1, -0.6], edge: [0.55, -0.3, -0.78], elbow: [0.3, -0.8, -0.3] };
-const STRIKES2: Hold = { chest: [-0.28, 0.14, -0.05], hips: [-0.15, 0.02, 0.04, -0.11, -0.12], left: [0.1, 0.75, 0.2, 0.7], hand: [-0.1, 0.94, -0.56], haft: [0.18, -0.2, -0.94], edge: [0.94, -0.22, 0.2], elbow: [0.7, -0.75, 0.1] };
+const STRIKES2: Hold = { chest: [-0.26, 0.14, -0.05], hips: [-0.13, 0.02, 0.02, -0.11, -0.05], left: [0.1, 0.75, 0.2, 0.7], hand: [-0.1, 0.94, -0.56], haft: [0.18, -0.2, -0.94], edge: [0.94, -0.22, 0.2], elbow: [0.7, -0.75, 0.1] };
 const PAST2: Hold = { chest: [-0.14, -0.55, -0.08], hips: [-0.07, -0.26, 0.05, -0.08, -0.06], left: [0.9, 0.4, 0.1, 0.5], hand: [0.6, 1.08, -0.22], haft: [0.85, -0.05, 0.4], edge: [0.2, -0.25, 0.95], elbow: [0.7, -0.7, 0.4] };
 const PULLS2: Hold = { chest: [0, 0.3, 0.02], hips: [0.03, 0.1, 0, -0.06, 0], left: [0.2, 0.5, 0.3, 0.8], hand: [0.04, 1.04, -0.38], haft: [0.05, 0.2, -0.97], edge: [0.85, -0.4, 0.1], elbow: [0.7, -0.75, 0.2] };
 // The heavy one: up on the toes with the axe behind the head, and down with all they have.
 const LIFTS3: Hold = { chest: [0.1, -0.3, -0.03], hips: [0.02, -0.12, 0.03, -0.03, 0.03], left: [1.2, 0.3, 0.1, 0.45], hand: [0.36, 1.48, -0.18], haft: [0.1, 0.96, -0.1], edge: [0, -0.1, -1], elbow: [0.8, -0.3, 0.3] };
 const BACK3: Hold = { chest: [0.24, -0.48, -0.06], hips: [0.07, -0.2, 0.05, 0.015, 0.07], left: [1.8, 0.25, 0.1, 0.25], hand: [0.34, 1.82, 0.08], haft: [0.26, 0.45, 0.86], edge: [0, 0.9, -0.42], elbow: [0.8, 0.4, 0] };
-const SWEEPS3: Hold = { chest: [-0.14, 0, 0.02], hips: [-0.1, 0, 0, -0.06, -0.07], left: [0.9, 0.4, 0.1, 0.6], hand: [0.3, 1.6, -0.42], haft: [0.05, 0.85, -0.5], edge: [-0.1, -0.5, -0.85], elbow: [0.7, -0.3, 0.2] };
-const STRIKES3: Hold = { chest: [-0.5, 0.3, 0.05], hips: [-0.26, 0.15, -0.04, -0.17, -0.16], left: [-0.6, 0.5, 0.3, 0.8], hand: [0.14, 0.98, -0.55], haft: [-0.2, -0.38, -0.9], edge: [-0.45, -0.85, 0.28], elbow: [0.6, -0.8, 0.2] };
+const SWEEPS3: Hold = { chest: [-0.1, 0, 0.02], hips: [-0.08, 0, 0, -0.06, -0.02], left: [0.9, 0.4, 0.1, 0.6], hand: [0.3, 1.6, -0.42], haft: [0.05, 0.85, -0.5], edge: [-0.1, -0.5, -0.85], elbow: [0.7, -0.3, 0.2] };
+const STRIKES3: Hold = { chest: [-0.38, 0.22, 0.05], hips: [-0.2, 0.1, -0.05, -0.15, -0.05], left: [-0.6, 0.5, 0.3, 0.8], hand: [0.14, 0.98, -0.55], haft: [-0.2, -0.38, -0.9], edge: [-0.45, -0.85, 0.28], elbow: [0.6, -0.8, 0.2] };
 const PAST3: Hold = { chest: [-0.64, 0.5, 0.08], hips: [-0.32, 0.22, -0.05, -0.21, -0.14], left: [-0.8, 0.5, 0.3, 0.7], hand: [-0.14, 0.76, -0.44], haft: [-0.5, -0.7, -0.2], edge: [-0.4, -0.2, 0.9], elbow: [0.5, -0.8, 0.1] };
 type Key = readonly [at: number, hold: Hold, /** How it gets there: 1 as it pleases, 2 ever faster, 3 ever slower. */ how: number];
+/** How long before it hits an axe is at its `SWEEPS`, by the blow: so long that from there it goes on as fast as it came. */
+const FALLS = [0.04, 0.058, 0.062];
 /** A blow's ways: into the wood, and through the air. It begins where the one before it in the row ends. */
 const ways = (kind: number, from: Hold, lifts: Hold, drawn: Hold, sweeps: Hold, strikes: Hold, pulls: Hold, past: Hold, to: Hold): { blow: readonly Key[]; miss: readonly Key[]; strikes: Hold } => {
-  const { back, hits, sticks, over } = beatOf(kind), till: Key[] = [[0, from, 1], [0.47 * back, lifts, 0], [back, drawn, 1], [hits - 0.045, sweeps, 2], [hits, strikes, 0]];
+  const { back, hits, sticks, over } = beatOf(kind), till: Key[] = [[0, from, 1], [0.47 * back, lifts, 0], [back, drawn, 1], [hits - FALLS[kind]!, sweeps, 2], [hits, strikes, 0]];
   return { blow: [...till, [hits + sticks, strikes, 0], [hits + sticks + 0.16, pulls, 1], [over, to, 1]], miss: [...till, [hits + 0.11, past, 3], [hits + 0.2, past, 1], [over, to, 1]], strikes };
 };
 const ROW = [ways(0, READY, LIFTS, BACK, SWEEPS, STRIKES, PULLS, PAST, READY2), ways(1, READY2, LIFTS2, BACK2, SWEEPS2, STRIKES2, PULLS2, PAST2, READY), ways(2, READY, LIFTS3, BACK3, SWEEPS3, STRIKES3, PULLS, PAST3, READY)] as const;
@@ -113,7 +115,10 @@ export function swing(p: Pose, since: number, off: { far: number; high: number }
   if (off) {
     // The edge goes to where the trunk is: the nearer it is, the more from the side.
     const at = e * (b === strikes ? 1 : 0) + (1 - e) * (a === strikes ? 1 : 0), x = sin(ASIDE) * off.far - 0.04, z = -cos(ASIDE) * off.far - 0.03;
-    held.hand[0] = mix(held.hand[0], x - held.haft[0] * HAFT, at); held.hand[1] = mix(held.hand[1], max(0.75, off.high - held.haft[1] * HAFT), at); held.hand[2] = mix(held.hand[2], z - held.haft[2] * HAFT, at);
+    held.hand[0] = mix(held.hand[0], x - strikes.haft[0] * HAFT, at); held.hand[1] = mix(held.hand[1], max(0.75, off.high - strikes.haft[1] * HAFT), at); held.hand[2] = mix(held.hand[2], z - strikes.haft[2] * HAFT, at);
+    // Past the shoulder, not through it: the heavy one goes by on the outside, the one from the left before the breast.
+    const by = b === strikes ? sin(Math.PI * e) : 0;
+    held.hand[0] += (heavy ? 0.15 : 0) * by; held.hand[2] -= (kind % 3 === 1 ? 0.09 : 0) * by;
     held.chest[0] -= 0.25 * at * max(0, 0.95 - off.high);
     // And their weight goes to the other side, out of the way of it.
     held.hips[2] -= 0.05 * at;

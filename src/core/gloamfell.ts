@@ -16,7 +16,7 @@ export const FORGETS = 120, LIES = 50, SINKS = 4, REGROWS = 420, GROWS = 50;
 /** One blow of the axe: when it has been drawn back, when it strikes, how long it sticks in the wood, and when the next may begin. */
 type Beat = { back: number; hits: number; sticks: number; over: number };
 /** Each of a row has its own: the one back from the left comes soon, and for the heavy one from above they take their time. */
-const BEATS: readonly Beat[] = [{ back: 0.36, hits: 0.47, sticks: 0.1, over: 0.98 }, { back: 0.27, hits: 0.38, sticks: 0.1, over: 0.88 }, { back: 0.47, hits: 0.59, sticks: 0.18, over: 1.22 }];
+const BEATS: readonly Beat[] = [{ back: 0.32, hits: 0.47, sticks: 0.1, over: 0.98 }, { back: 0.235, hits: 0.38, sticks: 0.1, over: 0.88 }, { back: 0.435, hits: 0.59, sticks: 0.18, over: 1.22 }];
 export const beatOf = (kind: number): Beat => BEATS[kind % 3]!;
 /** How far they turn aside from a trunk they strike, in radians: it stands off their right shoulder. */
 export const ASIDE = 0.36;
