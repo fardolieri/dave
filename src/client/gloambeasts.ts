@@ -100,6 +100,27 @@ function ear(px: Float32Array, p: Pane, wide: number, rim: Ink, inside: (q: numb
   }
 }
 
+/** Where the finch's parts are on its skin. */
+const PLUME = { body: [0, 0, 48, 32], head: [48, 0, 80, 32], tail: [80, 0, 112, 32], bill: [112, 0, 120, 8], leg: [120, 0, 128, 16], foot: [112, 16, 128, 32], folded: [0, 32, 48, 64], crest: [48, 32, 64, 64], upper: [0, 96, 64, 128], under: [64, 96, 128, 128] } as const satisfies Record<string, Pane>;
+/**
+ * The finch's wing spread out, its tip at the pane's left and its fore edge at the top: quills from the arm straight back,
+ * and from the hand in a fan that is the wing's round tip. The same outline from above and from below; `c` gives each
+ * texel its colour from what it is (0 a quill of the hand, 1 one of the arm, 2 the bar over their roots, 3 the small
+ * feathers before it), and for a quill how far along it is and how far off its middle, else where in the pane.
+ */
+function finchWing(px: Float32Array, p: Pane, c: (part: number, q: number, off: number) => Ink): void {
+  bare(px, p);
+  within(p, () => {
+    const x = p[0], y = p[1], quill = (part: number, rx: number, ry: number, a: number, l: number) => stroke(px, x + rx, y + ry, x + rx + cos(a) * l, y + ry + sin(a) * l, 4, part ? 6 : 8, (q, off) => c(part, q, off));
+    [20, 20, 20, 19, 18].forEach((l, k) => quill(1, 61 - k * 5.5, 27, -PI / 2 - 0.03 * k, l));
+    [21, 22, 23, 23, 21, 17].forEach((l, k) => quill(0, 34 - k * 3.4, 27 - k * 0.4, -(95 + 13 * k) * PI / 180, l));
+    for (let j = 15; j < 31; j++) for (let i = 8; i < 64; i++) {
+      const fore = i < 34 ? 29.5 - (34 - i) * 0.31 : 30, deep = i < 34 ? 5 - (34 - i) * 0.12 : 11;
+      if (j <= fore && j > fore - deep) mark(px, x + i, y + j, c(i >= 30 && j < fore - deep + 3 ? 2 : 3, i, j));
+    }
+  });
+}
+
 export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
   // The hart's hair, in tufts of a few locks that hang toward v = 0 and sweep back, toward u = 1, each over those below
   // it, the dark of the coat's depth between them; moss grows in it, lichen and leaves are caught.
@@ -283,6 +304,57 @@ export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
         stroke(px, 104, 63, 104 + cos(a) * l, 63 + sin(a) * l, 6, 7, (q, off) => q > 0.86 && roll() < 0.9 ? white[2]! : q > 0.62 ? steps(tip, 0.4 + 0.1 * off) : steps(white, 0.6 + 0.12 * off));
       }
     });
+    bleed(px);
+  },
+  // The finch: its body laid open (the breast at x = 0, to 47, the belly's middle at y = 0), its head (the bill's root at
+  // x = 79), the fan of its tail (its root at y = 31), its bill, a leg and a foot; over them a wing as it lies against the
+  // body (the shoulder at x = 0) and a leaf of the two on its head; at the top its left wing from above (the tip at x = 0,
+  // its fore edge at y = 127) and beside that from below.
+  finch(px) {
+    px.fill(0);
+    const rust = [ink(0x6e2614), ink(0x9c3d1c), ink(0xbf5a28)], gold = [ink(0xc9973f), ink(0xe2bb5e), ink(0xf0d98f)], teal = [ink(0x12343a), ink(0x1b4f55), ink(0x2a7075)], amber = [ink(0xc95f14), ink(0xe5821c), ink(0xf6ad38)], horn = [ink(0x8f4519), ink(0xc46a2a), ink(0xf0a030)];
+    // Small feathers in rows, each row half a feather beside the one before it: is this texel on the rim of one, which is a tone darker?
+    const rim = (x: number, y: number): boolean => { const at = (y + (floor(x / 4) % 2) * 3) % 6; return x % 4 === 3 ? at > 0 && at < 5 : x % 4 === 2 && (at === 0 || at === 5); };
+    within(PLUME.body, () => {
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 48; x++) {
+        const back = y > 19 + max(0, 7 - x) * 1.2, rump = x > 37 && y > 13, edge = rim(x, y);
+        mark(px, x, y, rump ? gold[edge ? 1 : 2]! : back ? rust[edge ? 0 : 1]! : gold[y < 8 ? 2 : edge && y > 11 && x < 30 ? 0 : 1]!);
+      }
+    });
+    within(PLUME.head, () => {
+      for (let y = 0; y < 32; y++) for (let x = 48; x < 80; x++) {
+        const cap = y > 22 - 4 * smooth(70, 79, x) - 10 * smooth(56, 48, x);
+        mark(px, x, y, cap ? rust[rim(x, y) ? 1 : 2]! : gold[y < 7 || x > 73 ? 2 : y < 13 ? 1 : 2]!);
+      }
+      // A dark line from behind the eye to the nape; the eye, large, with the sky in it.
+      stroke(px, 65, 16, 54, 13, 2, 2, teal[1]!);
+      for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (hypot(x, y) < 3.2) mark(px, 68 + x, 16 + y, ink(0x14100c));
+      mark(px, 69, 17, ink(0xf6f1e4)); mark(px, 70, 17, ink(0xf6f1e4));
+    });
+    within(PLUME.tail, () => {
+      // The outer feathers first, so those in the middle lie on them.
+      for (const i of [0, 6, 1, 5, 2, 4, 3]) {
+        const a = -PI / 2 + (i / 6 - 0.5) * 0.85, l = 29 - (i === 3 ? 3 : abs(i - 3) === 1 ? 1.5 : 0);
+        stroke(px, 96, 31, 96 + cos(a) * l, 31 + sin(a) * l, 4, 6, (q, off) => i % 6 === 0 ? gold[off > 1 ? 0 : 1]! : q > 0.82 ? gold[1]! : teal[off > 1 ? 0 : 1]!);
+      }
+    });
+    within(PLUME.bill, () => { for (let y = 0; y < 8; y++) for (let x = 112; x < 120; x++) mark(px, x, y, horn[x > 117 ? 0 : y > 3 ? 2 : 1]!); });
+    within(PLUME.leg, () => { for (let y = 0; y < 16; y++) for (let x = 120; x < 128; x++) mark(px, x, y, horn[y % 4 === 0 || x > 125 ? 0 : 1]!); });
+    within(PLUME.foot, () => {
+      for (const [x, y] of [[114, 31], [120, 31.5], [126, 31], [120, 16]] as const) stroke(px, 120, 21, x, y, 2.4, 1, horn[1]!);
+    });
+    // The wing as it lies: small feathers on the shoulder, a pale bar, and the quills, side by side to their tips.
+    within(PLUME.folded, () => {
+      for (let j = 0; j < 32; j++) for (let i = 0; i < 48; i++) {
+        const top = 29 - 0.18 * i, low = 3 + (i < 12 ? (12 - i) ** 2 * 0.09 : (i - 12) * 0.45);
+        if (j < low || j > top) continue;
+        const across = (j - low) / max(1, top - low) * 4.999, lies = i - 0.35 * (j - 16);
+        mark(px, i, 32 + j, lies < 15 ? rust[rim(i, j) ? 0 : 1]! : lies < 18 ? gold[1]! : across % 1 < 0.28 && i < 44 ? teal[0]! : teal[floor(across) > 2 ? 2 : 1]!);
+      }
+    });
+    within(PLUME.crest, () => leaf(px, 56, 33, PI / 2, 29, 12, rust[2]!, rust[1]!));
+    finchWing(px, PLUME.upper, (part, q, off) => part === 3 ? (q < 33 ? teal[0]! : rust[rim(31 - off, q) ? 0 : 1]!) : part === 2 ? gold[1]! : teal[(off > 1.2 ? 0 : 1) + part]!);
+    finchWing(px, PLUME.under, (part, q, off) => part === 3 ? amber[2]! : part === 2 ? gold[1]! : q > 0.78 ? teal[0]! : amber[off > 1.2 ? 0 : 1]!);
     bleed(px);
   },
 };
@@ -668,6 +740,56 @@ function gull(): Bird {
   return { body: body.finish(), wing: [inner.finish(shoulder), outer.finish(elbow)], joints: { wing: [...GULL.wing], bend: [...GULL.bend] } };
 }
 
+// ---- The finch, as it flies. On the ground its body and head are the same, its wings lie against it and its legs stand
+// under it: `high` is how far its middle is over the ground then.
+
+const FINCH = { wing: [-0.028, 0.018, -0.018], bend: [-0.078, 0, 0], neck: [0, 0.024, -0.046], high: 0.07 } as const;
+const PLUMP: Form = { face: UP, full: 0.85, ribs: level([[-0.062, 0, 0.025, 0.03, -0.02], [-0.034, -0.008, 0.04, 0.04, -0.038], [0.002, -0.01, 0.045, 0.04, -0.043], [0.04, -0.002, 0.035, 0.035, -0.028], [0.07, 0.012, 0.016, 0.026, -0.002]]) };
+function finch(): Beasts['finch'] {
+  const body = maker(), skull = maker(), inner = maker(), outer = maker(), shut = maker(), legs = maker(), plume: Trait = [0, 0, 0, 0.3], quill: Trait = [0, 0.5, 0, 0.3], horn: Trait = [0, 0, 0, 0.6];
+  const at = (p: Pane, x: number, y: number): readonly [number, number] => [(p[0] + 0.5 + (p[2] - p[0] - 1) * x) / N, (p[1] + 0.5 + (p[3] - p[1] - 1) * y) / N];
+  hull(body, PLUMP, 4, 'finch', paned(...PLUME.body, 0.17, 0.018), () => WHITE, [0.018, 0.02], plume);
+  // The tail, held a little up, its fan its picture's: folded along its middle as a roof, so it is seen from the side too.
+  const fan = [0.054, 0.124].map((z, far) => [-1, 0, 1].map((x) => body.corner([x * 0.036, (far ? 0.03 : 0.012) + (x ? 0 : 0.013), z], [x * 0.5, 1, 0], WHITE, ...at(PLUME.tail, (x + 1) / 2, 1 - far), 'finch', quill)));
+  for (let i = 0; i < 2; i++) { body.face(fan[0]![i]!, fan[0]![i + 1]!, fan[1]![i + 1]!); body.face(fan[0]![i]!, fan[1]![i + 1]!, fan[1]![i]!); }
+  // A round head, large for the body, and a short stout bill.
+  hull(skull, { face: UP, full: 1, ribs: along([0, 0.036, -0.036], AHEAD, UP, [[0, 0.019, 0.019, 0.02], [0.022, 0.029, 0.028, 0.027], [0.044, 0.023, 0.022, 0.023]]) }, 4, 'finch', paned(...PLUME.head, 0.068, 0.012), () => WHITE, [0.012, 0.012], plume);
+  const root: V3 = [0, 0.031, -0.086], bill = ([[0, 0.041, -0.086], [-0.0095, 0.025, -0.086], [0.0095, 0.025, -0.086]] as const).map((p, i) => skull.corner(p, less(p, root), WHITE, ...at(PLUME.bill, 0, i ? 0 : 1), 'finch', horn));
+  const tip = skull.corner([0, 0.029, -0.118], AHEAD, WHITE, ...at(PLUME.bill, 1, 0.5), 'finch', horn);
+  for (let i = 0; i < 3; i++) skull.face(bill[i]!, bill[(i + 1) % 3]!, tip);
+  // Two leaves on its head, apart as a sprout's.
+  for (const side of [-1, 1]) {
+    const foot: V3 = [side * 0.002, 0.058, -0.064], up: V3 = [side * 0.012, 0.03, 0.026], wide = times(unit([0, 0.026, -0.03]), 0.0085);
+    card(skull, less(foot, wide), plus(foot, wide), plus(plus(foot, wide), up), plus(less(foot, wide), up), 'finch', PLUME.crest, [side * 0.5, 1, 0], WHITE, [0.1, 0.5, 0, 0.3]);
+  }
+  // A wing: its upper side a little arched, and under it, flat, the side that flashes when it goes up. That one is lit as
+  // the upper side is: the sun shines through it.
+  const wing = (m: Maker, joint: V3, x0: number, x1: number, u0: number, u1: number) => {
+    const fore = -0.04, aft = 0.055, rows = [[fore, 0, 1, -0.4], [mix(fore, aft, 0.35), 0.008, 0.65, 0], [aft, 0, 0, 0.2]] as const;
+    const ids = rows.map(([z, y, v, lean]) => [[x0, u0], [x1, u1]].map(([x, u]) => m.corner([joint[0] + x!, joint[1] + y, joint[2] + z], [0, 1, lean], WHITE, ...at(PLUME.upper, u!, v), 'finch', quill)));
+    for (let j = 0; j < 2; j++) { m.face(ids[j]![0]!, ids[j]![1]!, ids[j + 1]![1]!); m.face(ids[j]![0]!, ids[j + 1]![1]!, ids[j + 1]![0]!); }
+    const low = [[x0, fore, u0, 1], [x1, fore, u1, 1], [x1, aft, u1, 0], [x0, aft, u0, 0]].map(([x, z, u, v]) => m.corner([joint[0] + x!, joint[1] - 0.002, joint[2] + z!], UP, WHITE, ...at(PLUME.under, u!, v!), 'finch', [0, 0.8, 0.1, 0.2]));
+    m.face(low[0]!, low[1]!, low[2]!); m.face(low[0]!, low[2]!, low[3]!);
+  };
+  // The arm begins a little inside the body; the hand is the longer part, and has that much more of the picture.
+  const shoulder: V3 = FINCH.wing, elbow = plus(shoulder, FINCH.bend), arm = 0.006 - FINCH.bend[0], hand = 0.104, split = hand / (arm + hand);
+  wing(inner, shoulder, 0.006, FINCH.bend[0], 1, split);
+  wing(outer, elbow, 0, -hand, split, 0);
+  // The wings laid against the flanks, their tips together over the tail's root.
+  for (const side of [-1, 1]) {
+    const cols: (readonly [V3, V3, number])[] = [[onto(PLUMP, 0.45, 0.85, side, -0.004), onto(PLUMP, 0.45, -0.35, side, -0.004), 0], [onto(PLUMP, 2.3, 0.8, side, -0.005), onto(PLUMP, 2.3, -0.3, side, -0.005), 0.42], [[side * 0.012, 0.036, 0.1], [side * 0.017, 0.012, 0.1], 1]];
+    const ids = cols.map(([top, low, u]) => [[top, 0.9], [low, 0.1]].map(([p, v]) => shut.corner(p as V3, [side, 0.5, 0], WHITE, ...at(PLUME.folded, u, v as number), 'finch', quill)));
+    for (let i = 0; i < 2; i++) { shut.face(ids[i]![0]!, ids[i]![1]!, ids[i + 1]![1]!); shut.face(ids[i]![0]!, ids[i + 1]![1]!, ids[i + 1]![0]!); }
+  }
+  // Thin legs, each a card that stands aslant so it is seen from every side, and toes flat on the ground.
+  for (const side of [-1, 1]) {
+    const hip: V3 = [side * 0.016, -0.024, 0.016], ankle: V3 = [side * 0.017, -FINCH.high, 0.006], thick: V3 = [0.003, 0, -0.002 * side], sole = -FINCH.high + 0.002;
+    card(legs, less(hip, thick), plus(hip, thick), plus(ankle, thick), less(ankle, thick), 'finch', PLUME.leg, [side * 0.5, 0.3, -0.8], WHITE, horn);
+    card(legs, [ankle[0] - 0.013, sole, ankle[2] + 0.014], [ankle[0] + 0.013, sole, ankle[2] + 0.014], [ankle[0] + 0.013, sole, ankle[2] - 0.028], [ankle[0] - 0.013, sole, ankle[2] - 0.028], 'finch', PLUME.foot, UP, WHITE, horn);
+  }
+  return { body: body.finish(), head: skull.finish(FINCH.neck), wing: [inner.finish(shoulder), outer.finish(elbow)], folded: shut.finish(), legs: legs.finish(), joints: { wing: [...FINCH.wing], bend: [...FINCH.bend], neck: [...FINCH.neck], high: FINCH.high } };
+}
+
 export function growBeasts(): Beasts {
-  return { hart: hart(), hare: hare(), gull: gull() };
+  return { hart: hart(), hare: hare(), gull: gull(), finch: finch() };
 }

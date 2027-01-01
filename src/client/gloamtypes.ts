@@ -16,7 +16,7 @@ export const SKINS = [
   // The ground (client/gloamskins.ts).
   'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving', 'snow',
   // The animals (client/gloambeasts.ts).
-  'coat', 'shag', 'hartFace', 'hare', 'gull',
+  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch',
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).
@@ -140,6 +140,14 @@ export type Beasts = {
    */
   hare: { body: Model; head: Model; ear: Model; fore: Model; thigh: Model; foot: Model; joints: { head: Joint; ear: Joint; shoulder: Joint; paw: Joint; hip: Joint; heel: Joint; toes: Joint } };
   gull: Bird;
+  /**
+   * A small bird of the meadows, 0.24 m from bill to tail and 0.42 m across its wings, that pecks there in flocks and
+   * bursts up. `body`: without head and legs, the tail on it, its middle at the origin. `head`: from `neck`, where it
+   * turns and pecks. `folded`: both wings laid against the body, drawn in place of `wing` while it sits, and `legs`: both,
+   * then as well, straight down from the belly. `high`: how far the body's origin is over the ground when it stands, so
+   * the soles are at y = -high.
+   */
+  finch: Bird & { folded: Model; head: Model; legs: Model; joints: { wing: Joint; bend: Joint; neck: Joint; high: number } };
 };
 
 /** The hall (core `HALL`), its floor at y = 0, its door toward -x. */
