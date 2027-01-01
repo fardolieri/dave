@@ -247,7 +247,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   };
   /** Sat down by a fire: on a log with the feet before it, or on the ground with the knees drawn up. Now and then they hold their hands out to it. */
   const resting = (p: Puppet, w: Walker, r: Rest, time: number, own: number): Pose => {
-    const pose = p.idle, low = r.high < 0.2, breath = sin(time * 1.6 + own * 9), warm = max(0, min(1, (sin(time * 0.23 + own * 17) - 0.35) * 4)), about = clamp(sin(time * 0.29 + own * 7) * 2.2 + sin(time * 0.13 + own * 3), -1, 1);
+    const pose = p.idle, low = r.high < 0.2, breath = sin(time * 1.6 + own * 9), warm = r.own ? 0 : max(0, min(1, (sin(time * 0.23 + own * 17) - 0.35) * 4)), about = clamp(sin(time * 0.29 + own * 7) * 2.2 + sin(time * 0.13 + own * 3), -1, 1);
     p.root.position.set(r.x, r.y, r.z); p.root.quaternion.setFromAxisAngle(UP, r.yaw);
     pose.y = r.y;
     // Nobody sits like a stone: for a while a leg is stretched out, or they lean on one thigh with the forearm.
@@ -264,6 +264,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       Object.assign(f, { x, y: LEG.ankle + (r.own ? clamp(floorAt(land, r.x + x * c + z * n, r.z + z * c - x * n) - r.y, -0.45, 0.2) : 0) + 0.05 * sin(PI * out), z, pitch: 0.3 * out, yaw: -s * (0.15 + 0.15 * out) });
     });
     pose.arms.forEach((a, k) => { Object.assign(a, { swing: mix(low ? 0.72 : 0.42, low ? 1.05 : 0.95, warm), out: 0.12, turn: mix(0.45, 0.15, warm), bend: mix(low ? 0.7 : 1, 0.5, warm) + 0.03 * (k ? breath : -breath) }); if (k === right && rests > 0) { a.swing += 0.12 * rests; a.turn += 0.35 * rests; a.bend += 0.3 * rests; } });
+    // Held out to the fire for a while they are rubbed against each other, and held out again.
+    const rubs = warm * smooth(0.1, 0.5, sin(time * 0.83 + own * 23)), by = 0.075 * sin(time * 15) * smooth(-0.3, 0.3, sin(time * 2.1 + own * 7));
+    if (rubs > 0) pose.arms.forEach((a, k) => { a.swing = mix(a.swing, 0.72 + (k ? by : -by), rubs); a.out = mix(a.out, 0.02, rubs); a.turn = mix(a.turn, 0.66, rubs); a.bend = mix(a.bend, 1.02 + (k ? by : -by), rubs); });
     return pose;
   };
   const euler = new THREE.Euler(), heading = (q: THREE.Quaternion) => euler.setFromQuaternion(q, 'YXZ').y, spot = V(), left = V();
