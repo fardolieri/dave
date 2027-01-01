@@ -440,10 +440,10 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
   sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
   c += albedo * sky * (1.0 + uFlash * 9.0);
-  // Rain leaves a gloss, and so does low sun on anything seen edge on.
+  // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
-  float gloss = shine * uWet;
+  float gloss = min(shine, 1.0) * max(uWet, step(1.5, shine));
   c += uKey * sun * pow(max(dot(n, h), 0.0), mix(12.0, 70.0, gloss)) * (0.02 + 0.5 * gloss) * step(0.0, d);
   c += (uRim + uUp) * edge * (0.05 + 0.3 * gloss) * (0.35 + 0.65 * up) * cover.y;
 #ifdef BARE
@@ -582,7 +582,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
         vec3 albedo = vColor2 * uOwn * paint.rgb;
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
-        albedo *= 1.0 - 0.3 * uWet * vTrait.w;
+        albedo *= 1.0 - 0.3 * uWet * min(vTrait.w, 1.0);
         // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
         // out that is), so they throw none on each other, and two that cross are lit alike.
         seeps = uCrown;
