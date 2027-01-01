@@ -205,6 +205,16 @@ float trodAt(vec2 xz) { return texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5
 float oldAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).r; }
 /* x: how much a spot is in the golden plains. y: how much of a hollow it lies in, where the grass keeps its green. */
 vec2 plainAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).gb; }
+/* The wind in the grass, 0 to 1: gusts run over the land as waves, crest after crest across the wind, 17 m apart and
+   bent each in its own way. All of it goes with the wind as one, 6.5 m a second, so a crest keeps its shape and the
+   eye can follow it over a whole field. Where the air is calmer for a while there are none; the harder it blows, the
+   less of that. (An hour of uTime is a whole number of turns of all of it: it starts over unseen.) */
+float gustAt(vec2 xz) {
+  vec2 q = vec2(dot(xz, uWind.xy), dot(xz, vec2(-uWind.y, uWind.x)));
+  vec4 wide = texture2D(uNoise, vec2(q.x * 0.0115 - uTime * 0.075, q.y * 0.0042));
+  float crest = sin(q.x * 0.369849 - uTime * 2.412045 + wide.g * 10.0 + q.y * 0.05);
+  return smoothstep(0.2, 0.95, crest) * smoothstep(0.4 - 0.2 * uWind.z, 0.56 - 0.2 * uWind.z, wide.r);
+}
 /* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */
 float housed(vec3 p) {
   vec2 a = abs(p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)}));
