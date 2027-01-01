@@ -131,8 +131,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE)); });
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
-  const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const;
-  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
+  const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
+  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
@@ -303,7 +303,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const feet = puffMesh(lit);
   const prints = printMesh(lit);
-  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, moss, foot: true, way: 2.4 });
+  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, moss, foot: true, way: 2.4, gilt });
   const felling = createFelling({
     land, trunks, look: felled, wood: solid, puff: (...a) => { feet.puff(...a); },
     add: (mesh, look) => { scene.add(mesh); casts(mesh, look); },
