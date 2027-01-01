@@ -119,7 +119,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
 
   const solid = modelLook(lit, { way: 0.9, soft }), stone = modelLook(lit, { way: 0.9, soft, even: true }), leaf = { sways: true, soft } as const;
-  const crown = modelLook(lit, { ...leaf, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
+  const crown = modelLook(lit, { ...leaf, crown: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
