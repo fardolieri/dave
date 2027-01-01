@@ -31,6 +31,26 @@ async function open(crowd: { open: (name: string) => Promise<Friend> }, name: st
   return f;
 }
 
+// The chips tick up some ten times a second. Each tick made the insides of the shop's buttons anew, and a press whose
+// button lost what lay under the finger before it was let go is no click to a browser (found in the gate of #380).
+test('report of 2027-01-01: a press in the shop buys, though the chips are counted anew before it ends', async ({ crowd }) => {
+  const alice = await open(crowd, 'Alice');
+  await needHooks(alice);
+  await alice.join();
+  await alice.startGame('Clink');
+  await expect.poll(() => rig(alice, 0.5), { timeout: 30_000, message: "Alice's game is there to rig" }).toBe(true);
+  // A quarter on the tower, so that she can pay for it at any time.
+  await tile(alice).getByRole('button', { name: '¼', exact: true }).click();
+  await expect.poll(async () => { const v = (await view(alice))!; return v.me.share === 4 && v.me.chips > 600; }, { timeout: 30_000 }).toBe(true);
+  await tile(alice).getByRole('button', { name: /^Piggy bank/ }).hover();
+  await alice.page.mouse.down();
+  // Read once it is down: the count must change under the press, not before it.
+  const before = await tile(alice).locator('.clink-chips').textContent();
+  await expect(tile(alice).locator('.clink-chips')).not.toHaveText(before!);
+  await alice.page.mouse.up();
+  await expect.poll(async () => (await view(alice))!.me.levels[0], { message: 'the press buys it' }).toBe(1);
+});
+
 test('clink: practice alone, a match with a friend, a grab and a double seen by both, a fall, the shop, won when the other leaves', async ({ crowd }) => {
   test.setTimeout(150_000);
   const alice = await open(crowd, 'Alice');
