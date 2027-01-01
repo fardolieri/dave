@@ -251,12 +251,14 @@ float byDoor(vec3 p, vec3 n) {
 }
 /* How far over the ground a spot is, to half a metre. */
 float overAt(vec3 p) { return p.y - (texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}); }
-/* What stands over a spot: x, the crowns, thinner the higher one is among them; y, how much of the sky it sees. */
-vec2 shelterAt(vec3 p) {
+/* What stands over a spot: x, the crowns, thinner the higher one is among them; y, how much of the sky it sees;
+   z, how high over the ground it is. */
+vec3 coverAt(vec3 p) {
   vec3 t = texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).rgb;
   float over = p.y - (t.b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}), crowns = t.r * (1.0 - smoothstep(3.0, 14.0, over));
-  return vec2(crowns, mix(t.g, 1.0, clamp(over / 24.0, 0.0, 1.0)) * (1.0 - 0.4 * crowns));
+  return vec3(crowns, mix(t.g, 1.0, clamp(over / 24.0, 0.0, 1.0)) * (1.0 - 0.4 * crowns), over);
 }
+vec2 shelterAt(vec3 p) { return coverAt(p).xy; }
 /* How much of a thing that stands in the eye's way is still there: gone right before the eye and around the line to whom it follows. */
 float stays(vec3 p, float wide) {
   vec3 to = uWho - uEye, from = p - uEye;
@@ -496,12 +498,13 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   float up = n.y * 0.5 + 0.5;
   vec3 sky = mix(uShade * vec3(0.52, 0.5, 0.42), uShade * 1.18 + uUp * 0.24, up) + uRim * 0.1 * (1.0 - abs(n.y));
   // Under the crowns and between the hills there is less of it, and what comes through needles is green.
-  vec2 cover = shelterAt(p);
+  vec3 cover = coverAt(p);
   float home = housed(p + n * 0.16);
   if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
   sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
   // What lies in the shade takes the sky's blue more than it keeps its own colour: gold there is not olive, nor brown
-  // black. In the sun a thing is its own colour, and out on the plains the grass all round keeps the shade golden.
+  // black. In the sun a thing is its own colour, and so is a leaf anywhere, as light comes through it; out on the plains
+  // the grass all round keeps the shade golden.
 #ifdef BARE
   float gold = 0.0;
 #else
@@ -511,9 +514,16 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   // it, and that light is green. At night nothing does.
   c += albedo * vec3(0.72, 1.0, 0.45) * dot(uShade * 1.18 + uUp * 0.24, vec3(0.3, 0.55, 0.15)) * 4.0 * smoothstep(0.25, 0.5, lies.r) * cover.x * up * (1.0 - uNight);
 #endif
-  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
-  // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
-  c += albedo * uKey * vec3(0.135, 0.095, 0.045) * (1.25 - 0.55 * up) * clouds * cover.y * gold;
+  float leaf = min(through * 2.5, 1.0);
+  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - leaf) * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
+  // What lies and grows all round stands in the sun and throws some of it into every shade: grass a pale green, which
+  // keeps the grass in a tree's shadow green and lets whoever stands there be seen, sand less and warm, the plains gold.
+  // What light comes through takes more of it. The sea throws none and the snow its own (client/gloamland.ts), and high
+  // over the ground little of it arrives.
+  float ground = p.y - cover.z, grows = smoothstep(1.2, 3.4, ground + 2.25 * tarnBy(p.xz));
+  vec3 thrown = mix(vec3(0.12, 0.105, 0.075) * smoothstep(-0.5, 0.7, ground), vec3(0.15, 0.19, 0.1) * (1.0 + 0.8 * leaf), grows);
+  thrown *= (1.0 - uNight) * (1.0 - smoothstep(${(SNOW - 20).toFixed(1)}, ${(SNOW - 9).toFixed(1)}, p.y)) * (1.0 - 0.8 * smoothstep(8.0, 40.0, cover.z));
+  c += albedo * uKey * mix(thrown, vec3(0.135, 0.095, 0.045), gold) * (1.25 - mix(0.95, 0.55, max(grows, gold)) * up) * clouds * cover.y;
   // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
