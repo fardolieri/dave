@@ -1,10 +1,23 @@
 import { noise, smooth } from '../core/gloam';
 import { passage, type StringNote } from '../core/gloamscore';
 import type { Heard, Sound } from './gloamtypes';
+import stepsUrl from './gloamsteps.mp3?url';
 import { cueAudio } from './sound';
 
 const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 type Foot = Parameters<Sound['foot']>[0];
+
+type Steps = { buffer: AudioBuffer; first: number };
+
+// Some decoders leave the encoder's padding in place. Find the short note before
+// the first heel rather than guessing how much silence they left us.
+function cuts(buffer: AudioBuffer): Steps | undefined {
+  const data = buffer.getChannelData(0), rate = buffer.sampleRate;
+  let mark = 0;
+  for (let i = 0; i < .11 * rate; i++) if (Math.abs(data[i]!) > Math.abs(data[mark]!)) mark = i;
+  const first = mark / rate + .075;
+  if (Math.abs(data[mark]!) > .2 && buffer.duration >= first + 60 * .28 - .01) return { buffer, first };
+}
 
 // For the feet of others, make each floor once. A low thud and the sound of what it
 // hits. Playing it down for a hoof gives it more weight and takes the edge off the scuff.
@@ -56,7 +69,7 @@ function reflections(c: BaseAudioContext) {
   return b;
 }
 
-function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
+function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, recordings: () => Steps | undefined) {
   const playing = new Set<AudioScheduledSourceNode>();
   const nearbySounds = new Map<AudioScheduledSourceNode, { metres: number; level: GainNode }>();
   const floors = new Map<Heard['floor'], AudioBuffer>();
@@ -1279,6 +1292,19 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
 export function createSound(): Sound {
   let world: ReturnType<typeof island> | undefined, floor: Heard['floor'] = 'grass';
   let hiss: AudioBuffer | undefined, impulse: AudioBuffer | undefined;
+  const loading = new AbortController();
+  let steps: Steps | undefined, asked = false;
+  async function fetchSteps(c: BaseAudioContext) {
+    asked = true;
+    try {
+      const response = await fetch(stepsUrl, { signal: loading.signal });
+      if (!response.ok) return;
+      const bytes = await response.arrayBuffer();
+      if (stopped) return;
+      const buffer = await c.decodeAudioData(bytes);
+      if (!stopped) steps = cuts(buffer);
+    } catch { /* The made steps still work offline or if the game closed during the fetch. */ }
+  }
   let volume = 1, wait = 0, stopped = false;
   function quiet() { world?.stop(); world = undefined; }
   return {
@@ -1293,9 +1319,10 @@ export function createSound(): Sound {
       if (world && world.c !== c) quiet();
       if (!c) return;
       if (!world) {
+        if (!asked) void fetchSteps(c);
         hiss ??= white(c);
         if (impulse?.sampleRate !== c.sampleRate) impulse = reflections(c);
-        world = island(c, hiss, impulse);
+        world = island(c, hiss, impulse, () => steps);
         world.volume(volume);
       }
       world.slide(h);
@@ -1323,6 +1350,6 @@ export function createSound(): Sound {
       if (v) world?.volume(v);
       else quiet();
     },
-    stop() { stopped = true; quiet(); hiss = impulse = undefined; },
+    stop() { stopped = true; loading.abort(); steps = undefined; quiet(); hiss = impulse = undefined; },
   };
 }
