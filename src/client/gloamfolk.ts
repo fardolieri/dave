@@ -265,7 +265,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     const pose = p.idle, r = p.rungs, up = (w.y - LADDER.low) / LADDER.rung, sways = sin(PI * up);
     onto(pose, now);
     p.root.position.x += aside * r;
-    p.root.quaternion.setFromAxisAngle(UP, w.yaw + atan2(sin(PI - w.yaw), cos(PI - w.yaw)) * r);
+    p.root.quaternion.slerp(turn.setFromAxisAngle(UP, PI), r);
     const h = pose.hips, c = pose.chest, to2 = (a: number, b: number) => mix(a, b, r);
     h.x = to2(h.x, 0.03 * sways); h.high = to2(h.high, 0.84); h.z = to2(h.z, 0); h.pitch = to2(h.pitch, -0.1); h.yaw = to2(h.yaw, -0.08 * sways); h.roll = to2(h.roll, 0.07 * sways);
     c.pitch = to2(c.pitch, -0.06); c.yaw = to2(c.yaw, 0.17 * sways); c.roll = to2(c.roll, -0.05 * sways);
@@ -363,7 +363,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       if (boards && !p.was) for (const d of p.drapes) d.cloth.drop();
     }
     p.seat = w.seat ?? -1;
-    if (sat) pose = seated(p, w, w.seat!, time);
+    if (sat) { pose = seated(p, w, w.seat!, time); p.rungs = p.clings = 0; }
     else {
       if (w.looks) { looking.yaw = w.looks.yaw - w.yaw; looking.pitch = w.looks.pitch; }
       // Where pictures are few, by the steps they took between two of them, or a foot would come down far behind.
