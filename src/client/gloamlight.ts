@@ -620,6 +620,8 @@ type LookOptions = {
   from?: number;
   /** A tree's crown: its leaves' cards melt away seen from their edge, and light seeps through them. */
   crown?: boolean;
+  /** Its crown lets a low sun through in flecks: a lookup for every texel of its shadow, so not where pictures are dear. */
+  flecks?: boolean;
   /** In the old wood moss of this colour grows on it, on what faces up; at its `foot` too, on all sides, as on a trunk. */
   moss?: THREE.Color;
   foot?: boolean;
@@ -751,7 +753,21 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
   });
   const cast = new THREE.ShaderMaterial({
     uniforms, vertexShader: vertex, side: THREE.DoubleSide, colorWrite: false,
-    fragmentShader: `${COMMON} varying vec3 vTile; void main() { float skin = floor(vTile.z + 0.5); if (texture(uSkins, vec3(vTile.xy, skin)).a < 0.5 && vTile.z - skin < 0.125) discard; gl_FragColor = vec4(1.0); }`,
+    fragmentShader: /* glsl */`
+      ${COMMON}
+      varying vec3 vTile;${opts.flecks ? ' varying vec3 vAt; varying vec4 vTrait;' : ''}
+      void main() {
+        float skin = floor(vTile.z + 0.5);
+        if (texture(uSkins, vec3(vTile.xy, skin)).a < 0.5 && vTile.z - skin < 0.125) discard;
+        ${opts.flecks ? `// A low sun comes through a crown in flecks, and through the one behind it too: the gaps are looked up across
+        // the light, so they are gaps all along it. With the sun high a crown is as closed as it is drawn.
+        float low = step(0.001, vTrait.y) * (1.0 - smoothstep(0.35, 0.6, uDir.y));
+        if (low > 0.0) {
+          vec3 across = normalize(cross(uDir, vec3(0.0, 1.0, 0.0)));
+          if (texture2D(uNoise, vec2(dot(vAt, across), dot(vAt, cross(uDir, across))) * 0.2).g < mix(0.2, 0.53, low)) discard;
+        }` : ''}
+        gl_FragColor = vec4(1.0);
+      }`,
   });
   return { seen, cast };
 }
