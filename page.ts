@@ -51,7 +51,7 @@ const pace = (s: any, i: number) => {
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
     if (w.keys) return played(w, k, i, s.fps);
     const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
-    return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined ? {} : { seat: w.seat }), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+    return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
   });
   const me = walkers[0];
   if (me && !s.eye) {
@@ -87,7 +87,7 @@ const pace = (s: any, i: number) => {
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
     view.size(96, 54);
-    for (let n = 0; n < i; n++) if (s.quick || n < i - s.fps || n % 3) pace(s, n); else one(n);
+    for (let n = s.full ? Math.max(0, done + 1) : 0; n < i; n++) if (s.full ? n % 2 : s.quick || n < i - s.fps || n % 3) pace(s, n); else one(n);
   }
   view.size(canvas.clientWidth, canvas.clientHeight);
   one(i); done = i;
