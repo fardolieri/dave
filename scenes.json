@@ -1,5 +1,5 @@
 [
- {"name": "90chop", "long": 4, "hour": 0.42, "sky": "clear", "eye": [[-17.6, 110.6, 1.5]], "to": [[-20.9, 111.9, 1.0]], "walkers": [{"axe": {"near": [-21.2, 111.9], "from": 1.2, "had": 1, "starts": 0.3}}]},
- {"name": "91fall", "long": 7, "hour": 0.42, "sky": "clear", "eye": [[-27, 128, 3.2]], "to": [[-28, 112, 5]], "walkers": [{"axe": {"near": [-21.2, 111.9], "from": 1.2, "had": 5, "starts": 0.2}}]},
- {"name": "92back", "long": 6, "hour": 0.34, "sky": "clear", "back": 4.6, "walkers": [{"axe": {"near": [-110.1, -117.5], "from": 0.6, "had": 4, "starts": 0.3}}]}
+ {"name": "a0wood", "long": 6, "hour": 0.44, "sky": "clear", "walkers": [{"at": [-6, 54], "yaw": 3.14, "lamp": false, "keys": [[0, 0, 1, 1, 0]]}]},
+ {"name": "a1fell", "long": 7, "hour": 0.66, "sky": "clear", "eye": [[-1.5, 72.5, 1.7]], "to": [[-11, 77, 3.4]], "walkers": [{"axe": {"near": [-12, 77], "from": 1.1, "had": 4, "starts": 0.3}}]},
+ {"name": "a2chop", "long": 2.5, "hour": 0.44, "sky": "clear", "eye": [[78.9, 37.2, 1.5]], "to": [[77.4, 34.5, 0.9]], "walkers": [{"axe": {"near": [77.1, 34.4], "from": 1.2, "had": 1, "starts": 0.3}}]}
 ]
