@@ -117,11 +117,13 @@ export function splash(): void {
  * Whether WebGL is drawn without a GPU. The renderer's own name where the browser gives it (Firefox), else the debug
  * extension's (Chromium and Safari mask the plain one; Firefox warns of the extension, so it is asked only there).
  */
-export function isSoftware(gl: WebGL2RenderingContext): boolean {
+export const isSoftware = (gl: WebGL2RenderingContext): boolean => /SwiftShader|llvmpipe|softpipe|Software/i.test(cardOf(gl));
+/** The graphics card as the browser names it. */
+export function cardOf(gl: WebGL2RenderingContext): string {
   let name = String(gl.getParameter(gl.RENDERER) ?? '');
   if (/^WebKit WebGL$/i.test(name)) {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
   }
-  return /SwiftShader|llvmpipe|softpipe|Software/i.test(name);
+  return name;
 }

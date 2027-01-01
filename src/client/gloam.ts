@@ -13,7 +13,7 @@ import { createPace } from '../core/gloampace';
 import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
-import { colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
+import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
 import type { GameLinks } from './gamelinks';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
@@ -22,6 +22,7 @@ import type { Step, Walker } from './gloamfolk';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View } from './gloamview';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
+import posthog from './posthog';
 import { local } from './storage';
 
 const SEND_MS = 66;
@@ -107,6 +108,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     v?.renderer.domElement.remove();
   };
   let isle: Isle | null = null, share = createPace();
+  // How smoothly it runs on a friend's own machine, which nobody else can see: told once for each picture built, after half a minute of it.
+  let gaps: number[] = [], played = 0, card = '';
+  const measure = (gap: number) => {
+    if (gap > 1000 || played >= 30_000) return;
+    gaps.push(gap); played += gap;
+    if (played < 30_000) return;
+    const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), hitches: gaps.filter((g) => g > 100).length });
+    gaps = [];
+  };
   const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
   const build = () => {
     tear();
@@ -124,6 +135,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     view = made;
     const gl = made.renderer.getContext() as WebGL2RenderingContext;
     soft = isSoftware(gl);
+    gaps = []; played = 0; card = cardOf(gl);
     // Asked before anything is drawn, so the first view costs little.
     if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
     pace = soft ? pacer(gl) : null;
@@ -132,6 +144,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // A card that is reset, or out of memory, takes the picture away: made anew, and at the second time one step lighter.
     canvas.addEventListener('webglcontextlost', () => {
       if (view !== made) return;
+      posthog.capture('gloam_picture_lost', { quality, card, seconds: Math.round(played / 1000), times: lost + 1 });
       if (++lost >= 2 && quality !== 'bare') { quality = quality === 'high' ? 'medium' : 'low'; names4gear(); }
       tear();
       if (lost < 6) again = setTimeout(build, 400 * lost);
@@ -562,6 +575,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     if (turned.at && now - lastTurn > 3000) { lastTurn = now; links.broadcast(turnText(turned)); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
+    if (!pace) measure(gap);
     const wants = pace ? null : share.took(gap);
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
