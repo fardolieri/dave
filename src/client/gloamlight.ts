@@ -135,6 +135,7 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     /** The boat: where, and the cosine and the sine of its yaw; how fast it goes, and 1 where there is one. */
     uShip: u(new THREE.Vector4(0, 0, 1, 0)), /** From the world into the boat's own frame, as it heels and pitches. */ uHull: u(new THREE.Matrix4()), /** How fast the boat goes, whether there is one, and how sharply its way bends to the left, as 1 / metres. */ uShipGoes: u(new THREE.Vector3(0, 0, 0)),
     /** Who stands or sits where: `w` 1 on the ground, up to 2 as they sit. */ uFeet: u(Array.from({ length: FEET }, () => new THREE.Vector4(0, -999, 0, 0))),
+    /** And where the grass behind them still stands up again. */ uTrack: u(Array.from({ length: FEET }, () => new THREE.Vector2())),
     /** Rings on the water that whoever moves in it leaves: where (x, z), since when, how strong; and around where they all are, how far out, 0 for none. */
     uRings: u(Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0))), uRinged: u(new THREE.Vector3()),
     /** Which way the wind goes, and how hard. */
@@ -178,6 +179,7 @@ uniform sampler2DShadow uNear, uFar, uFireSees;
 uniform mat4 uFireAt[6];
 uniform int uThrows;
 uniform vec4 uFeet[${FEET}];
+uniform vec2 uTrack[${FEET}];
 uniform mat4 uNearAt, uFarAt;
 uniform vec4 uFire[${FIRES}];
 uniform vec3 uFireCol[${FIRES}];
