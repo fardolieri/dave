@@ -325,11 +325,13 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         foam += smoothstep(0.014 + 0.2 * sq(min(frays, 1.0)), 0.0, net) * smoothstep(0.03, 0.4, frays) * 0.85 + smoothstep(0.75, 1.5, frays) * 0.5;
         // None of it on the tarn.
         float open = 1.0 - pond;
+        // And it ends in tongues, some farther up the sand than others, not where its level cuts the slope: on an even beach that is a straight line.
+        float ends = deep - mix(0.15, 0.03, pond) * smoothstep(0.34, 0.66, texture2D(uNoise, vAt.xz * 0.031 + vec2(uTime * 0.0035, -uTime * 0.0025)).b * 0.75 + lace * 0.25);
         for (int i = 0; i < 2; i++) {
-          float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = deep - at2 - (lace - 0.5) * 0.35;
+          float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = ends - at2 - (lace - 0.5) * 0.35;
           foam += (smoothstep(0.1, 0.0, abs(off)) + 0.6 * step(0.0, off) * smoothstep(0.5, 0.0, off) * smoothstep(0.008 + 0.075 * sq(max(1.0 - off * 2.2, 0.0)), 0.0, net) * smoothstep(0.36, 0.56, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t) * open;
         }
-        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.06 + 0.94 * open);
+        foam += smoothstep(0.1, 0.02, ends + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.06 + 0.94 * open);
         foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
         // In a strong wind the crests break, and what they leave is drawn out along it in streaks.
         float blows = smoothstep(0.4, 0.95, uWind.z) * vOut;
@@ -343,7 +345,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
           vec3 q = uFire[i].xyz - vAt; float l = length(q);
           c += uFireCol[i] * pow(max(dot(r, q / l), 0.0), 40.0) * 2.0 * sq(max(1.0 - l / (uFire[i].w * 2.4), 0.0)) / (1.0 + l);
         }
-        gl_FragColor = vec4(c, clamp(smoothstep(-0.02, 1.6, deep) * 0.7 + mirror + foam * 0.9 + smoothstep(1.2, 4.5, deep) * 0.3, 0.0, 1.0));
+        gl_FragColor = vec4(c, clamp(smoothstep(-0.02, 1.6, deep) * 0.7 + mirror + foam * 0.9 + smoothstep(1.2, 4.5, deep) * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.022, ends));
       }`,
   }));
   mesh.frustumCulled = false;
