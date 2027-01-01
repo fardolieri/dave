@@ -68,22 +68,11 @@ function bleed(px: Float32Array): void {
 const bare = (px: Float32Array, p: Pane): void => { for (let y = p[1]; y < p[3]; y++) for (let x = p[0]; x < p[2]; x++) px.fill(0, (y * N + x) * 4, (y * N + x) * 4 + 4); };
 const seen = (px: Float32Array, x: number, y: number): Ink => { const o = (y * N + x) * 4; return [px[o]!, px[o + 1]!, px[o + 2]!]; };
 
-// The hart's pots: its moss-brown hair from the shadow between the locks to their bleached tips, the pale of its muzzle,
+// The hart's pots: its red-brown hair from the shadow between the locks to their bleached tips, the pale of its muzzle,
 // and what is caught in its coat.
-const FUR: readonly Ink[] = [ink(0x3a301f), ink(0x4c3f26), ink(0x5f502e), ink(0x736138), ink(0x877444), ink(0x9d8a55)];
+const FUR: readonly Ink[] = [ink(0x32281f), ink(0x443527), ink(0x574431), ink(0x69533c), ink(0x7b634a), ink(0x8f775b)];
 const PALE: readonly Ink[] = [ink(0x94875f), ink(0xab9f78), ink(0xc2b893), ink(0xd8d0b2)];
 const MOSS: readonly Ink[] = [ink(0x3c4a26), ink(0x51632e), ink(0x6c7f3a)], LICHEN: readonly Ink[] = [ink(0x858e66), ink(0xa3ac7e), ink(0xc0c79a)], RUST: readonly Ink[] = [ink(0x7c3519), ink(0xad5a27), ink(0xd0883a)];
-/**
- * A lock of hair from its root down to its tip, which it sweeps `lean` texels aside: dark at the root, where the lock
- * above shades it, lit on one side, bleached toward the tip.
- */
-function lock(px: Float32Array, x: number, y: number, lean: number, long: number, wide: number, tone: number, pots: readonly Ink[] = FUR): void {
-  const mx = x + lean * 0.25, my = y - long * 0.55;
-  const c = (from: number, to: number) => (q: number, off: number): Ink => steps(pots, tone - 0.1 + 0.32 * mix(from, to, q) + (off > 0.7 ? -0.14 : 0));
-  stroke(px, x, y, mx, my, wide, max(1, wide * 0.75), c(0, 0.55));
-  stroke(px, mx, my, x + lean, y - long, max(1, wide * 0.75), 1, c(0.55, 1));
-}
-
 /** The fringes of `shag`, one above the other: the row each begins at and how many texels it hangs. Its texels are 2 cm. */
 const FRINGE = { mane: [0, 22], belly: [22, 16], wisps: [38, 16], short: [54, 10], thin: [64, 10], tuft: [74, 6], fluff: [80, 6] } as const;
 type Band = readonly [from: number, high: number];
@@ -140,40 +129,21 @@ const MERE = {
 } as const satisfies Record<string, Pane>;
 
 export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
-  // The hart's hair, in tufts of a few locks that hang toward v = 0 and sweep back, toward u = 1, each over those below
-  // it, the dark of the coat's depth between them; moss grows in it, lichen and leaves are caught.
+  // The hart's hide: short hair that lies close, toward v = 0 and back, toward u = 1, in a few tones near to one another,
+  // so that from a few steps away it is one brown, a little darker here and there. What is shaggy hangs from it (`shag`).
   coat(px) {
-    const roll = dice(1), locks: [number, number, number, number, number, number][] = [];
-    fill(px, (x, y) => [steps(FUR, 0.1 + 0.24 * grains(x, y, 8, 301, 2)), 1]);
-    for (let row = 0; row < 19; row++) for (let i = 0; i < 19; i++) {
-      // Thrown about until no row is left of them; none where the coat is thin.
-      const x = (i + (row % 2) / 2 + (roll() - 0.5) * 1.4) * N / 19, y = (row + (roll() - 0.5) * 1.6) * N / 19, thick = grains(x, y, 5, 305, 2);
-      if (thick < 0.33 && roll() < 0.6) continue;
-      const tone = 0.36 + 0.3 * grains(x, y, 3, 302, 2), back = 2 + roll() * 5, long = 5 + roll() * 4 + thick * 4, n = 3 + floor(roll() * 2);
-      // Its locks fan out of one spot, the middle ones the longest, those to the fore the lighter: as wide as it is long,
-      // so that no line runs through the coat.
-      for (let k = 0; k < n; k++) {
-        const off = k / (n - 1) - 0.5;
-        locks.push([x + off * 6 + (roll() - 0.5) * 2, y - abs(off) * 3 + (roll() - 0.5) * 2, back + off * 5 + (roll() - 0.5) * 2, long * (1 - 0.5 * abs(off)) * (0.8 + 0.4 * roll()), 2.4 + roll() * 1.6, tone - off * 0.2 + 0.08 * (roll() - 0.5)]);
-      }
-    }
-    // The lower ones first, so each lies under those above; what hangs past the lower edge comes in at the top, last.
-    locks.sort((p, q) => p[1] - q[1]);
+    const roll = dice(1), tone = (x: number, y: number) => 0.5 + 0.22 * (grains(x, y, 4, 301, 2) - 0.5);
+    // (Mixed, not in steps: a few pots make patches of it, and the patches make it a tent.)
+    const hair = (t: number): Ink => { const k = min(1, max(0, t)) * (FUR.length - 1.001), i = floor(k); return blend(FUR[i]!, FUR[i + 1]!, k - i); };
+    fill(px, (x, y) => [hair(tone(x, y)), 1]);
     within([0, 0, N, N], () => {
-      for (const l of locks) lock(px, ...l);
-      for (const l of locks) if (l[1] - l[3] < 1) lock(px, l[0], l[1] + N, l[2], l[3], l[4], l[5]);
+      for (let n = 0; n < 1500; n++) {
+        const x = roll() * N, y = roll() * N, long = 3 + roll() * 4, t = tone(x, y) + (roll() - 0.5) * 0.34;
+        for (const up of [0, N]) stroke(px, x, y + up, x + 1 + roll() * 2, y + up - long, 1, 1, (q) => hair(t + 0.1 * q));
+      }
     });
-    // Moss, where it stays damp.
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const damp = grains(x, y, 4, 303, 3) + 0.1 * hash(x, y, 304);
-      if (damp > 0.73) dot(px, x, y, steps(MOSS, (seen(px, x, y)[0] - 0.2) * 2.6));
-    }
-    // Lichen in flecks, and a few leaves of the lantern trees.
-    for (let n = 0; n < 30; n++) {
-      const x = roll() * N, y = roll() * N, c = LICHEN[floor(roll() * 3)]!;
-      for (let k = 0; k < 1 + roll() * 3; k++) dot(px, x + round((roll() - 0.5) * 3), y + round((roll() - 0.5) * 3), c);
-    }
-    for (let n = 0; n < 7; n++) leaf(px, roll() * N, roll() * N, roll() * 6.3, 4 + roll() * 2, 2.6, RUST[1 + floor(roll() * 2)]!, RUST[0]!);
+    // A little moss, where it stays damp.
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grains(x, y, 4, 303, 3) + 0.1 * hash(x, y, 304) > 0.82) dot(px, x, y, steps(MOSS, 0.3 + 0.5 * hash(x, y, 305)));
   },
   // Fur that hangs: seven fringes, each whole along its upper edge and in strands below, and a row of what is caught in it.
   shag(px) {
@@ -693,25 +663,24 @@ const HIND: readonly [Form, Form, Form] = [
 const DROOP: V3 = [0, -sin(0.6), cos(0.6)];
 const DOCK: Form = { face: UP, full: 1, ribs: along(HART.tail, DROOP, [0, cos(0.6), sin(0.6)], [[-0.07, 0.05, 0.045, 0.045], [0.04, 0.055, 0.05, 0.05], [0.14, 0.045, 0.04, 0.04], [0.22, 0.026, 0.022, 0.022]]) };
 
-// What is laid over the coat: darker under the belly and down the legs, a dark line along the back.
-const pelt = (p: V3, up: number): V3 => times([1.12, 1.06, 0.96], mix(0.7, 1.05, smooth(0, 0.7, up)) * (up > 0.96 ? 0.8 : 1));
-const sock = (p: V3): V3 => times([1, 0.97, 0.92], mix(0.66, 0.9, smooth(0.1, 0.6, p[1])));
+// What is laid over the coat: pale under the belly, darker toward the back and along it, and dark down the legs.
+const pelt = (_p: V3, up: number): V3 => between([2.1, 2.02, 1.88], times([1, 0.98, 0.95], up > 0.96 ? 0.62 : mix(1.08, 0.84, smooth(0.45, 0.95, up))), smooth(0.08, 0.34, up));
+/** And around the tail, on the trunk and the thighs behind, a pale patch, which the others see when one runs. */
+const hide = (p: V3, up: number, by = pelt(p, up)): V3 => between(by, [2.9, 2.85, 2.75], 0.9 * smooth(0.58, 0.7, p[2]) * smooth(0.95, 0.75, up) * smooth(0.72, 0.9, p[1]));
+const sock = (p: V3): V3 => times([0.92, 0.9, 0.9], mix(0.56, 0.84, smooth(0.1, 0.6, p[1])));
 /** Looks out from the animal's middle line, and a little up. */
 const outward = (p: V3): V3 => unit([p[0] * 2.4, 0.45, 0]);
 const span = (n: number, from: number, to: number): number[] => Array.from({ length: n }, (_, i) => mix(from, to, i / (n - 1)));
 
 function hartBody(): Model {
   const m = maker();
-  hull(m, TRUNK, 9, 'coat', flank(0.1, 0.62), pelt, [0.07, 0.07]);
+  hull(m, TRUNK, 9, 'coat', flank(0.1, 0.62), hide, [0.07, 0.07]);
   // Under the belly: one curtain along its middle, long at the chest, and a skirt to each side of it.
   const under = (q: number) => mix(0.36, 0.16, q ** 0.8);
   fringe(m, span(8, 0.3, 6.6).map((s) => onto(TRUNK, s, -PI / 2, 1, 0.07)), (_, q) => [0, -under(q) * (0.9 + 0.2 * sin(q * 9)), 0], FRINGE.mane, () => [0.5, 0.3, 0], [0.86, 0.84, 0.8]);
   for (const side of [-1, 1]) {
     fringe(m, span(8, 0.5, 6.8).map((s) => onto(TRUNK, s, -0.95, side, 0.04)), (_, q) => [side * 0.07, -under(q) * 0.72, 0.03], FRINGE.belly, outward, [0.92, 0.9, 0.86], 0.2, side * 17 + 40);
     fringe(m, span(8, 0.4, 6.7).map((s) => onto(TRUNK, s, -0.5, side, 0.03)), (_, q) => [side * 0.09, -under(q) * (0.5 + 0.12 * sin(q * 14)), 0.04], FRINGE.wisps, outward, [1.04, 1.02, 0.97], 0.16, side * 9 + 93);
-    // A cape over the shoulder, and one over the haunch.
-    fringe(m, span(5, 0.6, 3.5).map((s) => onto(TRUNK, s, 0.2, side, 0.03)), (_, q) => [side * 0.1, -0.34 + 0.06 * q, 0.05], FRINGE.wisps, outward, WHITE, 0.14, side * 31 + 70);
-    fringe(m, span(4, 4.4, 6.9).map((s) => onto(TRUNK, s, 0.1, side, 0.03)), () => [side * 0.09, -0.3, 0.06], FRINGE.wisps, outward, WHITE, 0.14, side * 23 + 11);
   }
   // Across it, so it is shaggy from the front and from behind as well.
   for (const [s, hangs, band] of [[1.2, 0.4, FRINGE.mane], [2.6, 0.3, FRINGE.belly], [4.1, 0.24, FRINGE.belly], [5.6, 0.2, FRINGE.wisps]] as const) {
@@ -801,7 +770,7 @@ function hartCrown(): Model {
 /** A leg's three parts: `forms` its upper part, its cannon and the hoof; `bend`, where the cannon hangs, and `pastern`, where the hoof turns under it. */
 function hartLeg(forms: readonly [Form, Form, Form], joint: V3, bend: V3, pastern: V3, hind: boolean): [Model, Model, Model] {
   const upper = maker(), lower = maker(), foot = maker(), [thigh, shin, hoof] = forms, x = joint[0];
-  hull(upper, thigh, 5, 'coat', shank(hind ? 0.3 : 0.7, 0.9), (p, up) => times(pelt(p, 0.5 + 0.3 * up), mix(0.86, 1, smooth(0.55, 1, p[1]))), [0.08, 0.035]);
+  hull(upper, thigh, 5, 'coat', shank(hind ? 0.3 : 0.7, 0.9), (p, up) => hide(p, 0.5 + 0.3 * up, times(pelt(p, 0.5 + 0.3 * up), mix(0.86, 1, smooth(0.55, 1, p[1])))), [0.08, 0.035]);
   // Feathers behind it and on its outer side.
   const back = hind ? 0.24 : 0.19;
   fringe(upper, span(4, 1.2, 5).map((s) => onto(thigh, s, -PI / 2, 1, 0.03)), (_, q) => [0, -back * (1 - 0.4 * q), 0.07], FRINGE.short, () => [-0.6, 0.3, 0.6], [0.86, 0.84, 0.8], 0.2, hind ? 40 : 0);
