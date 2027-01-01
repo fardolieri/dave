@@ -967,14 +967,15 @@ function bloom(kind: number): Model {
 }
 
 // A tuft of grass: three cards through one foot, each bent outward at the top. The first is the thick green of the
-// meadow, the second taller and thinner, the third dry, with its seed.
+// meadow, the second taller and thinner, the third dry, with its seed. They spread from a narrow foot, and how far out on
+// its card a blade stands goes along as its glow, which grass has none of: client/gloamland.ts draws the outer ones shorter.
 function tuft(kind: number): Model {
   const m = maker(), roll = dice(90 + kind);
   for (let i = 0; i < 3; i++) {
     const dry = kind === 2 && i < 2, a = i * PI / 3 + roll() * 0.5, wide = [0.96, 0.82, 0.86][kind]! * (0.86 + 0.2 * roll()), high = dry ? 0.9 : [0.62, 0.86, 0.5][kind]! * (0.84 + 0.2 * roll());
     const d: V3 = [cos(a) * wide / 2, 0, sin(a) * wide / 2], out: V3 = [-sin(a), 0, cos(a)], lean = (i % 2 ? 1 : -1) * high * (0.2 + 0.16 * roll()), off = (roll() - 0.5) * 0.12, u = roll();
-    sheet(m, [0, 0.5, 1].map((v) => { const mid = plus(times(out, off + lean * v * v), [0, -0.05 + (high + 0.05) * v, 0]); return [less(mid, d), plus(mid, d)]; }), dry ? 'bladeDry' : 'blade', [u, EDGE, u + 1, 1 - EDGE],
-      (_, __, v) => ({ n: plus(UP, times(out, 0.3 * Math.sign(lean) * v)), c: [1, 1, 1], t: [v, 0.8, 0, 0.5] }));
+    sheet(m, [0, 0.5, 1].map((v) => { const mid = plus(times(out, off + lean * v * v), [0, -0.05 + (high + 0.05) * v, 0]); const by = times(d, 0.74 + 0.4 * v); return [less(mid, by), plus(mid, by)]; }), dry ? 'bladeDry' : 'blade', [u, EDGE, u + 1, 1 - EDGE],
+      (_, w, v) => ({ n: plus(UP, times(out, 0.3 * Math.sign(lean) * v)), c: [1, 1, 1], t: [v, 0.8, 2 * w - 1, 0.5] }));
   }
   return m.finish();
 }

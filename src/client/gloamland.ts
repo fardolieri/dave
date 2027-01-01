@@ -281,14 +281,16 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
       ${COMMON} ${SWAY} ${GROUND}
       uniform float uSeeds;
       attribute vec4 seat, trait; attribute vec3 color, tile;
-      varying vec3 vAt, vUp, vTint, vTile; varying float vTip;
+      varying vec3 vAt, vUp, vTint, vTile; varying float vTip, vSide;
       void main() {
         vec2 xz = uEye.xz + mod(seat.xy * ${reach.toFixed(1)} - uEye.xz + ${(reach / 2).toFixed(1)}, ${reach.toFixed(1)}) - ${(reach / 2).toFixed(1)};
         float y = landAt(xz), e = 1.5;
         vec3 up = normalize(vec3(landAt(xz - vec2(e, 0.0)) - landAt(xz + vec2(e, 0.0)), 2.0 * e, landAt(xz - vec2(0.0, e)) - landAt(xz + vec2(0.0, e))));
         float grows = grassy(xz, y, up.y), tall = texture2D(uNoise, xz * 0.03 + 0.2).g;
         if (uSeeds > 0.5) grows *= smoothstep(0.42, 0.66, texture2D(uNoise, xz * 0.0052).r * 0.7 + texture2D(uNoise, xz * 0.021 + 0.4).g * 0.3 + 0.08);
-        float far = length(xz - uEye.xz), size = step(0.1 + seat.z * 0.6, grows) * (0.7 + 0.5 * seat.w) * (0.62 + 0.95 * smoothstep(0.38, 0.72, tall)) * (0.4 + 0.6 * grows);
+        // Each has its own mind about where it is too dry, sandy or trodden, and is small where it only just grows.
+        float thrives = grows - 0.1 - seat.z * 0.6;
+        float far = length(xz - uEye.xz), size = step(0.0, thrives) * mix(0.42, 1.0, smoothstep(0.0, 0.28, thrives)) * (0.7 + 0.5 * seat.w) * (0.62 + 0.95 * smoothstep(0.38, 0.72, tall)) * (0.4 + 0.6 * grows);
         // Farther out fewer of them stand, each a little bigger, so the meadow keeps its thickness; the last ones sink.
         size *= 1.0 - smoothstep(${(reach * 0.38).toFixed(1)}, ${(reach * 0.5).toFixed(1)}, far);
         // A blade right before the eye would hide the island behind it.
@@ -307,16 +309,19 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
           vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), press = uFeet[i].w * smoothstep(0.95, 0.15, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
           p.xz += off / max(near2, 0.05) * press * 0.42; p.y -= press * q.y * 0.55;
         }
-        vAt = p; vUp = up; vTip = trait.x; vTile = tile;
+        vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z;
         vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z);
         gl_Position = size <= 0.03 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
       ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED}
-      varying vec3 vAt, vUp, vTint, vTile; varying float vTip;
+      varying vec3 vAt, vUp, vTint, vTile; varying float vTip, vSide;
       void main() {
-        vec4 paint = skinAt(floor(vTile.z + 0.5), vTile.xy);
-        float there = cutAt(vTile.xy, paint.a);
+        // The outer blades are shorter, whole up to their tips, or a tuft would be a box.
+        vec2 uv = vec2(vTile.x, vTile.y / (1.0 - 0.5 * vSide * vSide));
+        if (uv.y > 0.985) discard;
+        vec4 paint = skinAt(floor(vTile.z + 0.5), uv);
+        float there = cutAt(uv, paint.a);
         if (there < ${soft ? '0.02' : '0.5'}) discard;
         // Dark and cool at the root, where no light comes, and warm at the tip, which it shines through.
         vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.75) * mix(vec3(0.42, 0.56, 0.74), vec3(2.5, 1.24, 1.75), smoothstep(0.1, 1.0, vTip)) * (1.0 - 0.2 * uWet);
