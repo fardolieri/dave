@@ -147,9 +147,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         c *= 0.86 + 0.28 * a.b;
         // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
         float blades = green * (1.0 - bare) * smoothstep(${(reach * 0.32).toFixed(1)}, ${(reach * 0.48).toFixed(1)}, far);
-        c *= 1.0 - 0.45 * (green * (1.0 - bare) - blades);
+        c *= 1.0 - mix(0.6, 0.45, uNight) * (green * (1.0 - bare) - blades);
         // (The plains' with less blue: what is far is seen through the air, which adds its own.)
-        c = mix(c, c * mix(vec3(1.3, 1.22, 1.1), vec3(1.34, 1.2, 0.78), gold), blades);
+        c = mix(c, c * mix(mix(vec3(0.98, 1.12, 1.04), vec3(1.3, 1.22, 1.1), uNight), vec3(1.34, 1.2, 0.78), gold), blades);
         // The wind's waves are seen in them as far as the land goes: bright where a gust lays them over.
         c *= 1.0 + blades * gustAt(vAt.xz) * mix(0.22 * uWind.z, 0.4 + 0.5 * uWind.z, gold);
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
@@ -445,8 +445,10 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         vec4 paint = skinAt(floor(vTile.z + 0.5), uv);
         float there = cutAt(uv, paint.a);
         if (there < ${soft ? '0.02' : '0.5'}) discard;
-        // Dark and cool at the root, where no light comes, and warm at the tip, which it shines through.
-        vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.75) * mix(vec3(0.42, 0.56, 0.74), vec3(2.5, 1.24, 1.75), smoothstep(0.1, 1.0, vTip)) * (1.0 - 0.2 * uWet);
+        // Dark and cool at the root and far up from it, where no light comes: only the tip, which it shines through, is
+        // light, so a meadow has depth between its blades. (By night less so: a meadow then is one dim sheet.)
+        float lit = smoothstep(0.05, 1.0, vTip);
+        vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.75) * mix(mix(vec3(0.2, 0.31, 0.47), vec3(0.42, 0.56, 0.74), uNight), vec3(1.7, 1.24, 1.75), mix(lit * lit, lit, uNight)) * (1.0 - 0.2 * uWet);
         // The wood's plants wear their own colours, darker toward the ground.
         if (vWood > 0.5) c = vTint * paint.rgb * mix(vec3(0.16, 0.23, 0.28), vec3(0.3, 0.4, 0.42), smoothstep(0.0, 1.0, vTip)) * (1.0 - 0.2 * uWet);
         // The plains' grass is its paint's light and dark in the field's own colour: olive at the foot, pale at the tip.
