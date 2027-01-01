@@ -176,7 +176,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34, some: lowBoughs });
   scatter(wood.giants, flora.giants, { near: mossed }, { sink: 0.12, throws: 12 });
   scatter(wood.under, flora.under, { near: aged }, { sink: 0.03, to: spend.low });
-  scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
+  scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 36 });
   scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
   scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
   scatter(wood.ferns, flora.ferns, { near: aged }, { sink: 0.03, to: spend.low });

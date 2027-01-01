@@ -56,7 +56,7 @@ const TROD = 4;
  */
 export function shelterMap(land: Land, wood: Wood) {
   const n = 512, cell = LAND / n, data = new Uint8Array(n * n * 4), open = new Float32Array(n * n).fill(1), w = land.n + 1, by = land.n / n;
-  for (const [things, wide, much] of [[wood.spires, 4.4, 0.62], [wood.pines, 7.8, 0.6], [wood.broads, 5.6, 0.7], [wood.lanterns, 4.6, 0.5]] as const) for (const t of things) {
+  for (const [things, wide, much] of [[wood.spires, 4.4, 0.62], [wood.pines, 7.8, 0.6], [wood.broads, 7.6, 0.78], [wood.lanterns, 4.6, 0.5]] as const) for (const t of things) {
     const u = (t.x + LAND / 2) / cell - 0.5, v = (t.z + LAND / 2) / cell - 0.5, r = (wide * t.size) / cell, far = Math.ceil(r * 1.6);
     for (let j = Math.max(0, Math.floor(v) - far); j <= Math.min(n - 1, Math.floor(v) + far); j++) for (let i = Math.max(0, Math.floor(u) - far); i <= Math.min(n - 1, Math.floor(u) + far); i++) {
       open[j * n + i]! *= 1 - much * Math.exp(-((i - u) ** 2 + (j - v) ** 2) / (r * r));
