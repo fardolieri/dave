@@ -270,7 +270,15 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     else {
       if (w.looks) { looking.yaw = w.looks.yaw - w.yaw; looking.pitch = w.looks.pitch; }
       // Where pictures are few, by the steps they took between two of them, or a foot would come down far behind.
-      const gap = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.5), times = max(1, Math.ceil(gap / 0.1 - 1e-6)), { x, y, z, yaw } = p.stood;
+      const gap = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.5), times = max(1, Math.ceil(gap / 0.1 - 1e-6));
+      // Farther than anybody runs, a friend was put there: nothing of them trails behind.
+      const off = hypot(w.x - p.stood.x, w.z - p.stood.z), leap = off > 0.3 + 9 * gap ? 1 - min(1, w.speed * gap / off) : 0;
+      if (leap > 0) {
+        const dx = (w.x - p.stood.x) * leap, dy = (w.y - p.stood.y) * leap, dz = (w.z - p.stood.z) * leap;
+        p.gait.shift(dx, dy, dz); for (const d of p.drapes) d.cloth.shift(dx, dy, dz);
+        p.stood.x += dx; p.stood.y += dy; p.stood.z += dz; for (const b of [p.bob, p.bobbed]) b.add(hang.set(dx, dy, dz));
+      }
+      const { x, y, z, yaw } = p.stood;
       pose = p.gait.pose;
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };

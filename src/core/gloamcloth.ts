@@ -29,6 +29,8 @@ export function createCloth(cut: Cut) {
     /** Where its points ought to be just now, of which the first row is where it hangs: set these, then `go`. */
     held,
     drop(): void { known = false; },
+    /** It is carried this much farther at once, as it hangs. */
+    shift(x: number, y: number, z: number): void { for (const all of [now, was, before, gone]) for (let i = 0; i < all.length; i += 3) { all[i]! += x; all[i + 1]! += y; all[i + 2]! += z; } },
     /** `wind`: metres a second. `rods`: the body. `floor`: what it lies on, one height or one for each spot. */
     go(dt: number, time: number, wind: { x: number; y: number; z: number }, rods: readonly Rod[], floor: number | ((x: number, z: number) => number)): void {
       const jumped = !known || (held[0]! - before[0]!) ** 2 + (held[1]! - before[1]!) ** 2 + (held[2]! - before[2]!) ** 2 > 4;
