@@ -117,11 +117,13 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   mix.connect(echo).connect(wet).connect(low);
   mix.connect(low).connect(speech).connect(top).connect(limit).connect(ceiling).connect(out).connect(c.destination);
 
-  // Keep the grit underfoot above the wind's low pass, still under the same ceiling.
-  const boots = keep(c.createGain());
+  // The boot has its own low pass, opening at a run. Keep it under the same ceiling.
+  // Catch the sharpest stones here, before they can push the sea into the limiter.
+  const boots = keep(c.createGain()), sole = keep(c.createWaveShaper());
+  sole.curve = Float32Array.from({ length: 2049 }, (_, i) => .32 * Math.tanh((i / 1024 - 1) / .32));
   boots.gain.value = 5.3 / calm;
-  boots.connect(limit);
-  boots.connect(echo);
+  boots.connect(sole).connect(limit);
+  sole.connect(echo);
 
   // Shut out the weather at the door, even a roll of thunder already on its way.
   const outside = keep(c.createGain()), walls = keep(filter('lowpass', c.sampleRate / 2, -3));
@@ -132,7 +134,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   // Two short returns, darker off the timber than off the stone in the ruin.
   const room = keep(c.createGain()), timber = keep(filter('lowpass', 1180, -3));
   room.gain.value = 0;
-  boots.connect(room);
+  sole.connect(room);
   mix.connect(room).connect(timber);
   for (const seconds of [.017, .031]) {
     const bounce = keep(c.createDelay(.04));
@@ -243,6 +245,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     }
     const steps = recordings();
     if (!hoof && steps) return recorded(steps, floor, hard, wet, pace, pan, metres);
+    if (!hoof) gain *= weight(hard, pace);
     if (floor === 'needles' || floor === 'snow') gain *= .68;
     nearby(metres, pan, gain, floor === 'boards' && indoors ? mix : outside, () => {
       if (!floors.has(floor)) floors.set(floor, tread(c, floor));
@@ -459,7 +462,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   function gear(what: Parameters<Sound['gear']>[0], metres: number, pan: number, own: boolean) {
     if (!(metres < 5)) return;
     const at = c.currentTime, near = (1 - smooth(2, 5, metres)) / (1 + metres / 2);
-    const pitch = between(.84, 1.16), pull = near * between(.78, 1.14) * (what === 'run' ? own ? 1.24 : .35 : 1);
+    const pitch = between(.84, 1.16), pull = near * between(.78, 1.14) * (what === 'run' ? own ? .49 : .14 : 1);
     if (what === 'run') {
       bend(at + .012, 510 * pitch, between(.09, .16), .045 * pull, pan, mix);
       rush(at + between(.026, .064), 1980 * pitch, .14, .018 * pull, .038, pan);
@@ -475,8 +478,8 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   // Each pair in the recording is a heel and the scuff that followed it. Let
   // either foot borrow the scuff of another step, even on a short stretch of path.
   const takes = {
-    sand: [0, .39], stone: [6, .28], snow: [12, .36], grass: [20, .39],
-    needles: [28, .34], boards: [36, .39], rock: [44, .36], water: [52, .33],
+    sand: [0, .46], stone: [6, .28], snow: [12, .29], grass: [20, .39],
+    needles: [28, .47], boards: [36, .27], rock: [44, .36], water: [52, .33],
   } as const;
   const last = new Int16Array(120).fill(-1);
   function pick(first: number, toe: boolean, friend: boolean) {
@@ -488,31 +491,40 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     return (first + n) * .28 + (toe ? .135 : 0);
   }
 
+  // A last step as they stop bears little weight. The boot is almost quiet by then.
+  function weight(hard: number, pace: Pace) {
+    const force = .02 + .82 * Math.min(.3, hard) + .34 * Math.max(0, hard - .3);
+    return force * (pace === 'sneak' ? .6 : pace === 'land' ? 1.12 : 1);
+  }
+
   function recorded(steps: Steps, floor: Heard['floor'], hard: number, depth: number, pace: Pace, pan: number, metres = -1) {
     const at = c.currentTime, friend = metres >= 0, [first, volume] = takes[floor];
     if (friend && !roomFor(metres)) return;
     const runs = pace === 'run', soft = pace === 'sneak', lands = pace === 'land';
     const rate = between(.94, 1.06) * (lands ? .91 : 1) * (floor === 'boards' && indoors ? 1.22 : floor === 'needles' ? .86 : 1);
-    const gain = between(.64, 1.32) * (.58 + .42 * hard) * (soft ? .29 : lands ? 1.4 : runs ? 1 : .86);
+    const gain = between(.74, 1.2) * weight(hard, pace);
+    const cutoff = runs || lands ? 5400 : 2650 + 1700 * hard;
     const side = c.createStereoPanner(), level = c.createGain();
     side.pan.value = pan;
     level.connect(side);
     if (friend) {
       level.gain.value = gain * volume * .38 * (1 - smooth(15, 32, metres)) / (1 + metres / 4);
-      side.connect(filter('lowpass', 8900 / (1 + metres / 3), -3)).connect(floor === 'boards' && indoors ? mix : outside);
+      side.connect(filter('lowpass', cutoff / (1 + metres / 5), -3)).connect(floor === 'boards' && indoors ? mix : outside);
     } else {
       level.gain.value = gain * volume;
-      if (soft) side.connect(filter('highpass', 420, -3)).connect(boots);
-      else side.connect(boots);
+      const brush = filter('lowpass', cutoff, -3);
+      if (soft) side.connect(filter('highpass', 420, -3)).connect(brush);
+      else side.connect(brush);
+      brush.connect(boots);
     }
-    const gap = runs ? between(.055, .074) : lands ? .038 : between(.088, .126);
+    const gap = runs ? between(.055, .074) : lands ? .038 : between(.062, .09);
     function part(toe: boolean, delay: number, loud: number) {
       const source = c.createBufferSource(), envelope = c.createGain();
       const when = at + delay, length = (runs ? .089 : .124) / rate;
       source.buffer = steps.buffer;
       source.playbackRate.value = rate;
       envelope.gain.setValueAtTime(0, when);
-      envelope.gain.linearRampToValueAtTime(loud, when + .002);
+      envelope.gain.linearRampToValueAtTime(loud, when + (runs || lands ? .005 : .012));
       envelope.gain.setValueAtTime(loud, when + length * .63);
       envelope.gain.linearRampToValueAtTime(0, when + length);
       source.connect(envelope).connect(level);
@@ -520,22 +532,25 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       if (friend && delay) nearbySounds.set(source, { metres, level });
     }
     part(soft, 0, 1);
-    part(!soft, gap, soft ? .34 : runs ? .58 : .73);
+    part(!soft, gap, soft ? .22 : runs ? .48 : .34);
     if (friend || soft) return;
-    if (runs || lands) ring(at, lands ? 89 : 112, 64, .06, .038 * gain, pan, .009);
+    if (floor !== 'water') rush(at, 128 * rate, runs || lands ? .12 : .19, (runs || lands ? .31 : .39) * gain, .018, pan, boots);
+    if (runs || lands) ring(at, lands ? 89 : 112, 64, .06, .058 * gain, pan, .009, boots);
     if (floor === 'boards') {
-      ring(at, indoors ? 183 : 128, indoors ? 163 : 106, .16, .014 * gain, pan, .008);
-      if (indoors && !runs && Math.random() < .32) bend(at + gap, between(360, 580), .24, .083 * gain, pan, mix);
+      ring(at, indoors ? 183 : 128, indoors ? 163 : 106, .16, .014 * gain, pan, .008, boots);
+      if (indoors && !runs && Math.random() < .32) bend(at + gap, between(360, 580), .24, .083 * gain, pan, boots);
     }
-    if (floor === 'stone') ring(at, 375 * rate, 320, .12, .029 * gain, pan, .004);
-    if (floor === 'snow') bend(at + gap, between(640, 1050), .115, .085 * gain, pan, mix);
+    if (floor === 'stone') ring(at, 375 * rate, 320, .12, .029 * gain, pan, .004, boots);
+    if (floor === 'snow') bend(at + gap, between(640, 1050), .115, .048 * gain, pan, boots);
     if (floor === 'water') {
-      rush(at, 226, .24, (.13 + .24 * smooth(.05, .95, depth)) * gain, .031, pan);
-      rush(at + gap, 1530 * rate, .18, .068 * gain, .034, -pan);
+      // A swimmer's strokes are no steps: the boots are shut off meanwhile.
+      const to = afloat ? mix : boots, pulls = afloat ? 2 * gain : gain;
+      rush(at, 226, .24, (.13 + .24 * smooth(.05, .95, depth)) * pulls, .031, pan, to);
+      rush(at + gap, 1530 * rate, .18, (afloat ? .068 : .03) * pulls, .034, -pan, to);
     }
   }
 
-  let plain = 0, foot = .12, lastStep = -1, indoors = false;
+  let plain = 0, foot = .12, lastStep = -1, indoors = false, afloat = false;
   function step(floor: Heard['floor'], hard: number, wet = 0, pace: Pace = 'walk') {
     // A change of pace can move the stride counter several times in a tenth of a second.
     const at = c.currentTime;
@@ -545,7 +560,9 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     if (wet > .05) floor = 'water';
     const steps = recordings();
     if (steps) return recorded(steps, floor, hard, wet, pace, foot);
-    const strength = (.32 + .8 * hard) * between(.85, 1.09), pitch = between(.83, 1.19);
+    // The made steps on snow and needles have no heel underneath them.
+    const loud = floor === 'snow' || floor === 'needles' ? 1.95 : indoors || floor === 'water' ? 1 : 1.34;
+    const strength = loud * weight(hard, pace) * between(.85, 1.09), pitch = between(.83, 1.19);
     const toe = at + between(.055, .105) * (1.25 - .45 * hard);
     // The heel takes the weight first. What gives way under the toes comes a little later.
     if (floor !== 'water' && floor !== 'needles' && floor !== 'snow') rush(at, (184 - 58 * hard) * pitch, .29, .22 * strength, .022, foot);
@@ -1231,6 +1248,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     const { beacon = 0, beaconPan = 0, aloft = 0, ruin = 0, stacks = 0 } = h;
     const deep = h.deep * (1 - home) * (1 - aboard) * (1 - high), wood = Math.max(h.wood * (1 - high), deep);
     indoors = home > 0;
+    afloat = h.swims;
     const hill = smooth(10, 37, h.y), shore = (1 - smooth(0, 68, h.shore)) * (1 - .89 * deep) * (1 - high);
     const heat = (1 - smooth(6, 24, h.fire)) / (1 + (h.fire / 5) ** 2);
     const gust = weather.wind * (.21 + .74 * noise(t * .22, 1) + .31 * noise(t * .73, 2));
@@ -1278,7 +1296,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     const headroom = calm + (1 - calm) * smooth(.6, 1, weather.rain);
     ceiling.gain.setTargetAtTime(headroom, at, .19);
     mix.gain.setTargetAtTime((5.3 - .58 * home) / headroom, at, .19);
-    boots.gain.setTargetAtTime(h.swims ? 0 : (5.3 - .58 * home) / headroom, at, .19);
+    boots.gain.setTargetAtTime(h.swims ? 0 : (5.3 - 2.6 * home) / headroom, at, .19);
     top.frequency.setTargetAtTime(h.swims ? 425 : 5100 - 1650 * home, at, .095);
 
     // The needles take a few seconds to wet through, and drip long after the rain has stopped.
