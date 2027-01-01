@@ -21,7 +21,8 @@ export type Walker = {
   does?: Does; rests?: boolean;
 };
 /** A foot that came down. */
-export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number };
+/** `falls`: not a step, but into the water. */
+export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number; falls?: boolean };
 export type FolkOptions = {
   scene: THREE.Scene; lit: Lit; folk: Folk; land: Land; soft: boolean;
   /** Told of every mesh that throws a shadow, and of a wayfarer who is gone. */

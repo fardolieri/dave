@@ -313,7 +313,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         const hard = Math.min(1, falls / 9);
         for (let i = 0; i < 2 + 4 * hard; i++) feet.puff('water', w.x + (hash(i, 1, 71) - 0.5) * 0.7, sea + 0.05, w.z + (hash(i, 2, 71) - 0.5) * 0.7, 0.5 + hard, time);
         for (const [late, strong] of [[0, 1.5], [0.2, 1.1], [0.45, 0.7]] as const) ring(w.x, w.z, strong * (0.4 + 0.6 * hard), time + late);
-        splashes.push({ key: w.key, x: w.x, y: 0, z: w.z, yaw: w.yaw, right: true, hard });
+        splashes.push({ key: w.key, x: w.x, y: 0, z: w.z, yaw: w.yaw, right: true, hard, falls: true });
         p.rx = w.x; p.rz = w.z; p.since = time;
       } else if (in2) {
         const gone = Math.hypot(w.x - p.rx, w.z - p.rz);

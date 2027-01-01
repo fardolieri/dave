@@ -235,6 +235,8 @@ export type Heard = {
   speed: number;
   ground: boolean;
   swims: boolean;
+  /** How much I slide down ground too steep to stand on: 0 to 1, going up and down with how fast. */
+  slides: number;
   floor: 'grass' | 'sand' | 'rock' | 'stone' | 'water' | 'boards' | 'needles' | 'snow';
   /** 0 outside, 1 in the hall: wood all around, the weather shut out but for the door and the roof it drums on. */
   home: number;
@@ -272,6 +274,8 @@ export type Sound = {
   /** The first hart of a herd that starts warns the rest, heard to some 45 m; `kind` 0 to 1 tells them apart. And a hare's hind foot on the turf as it darts off, to some 14 m. */
   snort(s: { metres: number; pan: number; kind: number }): void;
   thump(s: { metres: number; pan: number }): void;
+  /** Somebody falls into the water, me or a friend: `hard` from 0, off a low rock, to 1, off the beacon. */
+  splash(s: { metres: number; pan: number; hard: number }): void;
   /** One bird in the grass, kind 0 to 1. */
   chirp(f: { metres: number; pan: number; kind: number }): void;
   /** Lightning, this many metres away: the thunder comes when it comes. */
