@@ -11,18 +11,19 @@ type Rgb = readonly [number, number, number];
  */
 type Hour = { at: number; key: Rgb; up: Rgb; rim: Rgb; glow: Rgb; shade: Rgb; open: number; rich: number };
 
-// Dawn is rose and thin; by day the sky is a deep clear blue and its light in the shade is cool; dusk is amber and thick,
-// with violet away from the sun; the night is blue-green and light enough to walk in.
+// Dawn is rose and thin; by day the sky is a deep clear blue and its light in the shade is cyan, with little red in it,
+// so every shadow is blue; dusk is amber and thick, with violet away from the sun; the night is blue-green and light
+// enough to walk in.
 const HOURS: readonly Hour[] = [
   { at: 0.0, key: [0.13, 0.3, 0.52], up: [0.003, 0.013, 0.04], rim: [0.01, 0.036, 0.072], glow: [0.025, 0.06, 0.1], shade: [0.009, 0.026, 0.054], open: 2.0, rich: 1.05 },
   { at: 0.195, key: [0.16, 0.24, 0.36], up: [0.01, 0.026, 0.07], rim: [0.07, 0.085, 0.14], glow: [0.22, 0.13, 0.14], shade: [0.028, 0.048, 0.086], open: 1.85, rich: 0.95 },
   { at: 0.24, key: [0.5, 0.2, 0.12], up: [0.035, 0.07, 0.19], rim: [0.44, 0.27, 0.3], glow: [1.4, 0.52, 0.34], shade: [0.075, 0.1, 0.17], open: 1.45, rich: 1.08 },
-  { at: 0.28, key: [4.0, 1.9, 1.0], up: [0.06, 0.16, 0.42], rim: [0.74, 0.55, 0.5], glow: [2.1, 1.0, 0.56], shade: [0.12, 0.17, 0.27], open: 1.08, rich: 1.08 },
-  { at: 0.37, key: [5.2, 4.1, 2.8], up: [0.004, 0.23, 0.56], rim: [0.22, 0.7, 0.92], glow: [1.0, 0.9, 0.64], shade: [0.125, 0.24, 0.34], open: 0.9, rich: 1.06 },
-  { at: 0.5, key: [5.5, 4.8, 3.7], up: [0.002, 0.24, 0.62], rim: [0.17, 0.74, 1.0], glow: [0.75, 0.74, 0.62], shade: [0.135, 0.265, 0.37], open: 0.86, rich: 1.05 },
-  { at: 0.63, key: [5.3, 3.9, 2.35], up: [0.005, 0.21, 0.52], rim: [0.29, 0.66, 0.84], glow: [1.35, 0.95, 0.54], shade: [0.125, 0.225, 0.32], open: 0.9, rich: 1.08 },
-  { at: 0.71, key: [4.9, 2.15, 0.78], up: [0.018, 0.14, 0.34], rim: [0.94, 0.58, 0.34], glow: [2.8, 1.2, 0.38], shade: [0.1, 0.145, 0.25], open: 1.02, rich: 1.14 },
-  { at: 0.75, key: [2.3, 0.66, 0.18], up: [0.035, 0.075, 0.22], rim: [0.82, 0.34, 0.2], glow: [2.7, 0.76, 0.2], shade: [0.07, 0.09, 0.18], open: 1.28, rich: 1.15 },
+  { at: 0.28, key: [4.0, 1.9, 1.0], up: [0.06, 0.16, 0.42], rim: [0.74, 0.55, 0.5], glow: [2.1, 1.0, 0.56], shade: [0.09, 0.19, 0.31], open: 1.08, rich: 1.08 },
+  { at: 0.37, key: [5.2, 4.1, 2.8], up: [0.004, 0.23, 0.56], rim: [0.22, 0.7, 0.92], glow: [1.0, 0.9, 0.64], shade: [0.075, 0.245, 0.36], open: 0.9, rich: 1.06 },
+  { at: 0.5, key: [5.5, 4.8, 3.7], up: [0.002, 0.24, 0.62], rim: [0.17, 0.74, 1.0], glow: [0.75, 0.74, 0.62], shade: [0.08, 0.27, 0.39], open: 0.86, rich: 1.05 },
+  { at: 0.63, key: [5.3, 3.9, 2.35], up: [0.005, 0.21, 0.52], rim: [0.29, 0.66, 0.84], glow: [1.35, 0.95, 0.54], shade: [0.088, 0.265, 0.39], open: 0.9, rich: 1.08 },
+  { at: 0.71, key: [4.9, 2.15, 0.78], up: [0.018, 0.14, 0.34], rim: [0.94, 0.58, 0.34], glow: [2.8, 1.2, 0.38], shade: [0.088, 0.21, 0.36], open: 1.02, rich: 1.14 },
+  { at: 0.75, key: [2.3, 0.66, 0.18], up: [0.035, 0.075, 0.22], rim: [0.82, 0.34, 0.2], glow: [2.7, 0.76, 0.2], shade: [0.055, 0.095, 0.19], open: 1.28, rich: 1.15 },
   { at: 0.785, key: [0.18, 0.12, 0.16], up: [0.016, 0.042, 0.12], rim: [0.24, 0.14, 0.19], glow: [0.74, 0.2, 0.14], shade: [0.038, 0.056, 0.115], open: 1.62, rich: 1.05 },
   { at: 0.84, key: [0.12, 0.25, 0.42], up: [0.005, 0.018, 0.056], rim: [0.032, 0.054, 0.1], glow: [0.09, 0.07, 0.1], shade: [0.016, 0.034, 0.07], open: 1.88, rich: 1.05 },
   { at: 1.0, key: [0.13, 0.3, 0.52], up: [0.003, 0.013, 0.04], rim: [0.01, 0.036, 0.072], glow: [0.025, 0.06, 0.1], shade: [0.009, 0.026, 0.054], open: 2.0, rich: 1.05 },
