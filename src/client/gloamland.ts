@@ -578,30 +578,46 @@ export function skyMesh(lit: Lit): THREE.Mesh {
 /** A fire's flames: a few crossed sheets that always face the eye, and the sparks that rise from it. */
 /** `still`: how much of the wind gets to it. */
 export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { value: number } } {
-  const burn = { value: 1 }, group = new THREE.Group();
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1).translate(0, 0.98, 0), new THREE.ShaderMaterial({
-    uniforms: { ...lit, uBurn: burn, uStill: { value: still } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  const burn = { value: 1 }, group = new THREE.Group(), own = { ...lit, uBurn: burn, uStill: { value: still } };
+  // The heart of it, low over the logs; and tongues that lick up out of that, draw together, tear off and are gone.
+  const quad = new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), tongues = 20, licks = new THREE.InstancedBufferGeometry(), lick = new Float32Array(tongues * 2);
+  for (let i = 0; i < tongues; i++) { lick[i * 2] = i ? hash(i, 1, 67) : -1; lick[i * 2 + 1] = hash(i, 2, 67); }
+  licks.setAttribute('position', new THREE.BufferAttribute(quad, 3));
+  licks.setAttribute('lick', new THREE.InstancedBufferAttribute(lick, 2));
+  licks.setIndex([0, 1, 2, 2, 1, 3]);
+  licks.instanceCount = tongues;
+  const sheet = new THREE.Mesh(licks, new THREE.ShaderMaterial({
+    uniforms: own, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
-      varying vec2 vUv2;
+      uniform float uStill; attribute vec2 lick; varying vec2 vQ; varying vec4 vLick;
       void main() {
-        vUv2 = uv; vec3 foot = modelMatrix[3].xyz, to = uEye - foot;
-        vec3 side = normalize(vec3(to.z, 0.0, -to.x));
-        vec3 p = foot + (side * position.x + vec3(0.0, position.y, 0.0)) * length(modelMatrix[0].xyz) + normalize(vec3(to.x, 0.0, to.z)) * 0.15;
+        bool heart = lick.x < 0.0;
+        float life = 0.5 + 0.45 * lick.y, k = uTime / life + lick.x * 31.0, t = heart ? 0.3 : fract(k), nth = heart ? 0.0 : floor(k), scale = length(modelMatrix[0].xyz);
+        vec3 r = fract(sin(vec3(nth * 1.13 + lick.x * 78.2, nth * 2.71 + lick.y * 37.7, nth * 3.37 + lick.x * 11.9)) * 4375.85);
+        // From all over the logs; the ones in the middle go highest.
+        float a = r.x * 6.2832, from = 0.3 * sqrt(r.y), high = (1.35 - 2.5 * from) * (0.55 + 0.75 * r.z);
+        vec3 at2 = vec3(cos(a) * from, 0.0, sin(a) * from) * (1.0 - 0.8 * t) + vec3(0.0, 0.1 + 0.62 * high * t, 0.0);
+        if (heart) at2 = vec3(0.0, 0.08, 0.0);
+        at2.xz += uWind.xy * uWind.z * uStill * 0.55 * t * t + 0.05 * t * vec2(sin(uTime * 7.0 + lick.x * 40.0), cos(uTime * 6.1 + lick.y * 50.0));
+        vec2 size = heart ? vec2(0.5, 0.95) : vec2(0.2 * (0.7 + 0.6 * r.y), (0.34 + 0.5 * high) * (0.8 + 0.4 * r.x)) * smoothstep(-0.25, 0.3, t) * (1.0 - 0.45 * t * t);
+        vec3 foot = modelMatrix[3].xyz, to = uEye - foot, side = normalize(vec3(to.z, 0.0, -to.x));
+        vec3 p = foot + (at2 + side * position.x * size.x + vec3(uWind.x, 0.0, uWind.y) * uWind.z * uStill * 0.25 * position.y * position.y + vec3(0.0, position.y * size.y, 0.0)) * scale + normalize(vec3(to.x, 0.0, to.z)) * 0.12 * scale;
+        vQ = position.xy; vLick = vec4(heart ? 0.0 : t, r.z + lick.x, size.x, heart ? 1.0 : 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
       ${COMMON}
-      uniform float uBurn, uStill; varying vec2 vUv2;
+      uniform float uBurn; varying vec2 vQ; varying vec4 vLick;
       void main() {
-        vec2 p = vec2(vUv2.x * 2.0 - 1.0, vUv2.y);
-        float n = texture2D(uNoise, vec2(p.x * 0.13, p.y * 0.16 - uTime * 0.36)).b * 0.6 + texture2D(uNoise, vec2(p.x * 0.3 + 0.5, p.y * 0.3 - uTime * 0.62)).a * 0.4;
-        float lean = (texture2D(uNoise, vec2(uTime * 0.11, 0.3)).g - 0.5) * 0.7 * p.y + uWind.z * 0.3 * uStill * p.y;
-        float body = 1.0 - abs(p.x - lean) * (1.35 + 2.4 * p.y) - p.y * 0.86;
-        float f = smoothstep(0.0, 0.42, body + (n - 0.5) * 1.15 * (0.35 + p.y)) * smoothstep(0.0, 0.07, vUv2.y);
-        float hot = smoothstep(0.22, 0.95, body + (n - 0.5) * 0.7);
-        vec3 c = mix(vec3(2.6, 0.42, 0.05), vec3(5.2, 2.5, 0.6), hot);
-        gl_FragColor = vec4(c * f * uBurn * 1.35, 1.0);
+        float t = vLick.x, y = vQ.y;
+        float n = texture2D(uNoise, vec2(vQ.x * vLick.z * 0.42 + vLick.y * 3.1, y * 0.13 + vLick.y * 1.7 - uTime * 0.34)).b * 0.55 + texture2D(uNoise, vec2(vQ.x * vLick.z * 0.9 + vLick.y * 5.3, y * 0.27 - uTime * 0.55)).a * 0.45;
+        // Round below, a point above, bent this way and that.
+        float bend = (n - 0.5) * 1.5 * y + 0.35 * y * y * sin(uTime * 5.0 + vLick.y * 20.0), wide = mix(0.8 * sqrt(clamp(y * 5.0, 0.0, 1.0)) * pow(1.0 - y, 0.75), 0.95 * (1.0 - y * y), vLick.w);
+        float body = 1.0 - abs(vQ.x + bend) / max(wide, 0.02), torn = body + (n - 0.5) * (1.3 + 1.8 * y) - 1.15 * t * t - 0.55 * vLick.w * y;
+        float f = smoothstep(0.0, 0.3, torn) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.85, y), hot = smoothstep(0.25, 1.05, torn) * (1.0 - 0.55 * t);
+        vec3 c = mix(vec3(2.0, 0.24, 0.02), vec3(3.5, 1.45, 0.26), hot);
+        gl_FragColor = vec4(c * f * uBurn * mix(0.66, 0.5, vLick.w) * (1.0 - 0.5 * t), 1.0);
       }`,
   }));
   sheet.frustumCulled = false;
