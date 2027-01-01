@@ -12,7 +12,7 @@ import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type 
 import { createFlocks } from '../core/gloamflock';
 import { createMere } from '../core/gloammere';
 import { createPace } from '../core/gloampace';
-import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
+import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
@@ -425,7 +425,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
 
   // The harts are where the clock has them, but for what drove them off; the hares sit in the grass until someone comes.
-  const drove: { shy: Shy; x: number; z: number; led: boolean }[] = [], harts: Hart[] = [], hares: Hare[] = [];
+  const drove: { shy: Shy; x: number; z: number; led: boolean; /** Seconds until it is heard to breathe again, while it sniffs at someone. */ breath: number }[] = [], harts: Hart[] = [], hares: Hare[] = [];
   const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
   const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
   const flocks = createFlocks(land, free), mere = createMere();
@@ -447,7 +447,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         const dx = bx - p.x, dz = bz - p.z, d = Math.max(1e-3, Math.hypot(dx, dz)), r = p.r + 0.6;
         if (d < 2 * r) { bx = p.x + (dx / d) * (r + d / 2); bz = p.z + (dz / d) * (r + d / 2); }
       }
-      const own = drove[i] ??= { shy: calm(g, hash(i, 1, 151)), x: bx - g.x, z: bz - g.z, led: false }, f = 1 - Math.exp(-2.5 * dt);
+      const own = drove[i] ??= { shy: calm(g, hash(i, 1, 151)), x: bx - g.x, z: bz - g.z, led: false, breath: 0.4 }, f = 1 - Math.exp(-2.5 * dt);
       own.x += (bx - g.x - own.x) * f; own.z += (bz - g.z - own.z) * f;
       g.x += own.x; g.z += own.z;
     });
@@ -465,7 +465,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         // The first that starts warns the others.
         if (s.flees > 0 && was[i]! > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
         if (s.flees > 0.3) starts.push({ x, z });
-        harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
+        const does = minding(g, s);
+        if (does.sniffs && (own.breath -= dt) < 0) { const long = Math.random() < 0.28; own.breath = (long ? 2.2 : 1.1) + 1.7 * Math.random(); sound.sniff({ ...from(x, z), kind: s.own, long }); }
+        harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, ...does, size: g.size, crown: g.crown });
       });
       first += count;
     });

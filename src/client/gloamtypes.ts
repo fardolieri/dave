@@ -17,7 +17,7 @@ export const SKINS = [
   // The ground (client/gloamskins.ts).
   'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving', 'snow',
   // The animals (client/gloambeasts.ts).
-  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch',
+  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch', 'mere',
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).
@@ -303,6 +303,7 @@ export type Sound = {
   /** How many birds took wing, how far away and which way. */
   flush(f: { metres: number; pan: number; many: number }): void;
   /** The first hart of a herd that starts warns the rest, heard to some 45 m; `kind` 0 to 1 tells them apart. And a hare's hind foot on the turf as it darts off, to some 14 m. */
+  sniff(s: { metres: number; pan: number; kind: number; long: boolean }): void;
   snort(s: { metres: number; pan: number; kind: number }): void;
   thump(s: { metres: number; pan: number }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
