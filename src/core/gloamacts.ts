@@ -2,7 +2,7 @@
 // themself anyway (core/gloamgait.ts), as far as `much` says, so that it comes and goes softly. Sitting down is a place
 // one takes, in client/gloamfolk.ts.
 import { mix, smooth, type Does } from './gloam';
-import { SWING } from './gloamfell';
+import { ASIDE, beatOf } from './gloamfell';
 import { LEG, type Arm, type Pose } from './gloamgait';
 
 const { PI, sin, cos, max, min, abs } = Math;
@@ -66,7 +66,7 @@ const READY: Hold = { chest: [-0.05, -0.12, 0], hips: [-0.05, 0, 0, -0.02, 0], l
 const LIFTS: Hold = { chest: [0.02, -0.5, -0.03], hips: [0, -0.2, 0.03, -0.03, 0.03], left: [0.9, 0.35, 0.1, 0.55], hand: [0.46, 1.28, -0.08], haft: [0.2, 0.9, -0.3], edge: [0.1, -0.3, -0.95], elbow: [0.8, -0.5, 0.4] };
 const BACK: Hold = { chest: [0.1, -0.86, -0.08], hips: [0.02, -0.38, 0.06, -0.05, 0.06], left: [1.3, 0.3, 0.1, 0.3], hand: [0.5, 1.56, 0.2], haft: [0.32, 0.72, 0.6], edge: [0.75, -0.1, -0.65], elbow: [0.9, 0.05, 0.3] };
 const SWEEPS: Hold = { chest: [-0.1, -0.1, 0.02], hips: [-0.06, -0.05, 0, -0.08, -0.05], left: [0.5, 0.5, 0.2, 0.6], hand: [0.5, 1.2, -0.36], haft: [0.78, 0.1, -0.6], edge: [-0.55, -0.3, -0.78], elbow: [0.8, -0.5, 0.3] };
-const STRIKES: Hold = { chest: [-0.3, 0.42, 0.06], hips: [-0.16, 0.22, -0.05, -0.11, -0.13], left: [-0.45, 0.5, 0.3, 0.8], hand: [0.16, 0.9, -0.55], haft: [-0.38, -0.2, -0.9], edge: [-0.9, -0.22, 0.36], elbow: [0.6, -0.8, 0.3] };
+const STRIKES: Hold = { chest: [-0.3, 0.42, 0.06], hips: [-0.16, 0.22, -0.05, -0.11, -0.13], left: [-0.45, 0.5, 0.3, 0.8], hand: [0.16, 0.9, -0.55], haft: [-0.64, -0.16, -0.75], edge: [-0.74, -0.2, 0.64], elbow: [0.75, -0.65, 0.3] };
 // Nothing stopped it: on round to the left.
 const PAST: Hold = { chest: [-0.24, 0.95, 0.1], hips: [-0.1, 0.42, -0.06, -0.09, -0.1], left: [-0.6, 0.45, 0.4, 0.9], hand: [-0.3, 0.92, -0.42], haft: [-0.82, -0.25, 0.1], edge: [-0.15, -0.25, 0.95], elbow: [0.3, -0.8, -0.3] };
 // Wrenched out of the wood.
@@ -86,13 +86,12 @@ const SWEEPS3: Hold = { chest: [-0.14, 0, 0.02], hips: [-0.1, 0, 0, -0.06, -0.07
 const STRIKES3: Hold = { chest: [-0.5, 0.3, 0.05], hips: [-0.26, 0.15, -0.04, -0.17, -0.16], left: [-0.6, 0.5, 0.3, 0.8], hand: [0.14, 0.98, -0.55], haft: [-0.2, -0.38, -0.9], edge: [-0.45, -0.85, 0.28], elbow: [0.6, -0.8, 0.2] };
 const PAST3: Hold = { chest: [-0.64, 0.5, 0.08], hips: [-0.32, 0.22, -0.05, -0.21, -0.14], left: [-0.8, 0.5, 0.3, 0.7], hand: [-0.14, 0.76, -0.44], haft: [-0.5, -0.7, -0.2], edge: [-0.4, -0.2, 0.9], elbow: [0.5, -0.8, 0.1] };
 type Key = readonly [at: number, hold: Hold, /** How it gets there: 1 as it pleases, 2 ever faster, 3 ever slower. */ how: number];
-const { back, hits, sticks, over } = SWING;
 /** A blow's ways: into the wood, and through the air. It begins where the one before it in the row ends. */
-const ways = (from: Hold, lifts: Hold, drawn: Hold, sweeps: Hold, strikes: Hold, pulls: Hold, past: Hold, to: Hold): { blow: readonly Key[]; miss: readonly Key[]; strikes: Hold } => {
-  const till: Key[] = [[0, from, 1], [0.17, lifts, 0], [back, drawn, 1], [hits - 0.045, sweeps, 2], [hits, strikes, 0]];
+const ways = (kind: number, from: Hold, lifts: Hold, drawn: Hold, sweeps: Hold, strikes: Hold, pulls: Hold, past: Hold, to: Hold): { blow: readonly Key[]; miss: readonly Key[]; strikes: Hold } => {
+  const { back, hits, sticks, over } = beatOf(kind), till: Key[] = [[0, from, 1], [0.47 * back, lifts, 0], [back, drawn, 1], [hits - 0.045, sweeps, 2], [hits, strikes, 0]];
   return { blow: [...till, [hits + sticks, strikes, 0], [hits + sticks + 0.16, pulls, 1], [over, to, 1]], miss: [...till, [hits + 0.11, past, 3], [hits + 0.2, past, 1], [over, to, 1]], strikes };
 };
-const ROW = [ways(READY, LIFTS, BACK, SWEEPS, STRIKES, PULLS, PAST, READY2), ways(READY2, LIFTS2, BACK2, SWEEPS2, STRIKES2, PULLS2, PAST2, READY), ways(READY, LIFTS3, BACK3, SWEEPS3, STRIKES3, PULLS, PAST3, READY)] as const;
+const ROW = [ways(0, READY, LIFTS, BACK, SWEEPS, STRIKES, PULLS, PAST, READY2), ways(1, READY2, LIFTS2, BACK2, SWEEPS2, STRIKES2, PULLS2, PAST2, READY), ways(2, READY, LIFTS3, BACK3, SWEEPS3, STRIKES3, PULLS, PAST3, READY)] as const;
 /** By how many seconds the hips go before the arm. */
 const LEADS = 0.06;
 const eased = (u: number, how: number): number => { const q = min(1, max(0, u)); return how === 1 ? q * q * (3 - 2 * q) : how === 2 ? q * q : how === 3 ? 1 - (1 - q) ** 2 : q; };
@@ -102,7 +101,7 @@ const held: Hold = structuredClone(READY), PARTS = Object.keys(READY) as (keyof 
  * their feet, it meets a trunk; null where it meets nothing. Tells where the right hand is to be and how the axe lies in it.
  */
 export function swing(p: Pose, since: number, off: { far: number; high: number } | null, kind: number, much: number, legs: boolean): Readonly<Hold> {
-  const { blow, miss, strikes } = ROW[kind % 3]!, keys = off ? blow : miss;
+  const { blow, miss, strikes } = ROW[kind % 3]!, { hits, over } = beatOf(kind), heavy = kind % 3 === 2, keys = off ? blow : miss;
   let i = 1;
   while (i < keys.length - 1 && keys[i]![0] < since) i++;
   const [from, a] = keys[i - 1]!, [till, b, how] = keys[i]!, e = eased((since - from) / (till - from), how);
@@ -110,18 +109,20 @@ export function swing(p: Pose, since: number, off: { far: number; high: number }
   // The hips go first, and when the blade sticks the trunk still comes after it.
   const soon = min(over, since + LEADS), h = max(1, keys.findIndex((k) => k[0] >= soon)), [f2, a2] = keys[h - 1]!, [t2, b2, how2] = keys[h]!, q2 = eased((soon - f2) / (t2 - f2), how2);
   for (let n = 0; n < 5; n++) held.hips[n] = mix(a2.hips[n]!, b2.hips[n]!, q2);
-  if (off) held.chest[0] -= 0.11 * smooth(hits, hits + 0.05, since) * (1 - smooth(hits + 0.06, hits + 0.24, since));
+  if (off) held.chest[0] -= (heavy ? 0.24 : 0.11) * smooth(hits, hits + 0.05, since) * (1 - smooth(hits + 0.06, hits + (heavy ? 0.36 : 0.24), since));
   if (off) {
     // The edge goes to where the trunk is: the nearer it is, the more from the side.
-    const at = e * (b === strikes ? 1 : 0) + (1 - e) * (a === strikes ? 1 : 0), x = -0.06, z = -off.far - 0.03;
+    const at = e * (b === strikes ? 1 : 0) + (1 - e) * (a === strikes ? 1 : 0), x = sin(ASIDE) * off.far - 0.04, z = -cos(ASIDE) * off.far - 0.03;
     held.hand[0] = mix(held.hand[0], x - held.haft[0] * HAFT, at); held.hand[1] = mix(held.hand[1], max(0.75, off.high - held.haft[1] * HAFT), at); held.hand[2] = mix(held.hand[2], z - held.haft[2] * HAFT, at);
     held.chest[0] -= 0.25 * at * max(0, 0.95 - off.high);
+    // And their weight goes to the other side, out of the way of it.
+    held.hips[2] -= 0.05 * at;
   }
   p.chest.pitch = mix(p.chest.pitch, held.chest[0], much); p.chest.yaw = mix(p.chest.yaw, held.chest[1], much); p.chest.roll = mix(p.chest.roll, held.chest[2], much);
   p.hips.yaw = mix(p.hips.yaw, held.hips[1], much);
   if (legs) { p.hips.pitch += much * 0.5 * held.hips[0]; p.hips.x += much * held.hips[2]; p.hips.z += much * held.hips[4]; p.hips.high += much * held.hips[3]; }
   // They look at what they do.
-  p.head.yaw = mix(p.head.yaw, -0.85 * (held.chest[1] + held.hips[1]), much); p.head.pitch = mix(p.head.pitch, -0.55 * held.chest[0] - (off ? 0.3 * max(0, 1.2 - off.high) : 0), much);
+  p.head.yaw = mix(p.head.yaw, -0.85 * (held.chest[1] + held.hips[1]) - (off ? 0.8 * ASIDE : 0), much); p.head.pitch = mix(p.head.pitch, -0.55 * held.chest[0] - (off ? 0.3 * max(0, 1.2 - off.high) : 0), much);
   arm(p.arms[1], much, held.left[0], held.left[1], held.left[2], held.left[3]);
   return held;
 }

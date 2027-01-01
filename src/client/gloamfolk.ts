@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { floorAt, groundAt, hash, housed, mix, slipAt, smooth, type Does, type Land } from '../core/gloam';
 import { HAFT, act, swing } from '../core/gloamacts';
-import { SWING } from '../core/gloamfell';
+import { beatOf } from '../core/gloamfell';
 import type { Coming } from './gloamfell';
 import { createTrails } from './gloamtrail';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
@@ -430,7 +430,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // The axe comes off the back for a swing, stays in the hand for a while, and goes back.
     const puts = !hews && (time - p.hewed > 5 || sat || w.swims || !!p.rest);
     p.draws = clamp(p.draws + (puts ? -dt / 0.5 : dt / 0.13) * (p.hewed > 0 ? 1 : 0), 0, 1); p.wields = clamp(p.wields + (hews ? dt / 0.1 : -dt / 0.3), 0, 1);
-    const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : SWING.over, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest) : null;
+    const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : 9, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest) : null;
     // For it the left foot goes a step ahead, and stays there for the next one.
     p.steps = clamp(p.steps + (hews && !p.rest ? (hews.since > 0.08 || p.steps > 0 ? dt / 0.2 : 0) : -dt / 0.28), 0, 1);
     if (p.steps > 0) {
@@ -471,7 +471,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     if (hold) reach(p, p.root.localToWorld(spot.set(...hold.hand)), wields, hold.elbow);
     else if (puts && p.draws > 0) reach(p, p.chest.localToWorld(spot.set(0.13, 0, 0.3)), sin(PI * p.draws) * 0.9, [0.9, -0.3, 0.6]);
     carries(p, hold, wields);
-    if (p.axe.visible && hews && hews.since > SWING.back - 0.05 && hews.since < SWING.hits + 0.14) trails.mark(w.key, time, p.axe.localToWorld(spot.set(0, -0.09, -HAFT - 0.03)), p.axe.localToWorld(knee.set(0, 0.02, -0.18)));
+    if (p.axe.visible && hews && hews.since > beatOf(hews.kind).back - 0.05 && hews.since < beatOf(hews.kind).hits + 0.14) trails.mark(w.key, time, p.axe.localToWorld(spot.set(0, -0.09, -HAFT - 0.03)), p.axe.localToWorld(knee.set(0, 0.02, -0.18)));
     // The helm's right hand holds the tiller, where on it the arm reaches best.
     if (w.seat === 0) {
       let best = 0, off = 9;

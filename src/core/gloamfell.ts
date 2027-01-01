@@ -13,10 +13,15 @@ export type Trunk = { at: Thing; r: number; tall: number; takes: number };
 export const CUT = 0.72;
 /** How long a tree that was struck but not felled remembers it, how long a felled one lies, and when its stump has grown to a tree again: seconds. */
 export const FORGETS = 120, LIES = 50, SINKS = 4, REGROWS = 420, GROWS = 50;
-/** One swing of the axe: when it has been drawn back, when it strikes, how long it sticks in the wood, and when the next may begin. */
-export const SWING = { back: 0.36, hits: 0.47, sticks: 0.1, over: 0.98 };
+/** One blow of the axe: when it has been drawn back, when it strikes, how long it sticks in the wood, and when the next may begin. */
+type Beat = { back: number; hits: number; sticks: number; over: number };
+/** Each of a row has its own: the one back from the left comes soon, and for the heavy one from above they take their time. */
+const BEATS: readonly Beat[] = [{ back: 0.36, hits: 0.47, sticks: 0.1, over: 0.98 }, { back: 0.27, hits: 0.38, sticks: 0.1, over: 0.88 }, { back: 0.47, hits: 0.59, sticks: 0.18, over: 1.22 }];
+export const beatOf = (kind: number): Beat => BEATS[kind % 3]!;
+/** How far they turn aside from a trunk they strike, in radians: it stands off their right shoulder. */
+export const ASIDE = 0.36;
 /** Which blow of a row this one is: from the right, back from the left, down from above, and again. It is one that begins soon after the last, both in ms. */
-export const inRow = (last: { at: number; kind: number } | undefined, at: number): number => (last && at - last.at < 1000 * SWING.over + 450 ? (last.kind + 1) % 3 : 0);
+export const inRow = (last: { at: number; kind: number } | undefined, at: number): number => (last && at - last.at < 1000 * beatOf(last.kind).over + 450 ? (last.kind + 1) % 3 : 0);
 
 /** All that can be felled, in an order every app has alike. */
 export function trunksOf(wood: Wood): Trunk[] {

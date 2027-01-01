@@ -1,7 +1,7 @@
 // My axe in GLOAM, and what everyone's did to the wood (core/gloamfell.ts): the swing I make, the trunk it meets, what the
 // others are told of it and what they tell, and what lies about then and stops one.
 import { STEEPEST, floorAt, groundAt, type Body, type Land, type Post, type Wood } from '../core/gloam';
-import { CUT, LIES, SINKS, SWING, inRow, before, blowText, fallsFor, freest, gone, grown, lying, newer, parseBlow, trunksOf, type Fell } from '../core/gloamfell';
+import { CUT, LIES, SINKS, ASIDE, beatOf, inRow, before, blowText, fallsFor, freest, gone, grown, lying, newer, parseBlow, trunksOf, type Fell } from '../core/gloamfell';
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin } = Math;
 const spin = (a: number) => a - Math.round(a / (2 * PI)) * 2 * PI;
@@ -52,16 +52,16 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
     /** On with my swing, or the next one while I hold on. It turns me to the trunk and puts me where the edge meets it. `yaw`: where I look. */
     go(b: Body, yaw: number, wants: boolean, now: number, dt: number): Swing | null {
       let since = (now - began) / 1000;
-      if (since >= SWING.over) {
+      if (since >= beatOf(kind).over) {
         if (!wants) return null;
         kind = inRow({ at: began, kind }, now); began = now; since = 0; struck = false;
         target = meets({ x: b.x, z: b.z, yaw }) ?? meets(b);
         say(blowText({ swing: now, kind }));
       }
       const t = target && trunks[target.tree]!;
-      if (since < SWING.hits) {
+      if (since < beatOf(kind).hits) {
         const dx = t ? t.at.x - b.x : 0, dz = t ? t.at.z - b.z : 0, far = hypot(dx, dz);
-        b.yaw += spin((t ? atan2(-dx, -dz) : yaw) - b.yaw) * (1 - exp(-13 * dt));
+        b.yaw += spin((t ? atan2(-dx, -dz) + ASIDE : yaw) - b.yaw) * (1 - exp(-13 * dt));
         if (t && far > 1e-3) {
           const by = min(2.4 * dt, max(-2.4 * dt, far - t.r - STANDS)) / far, x = b.x + dx * by, z = b.z + dz * by;
           // Not up what one could not walk up.

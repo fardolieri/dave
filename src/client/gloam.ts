@@ -20,7 +20,7 @@ import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from
 import type { GameLinks } from './gamelinks';
 import { createAxe, type Swing } from './gloamaxe';
 import { SUNK, fin } from './gloammodels';
-import { SWING } from '../core/gloamfell';
+import { beatOf } from '../core/gloamfell';
 import { gustAt } from './gloamlight';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
@@ -386,7 +386,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const p = a.f.ship, q = b.f.ship;
       ship = { ...ship, x: mix(p.x, q.x, t), z: mix(p.z, q.z, t), yaw: p.yaw + spin(q.yaw - p.yaw) * t, v: mix(p.v, q.v, t), rudder: mix(p.rudder, q.rudder, t), gear: q.gear };
     }
-    const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < SWING.over * 1000);
+    const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < beatOf(s.kind).over * 1000);
     if (hewing && hewing.off === undefined) hewing.off = axe.meets({ x, y: mix(a.f.y, b.f.y, t), z, yaw: b.f.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
     return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, kind: hewing.kind, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
   };
