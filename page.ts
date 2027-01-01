@@ -39,19 +39,21 @@ const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
 let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
 /** A walker who is played: `at` where they start, `keys` what is held from when on ([second, x, z, run, jump]). By the game's own rules. */
 const bodies = new Map<string, { body: any; step: number }>();
+/** `does` of a walker: [from, to, what]. */
+const doing = (w: any, t: number) => { const d = (w.does ?? []).find(([a, b]: any) => t >= a && t < b); return d ? { does: d[2] } : {}; };
 const played = (w: any, k: number, i: number, fps: number) => {
   const key = 'w' + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
   if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
   for (; b.step < steps; b.step++) { const t = b.step / 60, now = w.keys.filter((q: number[]) => q[0]! <= t).at(-1) ?? [0, 0, 0, 0, 0], fresh = w.keys.some((q: number[]) => q[4] && Math.abs(q[0]! - t) < 1 / 121), l = Math.hypot(now[1], now[2]) || 1; walk(land, b.body, { x: now[1] / Math.max(1, l), z: now[2] / Math.max(1, l), run: !!now[3], jump: fresh }, [], 1 / 60); }
   const o = b.body;
-  return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+  return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, ...doing(w, i / fps), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
 };
 const pace = (s: any, i: number) => {
   const dt = 1 / s.fps, t = i * dt;
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
     if (w.keys) return played(w, k, i, s.fps);
     const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
-    return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+    return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
   });
   const me = walkers[0];
   if (me && !s.eye) {
