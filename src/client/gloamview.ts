@@ -504,9 +504,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
-      // Over the plains a low sun stands in a little more haze than elsewhere: the dust of all that dry grass.
-      const dust = 0.0017 * plainAt(camera.position.x, camera.position.z) * smooth(0.42, 0.12, light.sun.y) * (1 - light.night);
-      lit.uHaze.value.set(light.haze + dust, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
+      // Over the plains the thick air of a low sun (gloamsky.ts) is thinner: it is dry there, and the grass stays gold.
+      const dry = 0.0016 * plainAt(camera.position.x, camera.position.z) * smooth(0.5, 0.15, light.sun.y) * smooth(-0.1, 0.02, light.sun.y) * (1 - light.night) * (1 - s.weather.cloud);
+      lit.uHaze.value.set(light.haze - dry, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
       // So many of its tall pines around the eye, and it is in the old wood.
       let pines = 0;
       for (const t of wood.pines) pines += Math.max(0, 1 - Math.hypot(t.x - camera.position.x, t.z - camera.position.z) / 34);
