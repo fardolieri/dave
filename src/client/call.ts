@@ -18,7 +18,7 @@ import {
 } from '../core/mesh';
 import type { IceServer, Person, ServerMessage, SignalData } from '../core/protocol';
 import {
-  SMALL_SCREEN_QUERY, captureProcessing, clampVolume, contentHint, noiseRemovalFrom, shareEncoding, trackConstraints, withChange,
+  SMALL_SCREEN_QUERY, captureProcessing, clampVolume, contentHint, noiseRemovalFrom, shareEncoding, shareSetupFrom, trackConstraints, withChange,
   type AudioSettings, type NoiseRemovalKind, type ShareSettings, type ViewerSettings,
 } from '../core/settings';
 import { REJOIN_HEARTBEAT_MS, rejoinFor, type RejoinMarker } from '../core/rejoin';
@@ -230,9 +230,9 @@ const CONTEXT_BLOCKED_AFTER_MS = 1_000;
 /** How many of its stops go to PostHog in one call: enough to tell a few from a loop. */
 const PLAYBACK_RESTARTS_REPORTED = 3;
 
-/** A setting signal that also persists: [read, write]. */
-function persisted<K extends 'shareSettings' | 'volumes' | 'shareVolumes' | 'viewerSettings'>(key: K): [() => LocalValue<K>, (next: LocalValue<K>) => void] {
-  const [get, set] = createSignal<LocalValue<K>>(local.read(key) as Exclude<LocalValue<K>, Function>);
+/** A setting signal that also persists: [read, write]. It starts as `first`, what is stored unless the caller says otherwise. */
+function persisted<K extends 'shareSetup' | 'volumes' | 'shareVolumes' | 'viewerSettings'>(key: K, first = local.read(key)): [() => LocalValue<K>, (next: LocalValue<K>) => void] {
+  const [get, set] = createSignal<LocalValue<K>>(first as Exclude<LocalValue<K>, Function>);
   return [get, (next) => { set(() => next); local.set(key, JSON.stringify(next)); }];
 }
 
@@ -332,7 +332,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const [audioBlocked, setAudioBlocked] = createSignal(false);
 
   // ---- settings (spec §6.1, §6.3), remembered per browser
-  const [shareSettings, storeShareSettings] = persisted('shareSettings');
+  const [shareSettings, storeShareSettings] = persisted('shareSetup', local.has('shareSetup') ? local.read('shareSetup') : shareSetupFrom(local.read('shareSettings')));
   /** Local volume per participant public key, remembered per browser. */
   const [volumes, storeVolumes] = sharedVolumes('volumes');
   /** Local volume of a participant's share sound, set from the share tile, so it never quiets their voice. */

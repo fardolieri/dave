@@ -1,7 +1,7 @@
 import { createSignal, Switch, Match, For, Show, onCleanup, onSettled, untrack } from 'solid-js';
 import { MIC_TEST_RECORD_MS, createCall, type ConnState, type PeerView } from './call';
 import type { Person } from '../core/protocol';
-import { SHARE_BUDGET_MAX_MBPS, SHARE_CEILING_MAX_MBPS } from '../core/mesh';
+import { SHARE_BUDGET_MAX_MBPS } from '../core/mesh';
 import {
   DEFAULT_VOICE_THRESHOLD, LOW_LATENCY_MS, MAX_VOICE_THRESHOLD, MAX_VOLUME, NOISE_REMOVAL_MODES, mbpsToBps, processingIsDefault,
   type AudioSettings, type Degradation, type FrameRate, type MaxHeight, type NoiseRemovalMode,
@@ -26,7 +26,6 @@ export function SharePanel(props: { call: Call }) {
       <label>Under pressure keep <select class="picker" value={s().degradation} onChange={(e) => props.call.changeShare({ degradation: e.currentTarget.value as Degradation })}>
         <option value="maintain-resolution">resolution</option><option value="maintain-framerate">frame rate</option><option value="balanced">a balance</option></select></label>
       <label>Upload budget <input type="number" min="1" max={SHARE_BUDGET_MAX_MBPS} step="0.5" value={mbps(s().budgetBps)} onChange={(e) => props.call.changeShare({ budgetBps: mbpsToBps(e.currentTarget.value, s().budgetBps, 1, SHARE_BUDGET_MAX_MBPS) })} /> Mbps total</label>
-      <label>Per viewer up to <input type="number" min="0.5" max={SHARE_CEILING_MAX_MBPS} step="0.5" value={mbps(s().ceilingBps)} onChange={(e) => props.call.changeShare({ ceilingBps: mbpsToBps(e.currentTarget.value, s().ceilingBps, 0.5, SHARE_CEILING_MAX_MBPS) })} /> Mbps</label>
     </div>
   );
 }

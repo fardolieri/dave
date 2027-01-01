@@ -50,14 +50,15 @@ describe('turn helpers', () => {
 });
 
 describe('share bandwidth rule', () => {
-  it('splits the budget with a ceiling and a floor', async () => {
+  it('gives one viewer the whole budget, and more of them never more than it together', async () => {
     const { perViewerBitrate } = await import('../src/core/mesh');
-    expect(perViewerBitrate(0)).toBe(6_000_000);
-    expect(perViewerBitrate(1)).toBe(6_000_000);
-    expect(perViewerBitrate(3)).toBe(6_000_000); // 20/3 Mbps capped
-    expect(perViewerBitrate(4)).toBe(5_000_000);
-    expect(perViewerBitrate(7)).toBe(2_857_142);
-    expect(perViewerBitrate(40)).toBe(1_000_000);
+    expect(perViewerBitrate(0)).toBe(50_000_000);
+    expect(perViewerBitrate(1)).toBe(50_000_000);
+    expect(perViewerBitrate(2)).toBe(25_000_000);
+    for (const budget of [1_000_000, 50_000_000, 200_000_000]) for (let n = 1; n <= 40; n++) {
+      expect(n * perViewerBitrate(n, budget), `${n} viewers of ${budget}`).toBeLessThanOrEqual(budget);
+      expect(n * perViewerBitrate(n, budget), `${n} viewers of ${budget}`).toBeGreaterThan(budget - n);
+    }
   });
 });
 

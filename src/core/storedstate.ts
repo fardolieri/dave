@@ -218,8 +218,13 @@ export const LOCAL = {
     parse: parseRejoinMarker,
     fixtures: { '2026-09-24, rejoin': '{"room":"roomId","at":1758700000000,"watching":["pkB"]}' },
   },
+  shareSetup: {
+    about: 'My share settings since 2027-01-02: one upload budget for all viewers together (core/settings.ts, client/call.ts). Nothing stored is `shareSettings` with the budget back at its default, 50 Mbps for everyone (`shareSetupFrom`); stored with the first change in the panel.',
+    parse: parseShareSettings,
+    fixtures: { '2027-01-02, one budget': '{"frameRate":30,"maxHeight":1080,"degradation":"balanced","budgetBps":80000000}' },
+  },
   shareSettings: {
-    about: 'My share settings (core/settings.ts, client/call.ts).',
+    about: 'My share settings until 2027-01-02, with a limit per viewer (`ceilingBps`) beside the budget. Read only while nothing is under `shareSetup`, for all but the two bitrates, and left as it was, for a rollback (client/call.ts).',
     parse: parseShareSettings,
     fixtures: {
       '2026-09-06, profiles': '{"preset":"detail","frameRate":30,"maxHeight":0,"degradation":"maintain-resolution","budgetBps":8000000,"ceilingBps":2500000}',

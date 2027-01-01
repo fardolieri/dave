@@ -43,21 +43,17 @@ export const ICE_RESTART_BACKOFF_MS = [2_000, 5_000, 10_000, 30_000] as const;
 /** The back-off before the `n`th ICE restart (or rebuild, failedRebuildDelay), from 0; the last step repeats. */
 export const restartBackoff = (n: number): number => ICE_RESTART_BACKOFF_MS[Math.min(n, ICE_RESTART_BACKOFF_MS.length - 1)]!;
 
-/** Sharer upload budget split across active viewers (spec §6.4). Values in bits per second. */
-export const SHARE_BUDGET_BPS = 20_000_000;
-export const SHARE_CEILING_BPS = 6_000_000;
-export const SHARE_FLOOR_BPS = 1_000_000;
+/** What a share's picture may take of its sharer's upload, all viewers together (spec §6.4), in bits per second. */
+export const SHARE_BUDGET_BPS = 50_000_000;
 /**
- * The most the share panel lets a sharer type in, in megabits per second: a fast fibre line's upload in total, and about
- * what one copy of a 4K screen at 60 fps can use. They are ceilings for maxBitrate; congestion control sends less on a
- * line that cannot carry it.
+ * The most the share panel lets a sharer type in, in megabits per second: a fast fibre line's upload. It is a ceiling for
+ * maxBitrate; congestion control sends less on a line that cannot carry it.
  */
 export const SHARE_BUDGET_MAX_MBPS = 200;
-export const SHARE_CEILING_MAX_MBPS = 100;
 
-export function perViewerBitrate(activeViewers: number, budget = SHARE_BUDGET_BPS, ceiling = SHARE_CEILING_BPS, floor = SHARE_FLOOR_BPS): number {
-  if (activeViewers <= 0) return ceiling;
-  return Math.max(floor, Math.min(ceiling, Math.floor(budget / activeViewers)));
+/** One viewer may have the whole budget; more split it evenly, so together they stay within it however many they are. */
+export function perViewerBitrate(activeViewers: number, budget = SHARE_BUDGET_BPS): number {
+  return Math.floor(budget / Math.max(1, activeViewers));
 }
 
 /**

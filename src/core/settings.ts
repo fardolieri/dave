@@ -1,6 +1,6 @@
 // Share, audio, and viewer settings (spec §6.1, §6.3, §6.4): plain data, defaults,
 // and the WebRTC parameters derived from them. Runtime-neutral so it can be unit-tested.
-import { SHARE_BUDGET_BPS, SHARE_CEILING_BPS, perViewerBitrate } from './mesh';
+import { SHARE_BUDGET_BPS, perViewerBitrate } from './mesh';
 
 export type Degradation = 'balanced' | 'maintain-framerate' | 'maintain-resolution';
 export type FrameRate = 15 | 30 | 60;
@@ -13,13 +13,11 @@ export type ShareSettings = {
   degradation: Degradation;
   /** Sharer upload budget across all viewers, bits per second. */
   budgetBps: number;
-  /** Per-viewer ceiling, bits per second. */
-  ceilingBps: number;
 };
 
 // Out of the box: native resolution at 60 fps, and under pressure the picture stays sharp rather than smooth.
 // There are no named profiles; frame rate and resolution are set directly.
-export const DEFAULT_SHARE: ShareSettings = { frameRate: 60, maxHeight: 0, degradation: 'maintain-resolution', budgetBps: SHARE_BUDGET_BPS, ceilingBps: SHARE_CEILING_BPS };
+export const DEFAULT_SHARE: ShareSettings = { frameRate: 60, maxHeight: 0, degradation: 'maintain-resolution', budgetBps: SHARE_BUDGET_BPS };
 
 export function withChange(s: ShareSettings, change: Partial<ShareSettings>): ShareSettings {
   return { ...s, ...change };
@@ -43,7 +41,7 @@ export function contentHint(s: ShareSettings): 'detail' | 'motion' {
 /** Per-viewer encoding for one connection: active follows their subscription, bitrate the budget split, scale their request. */
 export function shareEncoding(s: ShareSettings, viewers: number, viewerScale: number): { maxBitrate: number; maxFramerate: number; scaleResolutionDownBy: number; degradationPreference: Degradation } {
   return {
-    maxBitrate: perViewerBitrate(viewers, s.budgetBps, s.ceilingBps),
+    maxBitrate: perViewerBitrate(viewers, s.budgetBps),
     maxFramerate: s.frameRate,
     scaleResolutionDownBy: Math.max(1, viewerScale),
     degradationPreference: s.degradation,
@@ -131,8 +129,13 @@ export const parseShareSettings = (raw: string | null): ShareSettings =>
     maxHeight: oneOf<MaxHeight>(0, 1080, 720),
     degradation: oneOf<Degradation>('balanced', 'maintain-framerate', 'maintain-resolution'),
     budgetBps: positive,
-    ceilingBps: positive,
   });
+/**
+ * The share settings to start from while nothing is under `shareSetup`, from the `shareSettings` key before it: its frame
+ * rate, resolution and what gives under pressure, and the budget everyone starts over with (2027-01-02, Daniel's call:
+ * 50 Mbps, whatever was picked while there was a limit per viewer too).
+ */
+export const shareSetupFrom = (old: ShareSettings): ShareSettings => ({ ...old, budgetBps: DEFAULT_SHARE.budgetBps });
 /** What the `audioSettings` key holds: noise removal there is on or off, as the app before ticket 104 knows it. */
 export type StoredAudioSettings = Omit<AudioSettings, 'noiseRemoval'> & { noiseRemoval: boolean };
 const DEFAULT_STORED_AUDIO: StoredAudioSettings = { ...DEFAULT_AUDIO, noiseRemoval: true };

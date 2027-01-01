@@ -375,16 +375,66 @@ test('share settings reach the capture and the encoder live', async ({ crowd, br
   await expect.poll(async () => (await alice.hook<{ settings: { frameRate: number; maxHeight: number } }>('share')).settings).toMatchObject({ frameRate: 15, maxHeight: 720 });
   await expect.poll(async () => (await alice.hook<{ senders: Array<{ name: string; active: boolean; maxFramerate?: number }> }>('share')).senders.find((s) => s.name === 'Bob')).toMatchObject({ active: true, maxFramerate: 15 });
   await expect.poll(async () => (await alice.hook<{ track: { height?: number } | null }>('share')).track?.height ?? 9999).toBeLessThanOrEqual(720);
-  // The highest the panel takes: one viewer gets the whole per-viewer ceiling, shown without a trailing ".0".
+  // The highest the panel takes: one viewer gets all of it, shown without a trailing ".0".
   const budget = alice.page.locator('.panel label', { hasText: /^Upload budget/ }).locator('input');
-  const ceiling = alice.page.locator('.panel label', { hasText: /^Per viewer up to/ }).locator('input');
   await budget.fill('200');
   await budget.press('Tab');
-  await ceiling.fill('100');
-  await ceiling.press('Tab');
-  await expect.poll(async () => (await alice.hook<{ senders: Array<{ name: string; maxBitrate?: number }> }>('share')).senders.find((s) => s.name === 'Bob')?.maxBitrate).toBe(100_000_000);
+  await expect.poll(async () => (await alice.hook<{ senders: Array<{ name: string; maxBitrate?: number }> }>('share')).senders.find((s) => s.name === 'Bob')?.maxBitrate).toBe(200_000_000);
   await expect(budget).toHaveValue('200');
-  await expect(ceiling).toHaveValue('100');
+});
+
+test('one viewer gets the whole upload budget, and more of them split it', async ({ crowd, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the sharer is Chromium; one run is enough');
+  const [alice, bob, carol] = await callOf(crowd, ['Alice', 'Bob', 'Carol']);
+  await needHooks(alice);
+  /** What each friend may get of Alice's share at most, in Mbps; those she sends nothing are left out. */
+  const shares = async () => Object.fromEntries((await alice.hook<{ senders: Array<{ name: string; active?: boolean; maxBitrate?: number }> }>('share')).senders.filter((s) => s.active && s.maxBitrate).map((s) => [s.name, s.maxBitrate! / 1e6]));
+  await alice.startShare();
+  await bob.watchShare('Alice');
+  await expect.poll(shares).toEqual({ Bob: 50 });
+  await carol.watchShare('Alice');
+  await expect.poll(shares).toEqual({ Bob: 25, Carol: 25 });
+
+  await alice.desktopCall.getByTitle('Share settings').click();
+  const budget = alice.page.locator('.panel label', { hasText: /^Upload budget/ }).locator('input');
+  await expect(budget).toHaveValue('50');
+  await budget.fill('1');
+  await budget.press('Tab');
+  await expect.poll(shares, { message: 'no least each, which would go over a small budget' }).toEqual({ Bob: 0.5, Carol: 0.5 });
+  await budget.fill('30');
+  await budget.press('Tab');
+  await expect.poll(shares).toEqual({ Bob: 15, Carol: 15 });
+
+  await carol.page.reload(); // back in the call and watching on her own (ticket 24), over a new connection
+  await carol.connected();
+  await expect(carol.tile('Alice')).toHaveClass(/share-live/);
+  await expect.poll(shares).toEqual({ Bob: 15, Carol: 15 });
+  await carol.leave();
+  await expect.poll(shares, { message: 'hers goes to who is left' }).toEqual({ Bob: 30 });
+});
+
+test('every friend starts over at the default upload budget once, and one picked after stays', async ({ crowd }) => {
+  const alice = await crowd.open('Alice', { engine: 'chromium' });
+  await needHooks(alice);
+  const stored = () => alice.page.evaluate(() => ({ old: localStorage.getItem('dave.shareSettings'), now: localStorage.getItem('dave.shareSetup') }));
+  // As the app before stored it, for a friend who had picked each of them.
+  const old = '{"frameRate":30,"maxHeight":1080,"degradation":"balanced","budgetBps":8000000,"ceilingBps":2500000}';
+  await alice.page.evaluate((old) => { localStorage.setItem('dave.shareSettings', old); localStorage.removeItem('dave.shareSetup'); }, old);
+  await alice.page.reload();
+  // Nothing until the page has its hooks: just after a reload the new page may not have made them yet (ticket 107)
+  const settings = async () => ((await alice.hasHooks()) ? (await alice.hook<{ settings: object }>('share')).settings : null);
+  await expect.poll(settings).toEqual({ frameRate: 30, maxHeight: 1080, degradation: 'balanced', budgetBps: 50_000_000 });
+
+  await alice.join();
+  await alice.desktopCall.getByTitle('Share settings').click();
+  const budget = alice.page.locator('.panel label', { hasText: /^Upload budget/ }).locator('input');
+  await expect(budget).toHaveValue('50');
+  await budget.fill('20');
+  await budget.press('Tab');
+  await expect.poll(async () => JSON.parse((await stored()).now ?? 'null')).toEqual({ frameRate: 30, maxHeight: 1080, degradation: 'balanced', budgetBps: 20_000_000 });
+  await alice.page.reload();
+  await expect.poll(settings).toMatchObject({ budgetBps: 20_000_000 });
+  expect((await stored()).old, 'left as it was, for a rollback').toBe(old);
 });
 
 test('past 80 % of the relay this month a share keeps off it, voice does not, and it goes again once that is over', async ({ crowd }) => {

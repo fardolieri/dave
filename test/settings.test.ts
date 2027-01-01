@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARE, contentHint, parseSettings, shareEncoding, trackConstraints, withChange, DEFAULT_AUDIO, parseShareSettings, parseAudioSettings, mbpsToBps, captureProcessing, processingIsDefault, noiseRemovalFrom, parseNoiseRemovalPick } from '../src/core/settings';
+import { DEFAULT_SHARE, contentHint, parseSettings, shareEncoding, trackConstraints, withChange, DEFAULT_AUDIO, parseShareSettings, parseAudioSettings, mbpsToBps, captureProcessing, processingIsDefault, noiseRemovalFrom, parseNoiseRemovalPick, shareSetupFrom } from '../src/core/settings';
 import { LOCAL } from '../src/core/storedstate';
 
 describe('share settings', () => {
   it('starts at native resolution and 60 fps, and a change touches only the named knob', () => {
-    expect(DEFAULT_SHARE).toMatchObject({ frameRate: 60, maxHeight: 0, degradation: 'maintain-resolution', budgetBps: 20_000_000, ceilingBps: 6_000_000 });
+    expect(DEFAULT_SHARE).toMatchObject({ frameRate: 60, maxHeight: 0, degradation: 'maintain-resolution', budgetBps: 50_000_000 });
     expect(withChange(DEFAULT_SHARE, { frameRate: 30 })).toEqual({ ...DEFAULT_SHARE, frameRate: 30 });
   });
   it('derives track constraints, content hint, and per-viewer encodings', () => {
@@ -13,8 +13,8 @@ describe('share settings', () => {
     expect(trackConstraints(motion)).toEqual({ frameRate: { ideal: 60, max: 60 }, height: { max: 720 } });
     expect(contentHint(DEFAULT_SHARE)).toBe('detail');
     expect(contentHint(motion)).toBe('motion');
-    expect(shareEncoding(DEFAULT_SHARE, 4, 1)).toEqual({ maxBitrate: 5_000_000, maxFramerate: 60, scaleResolutionDownBy: 1, degradationPreference: 'maintain-resolution' });
-    expect(shareEncoding(withChange(DEFAULT_SHARE, { budgetBps: 4_000_000, ceilingBps: 1_500_000 }), 2, 2)).toEqual({ maxBitrate: 1_500_000, maxFramerate: 60, scaleResolutionDownBy: 2, degradationPreference: 'maintain-resolution' });
+    expect(shareEncoding(DEFAULT_SHARE, 4, 1)).toEqual({ maxBitrate: 12_500_000, maxFramerate: 60, scaleResolutionDownBy: 1, degradationPreference: 'maintain-resolution' });
+    expect(shareEncoding(withChange(DEFAULT_SHARE, { budgetBps: 4_000_000 }), 2, 2)).toEqual({ maxBitrate: 2_000_000, maxFramerate: 60, scaleResolutionDownBy: 2, degradationPreference: 'maintain-resolution' });
   });
   it('parses stored settings defensively', () => {
     expect(parseSettings(DEFAULT_SHARE, null)).toEqual(DEFAULT_SHARE);
@@ -24,6 +24,12 @@ describe('share settings', () => {
     expect(parseShareSettings('{"frameRate":99,"degradation":"garbage","maxHeight":720,"budgetBps":-5}')).toEqual({ ...DEFAULT_SHARE, maxHeight: 720 });
     // blobs from before the profiles were removed still carry a preset field; it is dropped like any unknown field
     expect(parseShareSettings('{"preset":"detail","frameRate":30}')).toEqual({ ...DEFAULT_SHARE, frameRate: 30 });
+  });
+  it('everyone starts over at the default budget, with the rest of their share settings as they were', () => {
+    const { fixtures } = LOCAL.shareSettings;
+    for (const raw of Object.values(fixtures)) expect(shareSetupFrom(parseShareSettings(raw))).toEqual({ frameRate: 30, maxHeight: 0, degradation: 'maintain-resolution', budgetBps: 50_000_000 });
+    expect(shareSetupFrom(parseShareSettings('{"frameRate":15,"maxHeight":720,"degradation":"balanced","budgetBps":200000000,"ceilingBps":100000000}'))).toEqual({ frameRate: 15, maxHeight: 720, degradation: 'balanced', budgetBps: 50_000_000 });
+    expect(shareSetupFrom(parseShareSettings(null))).toEqual(DEFAULT_SHARE);
   });
   it('clamps typed megabit values and ignores nonsense', () => {
     expect(mbpsToBps('4', 8_000_000, 1, 50)).toBe(4_000_000);
