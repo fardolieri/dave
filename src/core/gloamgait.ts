@@ -109,7 +109,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       if (free) { fell = max(0, -vy); goes = false; }
       else if (flew) {
         // Down again: both feet stay where they touch, and the knees take it.
-        sinking -= min(9, fell) * 0.5;
+        sinking -= min(11, fell) * mix(0.95, 0.5, smooth(2, 6, v));
         feet.forEach((f, k) => plant(f, k, w, clamp(0.35 + fell / 9, 0, 1)));
       }
       flew = free;
@@ -155,10 +155,11 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       }
 
       // The hips. They sink when a foot takes the weight and rise between two steps of a run; at a walk it is the other way round.
-      sinking += (-sinks * 190 - 2 * 0.72 * 13.8 * sinking) * dt; sinks = clamp(sinks + sinking * dt, -0.34, 0.12);
+      sinking += (-sinks * 130 - 2 * 0.8 * 11.4 * sinking) * dt; sinks = clamp(sinks + sinking * dt, -0.34, 0.12);
       const beat = cos(4 * PI * (round - down / 2)), breath = sin(time * 1.7 + own * 9), about = sin(time * 0.37 + own * 5) + 0.5 * sin(time * 0.23 + own * 11);
-      const stands = 1 - go;
-      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.018, 0.042, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks;
+      // Coming to a stop they sit back against it.
+      const stands = 1 - go, brakes = free ? 0 : clamp(-push / 14, 0, 1);
+      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.018, 0.042, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks - 0.06 * brakes;
       const sway = free ? 0 : 0.032 * clamp(about, -1, 1) * stands + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * mix(0.03, 0.034, jog) * go;
       const h = pose.hips;
       h.x += (sway - h.x) * soon(8 + 6 * jog);
@@ -170,7 +171,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
 
       const target = clamp(((feet[1].x - feet[0].x) * dx + (feet[1].z - feet[0].z) * dz) / (0.4 * long + 0.1), -1, 1) * go;
       split += ((free ? 0 : target) - split) * soon(24);
-      const hurry = clamp(push * 0.016, -0.16, 0.16), bank = clamp(spun * v * 0.016, -0.24, 0.24);
+      const hurry = clamp(push * 0.019, -0.26, 0.2), bank = clamp(spun * v * 0.016, -0.34, 0.34);
       const to = (now: number, want: number, rate = 14) => now + (want - now) * soon(rate);
       const { chest, head } = pose, arms = pose.arms;
       if (w.swims) {

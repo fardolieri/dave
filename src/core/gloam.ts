@@ -483,8 +483,12 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
   const rises = b.ground && (wish.x || wish.z) ? Math.max(0, groundAt(land, b.x + wish.x * 0.6, b.z + wish.z * 0.6) - groundAt(land, b.x, b.z)) / 0.6 : 0;
   const pace = b.swims ? SWIM : (wish.run ? RUN : WALK) / (1 + 0.45 * Math.min(1.3, rises)), fast = Math.hypot(b.vx, b.vz);
   const grip = 1 - Math.exp(-(b.ground || b.swims ? 9 - 4 * smooth(2.5, 6, Math.max(fast, wish.run && !b.swims ? 5 : 0)) : 2.2) * dt);
-  b.vx += (wish.x * pace - b.vx) * grip;
-  b.vz += (wish.z * pace - b.vz) * grip;
+  // Whoever turns round has to come round first: sideways and backward one gets going slowly.
+  const turns = wish.x || wish.z ? around(Math.atan2(-wish.x, -wish.z) - b.yaw) : 0, full = b.ground && !b.swims ? mix(0.3, 1, smooth(-0.6, 0.75, Math.cos(turns))) : 1;
+  // What they had going the other way is braked no less for that.
+  const against = b.vx * wish.x + b.vz * wish.z < 0 ? 1 : full;
+  b.vx += (wish.x * pace * against - b.vx) * grip;
+  b.vz += (wish.z * pace * against - b.vz) * grip;
   let x = b.x + b.vx * dt, z = b.z + b.vz * dt;
   // Too steep to climb: along the slope instead, as far as that goes.
   const climbs = (nx: number, nz: number) => {
@@ -515,13 +519,13 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     // Down a slope the feet stay on it, unless in a jump.
     if (b.y <= floor || (b.ground && b.y - floor < 0.5)) { b.y = floor; b.vy = 0; b.ground = true; } else b.ground = false;
   }
-  if (wish.x || wish.z) {
-    const want = Math.atan2(-wish.x, -wish.z);
-    let turn = want - b.yaw;
-    turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
-    b.yaw += turn * (1 - Math.exp(-12 * dt));
-  }
+  // Round they come at a pace of their own, or a body of some weight would spin like a top.
+  if (turns) b.yaw += Math.max(-SPINS * dt, Math.min(SPINS * dt, turns * (1 - Math.exp(-11 * dt))));
 }
+/** The same angle, the shorter way round. */
+const around = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+/** How fast they come round at most, in radians a second. */
+const SPINS = 8;
 
 /** What a player tells the others of themself, many times a second. `t`: their clock, ms, which orders the frames. */
 export type Frame = { t: number; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean;
