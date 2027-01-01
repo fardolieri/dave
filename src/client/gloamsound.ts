@@ -506,7 +506,8 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     const runs = pace === 'run', soft = pace === 'sneak', lands = pace === 'land';
     const scuff = floor === 'boards' || floor === 'rock' || floor === 'stone' || floor === 'water';
     const rate = between(.91, 1.08) * (lands ? .91 : 1) * (floor === 'boards' && indoors ? 1.22 : scuff ? 1 : floor === 'needles' ? .75 : .86);
-    const gain = weight(hard, pace, friend);
+    // (Water is no footstep: whoever wades is heard at it.)
+    const gain = weight(hard, pace, friend) * (floor === 'water' && (friend || !afloat) ? 2 : 1);
     const cutoff = between(.8, 1.15) * (indoors ? 480 : runs || lands ? 1400 : 910);
     const side = c.createStereoPanner(), level = c.createGain();
     side.pan.value = pan;
