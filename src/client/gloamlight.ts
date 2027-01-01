@@ -351,14 +351,15 @@ vec3 skyIn(vec3 d, float fine) {
   // Their rims are puffed, not drawn with a ruler.
   q += (texture2D(uNoise, q * 11.0 + hour * vec2(8.0, 5.0)).ba - 0.5) * 0.006;
   float flock = (texture2D(uNoise, q * 1.6 + 0.63 + hour).r - 0.5) * 0.5 * (1.0 - uCloud);
-  float edge = mix(0.63, 0.12, uCloud) - flock, soft = mix(0.03, 0.3, uCloud), rise = 0.05 * (1.0 - uCloud);
+  // By night nothing lights a heap and nothing draws its rim: the three are one mass again, and its edge dissolves.
+  float edge = mix(0.63, 0.12, uCloud) - flock - 0.09 * uNight, soft = max(mix(0.03, 0.3, uCloud), 0.24 * uNight), rise = 0.05 * (1.0 - uCloud) * (1.0 - uNight);
   float low = heap(q), mid = heap(q + lift), high = heap(q + 2.0 * lift);
   float under = smoothstep(edge, edge + soft, low), flank = smoothstep(edge + rise, edge + rise + soft, mid), top = smoothstep(edge + 2.0 * rise, edge + 2.0 * rise + soft, high);
   // The side of a heap that looks to the sun is the lighter one.
   float lit = fine > 0.5 ? clamp((mid - heap(q + lift + to * 0.008)) * 5.0 + 0.6, 0.0, 1.0) : 0.7;
   // Far off a bank of them towers from the horizon: its foot in the haze, its heads in the sun.
   vec2 round2 = d.xz / max(length(d.xz), 1e-4);
-  float bank = smoothstep(0.0, 0.09, heap(round2 * (0.17 + up * 0.28)) - 0.41 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
+  float bank = smoothstep(0.0, 0.09 + 0.2 * uNight, heap(round2 * (0.17 + up * 0.28)) - 0.41 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
   float near = pow(max(dot(d, uDir), 0.0), 6.0);
   vec3 body = mix(uShade * 1.15 + uUp * 0.55 + uRim * 0.2, uShade * 1.15 + uUp * 0.1, uCloud);
   vec3 light = uKey * (0.15 + 0.32 * near) + uGlow * (0.1 + 0.4 * near);
@@ -370,6 +371,9 @@ vec3 skyIn(vec3 d, float fine) {
   float thick = (1.0 - (1.0 - under) * (1.0 - over)) * smoothstep(0.02, 0.13, up);
   cloud = mix(cloud, body * 0.9 + light * (0.25 + 0.75 * smoothstep(0.03, 0.2, up)) * lit, bank * (1.0 - thick));
   thick = max(thick, bank * 0.92);
+  // Then a cloud is the night's own air, a little darker where it is thick, and the stars go out before it is seen.
+  // Only near the moon it has a thin glow.
+  cloud = mix(cloud, c * (0.8 - 0.14 * under) + uKey * pow(near, 4.0) * 0.3 * (1.0 - 0.6 * under), uNight);
   // The farther off, the more of the air's own colour.
   cloud = mix(cloud, c, 0.5 * exp(-up * 9.0));
   // Stars, and behind the clouds the two that wander.
