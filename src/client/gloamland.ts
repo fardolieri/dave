@@ -145,17 +145,26 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
           if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; if (lies < 0.5) f = fine; }
         }
         // High on the mountain snow lies on all of it but the walls, thinner where feet have been.
-        float snowy = 0.0;
+        float lain = 0.0, stroke = 0.0, glint = 0.0;
         if (vAt.y > ${(SNOW - 15).toFixed(1)}) {
           // It keeps to the slope as a whole, not to the ground's own corners, and to every ledge of the rock.
-          float slack = 2.0 * 3.4 / length(vec3(landAt(q + vec2(3.4, 0.0)) - landAt(q - vec2(3.4, 0.0)), 2.0 * 3.4, landAt(q + vec2(0.0, 3.4)) - landAt(q - vec2(0.0, 3.4))));
+          vec2 falls = vec2(landAt(q + vec2(3.4, 0.0)) - landAt(q - vec2(3.4, 0.0)), landAt(q + vec2(0.0, 3.4)) - landAt(q - vec2(0.0, 3.4)));
+          float slack = 2.0 * 3.4 / length(vec3(falls.x, 2.0 * 3.4, falls.y));
           float lies = snowOn(vec3(q.x, vAt.y, q.y), mix(vUp.y, slack, 0.8) + 0.3 * (f.g - 0.5) + 0.2 * (b.r - 0.5) + bare * 0.5 * (paleness(paint) - 0.42)) - 0.55 * trod * (0.55 + 0.9 * f.r), snow = mix(step(0.42 + 0.3 * (f.a - 0.5), lies), smoothstep(0.2, 0.7, lies), melt);
           vec3 white = skinAt(SKIN_snow, uv).rgb;
-          if (snow > 0.5) { skin = SKIN_snow; paint = textureGrad(uSkins, vec3(uv, skin), ua, ub).rgb; green = 0.0; }
-          c = mix(c, white * vec3(0.7, 0.75, 0.82) * (0.8 + 0.4 * a.g) * (0.86 + 0.28 * step(0.5, b.a * 0.6 + f.g * 0.4)), snow);
-          snowy = snow;
+          if (snow > 0.5) { skin = SKIN_snow; paint = white; green = 0.0; }
+          // A soft white, and in it what the wind drew: long small strokes a little darker, all the one way it blew.
+          // (Turned with the slope they were sheared into woven patterns wherever the ground is flat.)
+          float drawn = smoothstep(0.55, 0.63, texture2D(uNoise, vec2(dot(q, vec2(-0.5, 0.866)) * 2.3, dot(q, vec2(0.866, 0.5)) * 0.15)).g);
+          c = mix(c, white * vec3(0.64, 0.68, 0.75) * (0.92 + 0.16 * a.g), snow);
+          lain = snow; stroke = drawn * snow;
+          // Small dark stones lie about on it, where it is not too steep for them.
+          float own = fract(sin(dot(floor(q * 16.0), vec2(12.9898, 78.233))) * 43758.5453), grit = step(0.998, own) * step(0.9, vUp.y);
+          c = mix(c, vec3(0.13, 0.125, 0.12), grit * snow);
+          // And a few of its grains throw the sun at the eye, each for a step or two of the way.
+          glint = step(own, 0.0025) * step(fract(own * 977.0 + dot(uEye, vec3(0.31, 0.47, 0.23))), 0.3) * step(0.85, vUp.y) * snow;
         }
-        n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 0.7 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 3.4 : 1.4);
+        n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 0.7 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 1.6 : 1.4);
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
 
         c *= 0.86 + 0.28 * a.b;
@@ -171,8 +180,13 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // Grass is lit as what stands, as its tufts are (grassMesh), also where it is only this ground's colour.
         n = normalize(n + blades * mix(0.5 * smoothstep(0.75, 0.35, uDir.y) * (1.0 - uNight), 0.5, gold) * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2));
         vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
-        // Snow throws the sun back from all around: its shade is light, a pale blue and no ink.
-        o += snowy * c * uKey * 0.11 * max(uDir.y, 0.0) * (1.0 - uNight);
+        // Snow in the sun was blown out to one flat cream. It takes strong light back, and leaves the shade, the dusk
+        // and the night as bright as they were.
+        o /= 1.0 + 0.28 * lain * dot(o, vec3(0.3, 0.55, 0.15));
+        // (Drawn after the light: strong light flattens what is in it, so in the sun a stroke is drawn darker than in the shade.)
+        float bright = smoothstep(0.5, 2.2, dot(o, vec3(0.3, 0.55, 0.15)));
+        o *= 1.0 - stroke * (0.05 + 0.17 * bright);
+        o += uKey * glint * bright * 1.6;
         gl_FragColor = vec4(o, 1.0);
       }`,
   });

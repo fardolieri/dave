@@ -86,10 +86,11 @@ const GROUND_SKINS: Partial<Record<Skin, Painter>> = {
     });
   },
   snow(px) {
-    // Wind has laid it in low waves, crusted on top, blue where they turn away; a few grains catch the light.
-    const pots = [ink(0xc4d2e2), ink(0xd2deea), ink(0xdee7f0), ink(0xe8eff5), ink(0xf2f6fa)];
-    fill(px, (x, y) => { const w = Math.sin(((y + 15 * grain(x, y, 3, 81)) / N) * Math.PI * 2 * 5) * 0.13; return [steps(pots, grains(x, y, 6, 82) * 1.05 + 0.02 + w), 0.985 + 0.03 * hash(x, y, 83)]; });
-    for (let n = 0; n < 70; n++) dot(px, at(n, 0, 84) * N, at(n, 1, 84) * N, at(n, 2, 84) > 0.3 ? ink(0xffffff) : ink(0x93a9c6));
+    // A soft warm white with little in it: low drifts, a shade darker where they turn away, and a few grains that
+    // catch the light. What the wind drew in it the ground draws (client/gloamland.ts).
+    const pots = [ink(0xdde1e6), ink(0xe5e8eb), ink(0xebeced), ink(0xf1f1f0), ink(0xf6f5f2)];
+    fill(px, (x, y) => [steps(pots, grains(x, y, 5, 82, 3) * 1.1 - 0.05 + 0.08 * (hash(x, y, 85) - 0.5)), 0.99 + 0.02 * hash(x, y, 83)]);
+    for (let n = 0; n < 40; n++) dot(px, at(n, 0, 84) * N, at(n, 1, 84) * N, ink(0xffffff));
   },
   paving(px) {
     // Flat stones laid by hand, no two alike, with earth and moss between them.
