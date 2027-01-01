@@ -1,6 +1,6 @@
 // The pictures of a film of GLOAM: `frame(scene, i)` draws the i-th of a scene and returns it as a JPEG.
 import * as THREE from 'three';
-import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, walk } from 'app/core/gloam';
+import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, hash, walk } from 'app/core/gloam';
 import { calm, herdsAt, shies } from 'app/core/gloamherd';
 import { createFlocks } from 'app/core/gloamflock';
 import { swellAt } from 'app/core/gloamboat';
@@ -25,13 +25,15 @@ const over = (p: P): THREE.Vector3 => new THREE.Vector3(p[0], (p[3] ?? Math.max(
 
 /** The harts and hares, shy of who comes, as in the game (client/gloam.ts, `roam`). */
 const posts = [...wood.spires.map((t) => [t.x, t.z, 0.7]), ...wood.lanterns.map((t) => [t.x, t.z, 0.7]), ...wood.rocks.map((t) => [t.x, t.z, t.size])];
-const burrows = () => wood.blooms.filter((_, i) => i % 41 === 0).map((b) => { const at = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at) }; });
-let drove: any[] = [], holes = burrows();
+const burrows = () => wood.blooms.filter((_, i) => i % 41 === 0).map((b, i) => { const at = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
+let drove: any[] = [], holes = burrows(), frights: any[] = [];
 const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && !posts.some((p) => Math.hypot(p[0]! - x, p[1]! - z) < p[2]! + 0.5);
 const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
-  if (!t) { drove = []; holes = burrows(); }
+  if (!t) { drove = []; holes = burrows(); frights = []; }
+  const starts: any[] = [];
   const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
-  const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt); const x = g.x + q.x, z = g.z + q.z; return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, graze: g.graze * (1 - Math.min(1, Math.hypot(q.vx, q.vz))) }; });
+  const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt, frights); const x = g.x + q.x, z = g.z + q.z; if (q.flees > 0.3) starts.push({ x, z }); return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, graze: g.graze * (1 - q.alarm), ...(q.alarm > 0.3 ? { looks: q.looks } : {}) }; });
+  frights = starts;
   const hares: any[] = [];
   for (const b of holes) { if (hares.length > 5) break; if (Math.hypot(b.at.x + b.shy.x - at.x, b.at.z + b.shy.z - at.z) > 58) continue; shies(b.at, b.shy, comers, free, dt); const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z; hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size }); }
   return { harts, hares };
@@ -59,8 +61,8 @@ const pace = (s: any, i: number) => {
   });
   const me = walkers[0];
   if (me && !s.eye) {
-    if (!i) { yawNow = me.yaw; yNow = me.y; }
-    yawNow += Math.atan2(Math.sin(me.yaw - yawNow), Math.cos(me.yaw - yawNow)) * (1 - Math.exp(-2.2 * dt)); yNow += (me.y - yNow) * (1 - Math.exp(-9 * dt));
+    if (!i) { yawNow = s.look ?? me.yaw; yNow = me.y; }
+    if (s.look === undefined) yawNow += Math.atan2(Math.sin(me.yaw - yawNow), Math.cos(me.yaw - yawNow)) * (1 - Math.exp(-2.2 * dt)); yNow += (me.y - yNow) * (1 - Math.exp(-9 * dt));
   }
   if (s.flocks && !flocks) { flocks = createFlocks(land, free); flocks.go(1.9e12 + 95000 * (s.visit ?? 0), 99, { x: 0, z: 0 }, [], true); }
   return { t, walkers, me, finches: s.flocks ? flocks!.go(1.9e12 + 95000 * (s.visit ?? 0), 100 + t, me ?? { x: s.to[0][0], z: s.to[0][1] }, walkers, true).birds : [], ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
