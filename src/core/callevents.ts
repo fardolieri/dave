@@ -1,4 +1,4 @@
-// Short, one-off events for everyone in a call. A listener checks its own data. A name with no
+// One-off events for everyone in a call, short ones but for a share's still (core/still.ts). A listener checks its own data. A name with no
 // listener costs nothing beyond opening the envelope. Nothing is queued for the next socket.
 import type { ServerMessage } from './protocol';
 import { openEvent, sealEvent } from './sealed';

@@ -1269,14 +1269,14 @@ function Workspace(props: WorkspaceProps) {
           <Banner status={bannerStatus((() => { const k = privates.openWith(); return (k ? privates.via(k) : null) ?? cur().room; })())} onTakeOver={() => { for (const l of links()) l.room.takeOver(); privates.takeOver(); }} />
           <Show when={callOnPhone()} keyed>{(call) => call.box()}</Show>
           <Show when={(sharers().length > 0 || stage()?.party.now() || (stage()?.game.names().length ?? 0) > 0) && stage()}>{(s) => (
-            <section class={['shares', { 'making-way': !!(callOnPhone() ?? privateFit())?.makesWay() }]} style={`grid-template-columns: repeat(${sharers().length + (s().party.now() ? 1 : 0) + s().game.names().length}, 1fr)`}>
+            <section class={['shares', { 'making-way': !!(callOnPhone() ?? privateFit())?.makesWay() }]}>
               <For each={s().game.names()}>{(name) => (
                 <GameTile name={name} game={s().game} inCall={s().call.inCall()}
                           faceOf={(k) => { if (k === me) return { name: props.name, picture: getPicture() }; const f = present(k); const l = f && labelOf(f); return { name: l?.shown ?? 'A friend', picture: l?.picture ?? null }; }}
                           faces={(keys) => <ShareFaces keys={keys()} label={(k) => { const p = present(k); return p && labelOf(p); }} />} />
               )}</For>
               <Show when={s().party.now()}>{(p) => (
-                <PartyTile party={s().party} title={p().card?.youtube?.title ?? p().title} video={p().video} inCall={s().call.inCall()}
+                <PartyTile party={s().party} title={p().card?.youtube?.title ?? p().title} video={p().video} tall={(p().card?.height ?? 0) > (p().card?.width ?? 0)} inCall={s().call.inCall()}
                            thumb={(() => { const card = p().card; if (!card) return undefined; const a = s().room.attachment(card.hash); return a?.status === 'ready' ? a.url : card.preview; })()}
                            faceOf={(k) => { const f = present(k); return f && labelOf(f); }}
                            queuedBy={(start) => (me.startsWith(start) ? me : everyone().find((f) => f.publicKey.startsWith(start))?.publicKey)} />
@@ -1289,6 +1289,7 @@ function Workspace(props: WorkspaceProps) {
                     isMe={key === me}
                     inCall={s().call.inCall()}
                     view={viewOf(s(), key)}
+                    still={key === me ? undefined : s().call.stillOf(key)}
                     stream={key === me ? s().call.sharing() ?? undefined : s().call.shareStreamOf(key)}
                     outgoing={key === me ? s().call.outgoing() : undefined}
                     faceOf={(k) => { const p = present(k); return p && labelOf(p); }}

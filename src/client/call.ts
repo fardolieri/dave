@@ -25,6 +25,7 @@ import { REJOIN_HEARTBEAT_MS, rejoinFor, type RejoinMarker } from '../core/rejoi
 import type { createRoom } from './room';
 import { cueContext, cueState, tryUnlockSound } from './sound';
 import { restartOnFailure, type ContextStarter } from './audiofailure';
+import { createStills } from './still';
 import { local, type LocalValue } from './storage';
 import { holding } from './update';
 import { refreshRelayUsage, relaySaving } from './relay';
@@ -301,6 +302,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   let shareAudio: MediaStreamTrack | null = null;
   /** What my share currently costs and looks like across all viewers (spec §6.5); null while not sharing. */
   const [outgoing, setOutgoing] = createSignal<OutgoingShare | null>(null);
+  const stills = createStills(room, myKey, { inCall, mine: () => sharing()?.getVideoTracks()[0] ?? null });
   /** Subscribe requests that arrived before the connection to that participant existed. */
   const earlyViewers = new Map<string, number>();
   /** Sharers whose share I have asked to watch. Kept apart from any one peer so a rebuild or a reconnect re-asserts it. */
@@ -2447,7 +2449,7 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
     inCall, muted: () => muted() || micProblem() !== null, micProblem, views, speakingSelf, joinError, join: () => join(), leave, setMuted, myJoinSeq: () => myJoinSeq, audioBlocked, unblockAudio,
     noiseRemoval, noiseRemovalStop, voiceLevel,
     micTest, hasMicTestClip: hasClip, canRecordMicTest: typeof MediaRecorder !== 'undefined', hearYourself, recordMicTest, playMicTest, stopMicTest,
-    sharing, shareError, outgoing, startShare, stopShare, watch, watchOnly, shareStreamOf,
+    sharing, shareError, outgoing, startShare, stopShare, watch, watchOnly, shareStreamOf, stillOf: stills.of,
     shareSettings, changeShare, audioSettings, changeAudio, viewerSettings, setViewerSettings, devices, refreshDevices, canPickSpeaker,
     setVolume, setShareVolume, canPickSpeakerDialog, pickSpeaker,
     diagnostics, reportBlackShare,

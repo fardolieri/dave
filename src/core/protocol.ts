@@ -1,6 +1,6 @@
 // Wire protocol shared by client and server. Runtime-neutral: plain data only.
 // Binary values (nonces, keys, MACs, signatures) travel as base64url strings.
-import { MAX_FILE_BODY_BYTES } from './attachment';
+import { MAX_FILE_BODY_BYTES, MAX_PREVIEW_LENGTH } from './attachment';
 import { KEPT_PIECE_BYTES, KEPT_PIECES_MAX } from './kept';
 import { MAX_GAME_BODY_BYTES } from './game';
 import { MAX_PARTY_BODY_BYTES } from './party';
@@ -344,8 +344,8 @@ export const PASS_BODY_BYTES = 1536;
 /** The length of a sealed pass, as MAX_SEALED_LENGTH. */
 export const MAX_SEALED_PASS_LENGTH = Math.ceil(((12 + Math.ceil((64 + PASS_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 
-/** Short call events, including the name and any JSON data. */
-export const MAX_EVENT_BODY_BYTES = 1024;
+/** Call events, including the name and any JSON data: the longest is a share's still (core/still.ts), a picture as long as a file's preview. */
+export const MAX_EVENT_BODY_BYTES = MAX_PREVIEW_LENGTH + 512;
 export const MAX_SEALED_EVENT_LENGTH = Math.ceil(((12 + Math.ceil((64 + MAX_EVENT_BODY_BYTES + 1) / 256) * 256 + 16) * 4) / 3);
 
 /** Close codes the server uses. 4000 to 4999 are application-defined. */

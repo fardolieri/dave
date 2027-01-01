@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCallEvents } from '../src/core/callevents';
 import { exportPublicKey, generateIdentityKeyPair, toBase64Url } from '../src/core/identity';
-import { MAX_SEALED_EVENT_LENGTH, parseClientMessage } from '../src/core/protocol';
+import { MAX_EVENT_BODY_BYTES, MAX_SEALED_EVENT_LENGTH, parseClientMessage } from '../src/core/protocol';
 import { textKeyOf } from '../src/core/rooms';
 import { openEvent, openText } from '../src/core/sealed';
 
@@ -81,7 +81,7 @@ describe('one-off call events', () => {
     for (const sealed of [undefined, '', 'not base64!', 'x'.repeat(MAX_SEALED_EVENT_LENGTH + 1)]) {
       expect(parseClientMessage(JSON.stringify({ t: 'event', sealed }))).toMatchObject({ t: 'invalid', ref: 'event' });
     }
-    expect(await events.send('wave', '🐦'.repeat(256))).toBe(false);
+    expect(await events.send('wave', '🐦'.repeat(MAX_EVENT_BODY_BYTES / 4))).toBe(false);
     expect(await events.send('')).toBe(false);
     expect(sent).toEqual([]);
   });

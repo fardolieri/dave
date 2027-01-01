@@ -84,7 +84,7 @@ input, :where(.chat-field) > textarea { background: var(--panel2); color: var(--
 /* One grid for the whole room: the sidebar spans every row on the left; unread friends, shares, chat log and composer
    are rows of the right column. The composer being its own grid item is what lets phones pin it. */
 .app { --side-w: 300px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side-w) 1fr; grid-template-rows: auto 0 minmax(0, 1fr) auto; }
-.app.split { grid-template-rows: auto 52% minmax(0, 1fr) auto; }
+.app.split { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .app > *, .scroll > * { min-width: 0; min-height: 0; }
 /* On desktop the wrapper is invisible to layout (its children are grid items of .app); phones turn it into the scrolling part above the composer. */
 .scroll { display: contents; }
@@ -241,10 +241,12 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    the newest line across new lines and size changes is the script's job in ChatLog, browser anchoring is off.
    It reaches the window's right edge, its scrollbar there where a pointer finds it at once (owner, 2026-12-13); the
    lines keep their 14px from it inside. */
-.chat-log { flex: 1; overflow: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 10px; min-height: 80px; padding-right: 14px; }
+/* Tiles beside the chat (`--beside`, at .shares) lie over its right side: its lines end before them, and the
+   scrollbar stays at the window's edge, past them. */
+.chat-log { flex: 1; overflow: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 10px; min-height: 80px; padding-right: calc(14px + var(--beside, 0px)); }
 .chat-log > :first-child { margin-top: auto; }
 /* subtle pill over the log's bottom edge while new lines wait below the reader */
-.chat-new { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: color-mix(in srgb, var(--panel2) 88%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+.chat-new { position: absolute; left: calc(50% - var(--beside, 0px) / 2); bottom: 8px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: color-mix(in srgb, var(--panel2) 88%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
 .chat-new:hover { color: var(--fg); }
 /* the texts from more than 18 h before the room came on screen, folded above the first line shown: barely there, plain dim text (ticket 38) */
 .chat-older { align-self: center; flex: none; font-size: 11px; color: var(--dim); opacity: .6; background: none; border: 0; padding: 2px 6px; }
@@ -335,11 +337,15 @@ button.avatar:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px
    come from the theme (--acc, --dim, --panel2, .profile-name strong), so every theme draws it in its own palette. */
 .chat[hidden] { display: none; } /* a room's log behind a private conversation, kept with its place */
 .chat.private { --col: 720px; }
+/* Tiles beside it: its column, and the composer's under it, make room for them as far as they reach into it */
+.chat.private, .chat-input.private { --aside: clamp(0px, calc(720px + 2 * var(--beside, 0px) - 100%), var(--beside, 0px)); }
+.chat.private { margin-right: var(--aside); }
 /* Centred as if the chat kept 14px on its right too: the log's own 14px are inside it, by its scrollbar at the edge. */
 .chat.private > .chat-log, .private-head { padding-inline: max(0px, calc((100% - 14px - var(--col)) / 2)); }
 .chat.private > .chat-log { padding-right: max(14px, calc((100% + 14px - var(--col)) / 2)); }
+.chat.private > .chat-new { left: 50%; }
 .private-head { margin-right: 14px; }
-.chat-input.private { padding-inline: max(14px, calc((100% - 720px) / 2)); }
+.chat-input.private { padding-inline: max(14px, calc((100% - var(--aside) - 720px) / 2)); padding-right: calc(var(--aside) + max(14px, calc((100% - var(--aside) - 720px) / 2))); }
 /* It gives way to the log in a short row (a share on stage, a small window), scrolling itself, instead of spilling over the
    composer. Its line, as wide as the column, is a ground: that stays at its foot as it scrolls. */
 .private-head { position: relative; flex: 0 1 auto; min-height: 0; max-height: 60%; overflow: auto; display: flex; flex-direction: column; align-items: center; padding-block: 14px 12px; margin-bottom: 4px; text-align: center; background: linear-gradient(var(--line), var(--line)) bottom / min(var(--col), 100%) 1px no-repeat; }
@@ -637,16 +643,57 @@ button.room-leave { background: var(--bad); color: #fff; border-color: transpare
 button.room-unmute, button.room-hear { flex: none; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 18px; } /* on my call's line in the phone's menu; its look (ground, frame, corners) is a theme's own button's */
 button.unblock { background: #4a3a12; color: var(--warn); border-color: transparent; font-weight: 600; }
 
-/* shares */
-.shares { grid-column: 2; grid-row: 2; margin: 14px 14px 0; display: grid; gap: 10px; min-height: 0; }
-.shares > * { min-width: 0; min-height: 0; }
-.share { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; min-height: 140px; cursor: pointer; }
+/* shares, a watch party, games: on a phone one under the other over the chat */
+.shares { grid-column: 2; grid-row: 2; display: grid; gap: 10px; min-width: 0; min-height: 0; margin: 14px 14px 0; }
+.share { position: relative; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; cursor: pointer; pointer-events: auto; }
+/* In a wide window (owner, 2027-01-01) each is a small card at the chat's right, over the part no line of it reaches, until
+   I watch or play it; then it is as large as fits beside the chat, or above it in a window too narrow for both, in the
+   ratio of its own picture. All of it is here, with no script that measures: that one had tiles under way over each other
+   for a moment. A tile says its picture's ratio (`--ratio`); a big one (`.share-live`, `.share-opening`) has `--row` for
+   its height, `--frame` of it for its head and bar; `--w` and `--h` are its width and its picture's height, at most. */
+@media (width > 700px) {
+  .app { --room: calc(100vw - var(--side-w)); } /* the chat's whole width */
+  .share:not(.share-fs) { --w: var(--card); --h: calc(var(--card) * .625); width: var(--w); max-width: calc((100% - (var(--cols, 1) - 1) * 10px) / var(--cols, 1)); }
+  .share:is(.share-live, .share-opening):not(.share-fs) { --frame: 64px; --h: max(64px, calc(var(--row) - var(--frame))); --w: max(280px, calc(var(--h) * var(--widest, var(--ratio)) + 2px)); order: -1; }
+  .share:not(.share-fs) > :is(video, .share-note:not(.share-play, .party-player + *), .party-player, .bonk) { flex: 0 1 auto; width: 100%; height: auto; max-height: var(--h); aspect-ratio: var(--ratio); }
+  .shares { --queue: min(88px, 15dvh); }
+  .share.party:has(> .party-queue) { --frame: calc(64px + var(--queue)); }
+  /* A game draws itself at any ratio: 16:9, and wider where only the height is short; as wide as there is on a phone on
+     its side. Puff Puff Pow draws no wider than 16:9 (client/brawl.ts). */
+  .game:not([data-game="brawl"]) { --widest: 21 / 9; }
+  @media (height <= 500px) { .share.game { --widest: 99; } }
+
+  /* Above the chat, in about half the window's height: the big ones side by side, then the cards, `--stack` in a column */
+  .shares { --stack: 2; --row: calc(52dvh - 14px); --card: clamp(96px, min(calc(((var(--row) + 10px) / var(--stack) - 44px) * 1.6), calc(var(--room) * .24)), 200px);
+    grid-auto-flow: column; grid-template-rows: auto 1fr; grid-auto-columns: minmax(0, max-content); justify-content: center; align-items: start; }
+  .shares > :is(.share-live, .share-opening) { grid-row: 1 / -1; }
+  .shares:not(:has(> :is(.share-live, .share-opening))) { grid-template-rows: auto; }
+  @media (height >= 600px) { .shares:has(> :is(.share-live, .share-opening)):has(> .share:not(.share-live, .share-opening) ~ .share:not(.share-live, .share-opening) ~ .share:not(.share-live, .share-opening)) { --stack: 3; grid-template-rows: auto auto 1fr; } }
+}
+/* Beside the chat: over its row, whose lines leave `--beside` free. The cards alone, in one column: */
+@media (width >= 900px) {
+  .app.split:not(:has(> .scroll > .shares > :is(.share-live, .share-opening))) { --beside: calc(clamp(200px, calc(var(--room) * .24), 400px) + 10px);
+    .shares { --card: calc(var(--beside) - 10px); grid-row: 2 / 4; z-index: 1; display: flex; flex-direction: column; justify-self: end; justify-content: flex-start; width: var(--card); margin-bottom: 10px; pointer-events: none; } }
+}
+/* and with a big one, which leaves the chat 640px (a line at its longest, 72ch, with what comes up past its end), the cards under it. */
+@media (width >= 1600px), (width >= 1530px) and (height <= 860px) {
+  .app.split:has(> .scroll > .shares > :is(.share-live, .share-opening)) { --beside: calc(var(--room) - 644px);
+    .shares { grid-row: 2 / 4; z-index: 1; container-type: size; display: flex; flex-flow: row-reverse wrap; place-content: flex-start; align-items: flex-start; justify-self: end; width: calc(var(--beside) - 10px); margin-bottom: 10px; pointer-events: none; }
+    .share { --card: min(300px, calc((100cqw - 30px) / 4)); --row: calc((100cqh - var(--under, 0px) - (var(--rows, 1) - 1) * 10px) / var(--rows, 1)); }
+    .shares:has(> :nth-child(6)) > .share { --card: calc((100cqw - 60px) / 7); }
+    .shares:has(> .share:not(.share-live, .share-opening)) > .share { --under: calc(var(--card) * .625 + 44px); }
+    /* Two big ones are one over the other, side by side in a very wide window; more are in two columns */
+    .shares:has(> :is(.share-live, .share-opening) ~ :is(.share-live, .share-opening)) > .share { --rows: 2; @media (aspect-ratio > 2.2) { --cols: 2; --rows: 1; } }
+    .shares:has(> :is(.share-live, .share-opening) ~ :is(.share-live, .share-opening) ~ :is(.share-live, .share-opening)) > .share { --cols: 2; --rows: 2; }
+  }
+}
 .share-own, .share-locked { cursor: default; }
 .share-live { border-color: var(--acc); }
 .share-unreachable { opacity: .6; }
-.share-saved .share-note { padding: 0 16px; text-align: center; }
+.share-saved .share-note { padding: 4px 16px; place-items: safe center; overflow: auto; text-align: center; }
 .share-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; background: rgba(0,0,0,.25); }
-.share-head .conn { margin-left: auto; }
+.share-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-head .conn { margin-left: auto; white-space: nowrap; }
 .share-head .stop { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 .share-head .conn + .stop { margin-left: 0; }
 .share-head .stop:first-of-type:not(.conn + .stop) { margin-left: auto; }
@@ -661,7 +708,7 @@ button.unblock { background: #4a3a12; color: var(--warn); border-color: transpar
 /* Above that note: Skip and Stop watching, and the queue, stay in reach of a video YouTube refuses */
 .party .share-head, .party .party-queue { z-index: 1; }
 /* Up next, under the player: a few lines, more on a scroll */
-.party .party-queue { position: relative; flex: none; max-height: 35%; overflow: auto; margin: 0; padding: 2px 0; list-style: none; font-size: 13px; background: rgba(0,0,0,.25); cursor: default; }
+.party .party-queue { position: relative; flex: none; max-height: var(--queue); overflow: auto; margin: 0; padding: 2px 0; list-style: none; font-size: 13px; background: rgba(0,0,0,.25); cursor: default; }
 .party .party-queue li { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 10px; }
 .party .party-queue .queued-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party .party-queue .queued-move { flex: none; display: grid; place-items: center; width: 26px; height: 24px; padding: 0; }
@@ -703,8 +750,6 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
    screen fills it */
 .share.game.share-fs .bonk-hud { inset: 36px 0 34px; }
 .share.game.share-fs:is([data-game="brawl"], [data-game="haul"]) :is(.share-head, .share-bar) { position: static; }
-.game > .share-note { padding: 0 16px; text-align: center; line-height: 1.5; color: #0b2033; background: radial-gradient(ellipse 38% 22% at 50% 62%, #f4fbff 96%, #6fb6dd 97%, #6fb6dd 100%, transparent 101%), linear-gradient(#bfe6ff 0 34%, #1f7fb8 34% 100%); }
-.game > .share-note > span { padding: 8px 16px; border-radius: 12px; background: rgba(255,255,255,.85); }
 /* A stack of its own (`isolation`): no layer of a game's, whatever its z-index, lies over the tile's head and bar, which
    take every tap on them (report of 11 Dec: Puff Puff Pow's picking screen lay over both in fullscreen, and neither
    Leave fullscreen nor Leave game could be tapped) */
@@ -853,7 +898,11 @@ button.play { flex: 1; min-width: 0; padding-inline: 4px; font-weight: 600; font
 .brawl.brawl-below .brawl-stick:not(.on) { display: block; left: 76px; top: 50%; opacity: .45; }
 .brawl-stick > div { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255,255,255,.75); }
 .bonk-banner.clock { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 2.5em; }
-.share-note { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: 13px; }
+.share-note { flex: 1; min-height: 0; display: grid; place-items: center; color: var(--dim); font-size: 13px; }
+/* What is going on there, under the words: a share's last still (client/still.ts), a game's cover */
+.share-note.pictured { position: relative; overflow: hidden; background: #000; }
+.share-note.pictured > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.share-note.pictured > span { position: relative; max-width: calc(100% - 16px); padding: 5px 12px; border-radius: 999px; background: rgba(6,10,18,.72); color: #fff; font-weight: 600; text-align: center; }
 /* the browser refused to start the video without a gesture: the note sits over the black picture, clicks fall through to the tile */
 .share-play { position: absolute; inset: 0; z-index: 1; pointer-events: none; color: #fff; font-size: 14px; background: rgba(0,0,0,.45); }
 /* stats bar: rates and formats on the left, fullscreen where players keep it, bottom right */
@@ -1129,7 +1178,7 @@ dialog.notes .on:disabled { transition: opacity 0s .2s; }
   /* everything between the call's row and the composer scrolls as one; the composer is the app's last row and can never cover a line */
   .scroll { display: grid; grid-template-columns: 1fr; overflow: auto; }
   .scroll > * { min-height: auto; } /* rows keep their natural height and the container scrolls, instead of rows collapsing and overlapping */
-  .shares { grid-column: 1; grid-template-columns: 1fr !important; }
+  .shares { grid-column: 1; grid-template-columns: 1fr; }
   .shares .share { min-height: 180px; }
   .shares .party .party-player { flex: none; height: auto; aspect-ratio: 16 / 9; }
   .shares .party .party-queue { max-height: 40vh; }

@@ -343,6 +343,26 @@ function videoFrame(file: Blob): Promise<{ source: CanvasImageSource | null; wid
 }
 
 /**
+ * A picture `side` pixels on its longest side, as a data URL of at most MAX_PREVIEW_LENGTH: the first of `ways` (a type and
+ * a quality) that comes out that short; null for none.
+ */
+export async function smallPicture(source: CanvasImageSource, size: { width: number; height: number }, side: number, ways: ReadonlyArray<readonly [type: string, quality: number]>): Promise<string | null> {
+  const scale = Math.min(1, side / Math.max(size.width, size.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(size.width * scale));
+  canvas.height = Math.max(1, Math.round(size.height * scale));
+  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+  for (const [type, quality] of ways) {
+    const blob = await canvasBlob(canvas, type, quality);
+    // A browser that cannot write WebP writes PNG instead, which the announcement does not take.
+    if (!blob || blob.type !== type) continue;
+    const url = await dataUrl(blob);
+    if (url.length <= MAX_PREVIEW_LENGTH) return url;
+  }
+  return null;
+}
+
+/**
  * The preview that goes with a picture or a video: at most PREVIEW_SIDE on its longest side, WebP where the browser
  * writes it, else JPEG, and the original's size. The original is not touched (ADR 0006). Null when there is none to make.
  */
@@ -358,18 +378,8 @@ export async function makePreview(file: Blob): Promise<{ preview?: string; width
     if (!frame || !frame.width || !frame.height) return {};
     const size = { width: frame.width, height: frame.height };
     if (!frame.source) return size;
-    const scale = Math.min(1, PREVIEW_SIDE / Math.max(frame.width, frame.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(frame.width * scale));
-    canvas.height = Math.max(1, Math.round(frame.height * scale));
-    canvas.getContext('2d')!.drawImage(frame.source, 0, 0, canvas.width, canvas.height);
-    for (const [type, quality] of [['image/webp', 0.6], ['image/jpeg', 0.6], ['image/jpeg', 0.3]] as const) {
-      const blob = await canvasBlob(canvas, type, quality);
-      // A browser that cannot write WebP writes PNG instead, which the announcement does not take.
-      if (!blob || blob.type !== type) continue;
-      const url = await dataUrl(blob);
-      if (url.length <= MAX_PREVIEW_LENGTH) return { preview: url, ...size };
-    }
+    const preview = await smallPicture(frame.source, size, PREVIEW_SIDE, [['image/webp', 0.6], ['image/jpeg', 0.6], ['image/jpeg', 0.3]]);
+    if (preview) return { preview, ...size };
     return size;
   } catch {
     return {};

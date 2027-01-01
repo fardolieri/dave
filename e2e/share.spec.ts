@@ -124,6 +124,31 @@ test('fullscreen: a click on a running tile enters it, another leaves it, the sh
   await expect.poll(fullscreen).toBe(false);
 });
 
+test('fullscreen on a large screen: a share I watch and my own take the clicks on their buttons and on the picture', async ({ crowd, browserName }) => {
+  test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
+  // A screen this large has the tiles beside the chat, over a page that takes the clicks between them: in fullscreen they
+  // once let every click through too, and only Escape led out (review of #391).
+  const sam = await crowd.open('Sam');
+  const vic = await crowd.open('Vic', { viewport: { width: 1920, height: 1080 } });
+  await sam.join();
+  await vic.join();
+  await vic.connectedTo('Sam');
+  await sam.startShare();
+  await vic.startShare();
+  const fullscreen = () => vic.page.evaluate(() => document.fullscreenElement?.classList.contains('share') ?? false);
+  for (const tile of [vic.tile('Your screen'), vic.tile('Sam')]) {
+    if (await tile.evaluate((t) => t.classList.contains('share-closed'))) await vic.watchShare('Sam');
+    await tile.locator('.fs').click();
+    await expect.poll(fullscreen).toBe(true);
+    await tile.locator('.fs').click();
+    await expect.poll(fullscreen).toBe(false);
+    await tile.locator('video').click();
+    await expect.poll(fullscreen).toBe(true);
+    await tile.locator('video').click();
+    await expect.poll(fullscreen).toBe(false);
+  }
+});
+
 test('a watched share\'s sound is set from its tile without going fullscreen, and leaves the voice alone', async ({ crowd }) => {
   const [alice, bob] = await callOf(crowd, ['Alice', 'Bob']);
   await alice.shareSound(true);
@@ -410,4 +435,109 @@ test('regression: a new friend muted and sharing keeps "new" off the badges, cen
     return { spill: Math.max(0, Math.round(fresh.right - Math.min(who.right, flags.left))), offCentre: Math.round(Math.abs(fresh.top + fresh.bottom - em.top - em.bottom) / 2) };
   });
   await expect.poll(layout).toEqual({ spill: 0, offCentre: 0 });
+});
+
+/** Where a tile is, where its picture is, and where the chat's lines may reach. */
+const placed = (f: Friend, of: string) => f.tile(of).evaluate((tile) => {
+  const box = (el: Element) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+  const log = document.querySelector('.chat:not([hidden]) .chat-log')!;
+  return { tile: box(tile), picture: box([...tile.querySelectorAll('video, .share-note')].find((e) => e.getBoundingClientRect().height)!), lines: log.getBoundingClientRect().right - parseFloat(getComputedStyle(log).paddingRight), chat: box(log), page: innerWidth };
+});
+
+test('a share is a small card with a still of it until I watch, then grows beside the chat in its own ratio, and is a card again after', async ({ crowd, browserName }) => {
+  const sam = await crowd.open('Sam', { engine: 'chromium' });
+  const vic = await crowd.open('Vic', { viewport: { width: 1920, height: 1080 } });
+  await vic.say('the chat stays where it is');
+  await sam.join();
+  await sam.startShare();
+  // Not in the call, Vic sees that Sam shares and nothing of what.
+  await expect(vic.tile('Sam')).toContainText('Join to watch');
+  await vic.join();
+  await vic.connectedTo('Sam');
+  // The still comes to a friend who joins a share under way, with no click, and nothing of the share itself does.
+  const still = vic.tile('Sam').locator('.share-note img');
+  await expect.poll(() => still.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)).toBeCloseTo(16 / 9, 1);
+  if (await vic.hasHooks()) expect(await vic.videoBytesFrom('Sam')).toBe(0);
+  const card = await placed(vic, 'Sam');
+  expect(card.tile.right).toBeCloseTo(card.page - 14, 0);
+  expect(card.tile.width).toBeLessThanOrEqual(400);
+  expect(card.tile.top).toBeLessThan(20);
+  expect(card.picture.width / card.picture.height).toBeCloseTo(16 / 9, 1);
+
+  // Vic shares too. In no picture on the way is a tile over another (owner, 2027-01-01: a card slid over the one that grew).
+  if (browserName === 'chromium') {
+    await vic.startShare();
+    await expect(vic.page.locator('.share')).toHaveCount(2);
+  }
+  await vic.page.evaluate(() => {
+    const seen = { looks: 0, met: 0 };
+    Object.assign(window, { seen });
+    (function look() {
+      const tiles = [...document.querySelectorAll('.share')].map((e) => e.getBoundingClientRect());
+      seen.looks++;
+      if (tiles.some((a, i) => tiles.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) seen.met++;
+      requestAnimationFrame(look);
+    })();
+  });
+  const apart = async () => {
+    const seen = await vic.page.evaluate(() => (window as unknown as { seen: { looks: number; met: number } }).seen);
+    expect(seen.looks).toBeGreaterThan(10);
+    expect(seen.met, 'pictures with a tile over another').toBe(0);
+  };
+  await vic.watchShare('Sam');
+  const size = await vic.tile('Sam').locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight);
+  await expect.poll(async () => (await placed(vic, 'Sam')).tile.width, { message: 'it grows' }).toBeGreaterThan(900);
+  await expect.poll(async () => { const { picture } = await placed(vic, 'Sam'); return picture.width / picture.height; }).toBeCloseTo(size, 1);
+  await apart();
+  const big = await placed(vic, 'Sam');
+  expect(big.lines, 'no line of the chat under it').toBeLessThanOrEqual(big.tile.left);
+  expect(big.chat.top, 'the chat keeps its height').toBeCloseTo(card.chat.top, 0);
+  expect(big.chat.left).toBeCloseTo(card.chat.left, 0);
+
+  // In a smaller window there is not room for both: it is above the chat, whole. A phone on its side is the smallest.
+  for (const [width, height, beside] of [[2560, 1279, true], [1536, 730, true], [1440, 900, false], [1024, 700, false], [844, 390, false]] as const) {
+    await vic.page.setViewportSize({ width, height });
+    const at = await placed(vic, 'Sam'), what = `${width}x${height}`;
+    if (height > 400) expect(at.picture.width / at.picture.height, what).toBeCloseTo(size, 1);
+    else expect(at.tile.width, `${what}: its bar needs more than the picture is wide`).toBeCloseTo(280, 0);
+    expect(at.tile.right, what).toBeLessThanOrEqual(width - 13);
+    if (beside) expect(at.lines, what).toBeLessThanOrEqual(at.tile.left);
+    else expect(at.tile.bottom, what).toBeLessThanOrEqual(at.chat.top);
+    expect(at.chat.height, what).toBeGreaterThan(80);
+  }
+  await vic.page.setViewportSize({ width: 1920, height: 1080 });
+
+  await vic.tile('Sam').getByRole('button', { name: 'Stop watching' }).click();
+  await expect.poll(async () => Math.round((await placed(vic, 'Sam')).tile.width)).toBe(Math.round(card.tile.width));
+  await expect(still).toBeVisible();
+  await apart();
+  if (browserName === 'chromium') await vic.stopShare();
+
+  // The server passes the stills on and cannot see one.
+  expect(sam.wire.log.some((f) => f.frame.includes('"event"')), 'a still went through the server').toBe(true);
+  expect(sam.wire.log.some((f) => f.frame.includes('data:image'))).toBe(false);
+  await sam.stopShare();
+  await expect(vic.page.locator('.shares')).toHaveCount(0);
+  await expect.poll(() => vic.page.locator('.chat-log').evaluate((log) => getComputedStyle(log).paddingRight)).toBe('14px');
+});
+
+test('a private conversation makes room for a share beside it, its composer with it', async ({ crowd }) => {
+  const sam = await crowd.open('Sam', { engine: 'chromium' });
+  const vic = await crowd.open('Vic', { viewport: { width: 1920, height: 1080 } });
+  await sam.join();
+  await vic.join();
+  await vic.connectedTo('Sam');
+  await sam.startShare();
+  await vic.watchShare('Sam');
+  await vic.face('Sam').locator('button.avatar').click();
+  const chat = vic.page.locator('.chat.private');
+  await expect(chat).toBeVisible();
+  const sides = async () => {
+    const [tile, head, field, side] = await Promise.all([vic.tile('Sam'), chat.locator('.private-who'), vic.page.locator('.chat-input.private .chat-field'), vic.page.locator('aside.side')].map(async (l) => (await l.boundingBox())!));
+    return { tile: tile!.x, side: side!.x + side!.width, head: head!.x + head!.width, left: head!.x, field: field!.x };
+  };
+  await expect.poll(async () => { const s = await sides(); return s.head <= s.tile; }).toBe(true);
+  const s = await sides();
+  expect(s.left).toBeGreaterThanOrEqual(s.side);
+  expect(Math.abs(s.field - s.left), 'the composer starts where the conversation does').toBeLessThanOrEqual(16);
 });

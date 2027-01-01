@@ -82,7 +82,7 @@ export function GameButtons(props: { game: GameHandle }) {
 }
 
 /**
- * One of the call's games, beside the shares: who plays it, and a click to play too (out of mine, if I play another);
+ * One of the call's games, among the shares: who plays it, and a click to play too (out of mine, if I play another);
  * while I play it, the game itself. `faces` shows the players' faces under it, as a share's viewers are shown.
  */
 export function GameTile(props: { name: GameName; game: GameHandle; inCall: boolean; faceOf: (key: string) => Face; faces: (keys: () => string[]) => JSX.Element }) {
@@ -111,7 +111,7 @@ export function GameTile(props: { name: GameName; game: GameHandle; inCall: bool
   // Out of the game however it went (Leave game, another game, the call left, another tab): out of fullscreen with it.
   createEffect(joined, (on) => { if (!on && holds()) exitFullscreenSafely(); });
   return (
-    <div ref={root} class={['share', 'game', joined() ? 'share-live' : props.inCall ? 'share-closed' : 'share-locked', { 'share-fs': fullscreen() }]} data-game={name} onClick={() => { if (!joined() && props.inCall) { props.game.join(name); posthog.capture('game_joined', { game: name }); } }}>
+    <div ref={root} class={['share', 'game', joined() ? 'share-live' : props.inCall ? 'share-closed' : 'share-locked', { 'share-fs': fullscreen() }]} data-game={name} style={{ '--ratio': '16 / 9' }} onClick={() => { if (!joined() && props.inCall) { props.game.join(name); posthog.capture('game_joined', { game: name }); } }}>
       <div class="share-head">
         <span class="game-title">{t.icon} {t.title}</span>
         <Show when={joined() && canFullscreen()}>
@@ -121,8 +121,9 @@ export function GameTile(props: { name: GameName; game: GameHandle; inCall: bool
         <Show when={joined()}><button class="stop" title="Leave the game; it goes on for the others" onClick={(e) => { e.stopPropagation(); props.game.leave(); }}>Leave game</button></Show>
       </div>
       <Show when={joined()} fallback={
-        <div class="share-note">
-          <span>{t.blurb}<br /><b>{count() === 1 ? '1 friend plays' : `${count()} friends play`}. {props.inCall ? (props.game.playing() ? 'Click to play this instead' : 'Click to play') : 'Join the call to play'}</b></span>
+        <div class="share-note pictured">
+          <img src={t.cover} alt="" draggable={false} />
+          <span>{count() === 1 ? '1 friend plays' : `${count()} friends play`}. {props.inCall ? (props.game.playing() ? 'Click to play this instead' : 'Click to play') : 'Join the call to play'}</span>
         </div>
       }>
         {/* Made anew for another game of this kind: moved over to one started since (core/game.ts, `current`), I come in

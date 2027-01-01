@@ -511,6 +511,16 @@ test('a watch party\'s queue: cards queued by anyone in it, moved and taken out,
   await tile(bob).getByRole('button', { name: `Move ${ZOO_TITLE} down` }).click();
   await expect(queue(alice)).toHaveText([TITLE, TITLE, ZOO_TITLE]);
 
+  // On a phone on its side the queue leaves the player its room, and the way out its place (review of #391: a long one
+  // took all of the tile's height, and the whole tile went with it).
+  const window = alice.page.viewportSize()!;
+  await alice.page.setViewportSize({ width: 852, height: 350 });
+  const player = (await tile(alice).locator('.party-player').boundingBox())!;
+  expect(player.height).toBeGreaterThan(50);
+  expect(player.width).toBeGreaterThan(200);
+  await expect(tile(alice).getByRole('button', { name: 'Stop watching' })).toBeInViewport({ ratio: 1 });
+  await alice.page.setViewportSize(window);
+
   // Alice seeks to a few seconds before the end: when it ends, the next plays from its start, for both, out of the queue.
   await expect.poll(() => inStep([alice, bob], true), { timeout: 15_000 }).toBe(true);
   await seek(alice, 0.97);

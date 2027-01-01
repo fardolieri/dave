@@ -112,6 +112,10 @@ _Avoid_: Roster, online list
 One screen or window stream published by a participant. Several participants may share at once; each other participant chooses which shares to view.
 _Avoid_: Screencast, stream (transport term)
 
+**Still**:
+A small picture of a share, made in its sharer's browser now and then and sent sealed to the participants, for the card of a share they are not watching. Kept nowhere.
+_Avoid_: Thumbnail, preview (a pull request's copy of dave, and the small picture of an attachment)
+
 **Viewer**:
 A participant who has chosen to watch a particular share. A share has zero or more viewers; a participant may view several shares.
 _Avoid_: Subscriber, watcher, spectator

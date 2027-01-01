@@ -11,13 +11,17 @@ import { formatBitrate, formatStream } from '../core/format';
 import { RELAY_SAVE_FROM } from '../core/relayusage';
 import { relaySaving } from './relay';
 import { shareTileState } from '../core/invariants';
+import type { Still } from '../core/still';
 import { sameLabel, type Label } from './Sidebar';
 import { CONN_LABEL } from './CallPanels';
 import { Icon } from './icons';
 
 type ShareTileProps = {
   /** The sharer as this browser names them. */
-  p: Person; name: string; isMe: boolean; inCall: boolean; view?: PeerView; stream?: MediaStream; outgoing?: OutgoingShare | null;
+  p: Person; name: string; isMe: boolean; inCall: boolean; view?: PeerView; stream?: MediaStream;
+  /** What the share showed a while ago, for its card while I do not watch. */
+  still?: Still;
+  outgoing?: OutgoingShare | null;
   /** How a viewer of the share is shown, and my connection to them; none for a friend not here. */
   faceOf: (publicKey: string) => Label | undefined; connOf: (publicKey: string) => ConnState | undefined;
   onWatch: (on: boolean) => void; onFullscreen: () => void; onVolume?: (v: number) => void;
@@ -74,6 +78,13 @@ export function ShareTile(props: ShareTileProps) {
     const tick = (): void => { framesShown++; if (video) { video.dataset['frames'] = String(framesShown); video.requestVideoFrameCallback(tick); } };
     video.requestVideoFrameCallback(tick);
   };
+  // The picture's width by its height, as the element last showed it: the tile has that shape (styles.css, `--ratio`), and
+  // takes another as the window shared is made larger or smaller.
+  const [shown, setShown] = createSignal<number | null>(null);
+  const onSize = (e: Event & { currentTarget: HTMLVideoElement }): void => {
+    const { videoWidth: w, videoHeight: h } = e.currentTarget;
+    if (w && h) setShown(w / h);
+  };
   // Mirror the stream into the element; never read state off the media object in JSX (spec §2.1).
   createEffect(() => props.stream, (stream) => {
     if (!video || video.srcObject === (stream ?? null)) return;
@@ -85,6 +96,7 @@ export function ShareTile(props: ShareTileProps) {
   const state = () => shareTileState(props.isMe, props.inCall, props.view, relaySaving());
   const running = () => state() === 'live' || state() === 'opening' || state() === 'own';
   const showsVideo = () => state() === 'live' || state() === 'own';
+  const ratio = () => ((showsVideo() ? shown() : null) ?? props.still?.ratio ?? shown() ?? 16 / 9).toFixed(3);
   // Black-tile check: bytes arrive (the tile is live) but nothing shows. Report it with what the
   // element says, nudge the element (re-attach the source, play), and let the call re-subscribe.
   // At most two rounds per subscription so a genuinely broken share does not loop forever.
@@ -177,18 +189,21 @@ export function ShareTile(props: ShareTileProps) {
     return <>{e ? formatStream(e.kbps, e.format) : ''}<Show when={conn}>{(c) => <span class={['conn', `conn-${c()}`]} aria-label={CONN_LABEL[c()]}><i /></span>}</Show></>;
   };
   return (
-    <div class={['share', `share-${state()}`, { 'share-fs': fullscreen(), 'share-idle': fullscreen() && idle() && !onControls() }]} ref={root} onClick={onTileClick}
+    <div class={['share', `share-${state()}`, { 'share-fs': fullscreen(), 'share-idle': fullscreen() && idle() && !onControls() }]} style={{ '--ratio': ratio() }} ref={root} onClick={onTileClick}
       onPointerMove={() => { if (fullscreen()) wake(); }} onPointerDown={() => { if (fullscreen()) wake(); }}>
       <div class="share-head" onPointerEnter={() => setOnControls(true)} onPointerLeave={() => setOnControls(false)}>
         <span>{props.isMe ? 'Your screen' : `${props.name}'s screen`}</span>
         <Show when={!props.isMe && props.view ? props.view : undefined}>{(v) => <span class={['conn', `conn-${v().conn}`]}><i />{CONN_LABEL[v().conn]}</span>}</Show>
         <Show when={!props.isMe && (state() === 'live' || state() === 'opening')}><button class="stop" title="Stop receiving this share" onClick={stopWatching}>Stop watching</button></Show>
       </div>
-      <video ref={video} playsinline muted hidden={!showsVideo()} />
+      <video ref={video} playsinline muted hidden={!showsVideo()} onResize={onSize} />
       <Show when={showsVideo() && needsClick()}><div class="share-note share-play">Click to play</div></Show>
       <Switch>
         <Match when={state() === 'locked'}><div class="share-note">Join to watch</div></Match>
-        <Match when={state() === 'closed'}><div class="share-note">Click to watch</div></Match>
+        <Match when={state() === 'closed'}><div class={['share-note', { pictured: !!props.still }]}>
+          <Show when={props.still}>{(s) => <img class="ph-no-capture" src={s().pic} alt="" draggable={false} />}</Show>
+          <span>Click to watch</span>
+        </div></Match>
         <Match when={state() === 'opening'}><div class="share-note"><span class="spinner" /> Opening…</div></Match>
         <Match when={state() === 'unreachable'}><div class="share-note">No connection to {props.name}</div></Match>
         <Match when={state() === 'saved'}><div class="share-note">Paused: your connection to {props.name} goes through the relay, and this month has used {RELAY_SAVE_FROM * 100}% of its free terabyte. Voice still goes through.</div></Match>
@@ -222,11 +237,11 @@ export function ShareTile(props: ShareTileProps) {
  * A watch party, beside the shares: its card's thumbnail and title, or only the title for a friend whose chat does not
  * have the card (new to the room since), whose browser does not ask YouTube for a picture before they choose to watch.
  */
-export function PartyTile(props: { party: PartyHandle; title: string | undefined; video: string; inCall: boolean; thumb: string | undefined; faceOf: (publicKey: string) => Label | undefined; queuedBy: (start: string) => string | undefined }) {
+export function PartyTile(props: { party: PartyHandle; title: string | undefined; video: string; tall: boolean; inCall: boolean; thumb: string | undefined; faceOf: (publicKey: string) => Label | undefined; queuedBy: (start: string) => string | undefined }) {
   const title = () => props.title ?? 'A YouTube video';
   const joined = () => props.party.joined();
   return (
-    <div class={['share', 'party', joined() ? 'share-live' : props.inCall ? 'share-closed' : 'share-locked']} onClick={() => { if (!joined() && props.inCall) props.party.join(); }}>
+    <div class={['share', 'party', joined() ? 'share-live' : props.inCall ? 'share-closed' : 'share-locked']} style={{ '--ratio': props.tall ? '9 / 16' : '16 / 9' }} onClick={() => { if (!joined() && props.inCall) props.party.join(); }}>
       <div class="share-head">
         <span class="party-title" title={title()}><Icon name="play" /> {title()}</span>
         <Show when={joined() && props.party.queue().length > 0}><button class="stop skip" title="Play the next video of the queue now" onClick={(e) => { e.stopPropagation(); props.party.skip(); }}>Skip</button></Show>

@@ -99,6 +99,7 @@ export const pullsByItself = (f: FileMeta): boolean => inlineKind(f.type) !== nu
 const HASH = /^[A-Za-z0-9_-]{43}$/;
 export const isFileHash = (v: unknown): v is string => typeof v === 'string' && HASH.test(v);
 const PREVIEW = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+=*$/;
+export const isPreview = (v: string): boolean => PREVIEW.test(v);
 const dimension = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0 && (v as number) <= 100_000;
 
 /** An announcement as a friend's app wrote it: anything off is null, and the announcement is not shown. */
@@ -118,7 +119,7 @@ export function parseFileMeta(raw: unknown): FileMeta | null {
     meta.piece = m.piece as number;
   } else if (meta.size > WHOLE_FILE_MAX) return null;
   if (m.preview !== undefined) {
-    if (typeof m.preview !== 'string' || m.preview.length > MAX_PREVIEW_LENGTH || !PREVIEW.test(m.preview)) return null;
+    if (typeof m.preview !== 'string' || m.preview.length > MAX_PREVIEW_LENGTH || !isPreview(m.preview)) return null;
     meta.preview = m.preview;
   }
   if (m.width !== undefined || m.height !== undefined) {

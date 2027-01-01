@@ -55,5 +55,5 @@ A spec, ready to hand to an implementer, for a single-room web app where up to f
 - Identity recovery or key linking across browsers. Non-extractable keys were chosen deliberately; a linking flow (new browser shows a code, old browser signs it) is a later effort. Ruled out 2026-09-06 in the access and identity decision.
 - Push-to-talk. Needs a keybinding UI and a global key listener; voice activity plus mute covers the group. Ruled out 2026-09-06.
 - System notifications via the Notification API. Title badge and chimes are in; OS-level notifications are not worth the permission prompt. Ruled out 2026-09-06.
-- Low-resolution first-frame preview thumbnails on share tiles for non-watchers. Liked, deliberately deferred to a later effort; tiles say "click to watch" for now. Ruled out 2026-09-06.
+- Low-resolution first-frame preview thumbnails on share tiles for non-watchers. Liked, deliberately deferred to a later effort; tiles say "click to watch" for now. Ruled out 2026-09-06; built 2027-01-01 (spec §7, a share's still).
 - Selective forwarding unit or any server that handles media. Contradicts the privacy constraint and the participant ceiling makes it unnecessary.
