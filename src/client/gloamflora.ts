@@ -1152,8 +1152,9 @@ function shag(m: Maker, roll: Roll, root: V3, a: number, long: number, g: Shag, 
       const w = out * (plain ? 1 : 0.65 + 0.7 * roll()), deep = down * (plain ? 1 : 0.85 + 0.3 * roll());
       // A curtain goes on past the twig, up and over to the other side, as far as its needles stand there: the two cross.
       const hem = (k: number): V3 => { const q = mix(q0, q1, k); return [s[0] * side * w * (1 - 0.35 * q), -deep * (1 - 0.3 * q), s[2] * side * w * (1 - 0.35 * q)]; };
-      sheet(m, [ks.map((k) => plus(ridge(k), hem(k))), ks.map((k) => less(ridge(k), times(hem(k), OVER / (1 - OVER))))], 'pineNeedles', [mix(1, 127, q0) / N, 1 / N, mix(1, 127, q1) / N, CURTAIN / N],
-        (_, u, v) => { const q = mix(q0, q1, u); return { n: [d[0] * (0.3 + 0.4 * q) + s[0] * side * 0.45, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * side * 0.45], c: tint(q, v), t: feel(q, v) }; });
+      // Afar it ends at the twig: what stands over that is too small to see there, and a fifth of the card.
+      sheet(m, [ks.map((k) => plus(ridge(k), hem(k))), ks.map((k) => plain ? ridge(k) : less(ridge(k), times(hem(k), OVER / (1 - OVER))))], 'pineNeedles', [mix(1, 127, q0) / N, 1 / N, mix(1, 127, q1) / N, (plain ? 57 : CURTAIN) / N],
+        (_, u, v) => { const q = mix(q0, q1, u), w = plain ? v * (1 - OVER) : v; return { n: [d[0] * (0.3 + 0.4 * q) + s[0] * side * 0.45, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * side * 0.45], c: tint(q, w), t: feel(q, w) }; });
     }
     return ridge;
   };
