@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hash, hourAt, mix, noise, parseFrame, parseTurn, smooth, slipAt, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
+  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hash, hourAt, mix, noise, parseFrame, parseTurn, plainAt, smooth, slipAt, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
   DOES, DOES_S, type Does, type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -19,6 +19,7 @@ import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from
 import type { GameLinks } from './gamelinks';
 import { createAxe, type Swing } from './gloamaxe';
 import { SWING } from '../core/gloamfell';
+import { gustAt } from './gloamlight';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
@@ -493,7 +494,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
 
   const heardAt = { x: body.x, z: body.z };
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, slides: 0, floor: 'grass', home: 0, wood: 0, deep: 0, high: 0, lights: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
+  const heard: Heard = { plain: 0, crest: 0, dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, slides: 0, floor: 'grass', home: 0, wood: 0, deep: 0, high: 0, lights: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
   const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
@@ -501,7 +502,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const floorOf = (x: number, z: number, y: number): Heard['floor'] => y < 0.05 ? 'water' : y < (Math.hypot(x - TARN.x, z - TARN.z) < TARN.r + 8 ? 0.6 : 2) ? 'sand' : snowyAt(x, z, y) ? 'snow' : old(x, z) > 0.5 ? 'needles' : 'grass';
   /** On the beacon or its stairs, or on what is left of the ruin's floor. */
   const stonesAt = (x: number, y: number, z: number) => (beaconAt(x, z) !== null && y > BEACON.ground + 0.2) || Math.hypot(x - RUIN.x, z - RUIN.z) < 5;
-  const listen = (dt: number, hour: number, lit: number) => {
+  const listen = (dt: number, hour: number, lit: number, time: number) => {
     if (performance.now() - looked > 400) {
       looked = performance.now();
       shore = 160;
@@ -521,6 +522,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
     heard.floor = home || planks ? 'boards' : stonesAt(body.x, body.y, body.z) ? 'stone' : y > 0.05 && steepAt(land, body.x, body.z) > 0.7 ? 'rock' : floorOf(body.x, body.z, y);
     // The same patches the wood grows in (core `growWood`).
+    heard.plain = plainAt(body.x, body.z) * smooth(0.5, 2, y);
+    heard.crest = heard.plain && isle ? gustAt(isle.noise, body.x, body.z, time % 3600, weather.wind) : 0;
     heard.deep = old(body.x, body.z);
     heard.high = smooth(SNOW - 12, TOR.bowl - 4, y);
     heard.lights = lit;
@@ -646,7 +649,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       nextFlash = now + 6000 + Math.random() * 17000;
     } else if (weather.rain < 0.6) nextFlash = 0;
     const lights = lightsAt(clock);
-    listen(dt, hour, lights * smooth(0.12, -0.12, sunAt(hour).y) * (1 - smooth(0.3, 0.75, weather.cloud)));
+    listen(dt, hour, lights * smooth(0.12, -0.12, sunAt(hour).y) * (1 - smooth(0.3, 0.75, weather.cloud)), now / 1000);
 
     if (now - lastSent > SEND_MS) {
       lastSent = now;

@@ -255,6 +255,7 @@ export type Places = {
 
 /** What the sound hears of the world. */
 export type Heard = {
+  plain: number; crest: number;
   /** Seconds since the last. */
   dt: number;
   /** core `hourAt`. */
