@@ -1,10 +1,10 @@
 /* GLOAM: the picture has the whole tile, and the few things on the glass stay out of its way. */
-.gloam { position: absolute; inset: 0; overflow: clip; container-type: size; touch-action: none; background: #0c1418; color: #f6ead2; font: 600 14px/1.3 system-ui, sans-serif; letter-spacing: normal; text-transform: none; cursor: grab; }
+.gloam { --t: 0px; --r: 0px; --b: 0px; --l: 0px; position: absolute; inset: 0; overflow: clip; container-type: size; touch-action: none; background: #0c1418; color: #f6ead2; font: 600 14px/1.3 system-ui, sans-serif; letter-spacing: normal; text-transform: none; cursor: grab; }
 .gloam-world { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .gloam-names { position: absolute; inset: 0; pointer-events: none; }
 .gloam-names span { position: absolute; translate: -50% -100%; white-space: nowrap; font-size: 13px; text-shadow: 0 1px 3px #000c, 0 0 1px #000; }
-.gloam-top { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; opacity: .5; transition: opacity .3s; }
-.gloam-top:hover, .gloam-top:focus-within { opacity: 1; }
+.gloam-top { position: absolute; z-index: 1; top: calc(8px + var(--t)); right: calc(8px + var(--r)); display: flex; gap: 6px; opacity: .55; transition: opacity .3s; }
+.gloam-top:hover, .gloam-top:focus-within, .gloam.menu .gloam-top { opacity: 1; }
 .gloam button { min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid #f6ead226; border-radius: 10px; background: #0c1418a6; color: inherit; font: 600 13px/1 system-ui, sans-serif; text-transform: none; letter-spacing: normal; text-shadow: none; box-shadow: none; cursor: pointer; touch-action: manipulation; }
 .gloam button:focus-visible { outline: 2px solid #ffcf87; }
 /* What one can do with arms and legs, under its button. */
@@ -12,26 +12,102 @@
 .gloam-acts.open { display: flex; }
 .gloam .gloam-acts button { min-width: 48px; min-height: 48px; font-size: 22px; }
 /* Where the boat is within reach, and on it. */
-.gloam-board { display: none; position: absolute; left: 50%; bottom: 40px; translate: -50% 0; }
+.gloam-board { display: none; position: absolute; left: 50%; bottom: calc(40px + var(--b)); translate: -50% 0; }
 .gloam .gloam-board { min-width: 56px; min-height: 56px; border-radius: 50%; font-size: 24px; }
 .gloam-board.near { display: block; }
-.gloam-hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity 1.5s; }
+.gloam-hint { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--b)); text-align: center; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity 1.5s; }
 .gloam-hint.gone { opacity: 0; }
 .gloam-stick { display: none; position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border: 2px solid #f6ead244; border-radius: 50%; background: #0c141833; pointer-events: none; }
 .gloam-stick.on { display: block; }
 .gloam-stick i { position: absolute; inset: 30px; border-radius: 50%; background: #f6ead266; }
-.gloam-thumbs { display: none; position: absolute; right: 18px; bottom: 26px; }
+.gloam-thumbs { display: none; position: absolute; right: calc(18px + var(--r)); bottom: calc(26px + var(--b)); }
 .gloam-thumbs button { width: 66px; height: 66px; border-radius: 50%; font-size: 24px; }
 .gloam-thumbs button.on { background: #f6ead259; }
-@media (pointer: coarse) { .gloam-thumbs { display: block; } .gloam-top { opacity: .75; } }
+/* What a thumb needs and keys have: only where somebody plays with a finger. */
+.gloam-top .touchy { display: none; }
+.gloam.touch .gloam-thumbs, .gloam.touch .gloam-top .touchy { display: block; }
+.gloam.touch .gloam-top { opacity: .75; }
+/* Over the thumb's buttons, which reach the middle of a narrow screen. */
+.gloam.touch .gloam-board { bottom: calc(104px + var(--b)); }
+.gloam .gloam-burger { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; }
+.gloam.touch .gloam-burger { min-width: 40px; min-height: 40px; }
+.gloam svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gloam-burger svg { width: 20px; height: 20px; stroke-width: 2; }
 .gloam.loading::before { content: '🏮'; position: absolute; left: 50%; top: 45%; translate: -50% -50%; font-size: 40px; }
 @media (prefers-reduced-motion: no-preference) { .gloam.loading::before { animation: gloam-wait 1.6s ease-in-out infinite alternate; } }
 @keyframes gloam-wait { from { opacity: .25; } }
-/* In fullscreen the picture has the whole screen, dave's bars lie over it, faint until one goes there, and the buttons and the
-   hint keep clear of them. */
-.share.game.share-fs[data-game="gloam"] :is(.share-head, .share-bar) { background: none; text-shadow: 0 1px 3px #000c; opacity: .55; }
-.share.game.share-fs[data-game="gloam"] :is(.share-head, .share-bar):is(:hover, :focus-within) { background: rgba(0,0,0,.55); opacity: 1; }
-.share-fs .gloam-top { top: 44px; }
-.share-fs .gloam-hint { bottom: 44px; }
-.share-fs .gloam-thumbs { bottom: 56px; }
-.share-fs .gloam-board { bottom: 64px; }
+/* In fullscreen the picture has the whole screen and nothing of dave's lies over it: the way out is in the menu. What is
+   on the glass keeps out of a phone's notch and round corners, where a page is let under them at all. */
+.share.game.share-fs[data-game="gloam"] :is(.share-head, .share-bar) { display: none; }
+.share-fs .gloam { --t: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px); }
+
+/* The menu: over the world, which goes on behind it and is only dimmed, most where the words are. Nothing in it has a
+   frame: what can be pressed is a shade lighter, and what is chosen is as light as the words. */
+.gloam-menu { display: none; position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: default; background: linear-gradient(90deg, #070c0fd9, #070c0f66 38%, #070c0f66 62%, #070c0fd9); text-shadow: 0 1px 2px #000a; }
+.gloam.menu .gloam-menu { display: block; }
+.gloam.menu .gloam-top .touchy, .gloam.menu :is(.gloam-thumbs, .gloam-stick, .gloam-hint, .gloam-board, .gloam-acts) { display: none; }
+@media (prefers-reduced-motion: no-preference) { .gloam.menu .gloam-menu { animation: gloam-menu .16s ease-out; } }
+@keyframes gloam-menu { from { opacity: 0; } }
+.gloam-menu-in { box-sizing: border-box; display: grid; grid-template: 'set keys' auto 'do keys' auto / 250px 270px; justify-content: space-between; align-content: center; gap: 14px 24px; width: min(100%, 1000px); min-height: 100%; margin: 0 auto; padding: calc(14px + var(--t)) calc(28px + var(--r)) calc(14px + var(--b)) calc(28px + var(--l)); }
+.gloam-set { grid-area: set; display: grid; gap: 6px; }
+.gloam-do { grid-area: do; display: grid; gap: 10px; align-content: start; }
+.gloam-keys { grid-area: keys; align-self: center; }
+.gloam-menu:not(.keyed) :focus-visible { outline: none; }
+.gloam-menu.keyed :focus { outline: 2px solid #ffcf87; outline-offset: 2px; }
+.gloam .gloam-menu button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: #f6ead221; }
+@media (hover: hover) { .gloam .gloam-menu button:hover { background: #f6ead23d; } }
+.gloam .gloam-menu :is(.gloam-resume, .gloam-resume:hover, [aria-pressed="true"], [aria-pressed="true"]:hover) { background: #f6ead2; color: #0c1418; }
+.gloam .gloam-resume { min-height: 44px; margin-bottom: 6px; font-size: 15px; }
+.gloam-level { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 10px; height: 36px; cursor: pointer; }
+.gloam-level svg { width: 22px; height: 22px; }
+.gloam svg .f { fill: currentColor; stroke: none; }
+.gloam-level input { appearance: none; box-sizing: border-box; width: 100%; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.gloam-level input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #f6ead2 var(--at), #f6ead24d var(--at)); }
+.gloam-level input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #f6ead2 var(--at), #f6ead24d var(--at)); }
+.gloam-level input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: #f6ead2; box-shadow: 0 1px 3px #0009; }
+.gloam-level input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #f6ead2; box-shadow: 0 1px 3px #0009; }
+/* One of several: a row of them on one ground. */
+.gloam-grades, .gloam-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 10px; background: #f6ead221; }
+.gloam .gloam-menu :is(.gloam-grades, .gloam-tabs) button { min-width: 0; min-height: 34px; padding: 0 4px; border-radius: 8px; }
+.gloam .gloam-menu :is(.gloam-grades, .gloam-tabs) button:not([aria-pressed="true"], :hover) { background: none; }
+.gloam-grades { margin-top: 6px; }
+.gloam-tabs { width: 156px; }
+.gloam-tabs svg { width: 20px; height: 20px; }
+.gloam-sky, .gloam-out { display: flex; gap: 8px; }
+.gloam .gloam-sky button { min-width: 46px; min-height: 46px; padding: 0; border-radius: 50%; font-size: 22px; }
+.gloam-out button { flex: 1; white-space: nowrap; }
+.gloam-out svg { width: 18px; height: 18px; stroke-width: 2; }
+/* Every action, and the key or the button for it as a small picture. */
+.gloam-list { margin-top: 10px; font-size: 13px; }
+.gloam-list div { display: flex; align-items: center; gap: 4px; min-height: 24px; break-inside: avoid; }
+.gloam-list .wide { gap: 3px; margin-top: 2px; font-size: 15px; white-space: nowrap; }
+.gloam-list i { flex: none; width: 56px; font-style: normal; font-weight: 500; opacity: .85; }
+.gloam-list kbd { box-sizing: border-box; min-width: 21px; height: 21px; padding: 0 5px; border: 1px solid #f6ead299; border-bottom-width: 2px; border-radius: 5px; font: 600 11px/18px system-ui, sans-serif; text-align: center; }
+.gloam-list .wide :is(kbd, svg):not(:first-child) { margin-left: 5px; }
+.gloam-list b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f6ead221; font-size: 12px; font-weight: 400; }
+.gloam-list b svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.gloam-list svg .q { opacity: .5; stroke-width: 1.2; }
+.gloam-list svg text { fill: currentColor; stroke: none; font: 700 10px system-ui, sans-serif; text-anchor: middle; }
+/* On a big screen all of it is bigger. */
+@container (min-width: 1400px) and (min-height: 860px) { .gloam-menu-in { zoom: 1.3; } }
+@container (min-width: 1900px) and (min-height: 1200px) { .gloam-menu-in { zoom: 1.6; } }
+/* A low tile, and a phone on its side: three abreast, the list in two columns. */
+@container (max-height: 399px) and (min-width: 680px) {
+  .gloam-menu { background: #070c0fb8; }
+  .gloam-menu-in { grid-template: 'set do keys' auto / minmax(170px, 220px) auto minmax(290px, 320px); justify-content: center; gap: 8px 24px; padding: calc(8px + var(--t)) calc(16px + var(--r)) calc(8px + var(--b)) calc(16px + var(--l)); }
+  .gloam-set { gap: 2px; align-self: center; }
+  .gloam .gloam-resume { min-height: 40px; margin-bottom: 4px; }
+  .gloam-do { align-self: center; }
+  .gloam-out { flex-direction: column; }
+  .gloam .gloam-menu .gloam-tabs button { min-height: 28px; }
+  .gloam-list { columns: 2; column-gap: 14px; margin-top: 6px; }
+  .gloam-list div { min-height: 23px; }
+  .gloam-list i { width: 50px; }
+  .gloam-list .wide { column-span: all; }
+}
+/* A narrow one: one under the other, and it scrolls where that is too long. */
+@container (max-width: 679px) {
+  .gloam-menu { background: #070c0fb8; }
+  .gloam-menu-in { grid-template: 'set' 'do' 'keys' / minmax(0, 320px); justify-content: center; align-content: start; gap: 12px; padding-top: calc(52px + var(--t)); }
+  .gloam-keys { align-self: start; }
+}

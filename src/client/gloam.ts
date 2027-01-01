@@ -1,7 +1,8 @@
-// GLOAM on screen: a quiet island friends walk together (core/gloam.ts). This is me in it: keys, mouse and fingers, the eye
-// behind my back, where the others are as their apps say, the hour and the weather, which are everyone's, and the few
-// words on the glass. What it looks like is client/gloamview.ts, what it sounds like client/gloamsound.ts. Loaded only
-// once a friend plays (client/Game.tsx).
+// GLOAM on screen: a quiet island friends walk together (core/gloam.ts). This is me in it: keys, mouse and fingers,
+// the eye behind my back, where the others are as their apps say, the hour and the weather, which are
+// everyone's, and the few things on the glass. What it looks like is client/gloamview.ts, what it sounds like
+// client/gloamsound.ts, and what one sets and looks up is in its menu, client/gloammenu.ts. Loaded only once a friend
+// plays (client/Game.tsx).
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
@@ -14,7 +15,8 @@ import { createMere } from '../core/gloammere';
 import { createPace } from '../core/gloampace';
 import { postsOf } from '../core/gloamstone';
 import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
-import { GRAPHICS, type Graphics } from '../core/haulgraphics';
+import { gainOf } from '../core/gloamloud';
+import type { Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { PEOPLE } from './gloamheads';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
@@ -24,6 +26,7 @@ import { SUNK, fin } from './gloammodels';
 import { beatOf } from '../core/gloamfell';
 import { gustAt } from './gloamlight';
 import { cueContext } from './sound';
+import { createMenu, type Device } from './gloammenu';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
@@ -138,7 +141,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     gaps.push(gap); played += gap;
     if (played < 30_000) return;
     const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
-    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters() });
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: levels.sound, steps_level: levels.steps, plays: device });
     gaps = [];
   };
   // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.
@@ -175,7 +178,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     gaps = []; played = 0; card = cardOf(gl);
     gauge = null; gauged = weighing = false; worked = [];
     // Asked before anything is drawn, so the first view costs little.
-    if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
+    if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; build(); return; }
     pace = soft ? pacer(gl) : null;
     share = createPace(made.begins(root.clientWidth, root.clientHeight));
     fit();
@@ -183,7 +186,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     canvas.addEventListener('webglcontextlost', () => {
       if (view !== made) return;
       posthog.capture('gloam_picture_lost', { quality, card, seconds: Math.round(played / 1000), times: lost + 1 });
-      if (++lost >= 2 && quality !== 'bare') { quality = quality === 'high' ? 'medium' : 'low'; names4gear(); }
+      if (++lost >= 2 && quality !== 'bare') quality = quality === 'high' ? 'medium' : 'low';
       tear();
       if (lost < 6) again = setTimeout(build, 400 * lost);
     });
@@ -223,25 +226,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const persons = new Map<string, number>();
   const tellPerson = () => { if (person !== null) links.broadcast(personText(person)); };
   const stopLinks = links.onChange(() => { tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(); });
-  button('🌗', 'Later', top, heardFirst(nextStop));
-  button('👋', 'Wave, dance', top, () => acts.classList.toggle('open'));
-  const skyButton = button('🌤️', 'Weather', top, heardFirst(nextSky));
+  // In the corner only what a thumb needs while it plays, and the way into the menu (client/gloammenu.ts), which has the rest.
+  button('🏮', 'Lamp', top, () => setLamp(!lamp)).className = 'touchy';
+  button('👋', 'Wave, dance', top, () => acts.classList.toggle('open')).className = 'touchy';
   const setLamp = (on: boolean) => { lamp = on; lampTouched = true; };
-  button('🏮', 'Lamp', top, () => setLamp(!lamp));
-  const gear = button('', 'Graphics', top, () => {
-    const next = GRAPHICS[(GRAPHICS.indexOf(quality as Graphics) + 1) % GRAPHICS.length]!;
-    quality = next;
-    picked = true;
-    lost = 0;
-    local.set('gloamGraphics', next);
-    build();
-    names4gear();
-  });
-  const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
   hint.textContent = coarse ? '' : 'WASD · Shift · Space · C · 🪓 click · E · F · 1–5';
   root.classList.add('loading');
   void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
-  names4gear();
   resize.observe(root);
 
   // What I do where I stand, until it is over or I walk off. Sat down I can wave too, and sit on.
@@ -267,7 +258,26 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     shown = performance.now();
     tellPerson();
   };
-  button('🧔', 'Somebody else', acts, another);
+
+  // How loud it is, and the footsteps beside the rest: as whoever plays left the two sliders.
+  const sound = createSound(), levels = { sound: local.read('gloamSound'), steps: local.read('gloamSteps') };
+  sound.volume(gainOf(levels.sound));
+  sound.steps(levels.steps);
+  /** What is played with: the menu lists its keys, and a finger gets its buttons. */
+  let device: Device = coarse ? 'touch' : 'keys', stepped = 0;
+  /** How finely it is drawn, as the menu names it: what a machine without a graphics card gets by itself is Low to it. */
+  const grade = (): Graphics => (quality === 'bare' ? 'low' : quality);
+  const plays = (d: Device) => { if (d === device) return; device = d; if (d === 'touch') root.classList.add('touch'); menu.plays(d); };
+  root.classList.toggle('touch', coarse);
+  const menu = createMenu({
+    root, host, corner: top, plays: device, ...levels, graphics: grade(),
+    setSound: (v) => { levels.sound = v; local.set('gloamSound', String(v)); sound.volume(gainOf(v)); },
+    // A step to hear it by, as nobody walks in the menu.
+    setSteps: (v) => { levels.steps = v; local.set('gloamSteps', String(v)); sound.steps(v); const now = performance.now(); if (now - stepped > 260) { stepped = now; sound.step(0.7, 0, 'walk'); } },
+    setGraphics: (to) => { quality = to; picked = true; lost = 0; local.set('gloamGraphics', to); build(); },
+    another, later: heardFirst(nextStop), sky: heardFirst(nextSky), leave: () => opts.game.leave(),
+    opened: () => { letGo(); acts.classList.remove('open'); fingers.clear(); push = { x: 0, y: 0 }; stick.classList.remove('on'); },
+  });
 
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
@@ -275,9 +285,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', 'KeyC', 'KeyX', ...ACTS.map((_, i) => `Digit${i + 1}`), 'Digit5']);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
+    if (menu.open) { menu.key(e); return; }
     if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.code)) return;
     if (e.target instanceof HTMLButtonElement && e.code === 'Space') return;
     e.preventDefault();
+    plays('keys');
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
     if (e.code === 'KeyE' && !e.repeat) board();
     if (e.code === 'KeyC' && !e.repeat) sneak(!sneaks);
@@ -300,7 +312,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let push = { x: 0, y: 0 };
   const caught = () => document.pointerLockElement === root;
   const onDown = (e: PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, .gloam-menu')) return;
+    plays(e.pointerType === 'mouse' ? 'keys' : 'touch');
     host.focus({ preventScroll: true });
     acts.classList.remove('open');
     if (e.pointerType === 'mouse') {
@@ -332,7 +345,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (fingers.get(e.pointerId)?.walks) { push = { x: 0, y: 0 }; stick.classList.remove('on'); (stick.firstElementChild as HTMLElement).style.translate = ''; }
     fingers.delete(e.pointerId);
   };
-  const onWheel = (e: WheelEvent) => { e.preventDefault(); back = Math.min(9, Math.max(2.2, back * (1 + Math.sign(e.deltaY) * 0.1))); };
+  const onWheel = (e: WheelEvent) => { if (menu.open) return; e.preventDefault(); back = Math.min(9, Math.max(2.2, back * (1 + Math.sign(e.deltaY) * 0.1))); };
   root.addEventListener('pointerdown', onDown);
   root.addEventListener('pointermove', onMove);
   root.addEventListener('pointerup', onUp);
@@ -432,7 +445,6 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     return { key, ...(persons.has(key) ? { look: persons.get(key)! } : {}), ...(hewing ? { swing: { since: (at - hewing.at) / 1000, kind: hewing.kind, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
   };
 
-  const sound = createSound();
   let flash = 0, nextFlash = 0, lastSent = 0, lastTurn = 0;
   const eyeAt = { x: body.x, y: body.y, z: body.z };
   /** How far the eye is down after a landing, and how fast it goes. */
@@ -710,12 +722,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(),
         ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
+    menu.shows({ sky: turned.sky ? SKY_ICONS[turned.sky] : '🌦️', graphics: grade() });
     if (now - lastTurn > 3000) { lastTurn = now; tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
     if (!pace) measure(gap);
     const wants = pace || weighing ? null : share.took(gap);
     if (wants) fit();
-    if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
+    if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; build(); return; }
     aim(dt);
     const walkers: Walker[] = [{ key: me, ...(person === null ? {} : { look: person }), x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(), ...(swing ? { swing } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
@@ -733,7 +746,6 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const at = from(f.x, f.z);
       if (f.what === 'chop') { sound.chop({ ...at, needles: old(f.x, f.z) > 0.5, big: f.big, kind: f.kind ?? 0 }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, lands: f.lands, since: f.since, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
     }
-    skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);
     if (!pace) weigh(now, speed < 0.01 && seated < 0 && !does);
   };
@@ -780,6 +792,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     clearTimeout(waiting);
     stopLinks();
     removeEventListener('blur', letGo);
+    menu.dispose();
     if (caught()) document.exitPointerLock();
     sound.stop();
     tear();
