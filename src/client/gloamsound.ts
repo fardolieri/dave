@@ -493,39 +493,31 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   }
 
   // The hart's call starts in the chest, catches higher for a moment, then falls away on
-  // the same breath. For the alarm it gets only the start and the break.
+  // the same breath.
   let throat: PeriodicWave | undefined;
-  function bellow(at: number, pan: number, strength: number, alarm: boolean) {
+  function bellow(at: number, pan: number, strength: number) {
     throat ??= c.createPeriodicWave([0, 0, 0, 0, 0, 0, 0, 0], [0, .74, 1, .49, .19, .32, .12, .06]);
-    const voice = c.createOscillator(), root = between(96, 123), length = alarm ? .39 : between(3.2, 4.7);
+    const voice = c.createOscillator(), root = between(96, 123), length = between(3.2, 4.7);
     voice.setPeriodicWave(throat);
     const f = voice.frequency;
-    f.setValueAtTime(root * (alarm ? 1.58 : .86), at);
-    f.exponentialRampToValueAtTime(root * (alarm ? 2.26 : 1.22), at + length * .18);
-    f.exponentialRampToValueAtTime(root * (alarm ? 1.24 : 1.19), at + length * .32);
-    if (!alarm) {
-      f.exponentialRampToValueAtTime(root * 1.68, at + length * .4);
-      f.exponentialRampToValueAtTime(root * 1.61, at + length * .54);
-    }
+    f.setValueAtTime(root * .86, at);
+    f.exponentialRampToValueAtTime(root * 1.22, at + length * .18);
+    f.exponentialRampToValueAtTime(root * 1.19, at + length * .32);
+    f.exponentialRampToValueAtTime(root * 1.68, at + length * .4);
+    f.exponentialRampToValueAtTime(root * 1.61, at + length * .54);
     f.exponentialRampToValueAtTime(root * .84, at + length * .94);
-    play(voice, at, length, strength * (alarm ? .038 : .031), length * (alarm ? .07 : .36), pan, undefined, outside);
-    rush(at, alarm ? 675 : 310, length * .86, .115 * strength, length * .12, pan, outside);
+    play(voice, at, length, strength * .031, length * .36, pan, undefined, outside);
+    rush(at, 310, length * .86, .115 * strength, length * .12, pan, outside);
   }
-  let herd = c.currentTime + between(60, 180), graze = 0, startled = false, bark = 0;
+  let herd = c.currentTime + between(60, 180), graze = 0;
   function deer(at: number, h: Heard) {
     const { hart, hartPan, hartRuns, hour } = h;
-    if (hartRuns < .3) startled = false;
     if (hart >= 150) return;
     if (at >= herd && hartRuns < .3) {
       const twilight = Math.abs(hour - .25) < .06 || Math.abs(hour - .75) < .06;
-      bellow(at, hartPan, (1 - smooth(95, 150, hart)) / (1 + hart / 82), false);
+      bellow(at, hartPan, (1 - smooth(95, 150, hart)) / (1 + hart / 82));
       herd = at + between(60, 180) * (twilight ? .68 : 1);
       graze = at + 6;
-    }
-    if (!startled && hartRuns > .75 && hart < 55 && at >= bark) {
-      bellow(at, hartPan, 1 - smooth(5, 55, hart), true);
-      startled = true;
-      bark = at + 8;
     }
     if (hart >= 25 || hartRuns > .2 || at < graze) return;
     const near = 1 - smooth(2, 25, hart);
