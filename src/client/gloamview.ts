@@ -137,7 +137,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
   const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
-  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
+  const flecks = quality === 'high' || quality === 'medium';
+  const crown = modelLook(lit, { ...leaf, crown: true, flecks, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, crown: true, flecks, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
