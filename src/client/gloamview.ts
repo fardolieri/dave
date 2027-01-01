@@ -333,6 +333,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const wayfarers = createFolk({
     scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, afloat, casts,
     tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
+    drips: (x, y, z, time) => feet.puff('water', x, y, z, -0.4, time, 1),
     rest: (x, y, z, taken, asked) => restBy(land, x, y, z, taken) ?? (asked ? perchBy(perches, x, y, z, taken) : null),
     forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
   });

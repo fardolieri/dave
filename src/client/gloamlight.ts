@@ -564,6 +564,8 @@ type LookOptions = {
   bends?: { value: THREE.Vector4 };
   /** Cloth tied at its edges (`trait.x` 1 in its middle): how far it bellies toward -z, and how much it flutters. */
   bellies?: { value: THREE.Vector2 };
+  /** Wet up to this height in the world, and how much. */
+  drench?: { value: THREE.Vector2 };
   /** It gives way to the eye, so many metres around. */
   way?: number;
   /** The picture has several samples a pixel, so a cut-out's edge can be soft. */
@@ -585,7 +587,7 @@ type LookOptions = {
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
@@ -649,6 +651,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       uniform float uGlows, uWay, uCrown, uMossy;
       uniform vec3 uMoss;
       uniform vec2 uSpan; // drawn from so many metres off, and up to so many
+      uniform vec2 uDrench;
       varying vec3 vAt, vNormal2, vColor2, vTile;
       varying vec4 vTrait, vOwn; varying float vOff;
       void main() {
@@ -684,6 +687,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         }
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * min(vTrait.w, 1.0);
+        // What came out of the sea is dark with it, in tongues where it dries.
+        if (uDrench.y > 0.0) albedo *= 1.0 - 0.5 * uDrench.y * smoothstep(0.1, -0.1, vAt.y - uDrench.x + 0.7 * (texture2D(uNoise, vTile.xy * 0.19).g - 0.5));
         // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
         // out that is, after its point where it is under -8), so they throw none on each other, and two that cross are
         // lit alike.

@@ -761,7 +761,7 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
  */
 export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow' | 'splash' | 'jet' | 'chip' | 'needle' | 'leaf' | 'copper';
 const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4, splash: 5, jet: 5.5, chip: 6, needle: 7, leaf: 8, copper: 9 };
-export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number): void } {
+export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number, many?: number): void } {
   const each = 8, most = 90 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
   for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
@@ -820,8 +820,8 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
   let next = 0;
   return {
     mesh,
-    puff(what, x, y, z, hard, time) {
-      for (let i = 0; i < each; i++, next = (next + 1) % most) { born.set([x, y, z, time % 3600], next * 4); kind.set([PUFFS[what], hard], next * 2); }
+    puff(what, x, y, z, hard, time, many = each) {
+      for (let i = 0; i < many; i++, next = (next + 1) % most) { born.set([x, y, z, time % 3600], next * 4); kind.set([PUFFS[what], hard], next * 2); }
       borns.needsUpdate = true; kinds.needsUpdate = true;
     },
   };
