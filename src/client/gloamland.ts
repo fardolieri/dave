@@ -133,6 +133,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
           if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; }
         }
         // High on the mountain snow lies on all of it but the walls, thinner where feet have been.
+        float snowy = 0.0;
         if (vAt.y > ${(SNOW - 15).toFixed(1)}) {
           // It keeps to the slope as a whole, not to the ground's own corners, and to every ledge of the rock.
           float slack = 2.0 * 3.4 / length(vec3(landAt(q + vec2(3.4, 0.0)) - landAt(q - vec2(3.4, 0.0)), 2.0 * 3.4, landAt(q + vec2(0.0, 3.4)) - landAt(q - vec2(0.0, 3.4))));
@@ -140,6 +141,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
           vec3 white = skinAt(SKIN_snow, uv).rgb;
           if (snow > 0.5) { skin = SKIN_snow; paint = textureGrad(uSkins, vec3(uv, skin), ua, ub).rgb; green = 0.0; }
           c = mix(c, white * vec3(0.7, 0.75, 0.82) * (0.8 + 0.4 * a.g) * (0.86 + 0.28 * step(0.5, b.a * 0.6 + f.g * 0.4)), snow);
+          snowy = snow;
         }
         n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 2.6 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 3.4 : 1.4);
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
@@ -157,6 +159,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // Grass is lit as what stands, as its tufts are (grassMesh), also where it is only this ground's colour.
         n = normalize(n + blades * mix(0.5 * smoothstep(0.75, 0.35, uDir.y) * (1.0 - uNight), 0.5, gold) * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2));
         vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
+        // Snow throws the sun back from all around: its shade is light, a pale blue and no ink.
+        o += snowy * c * uKey * 0.11 * max(uDir.y, 0.0) * (1.0 - uNight);
         gl_FragColor = vec4(o, 1.0);
       }`,
   });
