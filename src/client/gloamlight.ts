@@ -505,10 +505,12 @@ type LookOptions = {
   /** Drawn only up to so many metres from the eye, or only from there on: it melts into what takes its place. */
   upTo?: number;
   from?: number;
+  /** A tree's crown: its leaves' cards melt away seen from their edge. */
+  crown?: boolean;
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
@@ -551,7 +553,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       ${SURFACE}
       ${SKINNED}
       uniform vec3 uOwn;
-      uniform float uGlows, uWay;
+      uniform float uGlows, uWay, uCrown;
       uniform vec2 uSpan; // drawn from so many metres off, and up to so many
       varying vec3 vAt, vNormal2, vColor2, vTile;
       varying vec4 vTrait; varying float vOff;
@@ -559,9 +561,12 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         float grain = ign(gl_FragCoord.xy);
         if (1.0 - smoothstep(uSpan.y - 7.0, uSpan.y, vOff) <= grain || 1.0 - smoothstep(uSpan.x - 7.0, uSpan.x, vOff) > grain) discard;
         if (uWay > 0.0 && stays(vAt, uWay) <= ign(gl_FragCoord.xy + 3.7)) discard;
+        // A card of leaves seen from its edge is a straight line through the crown: it is gone before it is one.
+        float melt = uCrown > 0.0 && vTrait.y > 0.0 ? smoothstep(0.07, 0.3, abs(dot(normalize(cross(dFdx(vAt), dFdy(vAt)) + 1e-12), normalize(uEye - vAt)))) : 1.0;
+        ${opts.soft ? '' : 'if (melt <= ign(gl_FragCoord.xy + 7.3)) discard;'}
         float skin = floor(vTile.z + 0.5);
         vec4 paint = skinAt(skin, vTile.xy);
-        float there = cutAt(vTile.xy, paint.a);
+        float there = cutAt(vTile.xy, paint.a)${opts.soft ? ' * melt' : ''};
         if (there < ${opts.soft ? '0.02' : '0.5'}) discard;
         vec3 n = normalize(vNormal2);
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
@@ -569,9 +574,11 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         vec3 albedo = vColor2 * uOwn * paint.rgb;
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
-        vec3 c = shadeAll(vAt, n, albedo, vTrait.y, vTrait.w, grain);
+        // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
+        // out that is), so they throw none on each other, and two that cross are lit alike.
+        vec3 c = shadeAll(vAt + n * max(-vTrait.z, 0.0), n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;
-        c += vColor2 * paint.rgb * vTrait.z * on * 6.0;
+        c += vColor2 * paint.rgb * max(vTrait.z, 0.0) * on * 6.0;
         gl_FragColor = vec4(c, there);
       }`,
   });
