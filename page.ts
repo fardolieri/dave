@@ -1,8 +1,9 @@
 // The pictures of a film of GLOAM: `frame(scene, i)` draws the i-th of a scene and returns it as a JPEG.
 import * as THREE from 'three';
 import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, hash, walk } from 'app/core/gloam';
-import { calm, herdsAt, shies } from 'app/core/gloamherd';
+import { calm, herdsAt, minding, shies } from 'app/core/gloamherd';
 import { createFlocks } from 'app/core/gloamflock';
+import { createMere } from 'app/core/gloammere';
 import { swellAt } from 'app/core/gloamboat';
 import { createView, growIsle } from 'app/client/gloamview';
 import { CUT, SWING, freest, trunksOf } from 'app/core/gloamfell';
@@ -31,13 +32,24 @@ let drove: any[] = [], holes = burrows(), frights: any[] = [];
 const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && !posts.some((p) => Math.hypot(p[0]! - x, p[1]! - z) < p[2]! + 0.5);
 const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
   if (!t) { drove = []; holes = burrows(); frights = []; }
+  // `sat`: seconds they had been there before, as they are at the start.
+  if (!t && s.sat) for (let u = -s.sat; u < 0; u += 1 / 30) { const ran = frights; frights = []; herdsAt((s.herd ?? 130000) + u * 1000).forEach((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - walkers[0].x, g.z - walkers[0].z) > 210) return; shies(g, q, walkers.map((w) => ({ x: w.x, z: w.z, speed: 0, sneaks: true })), free, 1 / 30, ran); if (q.flees > 0.3) frights.push({ x: g.x + q.x, z: g.z + q.z }); }); }
   const starts: any[] = [];
-  const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed, sneaks: w.sneaks })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
-  const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt, frights); const x = g.x + q.x, z = g.z + q.z; if (q.flees > 0.3) starts.push({ x, z }); return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, graze: g.graze * (1 - q.alarm), ...(q.alarm > 0.3 ? { looks: q.looks } : {}) }; });
+  const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed, sneaks: w.sneaks, rests: w.rests })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
+  const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt, frights); const x = g.x + q.x, z = g.z + q.z; if (q.flees > 0.3) starts.push({ x, z }); return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, ...minding(g, q) }; });
   frights = starts;
   const hares: any[] = [];
   for (const b of holes) { if (hares.length > 5) break; if (Math.hypot(b.at.x + b.shy.x - at.x, b.at.z + b.shy.z - at.z) > 58) continue; shies(b.at, b.shy, comers, free, dt); const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z; hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size }); }
   return { harts, hares };
+};
+
+/** The tarn's birds and fish: from `s.mere` seconds into the Room's clock, played through from the scene's start. */
+let pond: any = null, pondAt = 0;
+const lake = (s: any, t: number, eye: any, walkers: any[]) => {
+  if (!pond || t < pondAt) { pond = createMere(); pondAt = -4; }
+  let out: any; const stirs: any[] = [];
+  for (;;) { pondAt = Math.min(t, pondAt + 1 / 30); out = pond.go(CLOCK + (s.mere + pondAt) * 1000, 100 + pondAt, { x: eye.x, z: eye.z }, walkers, 0.5); stirs.push(...out.stirs); if (pondAt >= t) break; }
+  return { ...out, stirs: stirs.slice(-6) };
 };
 
 let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
@@ -79,7 +91,7 @@ const pace = (s: any, i: number) => {
   return { t, walkers, me, finches: s.flocks ? flocks!.go(1.9e12 + 95000 * (s.visit ?? 0), 100 + t, me ?? { x: s.to[0][0], z: s.to[0][1] }, walkers, true).birds : [], ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
 };
 (window as any).frame = async (s: any, i: number) => {
-  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); fells.clear(); flocks = null; }
+  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); fells.clear(); flocks = null; pond = null; }
   const canvas = document.querySelector('canvas')!;
   isle ??= await growIsle(land, wood);
   view ??= createView(canvas, isle, s.quality);
@@ -100,7 +112,7 @@ const pace = (s: any, i: number) => {
       c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
-    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, fells, now: CLOCK + t * 1000, follows: me?.key, ship: boat, harts, hares, finches });
+    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, fells, now: CLOCK + t * 1000, follows: me?.key, ship: boat, harts, hares, finches, ...(s.mere ? { mere: lake(s, t, c.position, walkers) } : {}) });
   };
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
