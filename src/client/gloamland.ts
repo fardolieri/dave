@@ -25,7 +25,7 @@ float grassy(vec2 xz, float y, float up) {
 /* The old wood's floor is moss: dark green, with big soft patches of a yellow one. */
 vec3 mossOf(vec2 xz) {
   float p = texture2D(uNoise, xz * 0.017 + 0.3).a * 0.6 + texture2D(uNoise, xz * 0.06 + 0.7).r * 0.4;
-  return mix(uMoss * vec3(0.78, 1.0, 0.86), uMoss * vec3(2.5, 2.0, 0.72), smoothstep(0.38, 0.56, p));
+  return mix(uMoss * vec3(0.78, 1.0, 0.86), uMoss * vec3(2.0, 1.75, 0.7), smoothstep(0.38, 0.56, p));
 }
 /* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
@@ -98,7 +98,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // Under the tall pines moss lies on everything but the way and the sand.
         float old = oldAt(q), grown = fertile(q, vAt.y, vUp.y) * (1.0 - shore);
         float moss = mix(step(0.5 + 0.3 * (f.b - 0.5), old) * step(0.4 + 0.3 * (f.a - 0.5), grown), smoothstep(0.35, 0.65, old) * smoothstep(0.2, 0.6, grown), melt);
-        c = mix(c, lawn * mossOf(q) * 2.3, moss);
+        c = mix(c, lawn * mossOf(q) * 1.7, moss);
         green = max(green, moss);
         if (green > 0.5) { skin = blade; paint = lawn; }
 

@@ -125,8 +125,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
   flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, soft, lit, PALETTE)); });
 
-  const solid = modelLook(lit, { way: 0.9, soft }), stone = modelLook(lit, { way: 0.9, soft, even: true }), leaf = { sways: true, soft } as const;
-  const crown = modelLook(lit, { ...leaf, crown: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
+  // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
+  const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const;
+  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
@@ -160,7 +161,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const trees = { near: crown, far: crownFar };
   scatter(wood.spires, flora.spires, trees, { sink: 0.15, throws: 26 });
   scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34 });
-  scatter(wood.giants, flora.giants, { near: solid }, { sink: 0.12, throws: 12 });
+  scatter(wood.giants, flora.giants, { near: mossed }, { sink: 0.12, throws: 12 });
   scatter(wood.under, flora.under, { near: low }, { sink: 0.03, to: spend.low });
   scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
   scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
@@ -176,7 +177,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });
   scatter(wood.rocks, models.rocks, { near: stone }, { sink: 0.06, throws: 6 });
   scatter(wood.crags, models.crags, { near: stone }, { sink: 0.35, throws: 16 });
-  scatter(wood.logs, models.logs, { near: solid }, { sink: 0.05, throws: 6 });
+  scatter(wood.logs, models.logs, { near: mossed }, { sink: 0.05, throws: 6 });
   const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it. */
   const gather = () => {
@@ -231,7 +232,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   // The beacon, whose fire is seen from the sea and half the island, and the ruin.
   const beacon = flameMesh(lit), over = new THREE.Vector3(BEACON.x, BEACON.ground + BEACON.high + 0.85, BEACON.z);
-  for (const [model, look, at] of [[places.beacon, shell, BEACON], [places.ruin, solid, RUIN], [places.glows, glowing, RUIN]] as const) {
+  for (const [model, look, at] of [[places.beacon, shell, BEACON], [places.ruin, mossed, RUIN], [places.glows, glowing, RUIN]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(at.x, at.ground, at.z); mesh.rotation.y = at === BEACON ? -BEACON.from : -RUIN.turn;
     scene.add(mesh);
@@ -540,7 +541,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
-      for (const l of [crown, crownFar, low, marks, felled, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [crown, crownFar, low, marks, felled, solid, mossed, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();
