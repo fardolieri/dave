@@ -14,7 +14,7 @@ export type Finch = { x: number; y: number; z: number; yaw: number; pitch: numbe
 export type Called = { what: 'flush' | 'chirp'; x: number; z: number; many: number; kind: number };
 
 type P = { x: number; y: number; z: number };
-type Flight = { from: P; to: P; side: number; high: number; since: number; long: number };
+type Flight = { from: P; to: P; side: number; sweep: number; high: number; since: number; long: number };
 type Bird = {
   own: number; at: Finch; flight: Flight | null; gone: boolean;
   /** On the ground: until when it does what, and what. */
@@ -42,7 +42,7 @@ export function createFlocks(land: Land, free: (x: number, z: number) => boolean
     if (home.length < 2) return;
     const birds = Array.from({ length: 6 + floor(4 * hash(f, 1, 131)) }, (_, i): Bird => {
       const own = hash(f * 20 + i, 2, 131);
-      return { own, at: { x: 0, y: 0, z: 0, yaw: own * 6.3, pitch: 0, roll: 0, sits: true, wing: 0, shut: 0, nod: 0, looks: 0, size: 0.9 + 0.22 * hash(f * 20 + i, 3, 131) }, flight: null, gone: false, does: 'looks', till: 0, since: 0, from: spot(0, 0), to: spot(0, 0), hops: 0, looking: 0, beat: own, yawed: 0 };
+      return { own, at: { x: 0, y: 0, z: 0, yaw: own * 6.3, pitch: 0, roll: 0, sits: true, wing: 0, shut: 0, nod: 0, looks: 0, size: 1.12 + 0.26 * hash(f * 20 + i, 3, 131) }, flight: null, gone: false, does: 'looks', till: 0, since: 0, from: spot(0, 0), to: spot(0, 0), hops: 0, looking: 0, beat: own, yawed: 0 };
     });
     flocks.push({ home, at: home[0]!, birds, visit: NaN, away: false, startled: -99 });
   });
@@ -54,9 +54,9 @@ export function createFlocks(land: Land, free: (x: number, z: number) => boolean
     return spot(p.x + 0.3 * i, p.z);
   };
   const sit = (b: Bird, p: P) => { b.flight = null; b.at.sits = true; b.at.x = p.x; b.at.y = p.y; b.at.z = p.z; b.at.pitch = b.at.roll = 0; b.from = b.to = p; b.till = 0; };
-  const fly = (b: Bird, to: P, since: number, hurry: number) => {
+  const fly = (b: Bird, to: P, since: number, hurry: number, sweep = 0) => {
     const far = hypot(to.x - b.at.x, to.z - b.at.z);
-    b.flight = { from: { x: b.at.x, y: b.at.y, z: b.at.z }, to, side: (b.own - 0.5) * 2, high: min(9, 2.5 + far * 0.13) * (0.75 + 0.5 * b.own), since, long: 0.9 + far / (hurry * (0.92 + 0.16 * b.own)) };
+    b.flight = { from: { x: b.at.x, y: b.at.y, z: b.at.z }, to, side: (b.own - 0.5) * 2, sweep: sweep * (0.8 + 0.4 * b.own), high: min(9, 2.5 + far * 0.13) * (0.75 + 0.5 * b.own), since, long: 0.9 + (far + 0.7 * Math.abs(sweep)) / (hurry * (0.92 + 0.16 * b.own)) };
   };
 
   /** One on its legs: short hops, quick looks, a few pecks, never still for long and never softly. */
@@ -88,7 +88,7 @@ export function createFlocks(land: Land, free: (x: number, z: number) => boolean
     if (o.sits) l.from = { x: o.x, y: o.y, z: o.z };
     const q = (time - l.since) / l.long;
     if (q >= 1) return true;
-    const u = mix(q, smooth(0, 1, q), 0.6), arch = sin(PI * min(1, u ** 0.8)), dx = l.to.x - l.from.x, dz = l.to.z - l.from.z, far = hypot(dx, dz) || 1, aside = l.side * (1.5 + far * 0.06) * sin(PI * u) + 0.5 * sin(time * 2.3 + b.own * 40) * arch;
+    const u = mix(q, smooth(0, 1, q), 0.6), arch = sin(PI * min(1, u ** 0.8)), dx = l.to.x - l.from.x, dz = l.to.z - l.from.z, far = hypot(dx, dz) || 1, aside = (l.side * (1.5 + far * 0.06) + l.sweep) * sin(PI * u) + 0.5 * sin(time * 2.3 + b.own * 40) * arch;
     const x = l.from.x + dx * u - (dz / far) * aside, z = l.from.z + dz * u + (dx / far) * aside;
     // In the middle of its way it beats its wings for a while and shoots on with them shut, sinking a little, and again.
     const round = (time * 1.25 + b.own * 7) % 1, glides = smooth(0.58, 0.66, round) * (1 - smooth(0.9, 0.99, round)) * smooth(0.2, 0.35, u) * (1 - smooth(0.7, 0.85, u));
@@ -119,21 +119,22 @@ export function createFlocks(land: Land, free: (x: number, z: number) => boolean
         const visit = floor(now / 1000 / STAY + hash(n, 4, 131)), far = hypot(f.at.x - eye.x, f.at.z - eye.z), plan = f.home[floor(hash(visit, n, 136) * f.home.length)]!;
         // Nobody near, or the first look at it: it is simply where the clock has it.
         if (Number.isNaN(f.visit) || (far > SEEN && hypot(plan.x - eye.x, plan.z - eye.z) > SEEN)) { f.visit = visit; f.away = !out; f.at = plan; f.birds.forEach((b, i) => { sit(b, beside(plan, i, visit)); b.gone = !out; }); return; }
-        const near = (p: P) => comers.reduce((d, c) => min(d, hypot(c.x - p.x, c.z - p.z)), 1e9), all = (to: P, since: (b: Bird) => number, hurry: number) => { f.at = to; f.birds.forEach((b, i) => { if (b.gone) b.gone = false; fly(b, beside(to, i, visit + n * 50), time + since(b), hurry); }); };
+        const near = (p: P) => comers.reduce((d, c) => min(d, hypot(c.x - p.x, c.z - p.z)), 1e9), all = (to: P, since: (b: Bird) => number, hurry: number, sweep = 0) => { f.at = to; f.birds.forEach((b, i) => { if (b.gone) b.gone = false; fly(b, beside(to, i, visit + n * 50), time + since(b), hurry, sweep); }); };
         const busy = f.birds.some((b) => b.flight);
         if (out === f.away && !busy) {
           // To the trees at dusk or when it begins to rain, and back from there.
           f.away = !out;
           if (out) { f.visit = visit; all(plan, (b) => 1.5 * b.own, 9); } else { const a = hash(visit, n, 137) * 6.3, x = f.at.x + cos(a) * 70, z = f.at.z + sin(a) * 70, to = { x, y: max(0, groundAt(land, x, z)) + 14, z }; f.at = to; f.birds.forEach((b) => fly(b, to, time + 1.5 * b.own, 9)); }
         } else if (!f.away && !busy) {
-          const scare = comers.find((c) => f.birds.some((b) => hypot(c.x - b.at.x, c.z - b.at.z) < (c.speed > 4.5 ? 12 : c.speed > 0.4 ? 7 : 2.8)));
+          const scare = comers.find((c) => f.birds.some((b) => hypot(c.x - b.at.x, c.z - b.at.z) < (c.speed > 4.5 ? 8.5 : c.speed > 0.4 ? 5 : 2.6)));
           if (scare) {
             // Away from whoever it is, to the nearest quiet place.
             let to = f.home[0]!, best = -1e9;
             for (const h of f.home) { const d = hypot(h.x - f.at.x, h.z - f.at.z), off = near(h), v = (off > 24 ? 40 : off) + 0.4 * (off - d) - (d < 12 ? 60 : 0); if (v > best) { best = v; to = h; } }
             told.push({ what: 'flush', x: f.at.x, z: f.at.z, many: f.birds.length, kind: 0 });
             f.startled = time; f.visit = visit;
-            all(to, (b) => 0.05 + 0.05 * hypot(b.at.x - scare.x, b.at.z - scare.z) + 0.3 * b.own ** 2, 10.5);
+            // All of them in one wide bend, so that one sees the flock turn in the sky.
+            all(to, (b) => 0.05 + 0.05 * hypot(b.at.x - scare.x, b.at.z - scare.z) + 0.3 * b.own ** 2, 10.5, (hash(visit, n, 140) < 0.5 ? -1 : 1) * min(15, 0.42 * hypot(to.x - f.at.x, to.z - f.at.z)));
           } else if (f.visit !== visit) {
             f.visit = visit;
             if (plan !== f.at && near(plan) > 16) all(plan, (b) => 1.8 * b.own, 9);
