@@ -29,9 +29,9 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   // Alice takes her axe to the tree by the fire; Bob's stands struck too.
   await ask(alice, (g) => g.put(-6.5, -1.1, Math.PI / 2, 0));
   await alice.page.locator('.game .bonk').focus();
-  await alice.page.keyboard.down('c');
+  await alice.page.keyboard.down('x');
   await expect.poll(async () => (await ask(bob, (g) => g.fells()))!.length, { timeout: 60_000, message: 'Bob hears of the tree' }).toBe(1);
-  await alice.page.keyboard.up('c');
+  await alice.page.keyboard.up('x');
 
   // Alice takes the boat's helm and rows out; Bob, who boards after her, sits behind her and goes along.
   const atJetty = (g: Hooks) => g.put(-202, 31.6, 1.5, -0.1);

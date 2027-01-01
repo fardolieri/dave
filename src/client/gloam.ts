@@ -204,7 +204,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     names4gear();
   });
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
-  hint.textContent = coarse ? '' : 'WASD · Shift · Space · 🪓 click · E · F · 1–4';
+  hint.textContent = coarse ? '' : 'WASD · Shift · Space · C · 🪓 click · E · F · 1–4';
   root.classList.add('loading');
   void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
   names4gear();
@@ -212,10 +212,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
   // What I do where I stand, until it is over or I walk off. Sat down I can wave too, and sit on.
   const acts = el('div', 'gloam-acts', top);
-  let does: Does | null = null, did = 0, sits = false;
-  const doing = (): { does?: Does; rests?: boolean } => ({ ...(does ? { does } : {}), ...(sits ? { rests: true } : {}) });
+  let does: Does | null = null, did = 0, sits = false, sneaks = false;
+  const doing = (): { does?: Does; rests?: boolean; sneaks?: boolean } => ({ ...(does ? { does } : {}), ...(sits ? { rests: true } : {}), ...(sneaks ? { sneaks: true } : {}) });
+  let sneakButton: HTMLButtonElement | null = null;
+  const sneak = (on: boolean) => { sneaks = on && seated < 0 && !body.swims; if (sneaks) { sits = false; does = null; } sneakButton?.classList.toggle('on', sneaks); };
   const perform = (what: Does | 'sit') => {
     if (seated === 0 || body.swims || (seated > 0 && what === 'sit')) return;
+    sneak(false);
     if (what === 'sit') { sits = !sits; does = null; return; }
     if (what === 'dance') sits = false;
     if (does === what) { if (DOES_S[what] === Infinity) does = null; return; }
@@ -227,7 +230,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
   let jump = false, hews = false;
-  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', 'KeyC', ...ACTS.map((_, i) => `Digit${i + 1}`)]);
+  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', 'KeyC', 'KeyX', ...ACTS.map((_, i) => `Digit${i + 1}`)]);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
     if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.code)) return;
@@ -235,6 +238,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     e.preventDefault();
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
     if (e.code === 'KeyE' && !e.repeat) board();
+    if (e.code === 'KeyC' && !e.repeat) sneak(!sneaks);
     if (e.code.startsWith('Digit') && !e.repeat) perform(ACTS[Number(e.code.slice(5)) - 1]!);
     if (seated >= 0 && !e.repeat) { if (e.code === 'KeyW' || e.code === 'ArrowUp') trim(1); if (e.code === 'KeyS' || e.code === 'ArrowDown') trim(-1); }
     if (e.code === 'Space') jump = true;
@@ -294,6 +298,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const axeButton = button('🪓', 'Axe', thumbs, () => undefined);
   axeButton.addEventListener('pointerdown', () => { hews = true; });
   for (const what of ['pointerup', 'pointercancel', 'pointerleave'] as const) axeButton.addEventListener(what, () => { hews = false; });
+  sneakButton = button('🐾', 'Sneak', thumbs, () => sneak(!sneaks));
   button('⤴', 'Jump', thumbs, () => undefined).addEventListener('pointerdown', () => { jump = true; });
 
   const others = new Map<string, Other>();
@@ -379,7 +384,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < SWING.over * 1000);
     if (hewing && hewing.off === undefined) hewing.off = axe.meets({ x, y: mix(a.f.y, b.f.y, t), z, yaw: b.f.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
-    return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), colour: threeColourOf(key) };
+    return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
   };
 
   const sound = createSound();
@@ -387,13 +392,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const eyeAt = { x: body.x, y: body.y, z: body.z };
   /** How far the eye is down after a landing, and how fast it goes. */
   let dips = 0, dipping = 0;
+  /** How far down it is because I duck. */
+  let ducks = 0;
   /** How much the eye shakes, from a tree that came down near by or a blow of my own. */
   let shakes = 0;
   /** How high the sea stands at a spot just now, as the view draws it. */
   const sea = (x: number, z: number) => swellAt(x, z, (performance.now() / 1000) % 3600, weather.wind, groundAt(land, x, z));
   const aim = (dt: number) => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55 + dips;
+    ducks += ((sneaks ? 0.34 : 0) - ducks) * (1 - Math.exp(-7 * dt));
+    const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55 + dips - ducks;
     // Over the right shoulder, nearer where the land or a trunk would come between: up to the head itself, back to a wall.
     const beside = (d: number) => 0.45 * Math.min(1, d / 1.3);
     // The boat is seen from farther off.
@@ -571,7 +579,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (does && now - did > DOES_S[does] * 1000) does = null;
     jump = false;
     // Whoever swings an axe stands still for it, and up.
-    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyC') === 1, now, dt) : null;
+    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyX') === 1, now, dt) : null;
+    // Who runs, jumps, swims or swings is up again; ducked one goes slowly.
+    if (sneaks && (wish.run || wish.jump || swing || seated >= 0 || body.swims || sits)) sneak(false);
+    if (sneaks) { wish.x *= 0.62; wish.z *= 0.62; }
     if (swing) { sits = false; does = null; wish.x *= 0.12; wish.z *= 0.12; wish.run = false; }
     axe.settles();
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
