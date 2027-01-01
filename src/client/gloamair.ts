@@ -63,7 +63,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       // Haze throws most of the light on ahead: bright toward the sun, faint away from it.
       float g = 0.74, ahead = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * s, 1.5);
       // With the sun high it is white only close around the sun; farther off the light it throws is the sky's cyan.
-      vec3 sun = uKey * (0.016 + 0.105 * ahead) * mix(vec3(1.0), mix(vec3(0.3, 0.86, 1.32), vec3(0.94, 1.0, 1.0), smoothstep(0.35, 0.97, s)), smoothstep(0.1, 0.45, uSun.y));
+      vec3 sun = uKey * (0.016 + 0.105 * ahead) * mix(vec3(1.0), mix(vec3(0.3, 0.86, 1.32), vec3(0.94, 1.0, 1.0), max(smoothstep(0.35, 0.97, s), smoothstep(0.009, 0.017, uHaze.x))), smoothstep(0.1, 0.45, uSun.y));
       vec3 flat2 = normalize(vec3(d.x, max(d.y, 0.0) * 0.7, d.z));
       vec3 around = mix(rimIn(flat2), uUp, 1.0 - exp(-flat2.y * 4.2)) * 0.66 + uShade * 0.3;
       // By day the air away from the sun is blue to cyan: what is far stands in front of it as in water.

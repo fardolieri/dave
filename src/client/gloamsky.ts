@@ -57,6 +57,12 @@ function cover(c: THREE.Color, by: number, left: number): void {
   c.lerp(grey.setRGB(v * 0.93, v, v * 1.08), by * 0.72).multiplyScalar(mix(1, left, by));
 }
 
+/** Takes a colour toward white as bright as it is, `by` 0 to 1, and its light to `left`. */
+function pale(c: THREE.Color, by: number, left: number): void {
+  const v = c.r * 0.3 + c.g * 0.5 + c.b * 0.2;
+  c.lerp(grey.setRGB(v * 0.97, v * 1.02, v * 1.05), by * 0.85).multiplyScalar(mix(1, left, by));
+}
+
 /** The light at `hour` in `weather`, written into `out`. */
 export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight {
   let i = 0;
@@ -85,8 +91,14 @@ export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight
   cover(out.shade, c, 0.95);
   out.open *= mix(1, 1.22, c);
   out.rich *= mix(1, 0.84, c);
+  // In fog the sky comes down to the sea: one pale light from everywhere, and the sun a brighter place in it.
+  const fog = smooth(0.62, 1, weather.mist) * (1 - c);
+  if (fog > 0) {
+    pale(out.rim, fog, mix(1.3, 1, out.night)); out.up.lerp(out.rim, 0.86 * fog); pale(out.glow, 0.7 * fog, 0.8); pale(out.shade, 0.6 * fog, 1.5); pale(out.key, 0.35 * fog, 0.42);
+    out.rich *= mix(1, 0.86, fog);
+  }
   const low = 1 - smooth(0.05, 0.5, Math.abs(s.y));
-  out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low;
+  out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low + 0.0135 * fog;
   // It gathers at night and burns off through the morning.
   const damp = 0.35 + 0.65 * Math.max(out.night, smooth(0.4, 0.25, hour) * smooth(0.15, 0.25, hour), 0.75 * smooth(0.69, 0.78, hour));
   out.mist = 0.004 + 0.034 * weather.mist * damp;
