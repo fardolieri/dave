@@ -2,7 +2,7 @@
 // core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
 // lamp swinging from its hand, and where they sit in the boat.
 import * as THREE from 'three';
-import { floorAt, groundAt, housed, mix, smooth, type Does, type Land } from '../core/gloam';
+import { floorAt, groundAt, hash, housed, mix, smooth, type Does, type Land } from '../core/gloam';
 import { act } from '../core/gloamacts';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
 import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
@@ -52,6 +52,8 @@ type Puppet = {
   grip: number; lap: number;
   /** What they do, since when, how much of it is seen, and the last beat a dancer's foot came down on. */
   does: Does | null; began: number; much: number; beat: number; swung: number;
+  /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
+  stands: number; habit: number; took: number; had: number;
   /** How they are drawn now. Out of one way of being into another (standing, sitting, on the boat) they go from how they were `was`, in `long` seconds since `since`; `aboard`, that is told from the boat, which goes on meanwhile. */
   shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean } | null;
 };
@@ -60,6 +62,8 @@ const copied = (p: Pose): Pose => ({ y: p.y, hips: { ...p.hips }, chest: { ...p.
 
 const onto = (out: Pose, p: Pose): void => { out.y = p.y; Object.assign(out.hips, p.hips); Object.assign(out.chest, p.chest); Object.assign(out.head, p.head); for (const k of [0, 1] as const) { Object.assign(out.feet[k], p.feet[k]); Object.assign(out.arms[k], p.arms[k]); } };
 const NOTHING = createGait(() => 0).pose;
+/** Small habits of whoever stands about: the hand to the hat's brim, or over the eyes to look far; with a lamp they look round by that. How long each takes, and where on the head the hand goes. */
+const HABITS = [{ long: 2.3, at: [0.235, 0.2, -0.2] }, { long: 4.6, at: [0.13, 0.115, -0.19] }] as const;
 /** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
 const CLOAK = { firm: [0, 80, 38, 20, 9, 5.5, 3.6, 2.6], light: 0.1 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
 
@@ -96,7 +100,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, does: null, began: 0, much: 0, beat: 0, swung: 0, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -294,6 +298,19 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       p.root.position.y += more.lift; p.root.quaternion.multiply(turn.setFromAxisAngle(UP, does === p.does ? p.swung : p.swung * smooth(0, 1, p.much)));
       if (!still && more.beat !== p.beat) { if (!Number.isNaN(p.beat) && p.much > 0.5) steps.push({ key: w.key, x: w.x, y: w.y, z: w.z, yaw: w.yaw, right: (more.beat & 1) === 1, hard: 0.35 }); p.beat = more.beat; }
     }
+    // Who stands about has small habits, now and then.
+    p.stands = p.still === 0 || p.rest || does ? 0 : p.stands + dt;
+    const now = Math.floor(time / 8 + p.own * 8);
+    if (p.habit < 0 && now !== p.had) { p.had = now; if (p.stands > 3 && hash(now, Math.round(p.own * 997), 141) < 0.45) { p.habit = hash(now, Math.round(p.own * 997), 142) < 0.5 ? 0 : 1; p.took = time; } }
+    // Any step or gesture ends it.
+    if (p.habit >= 0 && p.stands === 0) p.took = min(p.took, time - HABITS[p.habit]!.long + 0.3);
+    if (p.habit >= 0 && time - p.took > HABITS[p.habit]!.long) p.habit = -1;
+    const habit = p.habit < 0 ? null : HABITS[p.habit]!, q = time - p.took, holds = habit ? smooth(0, 0.7, q) * (1 - smooth(habit.long - 0.65, habit.long, q)) : 0;
+    if (habit) {
+      pose = p.shown;
+      if (p.habit === 0) pose.head.pitch -= 0.2 * holds * sin(PI * clamp((q - 0.65) / 0.9, 0, 1));
+      else { const round = 0.34 * sin((q - 0.5) * 1.6) * holds; pose.chest.yaw += round; pose.head.yaw += 0.6 * round; pose.chest.pitch -= 0.07 * holds; pose.head.pitch += 0.06 * holds; if (w.lamp) more.lamp = 0.7 * holds; }
+    }
     p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
     for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
     if (w.lamp && !w.swims) {
@@ -308,6 +325,13 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     arm(p, pose.arms[0], 0);
     leg(p, pose, 0); leg(p, pose, 1);
     p.root.updateMatrixWorld(true);
+    if (habit && holds > 0 && !(w.lamp && p.habit === 1)) {
+      // The hand comes up before them, not round the side.
+      on(p.arms[0], p.bends.arms[0], HAND[0], HAND[1], HAND[2], spot).lerp(p.head.localToWorld(hand.set(habit.at[0], habit.at[1], habit.at[2])), holds);
+      const before = 0.2 * sin(PI * holds);
+      spot.x -= before * sin(w.yaw); spot.z -= before * cos(w.yaw);
+      reach(p, spot, smooth(0, 0.3, holds));
+    }
     // The helm's right hand holds the tiller, where on it the arm reaches best.
     if (w.seat === 0) {
       let best = 0, off = 9;
