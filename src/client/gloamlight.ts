@@ -121,6 +121,8 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uKey: u(new THREE.Color()), uUp: u(new THREE.Color()), uRim: u(new THREE.Color()), uGlow: u(new THREE.Color()), uShade: u(new THREE.Color()),
     uNight: u(0), uCloud: u(0), uWet: u(0), uFlash: u(0), uLights: u(0),
     uHaze: u(new THREE.Vector4()),
+    /** How deep the eye is in the old wood, 0 to 1: the air is thick there, pale over the ground and golden under the crowns. */
+    uWood: u(0),
     uNear: u<THREE.Texture | null>(null), uFar: u<THREE.Texture | null>(null),
     uNearAt: u(new THREE.Matrix4()), uFarAt: u(new THREE.Matrix4()),
     uShadows: u(1),
@@ -194,6 +196,8 @@ float byDoor(vec3 p, vec3 n) {
   float deep = max(${(HALL.ground + HALL.floor + ROOF.at(-1)![1]).toFixed(1)} - p.y, 0.0), beam = exp(-dot(mid, mid) / (0.22 + 0.05 * deep)) / (1.0 + 0.09 * deep);
   return 0.014 + beam * (dot(n, n) > 0.0 ? 0.3 * max(n.y, 0.0) : 0.9) + max(-to.x, 0.0) * 1.25 / (1.0 + far) * (dot(n, n) > 0.0 ? 0.25 + 0.75 * max(dot(n, to), 0.0) : 1.0);
 }
+/* How far over the ground a spot is, to half a metre. */
+float overAt(vec3 p) { return p.y - (texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}); }
 /* What stands over a spot: x, the crowns, thinner the higher one is among them; y, how much of the sky it sees. */
 vec2 shelterAt(vec3 p) {
   vec3 t = texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).rgb;

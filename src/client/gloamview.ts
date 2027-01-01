@@ -396,7 +396,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
 
   let fallen: readonly Felled[] = [];
-  let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0;
+  let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0, deep = 0;
   const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
     map.aim(spotAt, light.dir);
@@ -463,6 +463,11 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
       lit.uHaze.value.set(light.haze, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
+      // So many of its tall pines around the eye, and it is in the old wood.
+      let pines = 0;
+      for (const t of wood.pines) pines += Math.max(0, 1 - Math.hypot(t.x - camera.position.x, t.z - camera.position.z) / 34);
+      deep = mix(smooth(0.8, 3.6, pines), deep, drawn ? Math.exp(-Math.min(1, Math.max(0, s.time - was)) * 0.7) : 0);
+      lit.uWood.value = deep;
       flames.burn.value = beacon.burn.value = 1 - 0.35 * s.weather.rain;
       const burning = fires(s);
       for (let i = 0; i < FIRES; i++) {

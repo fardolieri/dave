@@ -40,6 +40,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
   const march = pass(/* glsl */`
     ${COMMON} ${SKY} ${SHADOW} ${PLACE}
     varying vec2 vUv;
+    uniform float uWood;
     float thick(vec3 p) {
       float high = uHaze.x * exp(-max(p.y, 0.0) / 85.0);
       vec2 q = p.xz * 0.009 + uTime * uWind.xy * 0.006;
@@ -51,6 +52,13 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     float smoke(vec3 p) {
       float high = smoothstep(1.7, 5.0, p.y - ${(HALL.ground + HALL.floor).toFixed(2)}), n = texture2D(uNoise, p.xz * 0.045 + vec2(uTime * 0.004, p.y * 0.05 - uTime * 0.006)).r;
       return 0.016 + 0.2 * high * smoothstep(0.3, 0.75, n);
+    }
+    /* The old wood's air: x, how thick, a pale mist that creeps over the ground and a haze up to the crowns; y, 0 down in the one to 1 up in the other. */
+    vec2 oldAir(vec3 p, float at) {
+      float up = overAt(p);
+      float n = texture2D(uNoise, p.xz * 0.021 + uTime * uWind.xy * 0.005).r;
+      float low = exp(-max(up, 0.0) / 1.9) * smoothstep(0.28, 0.7, n) * smoothstep(3.0, 16.0, at), high = smoothstep(30.0, 9.0, up) * smoothstep(2.0, 30.0, at);
+      return vec2(0.034 * low + 0.016 * high, smoothstep(0.5, 6.5, up));
     }
     void main() {
       float z = texture2D(uDepth, vUv).r;
@@ -69,6 +77,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       // By day the air away from the sun is blue to cyan: what is far stands in front of it as in water.
       around *= mix(vec3(1.0), mix(vec3(0.62, 1.12, 1.4), vec3(1.14, 1.04, 0.9), smoothstep(-0.4, 0.8, s)), 1.0 - uNight);
       vec3 sum = vec3(0.0);
+      float oldLight = dot(uKey * (0.1 + 0.035 * ahead) + (uUp + uRim) * 0.13, vec3(0.3, 0.6, 0.1));
       float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy);
       for (int i = 0; i < ${opts.steps}; i++) {
         // Short steps near the eye, where a shaft is seen best, long ones far off.
@@ -78,9 +87,13 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         float step1 = next - was; was = next;
         vec3 p = uEye + d * at;
         // In the hall hangs its fire's smoke, and no sky lights it but what the door lets in.
-        float home = housed(p), t = home > 0.0 ? mix(thick(p), smoke(p), home) : thick(p), gone = 1.0 - exp(-t * step1);
+        float home = housed(p), t = home > 0.0 ? mix(thick(p), smoke(p), home) : thick(p);
+        vec2 old = uWood > 0.002 ? oldAir(p, at) * uWood * (1.0 - home) : vec2(0.0);
+        t += old.x;
+        float gone = 1.0 - exp(-t * step1);
         // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
         vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.2, 0.25, 0.38);
+        if (old.x > 0.0) light = mix(light, light * 0.3 + oldLight * mix(mix(vec3(1.06, 0.96, 0.88), vec3(1.62, 0.9, 0.06), old.y / uWood), vec3(0.8, 1.0, 1.2), uNight), old.x / t);
         sum += left * gone * light;
         for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;
