@@ -873,19 +873,21 @@ function folk(): Folk {
     return { model: made, rest, rows, cols, closed, of, side };
   };
   // The tunic to the middle of the thigh, its skirt a sheet of its own, and the belt over it with a pouch.
-  const under = robe(HIP, [[.55, .25, .215], [.69, .22, .19], [.84, .19, .155], [.99, .165, .125]], 12, 5, .07), skirt = model();
+  const under = robe(HIP, [[.63, .25, .215], [.73, .225, .195], [.84, .19, .155], [.99, .165, .125]], 12, 5, .07), skirt = model();
   skirt.add(under, { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => SHADED });
   const hips = model(), body = model(), shoulders = model();
+  // The seat of their trousers, or one would look up between the legs at nothing.
+  hips.add(ball([0, .86 - HIP, .005], [.185, .15, .14], 4, 9, WHITE, [0, 0, 0, .4]), { skin: 'felt', size: FINE * .8, tint: () => dim(TROUSER, .8) });
   body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, .3], tint: () => SHADED });
   hips.add(robe(HIP, [[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
   hips.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
   hips.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
-  // The cloak: from the shoulders down the back to the knee, between the arms, so that from behind one sees them and the
+  // The cloak: from the shoulders halfway down the thighs, between the arms, so that from behind one sees them and the
   // legs at work; in deep folds, longest in the middle. The skin's seam runs down it there. A lining inside it, in shade.
   const cloak = (off: number) => {
     const part = skin((u, v) => {
       const hem = (1 - u) ** 1.25, a = mix(-1, 1, v) * mix(1.3, 1, hem), fold = 1 + (.17 * hem + .02) * sin(a * 7.4 + .6 + 1.2 * u) + .03 * hem * sin(a * 15);
-      const w = mix(.205, .25, hem) * (1 + .3 * (fold - 1)) - off, d = mix(.155, .36, hem) * fold - off, y = mix(1.435, .47 + .1 * (1 - cos(a * 1.4)) / 2 + .02 * sin(a * 7.4 + 2), hem ** .9);
+      const w = mix(.205, .25, hem) * (1 + .3 * (fold - 1)) - off, d = mix(.155, .36, hem) * fold - off, y = mix(1.435, .6 + .1 * (1 - cos(a * 1.4)) / 2 + .02 * sin(a * 7.4 + 2), hem ** .9);
       return [w * sin(a), y - WAIST, d * cos(a) + .02 * hem];
     }, 7, 12, WHITE, u => [.25 * (1 - u), .08, 0, .15], false);
     return part;
@@ -930,11 +932,13 @@ function folk(): Folk {
     return arm.finish();
   };
 
-  // A leg: a thick trouser, and a boot with its top turned down.
-  const leg = model();
-  leg.add(tube([[0, .03, 0], [0, -.2, 0], [0, -.35, -.006], [0, -.42, -.014], [0, -.49, -.004], [0, -.58, 0]], [.094, .084, .07, .07, .064, .06], 7, WHITE, CLOTH), { skin: 'felt', size: FINE * .8, tint: () => TROUSER });
-  leg.add(tube([[0, -.49, 0], [0, -.555, 0], [0, -.57, 0], [0, -.74, .006], [0, -.84, .012]], [.082, .08, .066, .058, .066], 7, WHITE, [0, 0, 0, .4]), { skin: 'leather', size: FINE, tint: () => BOOT });
-  leg.add(ball([0, -.835, -.055], [.066, .05, .135], 4, 7, WHITE, [0, 0, 0, .4], p => [p[0], max(p[1], -.9), p[2]]), { skin: 'leather', size: FINE, wrap: 'box', shift: [.3, .4], tint: p => dim(BOOT, p[1] < -.87 ? .45 : 1) });
+  // A leg with meat on it: a wide trouser, a knee one can see bend, its cloth hanging over the top of the boot; the calf
+  // stands out behind, the boot is bound twice and its foot is broad. Thin and even, they look like a child's drawing.
+  const leg = model(), sock: Trait = [0, 0, 0, .4];
+  leg.add(tube([[-.012, .05, 0], [-.004, -.08, -.004], [0, -.22, -.006], [0, -.34, -.004], [0, -.405, -.016], [0, -.45, -.014], [0, -.505, .01], [0, -.545, .012]], [.112, .124, .114, .094, .088, .086, .102, .074], 8, WHITE, CLOTH), { skin: 'felt', size: FINE * .8, tint: () => TROUSER });
+  leg.add(tube([[0, -.5, .01], [0, -.53, .012], [0, -.585, .014], [0, -.66, .016], [0, -.75, .01], [0, -.84, .012]], [.088, .1, .094, .084, .068, .07], 8, WHITE, sock), { skin: 'leather', size: FINE, tint: () => BOOT });
+  for (const [y, r, z] of [[-.585, .099, .014], [-.74, .074, .011]] as const) leg.add(tube([[0, y + .02, z], [0, y - .02, z]], [r, r - .004], 8, WHITE, sock), leather(STRAP, 2));
+  leg.add(ball([0, -.832, -.055], [.076, .06, .15], 4, 8, WHITE, sock, p => [p[0], max(p[1], -.9), p[2]]), { skin: 'leather', size: FINE, wrap: 'box', shift: [.3, .4], tint: p => dim(BOOT, p[1] < -.87 ? .45 : 1) });
 
   // The lamp: a pod from a lantern tree in a cage of brass, on a ring.
   const lamp = model(), brass = metal(BRASS);

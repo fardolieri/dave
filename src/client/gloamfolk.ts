@@ -691,8 +691,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const k of [0, 9] as const) { const x = k ? -0.045 : 0.045; rod(p.rods[k]!, a.set(x, 0, 0.01).applyMatrix4(p.hips.matrixWorld), b.set(x, 0.22, 0.01).applyMatrix4(p.chest.matrixWorld), 0.185); }
     for (const k of [0, 1] as const) {
       const l = p.legs[k], q = p.bends.legs[k], r = p.arms[k], s = p.bends.arms[k];
-      on(l, q, 0, -0.04, 0, a); on(l, q, 0, -LEG.thigh, 0, knee); rod(p.rods[1 + k * 4]!, a, knee, 0.1);
-      on(l, q, 0, -LEG.thigh - LEG.shin, 0, b); rod(p.rods[2 + k * 4]!, knee, b, 0.085);
+      on(l, q, 0, -0.04, 0, a); on(l, q, 0, -LEG.thigh, 0, knee); rod(p.rods[1 + k * 4]!, a, knee, 0.15);
+      on(l, q, 0, -LEG.thigh - LEG.shin, 0, b); rod(p.rods[2 + k * 4]!, knee, b, 0.11);
       on(r, s, 0.012, -0.17, 0, a); on(r, s, 0.013, s.x, 0, dressed); rod(p.rods[3 + k * 4]!, a, dressed, 0.09);
       on(r, s, 0.012, -0.66, -0.035, b); rod(p.rods[4 + k * 4]!, dressed, b, 0.095);
     }
@@ -709,7 +709,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // The cloak falls behind the arms and the lamp at the belt, and the skirt knows nothing of them.
     hang.set(0, 0, 1).transformDirection(p.chest.matrixWorld);
     for (const k of [3, 4, 7, 8, 10]) { p.rods[k]!.ox = hang.x; p.rods[k]!.oz = hang.z; }
-    p.drapes.forEach((d, i) => dress(p, d, i ? p.rods.filter((r) => r.ox === 0 && r.oz === 0) : p.rods, dt, time, wind, lies));
+    // Over the thighs the cloak lies on the skirt, not in it.
+    p.drapes.forEach((d, i) => { p.rods[1]!.r = p.rods[5]!.r = i ? 0.15 : 0.19; dress(p, d, i ? p.rods.filter((r) => r.ox === 0 && r.oz === 0) : p.rods, dt, time, wind, lies); });
     p.glow.value = w.lamp ? 1 + 0.08 * sin(time * 9 + w.x) : 0.02;
     p.at = time;
   };
