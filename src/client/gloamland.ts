@@ -148,6 +148,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         float blades = green * (1.0 - bare) * smoothstep(${(reach * 0.32).toFixed(1)}, ${(reach * 0.48).toFixed(1)}, far);
         c *= 1.0 - 0.45 * (green * (1.0 - bare) - blades);
         c = mix(c, c * vec3(1.3, 1.22, 1.1), blades);
+        // The wind's waves are seen in them as far as the land goes: bright where a gust lays them over.
+        c *= 1.0 + blades * gustAt(vAt.xz) * mix(0.22 * uWind.z, 0.4 + 0.5 * uWind.z, gold);
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
         c *= 1.0 - 0.28 * uWet;
         vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
@@ -402,18 +404,19 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         // On a slope its foot follows the ground.
         p.y -= dot(up.xz, p.xz - xz) / max(up.y, 0.4);
         p = sway(p, vec3(xz.x, y, xz.y), trait.x * mix(mix(1.7, 2.2, inPlain), 0.8, inWood) * size, 0.0);
-        // A gust runs through it in waves.
-        float gust = texture2D(uNoise, xz * 0.012 - uTime * uWind.xy * 0.06).g;
-        p.xz += uWind.xy * uWind.z * trait.x * size * 0.55 * smoothstep(0.35, 0.8, gust);
+        // A gust runs through it in waves: it lays the tall grass of the plains over, and that shows its pale side.
+        float gust = gustAt(xz), lays = trait.x * trait.x * q.y * inPlain * (0.08 + (0.3 + 0.45 * uWind.z) * gust);
+        p.xz += uWind.xy * (uWind.z * trait.x * size * 0.55 * gust * (1.0 - inPlain) + lays);
+        p.y -= 0.4 * lays;
         // It parts for whoever wades through it, and lies down around who sits in it (w above 1).
         for (int i = 0; i < ${FEET}; i++) {
           vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
           p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z; vWood = inWood - inPlain;
-        vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z);
+        vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * gust * uWind.z);
         // Thinner blades, and more of them to a tuft.
-        if (inPlain > 0.5) { vTile.x *= 1.6; vTint = color * straw(xz, y, plain.y) * (0.74 + 0.46 * seat.w) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z); }
+        if (inPlain > 0.5) { vTile.x *= 1.6; vTint = color * straw(xz, y, plain.y) * (0.74 + 0.46 * seat.w) * (1.0 + (0.4 + 0.5 * uWind.z) * gust); }
         // How far out on its card a spot is, is its glow (client/gloamflora.ts).
         if (inWood > 0.5) { vTile = vec3(uWood.y > 0.5 ? trait.z * 0.5 + 0.5 : tile.x, tile.y, uWood.x); vTint = color * (0.8 + 0.4 * seat.w) * (uWood.y > 0.5 ? vec3(0.4, 1.0, 0.8) : vec3(0.8, 1.0, 1.12)); }
         gl_Position = size <= 0.03 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
