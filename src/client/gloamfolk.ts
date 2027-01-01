@@ -2,7 +2,7 @@
 // core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
 // lamp swinging from its hand, and where they sit in the boat.
 import * as THREE from 'three';
-import { floorAt, groundAt, hash, housed, mix, smooth, type Does, type Land } from '../core/gloam';
+import { floorAt, groundAt, hash, housed, mix, slipAt, smooth, type Does, type Land } from '../core/gloam';
 import { act } from '../core/gloamacts';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
 import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
@@ -277,11 +277,11 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
         // Who gets off the boat is brought over by `between`, and their cloak with them.
         if (!p.was) { for (const d of p.drapes) d.cloth.shift(dx, dy, dz); for (const b of [p.bob, p.bobbed]) b.add(hang.set(dx, dy, dz)); }
       }
-      const { x, y, z, yaw } = p.stood;
+      const { x, y, z, yaw } = p.stood, slips = w.air || w.swims ? 0 : slipAt(land, w.x, w.z) * smooth(0.4, 1.2, w.speed);
       pose = p.gait.pose;
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
-        pose = p.gait.go(then, gap / times, time - gap * (1 - q), w.looks ? looking : null);
+        pose = p.gait.go({ ...then, slips }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
         for (const f of p.gait.falls) steps.push({ key: w.key, ...f, yaw: then.yaw });
       }
       p.root.position.set(w.x, pose.y + (w.swims ? afloat(w.x, w.z, time) : 0), w.z);

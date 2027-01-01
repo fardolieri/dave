@@ -478,17 +478,32 @@ export function bodyAt(land: Land, x: number, z: number, yaw = 0): Body {
 }
 
 /** A step of `dt` seconds. `wish` is which way to go, at most 1 long. Changes `b`. */
+/** How far the ground at a spot gives way under whoever is on it: 0 where it holds, 1 on a wall. What is built holds. */
+export function slipAt(land: Land, x: number, z: number): number {
+  const steep = steepAt(land, x, z);
+  return steep > 1.15 && Math.abs(floorAt(land, x, z) - groundAt(land, x, z)) < 0.02 ? smooth(1.15, 1.75, steep) : 0;
+}
 export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt: number): void {
   // Uphill it goes slower. They have a weight: it takes a few steps to be at a run, or out of one.
   const rises = b.ground && (wish.x || wish.z) ? Math.max(0, groundAt(land, b.x + wish.x * 0.6, b.z + wish.z * 0.6) - groundAt(land, b.x, b.z)) / 0.6 : 0;
   const pace = b.swims ? SWIM : (wish.run ? RUN : WALK) / (1 + 0.45 * Math.min(1.3, rises)), fast = Math.hypot(b.vx, b.vz);
-  const grip = 1 - Math.exp(-(b.ground || b.swims ? 9 - 4 * smooth(2.5, 6, Math.max(fast, wish.run && !b.swims ? 5 : 0)) : 2.2) * dt);
+  const slip = b.ground && !b.swims ? slipAt(land, b.x, b.z) : 0;
+  const grip = 1 - Math.exp(-(1 - 0.8 * slip) * (b.ground || b.swims ? 9 - 4 * smooth(2.5, 6, Math.max(fast, wish.run && !b.swims ? 5 : 0)) : 2.2) * dt);
   // Whoever turns round has to come round first: sideways and backward one gets going slowly.
-  const turns = wish.x || wish.z ? around(Math.atan2(-wish.x, -wish.z) - b.yaw) : 0, full = b.ground && !b.swims ? mix(0.3, 1, smooth(-0.6, 0.75, Math.cos(turns))) : 1;
+  let turns = wish.x || wish.z ? around(Math.atan2(-wish.x, -wish.z) - b.yaw) : 0;
+  const full = b.ground && !b.swims ? mix(0.3, 1, smooth(-0.6, 0.75, Math.cos(turns))) : 1;
   // What they had going the other way is braked no less for that.
   const against = b.vx * wish.x + b.vz * wish.z < 0 ? 1 : full;
   b.vx += (wish.x * pace * against - b.vx) * grip;
   b.vz += (wish.z * pace * against - b.vz) * grip;
+  // Where the ground does not hold they go down with it, whatever they want, and come round to look where.
+  if (slip > 0) {
+    const gx = groundAt(land, b.x + CELL, b.z) - groundAt(land, b.x - CELL, b.z), gz = groundAt(land, b.x, b.z + CELL) - groundAt(land, b.x, b.z - CELL), g = Math.hypot(gx, gz) || 1, ux = gx / g, uz = gz / g;
+    const by = (-SLIDES / Math.hypot(1, g / (2 * CELL)) - b.vx * ux - b.vz * uz) * (1 - Math.exp(-4 * slip * dt));
+    if (by < 0) { b.vx += ux * by; b.vz += uz * by; }
+    if (wish.jump) { b.vx -= 3 * slip * ux; b.vz -= 3 * slip * uz; }
+    if (!wish.x && !wish.z) turns = around(Math.atan2(ux, uz) - b.yaw) * smooth(0.2, 0.7, slip) * 0.5;
+  }
   let x = b.x + b.vx * dt, z = b.z + b.vz * dt;
   // Too steep to climb: along the slope instead, as far as that goes.
   const climbs = (nx: number, nz: number) => {
@@ -526,6 +541,8 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
 const around = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 /** How fast they come round at most, in radians a second. */
 const SPINS = 8;
+/** How fast they slide down a wall, in metres a second along it. */
+const SLIDES = 7.5;
 
 /** What a player tells the others of themself, many times a second. `t`: their clock, ms, which orders the frames. */
 export type Frame = { t: number; x: number; y: number; z: number; yaw: number; speed: number; lamp: boolean; air: boolean; swims: boolean;
