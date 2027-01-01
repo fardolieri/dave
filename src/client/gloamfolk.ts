@@ -378,7 +378,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       const to2 = sat ? spot.set(...seats[w.seat!]!).applyMatrix4(ship.matrixWorld) : spot.set(w.x, w.y, w.z), far = to2.distanceTo(p.root.position), boards = p.seat !== (w.seat ?? -1);
       const told = (v: THREE.Vector3) => sat ? ship.worldToLocal(v) : v;
       p.was = far > 7 ? null : {
-        root: told(p.root.position.clone()), turn: p.root.quaternion.clone(), pose: copied(p.shown), since: time - dt, long: boards ? 0.45 + 0.06 * far : p.rest ? 1.1 : before ? 0.62 : 0.45, hop: boards ? min(0.5, 0.15 + 0.08 * far) : 0, aboard: sat,
+        root: told(p.root.position.clone()), turn: p.root.quaternion.clone(), pose: copied(p.shown), since: time - dt, long: boards ? 0.45 + 0.06 * far : p.rest ? 1.1 : before ? 0.86 : 0.45, hop: boards ? min(0.5, 0.15 + 0.08 * far) : 0, aboard: sat,
         feet: [told(p.root.localToWorld(V().set(p.shown.feet[0].x, p.shown.feet[0].y, p.shown.feet[0].z))), told(p.root.localToWorld(V().set(p.shown.feet[1].x, p.shown.feet[1].y, p.shown.feet[1].z)))],
       };
       if (boards && !p.was) for (const d of p.drapes) d.cloth.drop();
@@ -647,11 +647,11 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     wind.x = lit.uWind.value.x * blows; wind.z = lit.uWind.value.y * blows;
     // Who falls has the air rush up round them: it takes the cloak out from the back and lifts it.
     p.plunges += ((w.air && !sat ? clamp(-p.dropping / 2.5, 0, 1.4) : 0) - p.plunges) * (1 - Math.exp(-20 * dt));
-    if (p.plunges > 0.01) { wind.x += 9 * p.plunges * sin(w.yaw); wind.z += 9 * p.plunges * cos(w.yaw); }
+    if (p.plunges > 0.01) { wind.x += 7 * p.plunges * sin(w.yaw); wind.z += 7 * p.plunges * cos(w.yaw); }
     // At a run it streams out behind them: they go through still air, and their own back does not keep it off.
     const streams = sat || w.air || w.swims ? 0 : STREAMS * smooth(3, 7, w.speed);
     wind.x += streams * sin(w.yaw); wind.z += streams * cos(w.yaw);
-    wind.y = 14 * p.plunges + 0.35 * streams;
+    wind.y = 9 * p.plunges + 0.35 * streams;
     // Hair and beard: their free ends go with the chest, not with the head that turns over it, and swing after it.
     a.set(0, J.neck[1] - J.waist - 0.1, 0).applyMatrix4(p.chest.matrixWorld);
     if (dt === 0 || p.combed.distanceToSquared(a) > 1) { p.mane.copy(a); p.combed.copy(a); p.maned.set(0, 0, 0); }

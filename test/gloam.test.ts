@@ -35,6 +35,36 @@ it('GLOAM: a jump out of a run ends on one foot, and the other takes the next st
   }
 });
 
+it('GLOAM: whoever turns round, aside or stops in the middle of any stride has no foot that jumps', () => {
+  const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
+  for (const run of [true, false]) for (const [x, z] of [[0, 1], [1, 0], [0, 0]] as const) for (let at = 0; at < 0.72; at += 0.06) {
+    const b = { ...bodyAt(land, 0, 0, 0), x: 0, z: 0, y: 5 }, g = createGait(() => 5, 0.3);
+    let was: { x: number; y: number; z: number }[] | null = null, most = 0;
+    for (let t = -2; t < at + 1; t += 1 / 60) {
+      const turned = t >= at;
+      walk(flat, b, { x: turned ? x : 0, z: turned ? z : -1, run, jump: false }, [], 1 / 60);
+      g.go({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, air: !b.ground, swims: false }, 1 / 60, t + 2);
+      const now = g.feet.map((f) => ({ x: f.x - b.x, y: f.y - b.y, z: f.z - b.z }));
+      if (turned && was) most = Math.max(most, ...now.map((f, i) => Math.hypot(f.x - was![i]!.x, f.y - was![i]!.y, f.z - was![i]!.z)));
+      was = now;
+    }
+    expect(most, `${run ? 'run' : 'walk'} to ${x} ${z} at ${at.toFixed(2)}`).toBeLessThan(0.27);
+  }
+});
+
+it('GLOAM: at ten pictures a second whoever jumps comes down, and does not bounce on for ever', () => {
+  const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
+  for (const dt of [1 / 60, 0.085, 0.1]) for (const from of [5, 40]) {
+    const b = { ...bodyAt(land, 0, 0, 0), x: 0, z: 0, y: from }, g = createGait(() => 5, 0.3), hips: number[] = [];
+    for (let t = 0; t < 8; t += dt) {
+      for (let left = dt; left > 1e-6; left -= 1 / 60) walk(flat, b, { x: 0, z: 0, run: false, jump: t > 1 && t < 1 + dt }, [], Math.min(left, 1 / 60));
+      hips.push(g.go({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, air: !b.ground, swims: false }, dt, t).hips.high);
+    }
+    expect(Math.min(...hips), `${dt} from ${from}`).toBeGreaterThan(0.3); expect(Math.max(...hips)).toBeLessThan(1);
+    const last = hips.slice(-10); expect(Math.max(...last) - Math.min(...last), `${dt} from ${from}`).toBeLessThan(0.02);
+  }
+});
+
 it('GLOAM: from the fire the land falls to the sea in the west, where the sun sets', () => {
   let before = groundAt(land, CAMP.x - 10, CAMP.z);
   for (let x = CAMP.x - 20; x > CAMP.x - 90; x -= 10) { const y = groundAt(land, x, CAMP.z); expect(y).toBeLessThanOrEqual(before + 0.05); before = y; }

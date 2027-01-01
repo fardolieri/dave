@@ -546,8 +546,8 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
   // Whoever turns round has to come round first: sideways and backward one gets going slowly.
   let turns = wish.x || wish.z ? around(Math.atan2(-wish.x, -wish.z) - b.yaw) : 0;
   const full = b.ground && !b.swims ? mix(0.3, 1, smooth(-0.6, 0.75, Math.cos(turns))) : 1;
-  // What they had going the other way is braked no less for that.
-  const against = b.vx * wish.x + b.vz * wish.z < 0 ? 1 : full;
+  // What they had going the other way is braked first, over a step or so: nobody turns a run round on the spot.
+  const against = b.vx * wish.x + b.vz * wish.z < 0 ? 0.4 : full;
   b.vx += (wish.x * pace * against - b.vx) * grip;
   b.vz += (wish.z * pace * against - b.vz) * grip;
   // Where the ground does not hold they go down with it, whatever they want, and come round to look where.
