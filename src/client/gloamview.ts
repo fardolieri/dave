@@ -2,7 +2,7 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
@@ -10,7 +10,8 @@ import { FEET, FIRES, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, mo
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
-import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
+import type { Leaper, Stir, Swimmer } from '../core/gloammere';
+import { dartMesh, faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { createFelling, type Felled } from './gloamfell';
 import { trunksOf, type Fell } from '../core/gloamfell';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
@@ -47,6 +48,8 @@ export type Scene = {
   harts: readonly Hart[];
   hares: readonly Hare[];
   finches?: readonly Finch[];
+  /** What lives on the tarn, and the rings it leaves there. */
+  mere?: { birds: readonly Swimmer[]; fish: Leaper | null; stirs: readonly Stir[] };
   ship: Pick<Ship, 'x' | 'z' | 'yaw' | 'v' | 'set' | 'rudder'>;
   /** The trees somebody took an axe to (core/gloamfell.ts), and the Room's clock. */
   fells?: ReadonlyMap<number, Fell>; now?: number;
@@ -168,7 +171,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.weed, shore.weed, { near: low }, { sink: 0.02, to: spend.low });
   scatter(wood.bits, shore.bits, { near: low }, { sink: 0.01, to: spend.low * 0.6 });
   scatter(wood.reeds, shore.reeds, { near: low }, { sink: 0, to: spend.low * 1.6, throws: 3 });
-  scatter(wood.pads, shore.pads, { near: low }, { sink: 0, to: spend.low * 1.6 });
+  // Lilies lie too low to be in anyone's way.
+  scatter(wood.pads, shore.pads, { near: modelLook(lit, { ...leaf, upTo: spend.low * 1.6 }) }, { sink: 0, to: spend.low * 1.6 });
   scatter(wood.cairns, shore.cairns, { near: marks }, { sink: 0.14, throws: 6 });
   scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: stone }, { sink: 0, throws: 30 });
   scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });
@@ -302,8 +306,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   });
   spare.push(felling);
   scene.add(feet.mesh, prints.mesh);
-  const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
-  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit));
+  const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); }, (x, z, time) => afloat(x, z, time));
+  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit), dartMesh(beasts.dart, wood.reeds.filter((r) => Math.hypot(r.x - TARN.x, r.z - TARN.z) < TARN.r), quality === 'bare' ? 0 : 26, lit));
   spare.push(fauna);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
@@ -334,8 +338,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   let ringed = 0, wades = 0;
   const ring = (x: number, z: number, strong: number, at: number) => { ringed = (ringed + 1) % RINGS; lit.uRings.value[ringed]!.set(x, z, at % 3600, strong); };
   /** What whoever moves in the sea leaves on it: a ring every half a metre or so, and a splash where they fall in. Returns how hard each fell in, for who listens. */
-  const stirs = (walkers: readonly Walker[], time: number): Step[] => {
+  const stirs = (walkers: readonly Walker[], others: readonly Stir[], time: number): Step[] => {
     const splashes: Step[] = [];
+    for (const o of others) { ring(o.x, o.z, o.strong, time); if (o.drops) feet.puff('water', o.x, afloat(o.x, o.z, time) + 0.03, o.z, 0.3 + 0.5 * o.strong, time); }
     // The rings there are have to do for everyone who swims near by.
     const apart = Math.max(1, 0.6 * wades); wades = 0;
     for (const key of [...wet.keys()]) if (!walkers.some((w) => w.key === key)) wet.delete(key);
@@ -450,7 +455,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       float(s);
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position);
       for (const f of steps) lands(f, s.time);
-      const splashes = stirs(s.walkers, s.time);
+      const splashes = stirs(s.walkers, s.mere?.stirs ?? [], s.time);
       fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();

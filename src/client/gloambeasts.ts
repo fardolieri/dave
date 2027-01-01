@@ -100,15 +100,18 @@ function ear(px: Float32Array, p: Pane, wide: number, rim: Ink, inside: (q: numb
   }
 }
 
+/** Small feathers in rows, each row half a feather beside the one before it: is this texel on the rim of one, which is a tone darker? */
+const rim = (x: number, y: number): boolean => { const at = (y + (floor(x / 4) % 2) * 3) % 6; return x % 4 === 3 ? at > 0 && at < 5 : x % 4 === 2 && (at === 0 || at === 5); };
+
 /** Where the finch's parts are on its skin. */
 const PLUME = { body: [0, 0, 48, 32], head: [48, 0, 80, 32], tail: [80, 0, 112, 32], bill: [112, 0, 120, 8], leg: [120, 0, 128, 16], foot: [112, 16, 128, 32], folded: [0, 32, 48, 64], crest: [48, 32, 64, 64], upper: [0, 96, 64, 128], under: [64, 96, 128, 128] } as const satisfies Record<string, Pane>;
 /**
- * The finch's wing spread out, its tip at the pane's left and its fore edge at the top: quills from the arm straight back,
+ * A small bird's wing spread out, its tip at the pane's left and its fore edge at the top: quills from the arm straight back,
  * and from the hand in a fan that is the wing's round tip. The same outline from above and from below; `c` gives each
  * texel its colour from what it is (0 a quill of the hand, 1 one of the arm, 2 the bar over their roots, 3 the small
  * feathers before it), and for a quill how far along it is and how far off its middle, else where in the pane.
  */
-function finchWing(px: Float32Array, p: Pane, c: (part: number, q: number, off: number) => Ink): void {
+function spread(px: Float32Array, p: Pane, c: (part: number, q: number, off: number) => Ink): void {
   bare(px, p);
   within(p, () => {
     const x = p[0], y = p[1], quill = (part: number, rx: number, ry: number, a: number, l: number) => stroke(px, x + rx, y + ry, x + rx + cos(a) * l, y + ry + sin(a) * l, 4, part ? 6 : 8, (q, off) => c(part, q, off));
@@ -120,6 +123,21 @@ function finchWing(px: Float32Array, p: Pane, c: (part: number, q: number, off: 
     }
   });
 }
+
+/**
+ * Where the tarn's animals are on the skin they share. The bird: its body laid open (the breast at x = 0, the belly's
+ * middle at y = 0), its head (the bill's root at x = 95, the throat at y = 0) and its neck (the breast at x = 96, the
+ * throat at y = 0), bill and leg; a wing as it lies (the shoulder at x = 0), the crest (its root low at the left), a
+ * foot's web (the ankle at y = 40), the left wing from above (as the finch's) and the tail's fan (its root at y = 64).
+ * Its young: body and head, laid open as its own. The fish: laid open from the nose (x = 0) to the tail's root, its
+ * belly at y = 98; the fin at its end (its root at x = 88) and one of its back. The dragonfly, in greys: its body
+ * (the head at x = 64) and the two wings of one side (the hinge at x = 64, the fore wing above).
+ */
+const MERE = {
+  body: [0, 0, 64, 40], head: [64, 0, 96, 32], neck: [96, 0, 112, 32], bill: [112, 0, 128, 8], leg: [112, 8, 120, 32], dart: [64, 32, 96, 40],
+  folded: [0, 40, 64, 66], crest: [64, 40, 104, 64], web: [104, 40, 128, 64], upper: [0, 66, 64, 98], tail: [64, 64, 88, 88], chick: [88, 64, 128, 88],
+  fish: [0, 98, 64, 128], chickHead: [64, 88, 88, 112], fluke: [88, 88, 112, 128], fin: [112, 88, 128, 112], gauze: [64, 112, 88, 128],
+} as const satisfies Record<string, Pane>;
 
 export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
   // The hart's hair, in tufts of a few locks that hang toward v = 0 and sweep back, toward u = 1, each over those below
@@ -313,8 +331,6 @@ export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
   finch(px) {
     px.fill(0);
     const rust = [ink(0x6e2614), ink(0x9c3d1c), ink(0xbf5a28)], gold = [ink(0xc9973f), ink(0xe2bb5e), ink(0xf0d98f)], teal = [ink(0x12343a), ink(0x1b4f55), ink(0x2a7075)], amber = [ink(0xc95f14), ink(0xe5821c), ink(0xf6ad38)], horn = [ink(0x8f4519), ink(0xc46a2a), ink(0xf0a030)];
-    // Small feathers in rows, each row half a feather beside the one before it: is this texel on the rim of one, which is a tone darker?
-    const rim = (x: number, y: number): boolean => { const at = (y + (floor(x / 4) % 2) * 3) % 6; return x % 4 === 3 ? at > 0 && at < 5 : x % 4 === 2 && (at === 0 || at === 5); };
     within(PLUME.body, () => {
       for (let y = 0; y < 32; y++) for (let x = 0; x < 48; x++) {
         const back = y > 19 + max(0, 7 - x) * 1.2, rump = x > 37 && y > 13, edge = rim(x, y);
@@ -353,8 +369,133 @@ export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
       }
     });
     within(PLUME.crest, () => leaf(px, 56, 33, PI / 2, 29, 12, rust[2]!, rust[1]!));
-    finchWing(px, PLUME.upper, (part, q, off) => part === 3 ? (q < 33 ? teal[0]! : rust[rim(31 - off, q) ? 0 : 1]!) : part === 2 ? gold[1]! : teal[(off > 1.2 ? 0 : 1) + part]!);
-    finchWing(px, PLUME.under, (part, q, off) => part === 3 ? amber[2]! : part === 2 ? gold[1]! : q > 0.78 ? teal[0]! : amber[off > 1.2 ? 0 : 1]!);
+    spread(px, PLUME.upper, (part, q, off) => part === 3 ? (q < 33 ? teal[0]! : rust[rim(31 - off, q) ? 0 : 1]!) : part === 2 ? gold[1]! : teal[(off > 1.2 ? 0 : 1) + part]!);
+    spread(px, PLUME.under, (part, q, off) => part === 3 ? amber[2]! : part === 2 ? gold[1]! : q > 0.78 ? teal[0]! : amber[off > 1.2 ? 0 : 1]!);
+    bleed(px);
+  },
+  // What lives on the tarn (`MERE`). The bird in three pots: soot over its back, neck and crown, cream along the
+  // waterline, on its cheek and down its throat, and the copper of the lantern trees on its breast and in its crest.
+  mere(px) {
+    px.fill(0);
+    const roll = dice(6), soot = [ink(0x14191b), ink(0x1d2629), ink(0x29363a), ink(0x384a4d)], cream = [ink(0xb9ad8c), ink(0xd4c9a6), ink(0xe9e0c2), ink(0xf4eeda)], copper = [...RUST, ink(0xe8a654)];
+    const horn = [ink(0x8a6a3a), ink(0xc9a35a), ink(0xe6c987)], shank = [ink(0x4f3a1e), ink(0x6e5226), ink(0x8b6a30)], dark = ink(0x0e0a08), glint = ink(0xf6f1e4);
+    const eye = (x: number, y: number, r: number, iris: Ink) => {
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (hypot(i, j) < r) mark(px, x + i, y + j, hypot(i, j) < r - 1.2 ? dark : iris);
+      mark(px, x + 1, y + 1, glint);
+    };
+    within(MERE.body, () => {
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 64; x++) {
+        // The flank's pale feathers end in a row of tips, barred; the line rises over the breast and under the tail.
+        const g = grains(x, y, 16, 361, 2), line = 21.5 + 1.6 * abs(sin(x * PI / 5)) + 7 * smooth(13, 0, x) + 6 * smooth(54, 63, x);
+        if (y > line) mark(px, x, y, soot[(rim(x, y) ? 1 : 2) - (y > 36 ? 1 : 0)]!);
+        else if (x < 9 + 5 * g) mark(px, x, y, copper[rim(x, y) ? 0 : y < 8 ? 2 : 1]!);
+        else mark(px, x, y, line - y < 4.5 && x % 4 === 1 ? soot[3]! : cream[y < 6 ? 1 : g > 0.55 || x > 55 ? 3 : 2]!);
+      }
+    });
+    within(MERE.head, () => {
+      for (let y = 0; y < 32; y++) for (let i = 0; i < 32; i++) {
+        // A dark cap over a pale cheek; behind that the neck's copper comes up to it.
+        const cap = y > 15 + 1.2 * sin(i * 0.9);
+        mark(px, 64 + i, y, cap ? soot[(rim(i, y) ? 1 : 2) - (y > 27 ? 1 : 0)]! : i < 3 + 0.45 * y + (y % 3) ? copper[rim(i, y) ? 0 : 1]! : cream[y < 5 ? 2 : 3]!);
+      }
+      stroke(px, 85, 18, 95, 15, 2, 2, soot[0]!);
+      eye(85, 18, 3.1, copper[2]!);
+    });
+    within(MERE.neck, () => {
+      // Copper down its nape and around its foot, pale down the throat.
+      for (let y = 0; y < 32; y++) for (let i = 0; i < 16; i++) mark(px, 96 + i, y, y > 15 + 1.2 * sin(i * 1.3) || i < 7 + (y % 3) ? copper[rim(i, y) ? 0 : y > 27 ? 2 : 1]! : cream[i < 10 ? 2 : 3]!);
+    });
+    within(MERE.bill, () => { for (let y = 0; y < 8; y++) for (let x = 112; x < 128; x++) mark(px, x, y, x > 123 ? soot[1]! : horn[y > 5 ? 0 : y > 2 ? 2 : 1]!); });
+    within(MERE.leg, () => { for (let y = 8; y < 32; y++) for (let x = 112; x < 120; x++) mark(px, x, y, shank[y % 4 === 0 ? 0 : x > 117 ? 1 : 2]!); });
+    // The wing as it lies: small feathers on the shoulder, a little of the white bar, and the quills with a brown edge.
+    within(MERE.folded, () => {
+      for (let j = 0; j < 26; j++) for (let i = 0; i < 64; i++) {
+        const top = 24 - 0.08 * i, low = 2 + (i < 10 ? (10 - i) ** 2 * 0.08 : (i - 10) * 0.3);
+        if (j < low || j > top) continue;
+        const across = (j - low) / max(1, top - low) * 4.999, lies = i - 0.4 * (j - 13);
+        mark(px, i, 40 + j, lies < 22 ? soot[rim(i, j) ? 1 : 2]! : lies < 27 && j < low + 7 ? cream[3]! : across % 1 < 0.25 && i < 58 ? blend(soot[0]!, copper[0]!, 0.45) : soot[floor(across) % 2 ? 2 : 1]!);
+      }
+    });
+    // The crest: plumes from one root, swept back, the lowest the longest; dark where they begin and bright at their ends.
+    within(MERE.crest, () => {
+      for (let k = 0; k < 9; k++) {
+        const a = 0.02 + 0.055 * k + (roll() - 0.5) * 0.04, l = 36 - 1.5 * k + roll() * 2, y = 42 + k * 0.5;
+        stroke(px, 66, y, 66 + cos(a) * l, y + sin(a) * l, 3.4, 1.2, (q, off) => steps(copper, 0.1 + 0.88 * q - (off > 0.7 ? 0.22 : 0)));
+      }
+    });
+    // Three toes from the ankle, and the skin between them, which ends in two bights.
+    within(MERE.web, () => {
+      for (let j = 0; j < 24; j++) for (let i = 0; i < 24; i++) {
+        const q = j / 23, off = abs(i - 11.5) / 11.5, toe = min(off, abs(off - q)) * 11.5 < 1.2;
+        if (off > q + 0.1 || q > 1 - 0.2 * sin(PI * min(1, off / max(q, 0.02))) && !toe) continue;
+        mark(px, 104 + i, 40 + j, toe ? shank[2]! : shank[(i + j) % 5 === 0 ? 0 : 1]!);
+      }
+    });
+    // The spread wing: dark, but for the arm's quills, which are white to their tips' dark band and show only now.
+    spread(px, MERE.upper, (part, q, off) => part === 3 ? soot[rim(round(q), round(off)) ? 1 : 2]! : part === 2 ? cream[2]! : part === 1 ? (q > 0.82 ? soot[1]! : cream[off > 1.2 ? 1 : 3]!) : soot[off > 1.2 ? 0 : 1]!);
+    within(MERE.tail, () => {
+      for (const i of [0, 6, 1, 5, 2, 4, 3]) {
+        const a = PI / 2 + (i / 6 - 0.5) * 0.95, l = 22 - (i === 3 ? 2 : 0);
+        stroke(px, 76, 64, 76 + cos(a) * l, 64 + sin(a) * l, 3, 5, (q, off) => i % 6 === 0 ? cream[off > 1 ? 2 : 3]! : q > 0.85 ? cream[2]! : soot[off > 1 ? 0 : 1]!);
+      }
+    });
+    // Its young, in down: grey above, pale below, no clear line between; a first copper on its crown.
+    const down = [ink(0x4a453b), ink(0x625c4d), ink(0x7d7560), ink(0x9c9479)];
+    within(MERE.chick, () => {
+      for (let j = 0; j < 24; j++) for (let i = 0; i < 40; i++) {
+        const g = grains(88 + i, 64 + j, 16, 372, 2);
+        mark(px, 88 + i, 64 + j, j < 6 + 6 * g ? cream[g > 0.55 ? 3 : 2]! : steps(down, 0.2 + 0.75 * g - 0.2 * smooth(18, 23, j)));
+      }
+      // It lies in short streaks, light ones and dark.
+      for (let n = 0; n < 70; n++) { const x = 88 + roll() * 40, y = 73 + roll() * 15, l = 2 + roll() * 2; stroke(px, x, y, x + l, y + (roll() - 0.5) * 1.5, 1, 1, down[n % 3 ? 3 : 0]!); }
+    });
+    within(MERE.chickHead, () => {
+      for (let j = 0; j < 24; j++) for (let i = 0; i < 24; i++) {
+        const h = hash(i, j, 373);
+        mark(px, 64 + i, 88 + j, j > 18 && i > 9 && i < 21 && h > 0.3 ? copper[h > 0.7 ? 2 : 1]! : j < 11 + (h < 0.25 ? 2 : 0) - 6 * smooth(8, 0, i) ? cream[h > 0.75 ? 3 : 2]! : steps(down, 0.25 + 0.7 * grains(64 + i, 88 + j, 16, 374, 2)));
+      }
+      eye(81, 101, 2.3, dark);
+    });
+    // The fish: scales, olive on the back, brass down the flank, milk under it, and here and there one that throws the
+    // light back; a bare head, and a few copper spots.
+    const olive = [ink(0x2b3519), ink(0x3d4a22), ink(0x55632e)], brass = [ink(0x85835a), ink(0xa5a274), ink(0xc6c29a)], milk = [ink(0xd6d3bd), ink(0xece8d8), ink(0xfbf8ee)], amber = [ink(0x5e4a1e), ink(0x8c6a28), ink(0xb88a3a)];
+    within(MERE.fish, () => {
+      for (let j = 0; j < 30; j++) for (let i = 0; i < 64; i++) {
+        const bare = i < 13 - abs(j - 14) * 0.2, scale = !bare && rim(i, j), wet = !bare && j < 21 && hash(i, j, 381) > 0.93;
+        mark(px, i, 98 + j, wet ? ink(0xffffff) : i === 13 && j > 4 && j < 24 ? olive[0]! : j > 20 ? olive[j > 26 ? 0 : scale ? 1 : 2]! : j > 8 ? brass[scale ? 0 : j > 15 ? 1 : 2]! : milk[scale ? 0 : j < 4 ? 2 : 1]!);
+      }
+      for (let n = 0; n < 9; n++) {
+        const x = floor(17 + roll() * 42), y = 98 + floor(10 + roll() * 10);
+        mark(px, x, y, copper[1]!); mark(px, x + 1, y, copper[2]!); mark(px, x, y + 1, copper[2]!); mark(px, x + 1, y + 1, copper[3]!);
+      }
+      eye(6, 114, 3.1, ink(0xd9a632));
+    });
+    // Its fins, rayed: the forked one of its tail, and one that stands on its back.
+    within(MERE.fluke, () => {
+      for (let j = 0; j < 40; j++) for (let i = 0; i < 24; i++) {
+        const q = i / 23, off = abs(j - 19.5), half = mix(3.5, 19.5, q ** 0.8);
+        if (off > half || off < (q - 0.5) * 22) continue;
+        mark(px, 88 + i, 88 + j, amber[(off / half * 5) % 1 < 0.25 ? 0 : q > 0.8 ? 2 : 1]!);
+      }
+    });
+    within(MERE.fin, () => {
+      for (let j = 0; j < 24; j++) for (let i = 0; i < 16; i++) {
+        const q = i / 15, high = 23 * (q < 0.35 ? sqrt(q / 0.35) : 1 - 0.8 * ((q - 0.35) / 0.65) ** 1.5);
+        if (j <= high) mark(px, 112 + i, 88 + j, amber[(i + floor(j * 0.35)) % 3 === 0 ? 0 : j > high - 3 ? 2 : 1]!);
+      }
+    });
+    // The dragonfly, for a tint to colour: a striped chest, a ringed tail; its wings pale, veined, a dark mark near each tip.
+    const grey = (k: number): Ink => [k, k, k];
+    within(MERE.dart, () => {
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 32; i++) mark(px, 64 + i, 32 + j, grey(i < 4 ? 0.55 : i < 14 ? (j % 4 === 1 ? 0.25 : 0.95) : i % 4 === 0 ? 0.2 : (i >> 2) % 2 ? 1 : 0.82));
+    });
+    within(MERE.gauze, () => {
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 24; i++) {
+        // The hind wing in the lower rows, the broader one at its root; nothing between them but at the hinge; the fore wing.
+        const hind = j < 8, off = abs(j - (hind ? 3.5 : 12)), half = min(3.5, (hind ? 1.6 : 0.8) + i * (hind ? 0.5 : 0.3)) * (i > 19 ? sqrt((23.6 - i) / 4.6) : 1), edge = off > half - 1 && j > (hind ? 3.5 : 12);
+        if (off <= half || i < 2 && j > 2 && j < 14) mark(px, 64 + i, 112 + j, grey(edge && i > 17 && i < 21 ? 0.2 : edge ? 0.45 : i % 5 === 4 || off < 0.6 && i < 16 ? 0.58 : 0.74));
+      }
+    });
     bleed(px);
   },
 };
@@ -362,7 +503,7 @@ export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
 // ---- The shapes.
 
 type V3 = readonly [x: number, y: number, z: number];
-/** How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. */
+/** How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine (2: it is wet as it is). */
 type Trait = readonly [sway: number, through: number, glow: number, shine: number];
 const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -790,6 +931,101 @@ function finch(): Beasts['finch'] {
   return { body: body.finish(), head: skull.finish(FINCH.neck), wing: [inner.finish(shoulder), outer.finish(elbow)], folded: shut.finish(), legs: legs.finish(), joints: { wing: [...FINCH.wing], bend: [...FINCH.bend], neck: [...FINCH.neck], high: FINCH.high } };
 }
 
+// ---- What lives on the tarn. The bird as it swims: y = 0 is the water.
+
+/** A spot in a pane: `x` along it and `y` up it, from 0 to 1. */
+const inPane = (p: Pane, x: number, y: number): readonly [number, number] => [(p[0] + 0.5 + (p[2] - p[0] - 1) * x) / N, (p[1] + 0.5 + (p[3] - p[1] - 1) * y) / N];
+/** A bill: a point before a root that is `wide` to each side, `up` above its middle and `down` below it. */
+function beak(m: Maker, root: V3, tip: V3, wide: number, up: number, down: number, t: Trait): void {
+  const ring = ([[0, up, 0], [-wide, 0, 0], [0, -down, 0], [wide, 0, 0]] as const).map((off, i) => m.corner(plus(root, off), off, WHITE, ...inPane(MERE.bill, 0, i === 0 ? 1 : i === 2 ? 0 : 0.5), 'mere', t));
+  const end = m.corner(tip, less(tip, root), WHITE, ...inPane(MERE.bill, 1, 0.5), 'mere', t);
+  for (let i = 0; i < 4; i++) m.face(ring[i]!, ring[(i + 1) % 4]!, end);
+}
+
+const MEREHEN = { neck: [0, 0.05, -0.14], tail: [0, 0.04, 0.175], wing: [-0.06, 0.062, -0.075], bend: [-0.13, 0, 0], foot: [-0.045, -0.02, 0.115] } as const satisfies Beasts['mere']['joints'];
+const AFLOAT: Form = { face: UP, full: 0.9, ribs: level([
+  [-0.19, 0.01, 0.035, 0.05, -0.02], [-0.14, 0.008, 0.066, 0.08, -0.04], [-0.07, 0.005, 0.083, 0.092, -0.05], [0, 0.005, 0.088, 0.09, -0.052],
+  [0.07, 0.006, 0.08, 0.08, -0.045], [0.13, 0.01, 0.06, 0.066, -0.03], [0.18, 0.02, 0.032, 0.055, -0.005],
+]) };
+function mere(): Beasts['mere'] {
+  const body = maker(), skull = maker(), stern = maker(), shut = maker(), inner = maker(), outer = maker(), paddle = maker();
+  const plume: Trait = [0, 0, 0, 0.4], quill: Trait = [0, 0.5, 0, 0.4], horn: Trait = [0, 0, 0, 0.8], back: V3 = [0, 0, 1];
+  hull(body, AFLOAT, 5, 'mere', paned(...MERE.body, 0.425, 0.03), () => WHITE, [0.03, 0.025], plume);
+  // The neck begins as a ball around its joint, inside the breast, and rises in a slow bend; the head looks level from its top.
+  const neck: Form = { face: back, full: 1, ribs: [[[0, 0.015, -0.118], 0.03, 0.03, 0.03], [[0, 0.055, -0.14], 0.036, 0.036, 0.034], [[0, 0.105, -0.13], 0.025, 0.026, 0.024], [[0, 0.155, -0.136], 0.02, 0.022, 0.021], [[0, 0.195, -0.155], 0.021, 0.022, 0.022]] };
+  hull(skull, neck, 4, 'mere', paned(...MERE.neck, 0.215, 0.02), () => WHITE, [0.02, 0], plume);
+  const nose: V3 = [0, -0.12, -0.993], brow: V3 = [0, 0.993, -0.12], poll: V3 = [0, 0.2, -0.15];
+  hull(skull, { face: UP, full: 1, ribs: along(poll, nose, brow, [[0, 0.022, 0.024, 0.023], [0.03, 0.029, 0.028, 0.026], [0.062, 0.022, 0.021, 0.02], [0.085, 0.013, 0.013, 0.012]]) }, 4, 'mere', paned(...MERE.head, 0.099, 0.014), () => WHITE, [0.014, 0], plume);
+  beak(skull, plus(poll, times(nose, 0.085)), plus(plus(poll, times(nose, 0.142)), times(brow, -0.004)), 0.012, 0.011, 0.009, horn);
+  // The crest: two leaves of plumes from the crown, swept back and a little up, apart as a V.
+  const root = plus(plus(poll, times(nose, 0.05)), times(brow, 0.022)), sweep = unit([0, 0.3, 0.95]), rise: V3 = [0, sweep[2], -sweep[1]];
+  for (const side of [-1, 1]) {
+    const out = plus(times(rise, 0.072 * cos(0.75)), [side * 0.072 * sin(0.75), 0, 0]), a = less(root, times(sweep, 0.008)), b = plus(a, times(sweep, 0.16));
+    card(skull, a, b, plus(b, out), plus(a, out), 'mere', MERE.crest, [side * 0.6, 0.8, 0], WHITE, [0.1, 0.5, 0, 0.4]);
+  }
+  // The tail: a short fan, cocked, folded along its middle as a roof.
+  const fan = [[0.162, 0.028, 0.03, 0.3], [0.275, 0.078, 0.055, 0.5]].map(([z, y, wide, u], far) => [-1, 0, 1].map((x) => stern.corner([x * wide!, y! + (x ? 0 : 0.014), z!], [x * 0.5, 1, 0], WHITE, ...inPane(MERE.tail, 0.5 + x * u!, far), 'mere', quill)));
+  for (let i = 0; i < 2; i++) { stern.face(fan[0]![i]!, fan[0]![i + 1]!, fan[1]![i + 1]!); stern.face(fan[0]![i]!, fan[1]![i + 1]!, fan[1]![i]!); }
+  // The wings laid over the back, down to where the flank is pale, their tips together over the tail's root.
+  for (const side of [-1, 1]) {
+    const cols: (readonly [V3, V3, number])[] = [[onto(AFLOAT, 1.35, 1.2, side, -0.005), onto(AFLOAT, 1.35, 0.22, side, -0.005), 0], [onto(AFLOAT, 3.7, 1.15, side, -0.007), onto(AFLOAT, 3.7, 0.25, side, -0.007), 0.56], [[side * 0.014, 0.072, 0.205], [side * 0.03, 0.048, 0.205], 1]];
+    const ids = cols.map(([top, low, u]) => [[top, 0.92], [low, 0.06]].map(([p, v]) => shut.corner(p as V3, [side, 0.6, 0], WHITE, ...inPane(MERE.folded, u, v as number), 'mere', quill)));
+    for (let i = 0; i < 2; i++) { shut.face(ids[i]![0]!, ids[i]![1]!, ids[i + 1]![1]!); shut.face(ids[i]![0]!, ids[i + 1]![1]!, ids[i + 1]![0]!); }
+  }
+  // A spread wing, a little arched: the arm from inside the body, and the hand.
+  const wing = (m: Maker, joint: V3, x0: number, x1: number, u0: number, u1: number) => {
+    const fore = -0.05, aft = 0.08, rows = [[fore, 0, 1, -0.4], [mix(fore, aft, 0.35), 0.012, 0.65, 0], [aft, 0, 0, 0.2]] as const;
+    const ids = rows.map(([z, y, v, lean]) => [[x0, u0], [x1, u1]].map(([x, u]) => m.corner([joint[0] + x!, joint[1] + y, joint[2] + z], [0, 1, lean], WHITE, ...inPane(MERE.upper, u!, v), 'mere', quill)));
+    for (let j = 0; j < 2; j++) { m.face(ids[j]![0]!, ids[j]![1]!, ids[j + 1]![1]!); m.face(ids[j]![0]!, ids[j + 1]![1]!, ids[j + 1]![0]!); }
+  };
+  const shoulder: V3 = MEREHEN.wing, elbow = plus(shoulder, MEREHEN.bend), arm = 0.01 - MEREHEN.bend[0], hand = 0.18, split = hand / (arm + hand);
+  wing(inner, shoulder, 0.01, MEREHEN.bend[0], 1, split);
+  wing(outer, elbow, 0, -hand, split, 0);
+  // The left leg, set far back: a shank aslant, and the web under it, trailing.
+  const hip: V3 = MEREHEN.foot, ankle = plus(hip, [-0.006, -0.04, 0.025]), thick: V3 = [0.005, 0, 0.003], trail = times(unit([-0.1, -0.6, 0.8]), 0.058), splay: V3 = [0.029, 0, 0];
+  card(paddle, less(hip, thick), plus(hip, thick), plus(ankle, thick), less(ankle, thick), 'mere', MERE.leg, [-0.5, 0.2, -0.8], WHITE, horn);
+  card(paddle, less(ankle, splay), plus(ankle, splay), plus(plus(ankle, trail), splay), plus(less(ankle, splay), trail), 'mere', MERE.web, [0, 0.8, 0.6], WHITE, [0, 0.4, 0, 0.8]);
+  return { body: body.finish(), head: skull.finish(MEREHEN.neck), tail: stern.finish(MEREHEN.tail), folded: shut.finish(), wing: [inner.finish(shoulder), outer.finish(elbow)], foot: paddle.finish(hip), joints: { neck: [...MEREHEN.neck], tail: [...MEREHEN.tail], wing: [...MEREHEN.wing], bend: [...MEREHEN.bend], foot: [...MEREHEN.foot] } };
+}
+
+// Its young: two balls of down, the head large for the body.
+const CHICK = { neck: [0, 0.034, -0.03] } as const;
+function chick(): Beasts['chick'] {
+  const body = maker(), skull = maker(), fluff: Trait = [0, 0.2, 0, 0.3];
+  hull(body, { face: UP, full: 1, ribs: level([[-0.05, 0.006, 0.032, 0.046, -0.02], [-0.015, 0.004, 0.048, 0.06, -0.03], [0.03, 0.004, 0.045, 0.054, -0.027], [0.066, 0.012, 0.024, 0.04, -0.006]]) }, 4, 'mere', paned(...MERE.chick, 0.156, 0.02), () => WHITE, [0.02, 0.02], fluff);
+  hull(skull, { face: UP, full: 1, ribs: along([0, 0.064, -0.018], AHEAD, UP, [[0, 0.025, 0.025, 0.025], [0.027, 0.032, 0.031, 0.03], [0.054, 0.021, 0.021, 0.021]]) }, 4, 'mere', paned(...MERE.chickHead, 0.08, 0.014), () => WHITE, [0.014, 0.012], fluff);
+  beak(skull, [0, 0.06, -0.078], [0, 0.057, -0.104], 0.008, 0.007, 0.006, [0, 0, 0, 0.8]);
+  return { body: body.finish(), head: skull.finish(CHICK.neck), joints: { neck: [...CHICK.neck] } };
+}
+
+// The fish, as it leaps: wet all over, its fins thin enough for the sun.
+const FISH = { tail: [0, 0, 0.085] } as const;
+function fish(): Beasts['fish'] {
+  const body = maker(), tail = maker(), wet: Trait = [0, 0, 0, 2], fin: Trait = [0, 0.7, 0, 2], side: V3 = [1, 0.3, 0];
+  const trunk: Form = { face: UP, full: 1, ribs: level([[-0.19, 0, 0.016, 0.02, -0.022], [-0.13, 0.002, 0.03, 0.046, -0.042], [-0.05, 0.004, 0.038, 0.062, -0.054], [0.03, 0.004, 0.034, 0.056, -0.046], [0.1, 0.003, 0.022, 0.04, -0.032]]) };
+  hull(body, trunk, 4, 'mere', paned(0, 98, 53, 128, 0.32, 0.03), () => WHITE, [0.03, 0], wet);
+  // The fin on its back, one under it, and one behind each gill, held out.
+  card(body, [0, 0.05, -0.06], [0, 0.05, 0.045], [0, 0.1, 0.045], [0, 0.1, -0.06], 'mere', MERE.fin, side, WHITE, fin);
+  card(body, [0, -0.04, 0.02], [0, -0.04, 0.08], [0, -0.075, 0.08], [0, -0.075, 0.02], 'mere', MERE.fin, side, WHITE, fin);
+  for (const s of [-1, 1]) {
+    const from = onto(trunk, 1.25, -0.75, s, 0.004), out: V3 = [s * 0.03, -0.03, 0.045], wide: V3 = [s * 0.012, 0.02, 0.008];
+    card(body, less(from, wide), plus(from, wide), plus(plus(from, wide), out), plus(less(from, wide), out), 'mere', MERE.fin, [s, -0.4, 0], WHITE, fin);
+  }
+  // The tail begins inside the body, so it can bend there.
+  hull(tail, { face: UP, full: 1, ribs: level([[0.06, 0.003, 0.02, 0.038, -0.03], [0.11, 0.002, 0.016, 0.03, -0.025], [0.17, 0, 0.006, 0.02, -0.018]]) }, 3, 'mere', paned(46, 98, 64, 128, 0.11), () => WHITE, [0, 0], wet);
+  card(tail, [0, -0.06, 0.155], [0, -0.06, 0.235], [0, 0.06, 0.235], [0, 0.06, 0.155], 'mere', MERE.fluke, side, WHITE, fin);
+  return { body: body.finish(), tail: tail.finish(FISH.tail), joints: { tail: [...FISH.tail] } };
+}
+
+// The dragonfly: its wings' hinge is the line it is laid along, so its body hangs a little under that.
+function dart(): Beasts['dart'] {
+  const body = maker(), wing = maker(), gauze = (x: number): Trait => [x, 1, 0, 0.6];
+  hull(body, { face: UP, full: 1, ribs: level([[-0.034, -0.006, 0.006, 0, -0.012], [-0.02, -0.007, 0.008, 0.002, -0.015], [-0.006, -0.006, 0.005, -0.001, -0.011], [0.044, -0.005, 0.003, -0.002, -0.008]]) }, 3, 'mere', paned(...MERE.dart, 0.088, 0.005), () => WHITE, [0.005, 0.005], [0, 0, 0, 0.8]);
+  const ids = ([[0, 0.008, 0, 0], [0, -0.032, 0, 1], [-0.06, -0.036, 1, 1], [-0.06, 0.012, 1, 0]] as const).map(([x, z, u, v]) => wing.corner([x, 0, z], UP, WHITE, ...inPane(MERE.gauze, u, v), 'mere', gauze(u)));
+  wing.face(ids[0]!, ids[1]!, ids[2]!); wing.face(ids[0]!, ids[2]!, ids[3]!);
+  return { body: body.finish(), wing: wing.finish() };
+}
+
 export function growBeasts(): Beasts {
-  return { hart: hart(), hare: hare(), gull: gull(), finch: finch() };
+  return { hart: hart(), hare: hare(), gull: gull(), finch: finch(), mere: mere(), chick: chick(), fish: fish(), dart: dart() };
 }

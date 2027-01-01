@@ -39,7 +39,8 @@ export type Painter = (px: Float32Array) => void;
  * `position`, `normal` (3); `color` (3, linear, laid over the skin, white leaves it as painted, nothing of a light in it);
  * `tile` (3): u, v on the skin and the skin's place in `SKINS`; u and v may run past 1, where the skin repeats;
  * `trait` (4): x, how far it sways in the wind, 0 the trunk to 1 a leaf's tip; y, how much light comes through it from
- * behind, 0 to 1; z, how much it glows at night, 0 to 1, in its own colour; w, how much rain makes it shine, 0 to 1.
+ * behind, 0 to 1; z, how much it glows at night, 0 to 1, in its own colour; w, how much rain makes it shine, 0 to 1, and 2
+ * for what is wet in any weather.
  */
 export type Model = THREE.BufferGeometry;
 /** A tree or a bush: as it is close by, and with a tenth of the triangles for afar. */
@@ -151,6 +152,30 @@ export type Beasts = {
    * the soles are at y = -high.
    */
   finch: Bird & { folded: Model; head: Model; legs: Model; joints: { wing: Joint; bend: Joint; neck: Joint; high: number } };
+  /**
+   * The bird of the tarn, 0.56 m from bill to tail and 0.74 m across its wings: low and dark on the water, pale along
+   * the waterline, a copper crest swept back from its head. `body`: its middle at the origin, and y = 0 is the water
+   * it floats in, a third of it under that. `head`: the neck, the head and the crest in one, from `neck`, deep in the
+   * breast, where it turns to look round, to dabble and to preen. `tail`: from `tail`, where it wags and cocks.
+   * `folded`: both wings laid against the body, drawn in place of `wing`, the left one from the shoulder in two parts,
+   * stretched out flat, for when it rises and beats them. `foot`: the left leg and its webbed foot, from `foot`, the
+   * hip, where it paddles. The joints from the body's origin, but `bend` from `wing`; the right wing and foot are
+   * the left ones mirrored.
+   */
+  mere: { body: Model; head: Model; tail: Model; folded: Model; wing: readonly [Model, Model]; foot: Model; joints: { neck: Joint; tail: Joint; wing: Joint; bend: Joint; foot: Joint } };
+  /** Its young, 0.2 m, round and downy: afloat as it is, the head from `neck`. */
+  chick: { body: Model; head: Model; joints: { neck: Joint } };
+  /**
+   * A fish of the tarn, 0.45 m, as it leaps: its middle at the origin, the nose toward -z. `body`: from the nose to
+   * behind the back fin; `tail`: the rest and the fin at its end, from `tail`, where it bends to either side.
+   */
+  fish: { body: Model; tail: Model; joints: { tail: Joint } };
+  /**
+   * A dragonfly, 0.09 m long and 0.12 m across, painted in greys for a tint to colour it. `wing`: the two wings of its
+   * left side as one card that lets the light through, flat at y = 0 and hinged along the body at x = 0, where it
+   * beats; on it `trait.x` runs from 0 at the hinge to 1 at the tips. The right ones are its mirror.
+   */
+  dart: { body: Model; wing: Model };
 };
 
 /** The hall (core `HALL`), its floor at y = 0, its door toward -x. */
