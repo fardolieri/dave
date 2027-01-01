@@ -414,14 +414,19 @@ float fireOn(vec3 p, vec3 n, vec3 from, float turn) {
   }
   return sum * 0.25;
 }
+/* A tree's crown sets this: how much of the sun still comes through leaves that stand in each other's shade. */
+float seeps = 0.0;
 vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float turn) {
   vec3 v = normalize(uEye - p);
-  float sun = sunOn(p, n, normalize(cross(dFdx(p), dFdy(p)) + 1e-12), turn) * cloudShade(p);
+  float clouds = cloudShade(p), sun = sunOn(p, n, normalize(cross(dFdx(p), dFdy(p)) + 1e-12), turn) * clouds;
   float d = dot(n, uDir);
   // Light wraps a little around what lets some through.
   float front = max((d + through * 0.35) / (1.0 + through * 0.35), 0.0);
   float back = through * pow(max(dot(-v, uDir), 0.0), 3.0) * (0.55 + 0.45 * max(-d, 0.0));
-  vec3 c = albedo * uKey * sun * (front + back * vec3(1.35, 1.15, 0.6));
+  // Under a crown one stands in green light: its shaded leaves glow toward the sun, and most where one looks at it
+  // through them.
+  float seep = seeps * through * clouds * (1.0 - sun), toSun = max(dot(-v, uDir), 0.0);
+  vec3 c = albedo * uKey * (sun * front + (sun + seep * 0.7) * back * vec3(1.35, 1.15, 0.6) + seep * 0.4 * (0.35 + 0.65 * max(-d, 0.0)) * (0.4 + 0.6 * toSun) * vec3(0.95, 1.12, 0.5));
   // The sky from above, the ground's own light from below, and the horizon's from the side.
   float up = n.y * 0.5 + 0.5;
   vec3 sky = mix(uShade * vec3(0.52, 0.5, 0.42), uShade * 1.18 + uUp * 0.24, up) + uRim * 0.1 * (1.0 - abs(n.y));
@@ -505,7 +510,7 @@ type LookOptions = {
   /** Drawn only up to so many metres from the eye, or only from there on: it melts into what takes its place. */
   upTo?: number;
   from?: number;
-  /** A tree's crown: its leaves' cards melt away seen from their edge. */
+  /** A tree's crown: its leaves' cards melt away seen from their edge, and light seeps through them. */
   crown?: boolean;
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
@@ -576,6 +581,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
         // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
         // out that is), so they throw none on each other, and two that cross are lit alike.
+        seeps = uCrown;
         vec3 c = shadeAll(vAt + n * max(-vTrait.z, 0.0), n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;
         c += vColor2 * paint.rgb * max(vTrait.z, 0.0) * on * 6.0;
