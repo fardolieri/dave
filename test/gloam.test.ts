@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
+import { DOES, CAMP, CLIMB, DAY_MS, FINS, FLOATS, HALL, TARN, TOR, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, pathAt, plainAt, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
@@ -12,9 +12,32 @@ it('GLOAM: from the fire the land falls to the sea in the west, where the sun se
   for (let x = CAMP.x - 20; x > CAMP.x - 90; x -= 10) { const y = groundAt(land, x, CAMP.z); expect(y).toBeLessThanOrEqual(before + 0.05); before = y; }
   expect(groundAt(land, CAMP.x - 110, CAMP.z)).toBeLessThan(0);
   const wood = growWood(land);
-  expect(wood.spires.length + wood.pines.length).toBeGreaterThan(300);
+  expect(wood.spires.length + wood.pines.length).toBeGreaterThan(280);
   expect(wood.giants.length).toBeGreaterThan(5);
   expect(growWood(land)).toEqual(wood);
+});
+
+it('GLOAM: east of the tarn lie the plains: open, a few pale trees and tall stones, and a way leads there', () => {
+  const wood = growWood(land), inside = (t: { x: number; z: number }) => plainAt(t.x, t.z) > 0.7;
+  // None at the tarn, the fire or on the tor, and next to none at the tarn's east shore, where they begin.
+  for (const [x, z] of [[TARN.x, TARN.z], [CAMP.x, CAMP.z], [TOR.x, TOR.z]] as const) expect(plainAt(x, z)).toBe(0);
+  expect(plainAt(TARN.x + TARN.r + 4, TARN.z)).toBeLessThan(0.1);
+  expect(plainAt(150, 30)).toBe(1);
+  for (const list of [wood.pines, wood.spires, wood.lanterns, wood.ferns, wood.under, wood.logs]) expect(list.filter(inside)).toEqual([]);
+  const trees = wood.broads.filter(inside);
+  expect(trees.length).toBeGreaterThan(12);
+  expect(trees.length).toBeLessThan(40);
+  for (const t of trees) expect(t.kind).toBe(0);
+  // Each stone stands on dry land in them, and is a crag to whoever walks into it.
+  for (const f of FINS) {
+    expect(groundAt(land, f.x, f.z)).toBeGreaterThan(1);
+    expect(plainAt(f.x, f.z)).toBeGreaterThan(0.3);
+    expect(wood.crags.some((c) => c.x === f.x && c.z === f.z && c.kind === f.kind)).toBe(true);
+  }
+  // The way runs from the tarn's north shore to the first of them, and nothing grows on it.
+  expect(pathAt(42, 30)).toBeLessThan(3.7);
+  expect(pathAt(FINS[0]!.x - 6, FINS[0]!.z + 2)).toBeLessThan(3.7);
+  for (const t of [...wood.broads, ...wood.shrubs, ...wood.rocks].filter(inside)) expect(pathAt(t.x, t.z)).toBeGreaterThan(1.8);
 });
 
 it('GLOAM: a day never runs backwards', () => {
