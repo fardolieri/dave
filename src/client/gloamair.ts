@@ -220,17 +220,21 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     ...seen, uSoft: { value: soft?.texture ?? null },
     uAir: { value: air.texture }, uBloom: { value: null as THREE.Texture | null }, uOpen: { value: 1 }, uRich: { value: 1 },
     uNight: lit.uNight, uTime: lit.uTime, uSize: { value: new THREE.Vector2() }, uDip: { value: 0 },
+    /** How deep what is four metres off is in the picture. */
+    uClose: { value: 0 },
   };
   const finish = pass(/* glsl */`
     precision highp float;
     ${PLACE} ${opts.lens ? FOCUS : ''}
-    uniform sampler2D uAir, uBloom, uSoft; uniform float uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
+    uniform sampler2D uAir, uBloom, uSoft; uniform float uClose, uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
     varying vec2 vUv;
     vec3 film(vec3 x) { x *= 0.62; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     void main() {
       // The lens parts the colours a little toward its rim, and is sharp only at a walk's distance.
       vec2 out2 = (vUv - 0.5) * ${opts.lens ? '1.0' : '0.0'}; float rim = dot(out2, out2);
       vec2 part = out2 * rim * 0.011;
+      ${opts.lens ? `// Not where something right before the eye melts away in dots: red and blue of one dot with the green of the next would shine lilac.
+      if (min(min(texture2D(uDepth, vUv).r, texture2D(uDepth, vUv - part).r), texture2D(uDepth, vUv + part).r) < uClose) part = vec2(0.0);` : ''}
       vec3 c = ${opts.lens ? 'vec3(texture2D(uAir, vUv - part).r, texture2D(uAir, vUv).g, texture2D(uAir, vUv + part).b)' : 'texture2D(uAir, vUv).rgb'};
       ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.24, 0.5, rim) * 0.25, 0.0, 1.0);
       c = mix(c, vec3(texture2D(uSoft, vUv - part).r, texture2D(uSoft, vUv).g, texture2D(uSoft, vUv + part).b), blur);` : ''}
@@ -296,6 +300,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         last.uBloom.value = source.texture;
       }
       if (soft) run(gather, soft);
+      { const e = camera.projectionMatrix.elements; last.uClose.value = 0.5 + 0.5 * (e[14]! / 4 - e[10]!); }
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;
       run(finish, null);
     },
