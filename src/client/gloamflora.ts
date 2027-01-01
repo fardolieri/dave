@@ -1,7 +1,8 @@
-// What grows in GLOAM (gloamtypes.ts, `Flora`), and the skins it wears. A leafy crown is clumps of sprays along its
-// branches: each spray a small card with a twig and a dozen leaves cut out of it, folded along the twig, so the sky and
-// the branches show between them. A clump is lit as one soft ball: its cards' normals point out of its middle, and their
-// `color` is dark and cool inside it and under it and warm at the sprays' ends. Every card is drawn from both sides.
+// What grows in GLOAM (gloamtypes.ts, `Flora`), and the skins it wears. A leafy crown is a few big clumps, one to a
+// bough: each a handful of large cards that wear a whole mass of leaves, folded, so the crown is closed from outside
+// and the sky shows only between clumps. A clump is lit as one soft ball: its cards' normals point out of its middle,
+// and their `color` is dark and cool inside it and under it and warm on top. Every card is drawn from both sides, and
+// each costs a phone its whole area, leaf or not: so few cards, and full ones.
 // The deep wood is at the end: pines with bare trunks and a roof of needle pads, what grows under them, and their dead.
 import * as THREE from 'three';
 import { hash, mix, smooth } from '../core/gloam';
@@ -120,6 +121,36 @@ const sprays = (row: number, g: Sprays, down = false): Painter => cut(row, (px, 
   pen = [0, 0, N, N, 4];
 });
 
+/**
+ * A skin that is one whole clump of a crown, seen from its side: a dark heart of leaves every way, so that nothing shows
+ * through its middle, and on it tufts of sprays, each out of its own spot. The upper tufts first and the lower over them:
+ * each shows its top, which is in the light, and hides the dark underside of the one above, as the heaps of a cloud do.
+ * Its rim is the leaves that stand out of it. `down`: a cap of tufts, and under it sprays that hang long.
+ */
+const mass = (row: number, g: Sprays, down = false): Painter => cut(row, (px, roll) => {
+  pen = [0, 0, N, N, 2];
+  const mid = down ? 88 : 63;
+  for (let i = 0; i < 300; i++) {
+    const a = roll() * 2 * PI, r = sqrt(roll()), c = pick(roll, g.pots.deep);
+    leaf(px, 64 + cos(a) * r * 52, mid + sin(a) * r * (down ? 22 : 50), down ? -PI / 2 + (roll() - 0.5) * 1.6 : roll() * 2 * PI, g.long * (0.9 + 0.4 * roll()), g.wide * (0.9 + 0.3 * roll()), c, blend(c, g.pots.deep[0]!, 0.45));
+  }
+  if (down) for (let i = 0; i < 34; i++) {
+    // The strands behind first, dark, then those in front; none ends where its neighbour does.
+    const x = 10 + 108 * ((i * 0.618 + roll() * 0.1) % 1), y = 64 + 34 * roll(), a = -PI / 2 + (roll() - 0.5) * 0.44;
+    spray(px, roll, x, y, a, min(y - 7, 38 + 26 * roll() - 0.3 * abs(x - 64)), g, i < 13 ? 0.4 : 0.8 + 0.3 * roll());
+  }
+  const rows = down ? [[106, 42, 64, 86], [92, 24, 48, 74, 100]] : [[101, 40, 66, 92], [78, 20, 48, 78, 106], [53, 26, 60, 94], [30, 42, 78]];
+  for (const [y, ...xs] of rows) for (const x of xs) {
+    const tx = x + (roll() - 0.5) * 7, ty = y! + (roll() - 0.5) * 7, high = mix(0.66, 1.05, smooth(20, 100, ty)), n = 15;
+    // A tuft: the sprays that point down and away first, dark; the ones that stand, in the light, last.
+    for (let i = 0; i < n; i++) {
+      const turn = (down ? 1.8 : 2.7) * (1 - i / (n - 1)) * (i % 2 ? 1 : -1) + (roll() - 0.5) * 0.3, a = PI / 2 + turn + (tx - 64) * -0.006, off = roll() * 5;
+      spray(px, roll, tx + cos(a) * off, ty + sin(a) * off, a, (15 + roll() * 9) * (1 - 0.07 * abs(turn)), g, high * mix(0.32, 1.08, smooth(2.5, 0.5, abs(turn))));
+    }
+  }
+  pen = [0, 0, N, N, 4];
+});
+
 // Four plants to a picture, each in its own quarter, its foot at the middle of the quarter's lower edge.
 const quarters = (row: number, plant: (px: Float32Array, roll: Roll, x: number, y: number, n: number) => void): Painter =>
   cut(row, (px, roll) => { for (let n = 0; n < 4; n++) plant(px, roll, (n % 2) * 64 + 32, floor(n / 2) * 64 + 1, n); });
@@ -201,6 +232,9 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
       return [green > 0.5 && tone > 0.3 ? moss[tone > 0.62 ? 1 : 0]! : steps(pots, tone), 0.95 + 0.1 * hash(x, y, 36)];
     });
   },
+  // A whole clump of each, for the broad trees' crowns.
+  clump: mass(10, { leaves: [9, 13], long: 4.7, wide: 3.1, hang: 0.15, pots: { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, twig: ink(0x2c241c) }),
+  clumpLight: mass(11, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2c5a34), ink(0x3a6e30)], mid: [ink(0x5b8f33), ink(0x7aa838)], light: [ink(0xa3c648), ink(0xcbd960)] }, twig: ink(0x4a3f2c) }, true),
   // The lantern trees' leaves: long ones that hang. Their twigs are dark: pale ones stand in a crown like needles.
   copper: sprays(6, { leaves: [8, 12], long: 5.3, wide: 2.5, hang: 0.7, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
   // Pale and smooth, its grain turning around the trunk, with the dark eyes old boughs leave.
@@ -760,7 +794,7 @@ function grow(m: Maker, h: Habit, far: boolean): Bud[] {
  * and deep inside. `squat`: how high its clumps are for their width; `hang`: how far its sprays hang, 1 straight down,
  * less only those at a clump's rim; `long`: a spray's length; `thick`: the sprays to a clump that reaches a metre.
  */
-type Leafage = { skin: Skin; out: V3; deep: V3; squat: number; hang: number; long: readonly [number, number]; thick: number; /** Small enough to be lit as one ball, not clump by clump. */ whole?: boolean };
+type Leafage = { skin: Skin; /** Where `skin` is a whole clump: the skin of its single sprays. */ sprays?: Skin; out: V3; deep: V3; squat: number; hang: number; long: readonly [number, number]; thick: number; /** Small enough to be lit as one ball, not clump by clump. */ whole?: boolean };
 type Crown = Leafage & { heart: V3; r: V3 };
 const crownOf = (buds: readonly Bud[], g: Leafage): Crown => {
   const heart = times(buds.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / buds.length);
@@ -828,22 +862,77 @@ function bunch(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boole
   }
 }
 
+/**
+ * A clump of a broad tree's crown: all the leaves on one bough's twigs as one closed mass, `r` wide each way. Each of its
+ * cards wears a whole clump of leaves and is folded along its middle, so one half of it shows from wherever: two stand
+ * crossed in it, its body, and four leave its middle to all sides, rising a little, its floor from below and its rim
+ * from the side. A few single sprays stand out of it. Afar the two that stand, unfolded, and one that lies: the same
+ * outline. Where the sprays hang, three hang around it instead, a skirt. `lit`: how light it is.
+ */
+function clump(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boolean, lit = 1): void {
+  const rel: V3 = [(at[0] - crown.heart[0]) / crown.r[0], (at[1] - crown.heart[1]) / crown.r[1], (at[2] - crown.heart[2]) / crown.r[2]];
+  const o = unit(plus(unit(rel), [0, 0.5, 0])), down = crown.hang >= 1, high = r * crown.squat * (down ? 1.25 : 0.85);
+  // How much of the day finds it: less deep in the crown and at its underside.
+  const open = lit * mix(0.62, 1, smooth(0.15, 0.85, long(rel))) * mix(0.76, 1, smooth(-0.9, 0.5, rel[1]));
+  const shade = (tone: number, through: number, sway: number): Shade => (p, _, v) => {
+    const d = less(p, at), light = open * tone * mix(0.42, 1, smooth(-0.8, 0.5, d[1] / high));
+    return { n: plus(plus(unit([d[0], d[1] / crown.squat, d[2]]), times(o, 0.45)), [0, 0.3, 0]), c: times(between(crown.deep, crown.out, light), mix(0.8, 1.05, light)), t: [sway + 0.4 * v, through, 0, LEAF] };
+  };
+  const yaw = roll() * PI, whole = () => roll() > 0.5 ? TURNED : WHOLE;
+  for (let i = 0; i < 2; i++) {
+    const a = yaw + i * PI / 2 + (roll() - 0.5) * 0.5, wide = r * 0.86, f: V3 = [-sin(a), 0, cos(a)], lean = times(f, (roll() - 0.5) * 0.3 * r), fold = roll() > 0.5 ? 0.3 : -0.3, part = whole();
+    const foot = less(plus(at, [0, down ? -high * 1.2 : -high * 0.95, 0]), times(lean, 0.5)), up = plus([0, high * 1.95, 0], lean);
+    if (far) sheet(m, flat(foot, up, [cos(a) * wide, 0, sin(a) * wide]), crown.skin, part, shade(0.92, 0.75, 0.3));
+    else sprig(m, foot, up, wide, f, fold, crown.skin, part, shade(0.92, 0.75, 0.3));
+  }
+  // Afar, what the four are from below, and to the sun at noon, which sees the two that stand from their edges. It lies
+  // low in the clump and is dark: from the side a card that lies is a streak, and a light one shows.
+  if (far) {
+    const a = yaw + roll(), wide = r * 1.02;
+    if (!down) sheet(m, flat(plus(at, [sin(a) * wide, -0.2 * high, -cos(a) * wide]), [-sin(a) * wide * 2, 0.1 * r, cos(a) * wide * 2], [cos(a) * wide, 0, sin(a) * wide]), crown.skin, whole(), shade(0.6, 0.85, 0.3));
+    return;
+  }
+  for (let i = 0, n = down ? 3 : 4; i < n; i++) {
+    const a = yaw + PI / 4 + i * 2 * PI / n + (roll() - 0.5) * 0.6, out: V3 = [cos(a), 0, sin(a)], length = r * (1.05 + 0.2 * roll()), fold = (0.4 + 0.3 * roll()) * (i % 2 ? 1 : -1), part = whole();
+    if (down) {
+      // From under the top of the clump out and down; the picture's foot is the card's low end.
+      const to = unit([out[0] * 0.5, 1, out[2] * 0.5]), l = high * (1.25 + 0.4 * roll());
+      sprig(m, plus(at, plus(times(out, 0.3 * r), times(to, 0.4 * high - l))), times(to, l), r * 0.55, unit(less(out, times(to, inner(out, to)))), fold, crown.skin, part, shade(0.9, 0.8, 0.3));
+      continue;
+    }
+    const d = unit(plus([out[0], 0.32 + 0.4 * roll(), out[2]], times(o, 0.25)));
+    sprig(m, plus(at, [-d[0] * 0.08 * r, -0.3 * high, -d[2] * 0.08 * r]), [d[0] * length, d[1] * length * crown.squat, d[2] * length], r * 0.56, unit(less(UP, times(d, d[1]))), fold, crown.skin, part, shade(0.9, 0.82, 0.3));
+  }
+  for (let i = 0; i < 4; i++) {
+    // Out of its top and its sides, each turned a little off the way out so that it shows its face.
+    const y = 0.85 - i * 0.32, turn = yaw + i * 2.4 + roll(), flatly = sqrt(max(0, 1 - y * y));
+    const d = unit(plus([flatly * cos(turn), y, flatly * sin(turn)], times(o, 0.3))), root = plus(at, [d[0] * r * 0.62, d[1] * high * 0.62, d[2] * r * 0.62]);
+    const off = unit(cross(d, [roll() - 0.5, roll() - 0.5, roll() - 0.5])), to = unit(plus(plus(d, times(off, 0.5)), [0, down ? -1.6 : -crown.hang * (1 - y), 0])), length = mix(crown.long[0], crown.long[1], roll());
+    sprig(m, root, times(to, length), length * 0.55, unit(cross(to, off)), (0.5 + 0.3 * roll()) * (roll() < 0.5 ? 1 : -1), crown.sprays ?? crown.skin, (roll() > 0.5 ? turned : (q: readonly [number, number, number, number]) => q)(SPRAY(floor(roll() * 8))), shade(1, 0.88, 0.4));
+  }
+}
+
 // The broad trees: one slender and pale, its leaves in hanging sprays; one stout, forked low, its crown wide; one that
 // the wind has bent, its crown streaming away from it.
-const BROADS: readonly (Habit & { leaf: Skin; out: V3; squat: number; thick: number })[] = [
-  { row: 40, tall: 11.5, leaf: 'leavesLight', out: [1.1, 1.08, 0.9], squat: 1, thick: 17, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.2, lean: unit([0.04, 1, -0.03]),
+const BROADS: readonly (Habit & { leaf: Skin; /** A whole clump of it, and how far a clump reaches past its twigs' ends, in clumps' reaches. */ mass: Skin; round: number; out: V3; squat: number; thick: number })[] = [
+  { row: 40, tall: 11.5, leaf: 'leavesLight', mass: 'clumpLight', round: 1.1, out: [1.1, 1.08, 0.9], squat: 1, thick: 17, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.2, lean: unit([0.04, 1, -0.03]),
     far: [5.2, 3.3, 2.2, 1.2], parts: [3, 3, 2, 1], forks: [4, 3, 2], open: [0.62, 0.7, 0.8], lead: 0.14, thin: 0.48, up: [0, 0.5, 0.3, -0.2], kink: 0.13, wind: [0, 0, 0], r: 0.82 },
-  { row: 41, tall: 10, leaf: 'leaves', out: OUT, squat: 1, thick: 17, bark: 'broadBark', tint: [1, 1, 1], sides: [7, 5, 3, 3], foot: 0.5, lean: unit([0.05, 1, 0.02]),
+  { row: 41, tall: 10, leaf: 'leaves', mass: 'clump', round: 0.42, out: OUT, squat: 1, thick: 17, bark: 'broadBark', tint: [1, 1, 1], sides: [7, 5, 3, 3], foot: 0.5, lean: unit([0.05, 1, 0.02]),
     far: [2.2, 3.7, 2.8, 1.9], parts: [3, 3, 2, 1], forks: [3, 4, 3], open: [0.8, 0.9, 1], lead: 0.8, thin: 0.66, up: [0, 0.36, 0.26, 0.15], kink: 0.2, wind: [0, 0, 0], r: 1 },
-  { row: 42, tall: 7.5, leaf: 'leaves', out: [1.02, 1, 0.8], squat: 0.7, thick: 19, bark: 'broadBark', tint: [0.86, 0.84, 0.86], sides: [6, 5, 3, 3], foot: 0.28, lean: unit([0.36, 1, 0.08]),
+  { row: 42, tall: 7.5, leaf: 'leaves', mass: 'clump', round: 1, out: [1.02, 1, 0.8], squat: 0.7, thick: 19, bark: 'broadBark', tint: [0.86, 0.84, 0.86], sides: [6, 5, 3, 3], foot: 0.28, lean: unit([0.36, 1, 0.08]),
     far: [3.6, 3.2, 2.6, 1.9], parts: [3, 3, 2, 1], forks: [2, 3, 3], open: [0.5, 0.6, 0.8], lead: 0.7, thin: 0.66, up: [0, 0.16, 0, -0.05], kink: 0.2, wind: [0.9, -0.08, 0.22], r: 0.95 },
 ];
 function broad(kind: number, far: boolean): Model {
-  const m = maker(), h = BROADS[kind]!, roll = dice(h.row + 7), buds = grow(m, h, far);
+  const m = maker(), h = BROADS[kind]!, roll = dice(h.row + 7), buds = grow(m, h, far), ends = buds.filter((b) => !b.inner);
   // The pale one's sprays hang, long and thin enough to see through.
-  const crown = crownOf(buds, { skin: h.leaf, out: h.out, deep: kind ? DEEP : [0.55, 0.66, 0.62], squat: h.squat, hang: kind ? 0.25 : 1, long: kind ? [0.6, 0.9] : [0.7, 0.9], thick: h.thick });
-  // Where its twigs part there are only a few sprays: one looks into the crown there, at its branches.
-  for (const b of buds) if (!b.inner) bunch(m, roll, b.at, b.r, crown, far); else bunch(m, roll, b.at, b.r * (far ? 0.45 : 0.6), crown, far, 0.8, 0.3);
+  const crown = crownOf(ends, { skin: h.mass, sprays: h.leaf, out: h.out, deep: kind ? DEEP : [0.55, 0.66, 0.62], squat: h.squat, hang: kind ? 0.25 : 1, long: kind ? [0.7, 1] : [0.6, 0.85], thick: h.thick });
+  // A clump to each bough: around the ends of its twigs, which stay inside it. Each has its own dice, so it is the same close by and afar.
+  for (const of of new Set(ends.map((b) => b.of))) {
+    const own = ends.filter((b) => b.of === of), mid = times(own.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / own.length);
+    clump(m, dice(h.row * 31 + of), mid, own.reduce((most, b) => max(most, long(less(b.at, mid))), 0) + h.r * h.round, crown, far);
+  }
+  // Where its boughs part, one more, in the others' shade: the crown's heart is closed. The pale one's is open, under a roof that hangs.
+  if (kind) for (const b of buds) if (b.inner && b.of <= h.forks[0]!) clump(m, dice(h.row * 31 + b.of), plus(b.at, [0, 0.3, 0]), h.r * 1.5, crown, far, 0.7);
   // The wind's side is bare: dead twigs stand against it.
   if (kind === 2 && !far) for (const b of buds.filter((b) => b.inner).slice(0, 4)) {
     const l = 1.2 + 0.6 * roll(), d: V3 = [-0.8, 0.5 + 0.4 * roll(), (roll() - 0.5) * 0.8];
