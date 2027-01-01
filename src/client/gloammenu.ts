@@ -34,7 +34,6 @@ const thumb = (side: 'left' | 'right') => svg(32, 20, `<rect class="q" x="1.5" y
 const round = (picture: string) => `<b>${picture}</b>`;
 const BARS = svg(24, 24, '<path d="M5 7.5h14M5 12h14M5 16.5h14"/>'), CLOSE = svg(24, 24, '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>');
 const SPEAKER = svg(24, 24, '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>');
-const BOOT = svg(24, 24, '<path d="M7.5 3.5h6v7.3l5.3 2.6a3 3 0 0 1 1.7 2.7v4.4h-13zM7.5 17h13"/>');
 const FULL = svg(24, 24, '<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/>'), SMALL = svg(24, 24, '<path d="M9 4.5V9H4.5M19.5 9H15V4.5M15 19.5V15h4.5M4.5 15H9v4.5"/>');
 
 /** Every action and how it is done, for each thing to play with. One without a word is a row of pictures. */
@@ -71,8 +70,8 @@ export type Menu = {
 export function createMenu(o: {
   /** The game's glass, which catches the pointer; what has the keys; and where the corner's button goes. */
   root: HTMLElement; host: HTMLElement; corner: HTMLElement;
-  plays: Device; sound: number; steps: number; graphics: Graphics;
-  setSound(level: number): void; setSteps(level: number): void; setGraphics(to: Graphics): void;
+  plays: Device; sound: number; graphics: Graphics;
+  setSound(level: number): void; setGraphics(to: Graphics): void;
   another(): void; later(): void; sky(): void; leave(): void;
   /** It opened: whatever was held is let go. */
   opened(): void;
@@ -106,7 +105,6 @@ export function createMenu(o: {
     rows.push([input]);
   };
   slider(SPEAKER, 'Sound', o.sound, o.setSound);
-  slider(BOOT, 'Steps', o.steps, o.setSteps);
   const grades = el('div', 'gloam-grades', set);
   grades.setAttribute('role', 'group'); grades.setAttribute('aria-label', 'Graphics');
   let graphics = o.graphics;

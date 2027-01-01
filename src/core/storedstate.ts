@@ -15,7 +15,7 @@
  */
 import { parseAtlas } from './haulatlas';
 import { parsePerson } from './gloam';
-import { parseSound, parseSteps } from './gloamloud';
+import { parseSound } from './gloamloud';
 import { parseGraphics } from './haulgraphics';
 import { parseBuddy, parseChick, parseCups, parseOutfit, parseRun, parseSailor, parseSkipper, parseVolley, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
@@ -120,13 +120,13 @@ export const LOCAL = {
     fixtures: { '2027-01-01, the first choice': '3' },
   },
   gloamSound: {
-    about: 'How loud GLOAM is, where its slider stands from 0 to 1. All the way up until it is moved (client/gloam.ts).',
+    about: 'How loud GLOAM is, where its slider stands from 0 to 1. Where the owner had it until it is moved (client/gloam.ts).',
     parse: parseSound,
     fixtures: { '2027-01-01, turned down': '0.65' },
   },
   gloamSteps: {
-    about: 'How loud GLOAM’s footsteps are beside the rest, where their slider stands from 0 to 1. In the middle until it is moved (client/gloam.ts).',
-    parse: parseSteps,
+    about: 'Where the slider of GLOAM’s footsteps stood for the day it had one. They are as loud as the owner had them since; not read.',
+    parse: text,
     fixtures: { '2027-01-01, nearly off': '0.1' },
   },
   haulBuddy: {

@@ -142,7 +142,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     gaps.push(gap); played += gap;
     if (played < 30_000) return;
     const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
-    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: levels.sound, steps_level: levels.steps, plays: device });
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: loud, plays: device });
     gaps = [];
   };
   // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.
@@ -260,21 +260,19 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     tellPerson();
   };
 
-  // How loud it is, and the footsteps beside the rest: as whoever plays left the two sliders.
-  const sound = createSound(), levels = { sound: local.read('gloamSound'), steps: local.read('gloamSteps') };
-  sound.volume(gainOf(levels.sound));
-  sound.steps(levels.steps);
+  // How loud it is: as whoever plays left the slider.
+  const sound = createSound();
+  let loud = local.read('gloamSound');
+  sound.volume(gainOf(loud));
   /** What is played with: the menu lists its keys, and a finger gets its buttons. */
-  let device: Device = coarse ? 'touch' : 'keys', stepped = 0;
+  let device: Device = coarse ? 'touch' : 'keys';
   /** How finely it is drawn, as the menu names it: what a machine without a graphics card gets by itself is Low to it. */
   const grade = (): Graphics => (quality === 'bare' ? 'low' : quality);
   const plays = (d: Device) => { if (d === device) return; device = d; if (d === 'touch') root.classList.add('touch'); menu.plays(d); };
   root.classList.toggle('touch', coarse);
   const menu = createMenu({
-    root, host, corner: top, plays: device, ...levels, graphics: grade(),
-    setSound: (v) => { levels.sound = v; local.set('gloamSound', String(v)); sound.volume(gainOf(v)); },
-    // A step to hear it by, as nobody walks in the menu.
-    setSteps: (v) => { levels.steps = v; local.set('gloamSteps', String(v)); sound.steps(v); const now = performance.now(); if (now - stepped > 260) { stepped = now; sound.step(0.7, 0, 'walk'); } },
+    root, host, corner: top, plays: device, sound: loud, graphics: grade(),
+    setSound: (v) => { loud = v; local.set('gloamSound', String(v)); sound.volume(gainOf(v)); },
     setGraphics: (to) => { quality = to; picked = true; lost = 0; local.set('gloamGraphics', to); build(); },
     another, later: heardFirst(nextStop), sky: heardFirst(nextSky), leave: () => opts.game.leave(),
     opened: () => { letGo(); acts.classList.remove('open'); fingers.clear(); push = { x: 0, y: 0 }; stick.classList.remove('on'); },

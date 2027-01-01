@@ -238,7 +238,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   }
 
   function other({ floor, hoof, metres, pan, hard, wet = 0, pace = 'walk' }: Foot) {
-    if (metres >= 32 || (!hoof && !soles)) return;
+    if (metres >= 32) return;
     let gain = (hoof ? .080 : .064) * (.4 + .6 * hard) * (1 - smooth(15, 32, metres)) / (1 + metres / 5);
     if (wet > .05) {
       floor = 'water';
@@ -491,11 +491,10 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   }
 
   // A last step as they stop bears little weight. The boot is almost quiet by then.
-  let soles = 1;
   function weight(hard: number, pace: Pace, friend = false) {
     const force = .02 + .82 * Math.min(.3, hard) + .34 * Math.max(0, hard - .3);
     const load = force * (pace === 'sneak' ? .6 : pace === 'land' ? 1.12 : 1);
-    return soles * load * (indoors ? .19 : .25) * between(.46, 1.12) * (friend ? 1 : familiar);
+    return load * (indoors ? .32 : .42) * between(.46, 1.12) * (friend ? 1 : familiar);
   }
 
   function recorded(steps: Steps, floor: Heard['floor'], hard: number, depth: number, pace: Pace, pan: number, metres = -1) {
@@ -558,7 +557,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   function step(floor: Heard['floor'], hard: number, wet = 0, pace: Pace = 'walk') {
     // A change of pace can move the stride counter several times in a tenth of a second.
     const at = c.currentTime;
-    if (at - lastStep < .09 || (!afloat && !soles)) return;
+    if (at - lastStep < .09) return;
     // The gait sends one footfall as the arms pull back.
     if (afloat) {
       lastStep = at;
@@ -1450,7 +1449,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       glass = undefined;
     }, 420);
   }
-  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, steps(v: number) { soles = 4 * v * v; }, stop };
+  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1469,7 +1468,7 @@ export function createSound(): Sound {
       if (!stopped) steps = cuts(buffer);
     } catch { /* The made steps still work offline or if the game closed during the fetch. */ }
   }
-  let volume = 1, treads = .5, wait = 0, stopped = false;
+  let volume = 1, wait = 0, stopped = false;
   function quiet() { world?.stop(); world = undefined; }
   return {
     hear(h) {
@@ -1488,7 +1487,6 @@ export function createSound(): Sound {
         if (impulse?.sampleRate !== c.sampleRate) impulse = reflections(c);
         world = island(c, hiss, impulse, () => steps);
         world.volume(volume);
-        world.steps(treads);
       }
       world.slide(h);
       world.hear(h);
@@ -1515,7 +1513,6 @@ export function createSound(): Sound {
       if (v) world?.volume(v);
       else quiet();
     },
-    steps(v) { treads = v; world?.steps(v); },
     stop() { stopped = true; loading.abort(); steps = undefined; quiet(); hiss = impulse = undefined; },
   };
 }
