@@ -148,11 +148,14 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
         float blades = green * (1.0 - bare) * smoothstep(${(reach * 0.32).toFixed(1)}, ${(reach * 0.48).toFixed(1)}, far);
         c *= 1.0 - 0.45 * (green * (1.0 - bare) - blades);
-        c = mix(c, c * vec3(1.3, 1.22, 1.1), blades);
+        // (The plains' with less blue: what is far is seen through the air, which adds its own.)
+        c = mix(c, c * mix(vec3(1.3, 1.22, 1.1), vec3(1.34, 1.2, 0.78), gold), blades);
         // The wind's waves are seen in them as far as the land goes: bright where a gust lays them over.
         c *= 1.0 + blades * gustAt(vAt.xz) * mix(0.22 * uWind.z, 0.4 + 0.5 * uWind.z, gold);
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
         c *= 1.0 - 0.28 * uWet;
+        // The plains' grass is lit as what stands, as its tufts are (grassMesh), also where it is only this ground's colour.
+        n = normalize(n + blades * gold * 0.5 * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2));
         vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
         gl_FragColor = vec4(o, 1.0);
       }`,
@@ -420,6 +423,8 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
           p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z; vWood = inWood - inPlain;
+        // Tall grass stands: a low sun falls on its side, and lights it long after the ground it stands on has gone dim.
+        vUp += inPlain * 0.5 * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2);
         vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * gust * uWind.z);
         // Thinner blades, and more of them to a tuft.
         if (inPlain > 0.5) { vTile.x *= 1.6; vTint = color * straw(xz, y, plain.y) * (0.74 + 0.46 * seat.w) * (1.0 + (0.4 + 0.5 * uWind.z) * gust); }
