@@ -11,6 +11,7 @@ export const SKINS = [
   'plain',
   // What grows (client/gloamflora.ts).
   'needles', 'spireBark', 'leaves', 'leavesLight', 'broadBark', 'copper', 'paleBark', 'twigs', 'fern', 'shrub', 'reed', 'blade', 'bladeDry', 'bloomBell', 'bloomPale', 'bloomWine', 'pod', 'pineBark', 'pineNeedles', 'deadwood', 'underwood',
+  'clump', 'clumpLight',
   // What lies and stands (client/gloammodels.ts).
   'rock', 'moss', 'stone', 'log', 'logEnd', 'plank', 'beam', 'thatch', 'hide', 'fur', 'felt', 'cloth', 'leather', 'straw', 'metal', 'face', 'rope', 'ash', 'floor', 'footing', 'carving', 'weave', 'clay', 'herbs', 'wicker', 'net',
   // The ground (client/gloamskins.ts).
