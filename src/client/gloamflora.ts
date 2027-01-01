@@ -428,8 +428,10 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
       return [grains(x, y, 12, 221, 2) > 0.8 && tone > 0.5 ? lichen : steps(pots, tone), 0.95 + 0.1 * hash(x, y, 222)];
     });
   },
-  // A pine's young growth, its needles in whorls on its twigs, the shoot in each pale: four upright sprays along the
-  // skin's upper edge. Its boughs wear `needles`.
+  // A pine's needles. Along the skin's upper edge its young growth, in whorls on its twigs, the shoot in each pale: four
+  // upright sprays. Under them a bough from its side: its twig along the top, from the trunk's end to its tip, and from
+  // it twiglets that hang, combed toward the tip, thick with fine needles, none as long as its neighbour. So it is a
+  // ragged curtain, dark under the twig and where it is deep, pale at its ends, and no outline of a frond.
   pineNeedles: cut(17, (px, roll) => {
     const wood = ink(0x2a1f1a), shoot = ink(0xb7c47a);
     type Twig = [x0: number, y0: number, x1: number, y1: number, w: number];
@@ -451,6 +453,27 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
         ends.push([x0 + cos(b) * l, y0 + sin(b) * l, b]);
       });
       for (const [ex, ey, b] of ends) { whorl(roll, needles, ex, ey, b, 1.45, 6.6, 1); shoots.push([ex + cos(b), ey + sin(b)]); }
+      lay(twigs, needles, shoots);
+    }
+    {
+      pen = [0, 0, N, 64, 1];
+      const twigs: Twig[] = [[3, 57, 40, 58, 1], [40, 58, 84, 56, 1], [84, 56, 122, 57, 1]], needles: Needle[] = [], shoots: [number, number][] = [];
+      const hang = (x: number, y: number, long: number, lit: number) => {
+        let a = -PI / 2 + (roll() - 0.3) * 0.9;
+        const bend = (roll() - 0.5) * 0.16 - 0.02 * Math.sign(a + PI / 2);
+        for (let far = 0; far < long; far += 2.2) {
+          whorl(roll, needles, x, y, a, 1.1, 4 + 1.6 * roll(), lit * mix(0.45, 1.15, far / long));
+          twigs.push([x, y, x + cos(a) * 2.2, y + sin(a) * 2.2, 1]);
+          x += cos(a) * 2.2; y += sin(a) * 2.2; a += bend;
+        }
+        if (lit > 0.7) shoots.push([x, y]);
+      };
+      const tear = roll() * 6, taper = (x: number) => (1 - 0.62 * smooth(60, 126, x)) * (0.7 + 0.3 * smooth(0, 16, x)) * (0.5 + 0.5 * abs(sin(x * 0.11 + tear)) ** 0.6);
+      // Around the twig itself needles every way, so its line is not seen.
+      for (let x = 3; x < 124; x += 2.4) { whorl(roll, needles, x + roll(), 57, -PI / 2 + 0.3, 1.3, 5 + 2 * roll(), 0.32); whorl(roll, needles, x + roll(), 57.5, PI / 2 - 0.5, 1.2, 3 + 2 * roll(), 0.75); }
+      // Those behind first, dark; then those in front.
+      for (let i = 0; i < 20; i++) { const x = 3 + i * 6 + roll() * 3; hang(x, 57, (20 + 34 * roll()) * taper(x), 0.42); }
+      for (let i = 0; i < 17; i++) { const x = 4 + i * 7 + roll() * 4; hang(x, 57, (14 + 38 * roll()) * taper(x), 1); }
       lay(twigs, needles, shoots);
     }
     pen = [0, 0, N, N, 4];
@@ -629,7 +652,7 @@ const WHOLE = [EDGE, EDGE, 1 - EDGE, 1 - EDGE] as const, TURNED = [1 - EDGE, EDG
 /** A flat card: `foot` the middle of its v0 edge, `up` from there to the middle of its v1 edge, `side` half its width. */
 export const flat = (foot: V3, up: V3, side: V3): V3[][] => [[less(foot, side), plus(foot, side)], [less(plus(foot, up), side), plus(plus(foot, up), side)]];
 
-type Bough = { rise: number; droop: number; lift: number; fold: number; wide: number; rows: number; lit: number; sway: number; keel: number; /** What is laid over its paint where the light finds it: a spire's, if none. */ tint?: V3 };
+type Bough = { rise: number; droop: number; lift: number; fold: number; wide: number; rows: number; lit: number; sway: number; keel: number; };
 /**
  * A bough of needles: a card that leaves `root` toward `a`, `far` metres out, folded along its middle like a roof,
  * hanging as it goes and lifting its end. Under its ridge hangs half a card more, the `keel`, so it has a body from
@@ -641,7 +664,7 @@ function bough(m: Maker, root: V3, a: number, far: number, g: Bough, plain = fal
     const q = j / g.rows;
     return [root[0] + d[0] * far * q, root[1] + far * (g.rise * q - g.droop * q * q + g.lift * q * smooth(0.5, 1, q)), root[2] + d[2] * far * q];
   });
-  const tint = (v: number, edge: boolean) => times(between(DEEP, g.tint ?? NEEDLE, smooth(0.05, 0.85, v) * (edge ? 0.8 : 1)), g.lit);
+  const tint = (v: number, edge: boolean) => times(between(DEEP, NEEDLE, smooth(0.05, 0.85, v) * (edge ? 0.8 : 1)), g.lit);
   // Afar it is one flat card.
   sheet(m, ridge.map((mid) => [plus(mid, [-s[0] * half, -g.fold * half, -s[2] * half]), ...(plain ? [] : [mid]), plus(mid, [s[0] * half, -g.fold * half, s[2] * half])]), 'needles', WHOLE, (_, u, v) => ({
     n: [d[0] * (0.2 + 0.65 * v) + s[0] * (u - 0.5) * 1.1, 1 - 0.4 * v, d[2] * (0.2 + 0.65 * v) + s[2] * (u - 0.5) * 1.1],
@@ -1042,7 +1065,8 @@ function tuft(kind: number): Model {
 // ---- The deep wood.
 
 export type Part = readonly [number, number, number, number];
-// The squares of `pineNeedles`: an upright spray.
+// The squares of `pineNeedles`: an upright spray, and a bough from its side, its twig along the upper edge.
+const CURTAIN: Part = [1 / N, 1 / N, 127 / N, 63 / N];
 const SHOOT = (n: number): Part => [(n * 32 + 1) / N, 97 / N, (n * 32 + 31) / N, 127 / N];
 // The squares of `underwood`.
 const BERRY = (n: number): Part => [(n * 64 + 1) / N, 1 / N, (n * 64 + 63) / N, 63 / N];
@@ -1050,7 +1074,7 @@ const STICKS: Part = [1 / N, 65 / N, 63 / N, 127 / N], CAP: Part = [64.5 / N, 64
 const SHELF: Part = [64.5 / N, 96.5 / N, 95.5 / N, 127.5 / N], SCALES: Part = [96.5 / N, 96.5 / N, 127.5 / N, 127.5 / N];
 // What is laid over a pine's needles in the light, warmer than a spire's, and over its bark: dark and cool at its foot,
 // warm where the bark is young, high up. Over dead wood.
-const PINE_LIT: V3 = [1.12, 1.1, 0.86], BARK_LOW: V3 = [0.8, 0.78, 0.82], BARK_HIGH: V3 = [1.62, 1.1, 0.7], SILVER: V3 = [0.84, 0.82, 0.8];
+const PINE_LIT: V3 = [0.98, 1.04, 0.88], BARK_LOW: V3 = [0.8, 0.78, 0.82], BARK_HIGH: V3 = [1.62, 1.1, 0.7], SILVER: V3 = [0.84, 0.82, 0.8];
 // A skin's texels are 2 cm on a trunk: once around takes a trunk 0.4 m thick, a limb is a part of it.
 export const GIRTH = 2.56;
 
@@ -1062,6 +1086,44 @@ export function fan(m: Maker, tip: V3, row: readonly V3[], skin: Skin, part: Par
 }
 /** A ring of `sides` points around `mid`, lying flat, its first given again at the end. */
 export const hoop = (mid: V3, r: number, sides: number, turn = 0): V3[] => Array.from({ length: sides + 1 }, (_, j): V3 => [mid[0] + cos(turn + 2 * PI * j / sides) * r, mid[1], mid[2] + sin(turn + 2 * PI * j / sides) * r]);
+
+/** A pine's bough: how it leaves (`rise`) and hangs (`droop`), how light it is and how it sways. Afar, where one stands for all of a limb's: how far its sides reach out and down. */
+type Shag = { rise: number; droop: number; lit: number; sway: number; out?: number; down?: number };
+/**
+ * A bough of a pine, `long` from `root` toward `a`: a shaggy mass that hangs. Two curtains of needles leave its twig to
+ * either side and down, like a steep roof, the one wider than the other; a long bough forks halfway, so from below it
+ * is no feather, and across the fork hangs one more curtain, so that it has a body from its end too. All of them are
+ * lit as the one mass they are, by which way the bough leaves the tree, and ask for the sun's shadow a little outside
+ * themselves (the glow below 0). Afar (`plain`) one roof alone, its sides alike.
+ */
+function shag(m: Maker, roll: Roll, root: V3, a: number, long: number, g: Shag, plain = false): void {
+  const out = g.out ?? long * 0.34, down = g.down ?? long * 0.68;
+  const feel = (u: number, v: number): Trait => [mix(g.sway, 1, (0.2 + 0.5 * u) * (1 - 0.5 * v)), 0.5, -0.45, LEAF];
+  // Dark at the twig and near the trunk, as its paint is; the needles' ends are in the light.
+  const tint = (u: number, v: number) => times(between(DEEP, PINE_LIT, mix(1, 0.4, v) * mix(0.72, 1, u)), g.lit);
+  // A stretch of it, from `q0` to `q1` of the bough's length: what is painted there, on a twig of its own.
+  const stretch = (from: V3, a: number, far: number, rise: number, droop: number, q0: number, q1: number, ks: readonly number[]) => {
+    const d: V3 = [cos(a), 0, sin(a)], s: V3 = [-sin(a), 0, cos(a)], ridge = (k: number): V3 => [from[0] + d[0] * far * k, from[1] + far * (rise * k - droop * k * k), from[2] + d[2] * far * k];
+    for (const side of [-1, 1]) {
+      const w = out * (plain ? 1 : 0.65 + 0.7 * roll()), deep = down * (plain ? 1 : 0.85 + 0.3 * roll());
+      sheet(m, [ks.map((k) => { const q = mix(q0, q1, k); return plus(ridge(k), [s[0] * side * w * (1 - 0.35 * q), -deep * (1 - 0.3 * q), s[2] * side * w * (1 - 0.35 * q)]); }), ks.map(ridge)], 'pineNeedles', [mix(1, 127, q0) / N, 1 / N, mix(1, 127, q1) / N, 63 / N],
+        (_, u, v) => { const q = mix(q0, q1, u); return { n: [d[0] * (0.3 + 0.4 * q) + s[0] * side * 0.45, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * side * 0.45], c: tint(q, v), t: feel(q, v) }; });
+    }
+    return ridge;
+  };
+  const across = (at: V3, a: number, q: number) => {
+    const d: V3 = [cos(a), 0, sin(a)], s: V3 = [-sin(a), 0, cos(a)], w = long * 0.3 * (1 - 0.3 * q), h = down * (1.05 - 0.25 * q), x0 = 4 + floor(roll() * 56), lean = 0.18 * h;
+    sheet(m, flat(plus(at, [d[0] * lean, -h, d[2] * lean]), [-d[0] * lean, h, -d[2] * lean], times(s, w)), 'pineNeedles', [x0 / N, 1 / N, (x0 + 60) / N, 63 / N], (_, u, v) => ({ n: [d[0] * (0.3 + 0.4 * q) + s[0] * (u - 0.5) * 0.6, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * (u - 0.5) * 0.6], c: times(tint(q, v), 0.94), t: feel(q, v) }));
+  };
+  if (plain || long <= 1.5) {
+    const ridge = stretch(root, a, long, g.rise, g.droop, 0, 1, plain ? [0, 1] : [0, 0.5, 1]);
+    if (!plain) across(ridge(0.5), a, 0.5);
+    return;
+  }
+  const fork = 0.46 + 0.14 * roll(), at = stretch(root, a, long * fork, g.rise, g.droop * fork, 0, fork, [0, 1])(1);
+  for (const side of [-1, 1]) stretch(at, a + side * (0.28 + 0.3 * roll()), long * (1 - fork) * (0.85 + 0.3 * roll()), g.rise - 2 * g.droop * fork, g.droop * (1 - fork), fork, 1, [0, 1]);
+  across(at, a, fork);
+}
 
 // A pine: a trunk bare to well over one's head, with the stubs of the boughs it shed and a dead one or two, its bark
 // dark and cracked below and warm above; in its upper half limbs that sag below and rise above, their boughs of
@@ -1097,39 +1159,52 @@ function pine(kind: number, far: boolean): Model {
       limb(m, [at, plus(at, [o[0] * (l + thick(y) * 0.4), l * 0.35, o[2] * (l + thick(y) * 0.4)])], [0.075, 0.05], 4, 'deadwood', dead, () => sway(y), 0.16, GIRTH);
     }
   }
-  // The limbs, the same near and afar: the lowest the longest, short under the top; the low ones sag, the high ones
-  // rise. Boughs of needles leave a limb to both sides by turns, combed outward, and one goes on from its end; all of
-  // them hang, over those of the limb below, tier on tier, with sky between. Afar a limb's are one card, folded along
-  // the limb, as wide and as low as they reach.
-  const arms = [11, 9, 9][kind]!, turns = roll() * 6;
+  // The crown: boughs in tiers up the trunk's upper half, each tier turned against the one below it, a bough missing
+  // here and there. Low in the crown a bough hangs from the end of a bare limb and more from the limb's sides, so the
+  // crown is wider below than above; high up they leave the trunk itself, and under every tier one hangs from the trunk
+  // in the tier's shade, so it is dense there. Afar a limb and all it carries are one bough, as long and as low as
+  // they reach.
+  const tiers = [10, 8, 9][kind]!, turns = roll() * 6, wide = [1, 0.88, 1.08][kind]!;
   const shoots = (at: V3, n: number, lit: number, hold: number) => {
     // Young growth stands on a bough, pale at its ends.
     for (let k = 0; k < n; k++) {
       const b = roll() * 6, l = 0.75 + 0.4 * roll(), to = unit([cos(b) * 0.4, 1, sin(b) * 0.4]);
       sprig(m, plus(at, [cos(b) * 0.25, -0.1, sin(b) * 0.25]), times(to, l), l * 0.5, unit(cross(to, [cos(b + 1.6), 0.2, sin(b + 1.6)])), (0.5 + 0.4 * roll()) * (roll() < 0.5 ? 1 : -1), 'pineNeedles', SHOOT(floor(roll() * 4)),
-        (_, __, v) => ({ n: [cos(b) * 0.4, 1, sin(b) * 0.4], c: times(between(DEEP, NEEDLE, 0.6 + 0.4 * v), lit * 1.06), t: [mix(hold, 1, 0.3 + 0.5 * v), 0.85, 0, LEAF] }));
+        (_, __, v) => ({ n: [cos(b) * 0.4, 1, sin(b) * 0.4], c: times(between(DEEP, NEEDLE, 0.6 + 0.4 * v), lit * 0.96), t: [mix(hold, 1, 0.3 + 0.5 * v), 0.6, 0, LEAF] }));
     }
   };
-  for (let i = 0; i < arms; i++) {
-    const t = (i + 0.6 * roll()) / arms, y = mix(bare, tall - 1.7, t ** 0.85), a = old ? (roll() - 0.5) * 3.4 + (y < fork ? 0.5 : 0) : turns + i * 2.4 + (roll() - 0.5) * 0.7, o: V3 = [cos(a), 0, sin(a)];
-    const l = mix(4.3, 1.8, t ** 1.3) * (0.75 + 0.4 * roll()) * [1, 0.9, 1.08][kind]!, r = min(thick(y) * 0.55, 0.05 + 0.022 * l);
-    const rise = mix(0.1, 0.5, t) + (roll() - 0.5) * 0.12, sag = mix(0.3, 0.16, t), from = axis(y), root = plus(from, times(o, thick(y) * 0.5));
-    const on = (q: number): V3 => [root[0] + o[0] * l * q, root[1] + l * (rise * q - sag * q * q), root[2] + o[2] * l * q];
-    const lit = mix(0.74, 1.05, t), hold = sway(y) + 0.25, own = 0.3 * l + 0.95, droop = mix(0.72, 0.46, t);
-    const hung = { rise: 0.12, droop, lift: 0, fold: 0.7, wide: 0.95, rows: 2, lit, sway: hold, keel: 0, tint: PINE_LIT };
-    limb(m, far ? [from, on(1)] : [from, on(0.5), on(1)], far ? [r, 0] : [r, r * 0.72, r * 0.3], far ? 3 : 4, 'pineBark', () => times(bark(y), 0.86), (u) => mix(sway(y), hold, u), min(1, r * 2 * PI / GIRTH), GIRTH);
-    if (far) { bough(m, plus(root, [0, 0.1, 0]), a, l + own * 0.8, { ...hung, rise: rise - 0.04, droop: sag + 0.16, fold: 0.5 * droop + 0.2, wide: 1.5 * own / (l + own * 0.8), rows: 1, lit: lit * 0.97 }); continue; }
-    const sides = l > 2.7 ? 5 : 3;
-    for (let k = 0; k < sides; k++) {
-      const q = (k + 0.7 + 0.3 * roll()) / (sides + 0.4), side = k % 2 ? 1 : -1;
-      bough(m, plus(on(q), [0, 0.05, 0]), a + side * (1.05 - 0.35 * q + (roll() - 0.5) * 0.2), own * (1 - 0.25 * q) * (0.85 + 0.3 * roll()), { ...hung, lit: lit * mix(0.9, 1, q) });
+  for (let j = 0; j < tiers; j++) {
+    // What near and far must agree on comes from dice of the tier's own.
+    const plan = dice(140 + kind * 20 + j), t = (j + 0.5 * plan()) / tiers, level = mix(bare, tall - 1.6, t ** 0.9), n = round(mix(4.7, 3, t)), turn = turns + j * 2.1;
+    for (let i = 0; i < n; i++) {
+      const a = turn + 2 * PI * (i + 0.6 * (plan() - 0.5)) / n, gone = plan() < 0.18, reach = mix(4.5, 1.45, t ** 0.75) * wide * (0.72 + 0.4 * plan()), y = level + (plan() - 0.5) * 0.6, slope = mix(-0.02, 0.42, t) + (plan() - 0.5) * 0.14;
+      if (gone && j) continue;
+      const o: V3 = [cos(a), 0, sin(a)], from = axis(y), root = plus(from, times(o, thick(y) * 0.5)), own = min(2.2, max(1.2, reach * 0.62)), arm = reach - own * 0.85 < 0.4 ? 0 : reach - own * 0.85, sag = 0.22;
+      const on = (q: number): V3 => [root[0] + o[0] * arm * q, root[1] + arm * (slope * q - sag * q * q), root[2] + o[2] * arm * q];
+      const lit = mix(0.62, 0.92, t), hold = sway(y) + 0.25, droop = mix(0.6, 0.42, t), tip = arm ? slope - 2 * sag + 0.12 : slope * 0.5 + 0.1;
+      if (far) {
+        const long = arm + own, end = arm * (slope - sag) + own * (tip - droop);
+        shag(m, roll, plus(root, [0, 0.1, 0]), a, long, { rise: end / long, droop: 0, lit: lit * 0.92, sway: hold, out: own * (arm > 0.9 ? 0.62 : 0.4), down: own * 0.68 }, true);
+        continue;
+      }
+      if (arm) {
+        const r = min(thick(y) * 0.5, 0.05 + 0.025 * arm);
+        limb(m, [from, on(0.5), on(1)], [r, r * 0.72, r * 0.4], 3, 'pineBark', () => times(bark(y), 0.86), (u) => mix(sway(y), hold, u), min(1, r * 2 * PI / GIRTH), GIRTH);
+      }
+      shag(m, roll, plus(on(1), [0, 0.04, 0]), a + (roll() - 0.5) * 0.3, own * (0.9 + 0.2 * roll()), { rise: tip, droop, lit, sway: hold });
+      for (let k = 0, sides = arm > 1.7 ? 2 : arm > 0.9 ? 1 : 0; k < sides; k++) {
+        const q = (k + 0.45 + 0.3 * roll()) / (sides + 0.2), side = (i + k) % 2 ? 1 : -1;
+        shag(m, roll, plus(on(q), [0, 0.04, 0]), a + side * (0.95 + 0.4 * roll()), max(1.2, own * (0.72 + 0.2 * roll())), { rise: 0.1, droop: droop + 0.1 * roll(), lit: lit * 0.84, sway: hold });
+      }
+      if (roll() < 0.4) shoots(plus(on(1), [0, 0.1, 0]), 1, lit, hold);
     }
-    bough(m, plus(on(0.84), [0, 0.05, 0]), a + (roll() - 0.5) * 0.3, own * (0.85 + 0.2 * roll()), { ...hung, rise: rise - 2 * sag * 0.84 + 0.12 });
-    shoots(plus(on(0.3 + 0.3 * roll()), [0, 0.1, 0]), l > 2.7 ? 2 : 1, lit, hold);
+    if (far) continue;
+    const y = level - 0.55;
+    shag(m, roll, plus(axis(y), [0, 0.1, 0]), turn + 1 + roll(), mix(1.7, 1.2, t), { rise: 0.1, droop: 0.62, lit: mix(0.56, 0.74, t), sway: sway(y) + 0.15 });
   }
-  // Its top: short boughs all around, which hang less, and the leader's shoots.
-  for (let i = 0, n = far ? 3 : 5; i < n; i++) bough(m, plus(axis(tall - 0.5), [0, 0.1, 0]), turns + 2 * PI * (i + 0.3 * roll()) / n, 1.9 + 0.5 * roll(), { rise: 0.5, droop: 0.42, lift: 0, fold: 0.85, wide: 1, rows: far ? 1 : 2, lit: 1.08, sway: sway(tall) + 0.2, keel: far ? 0 : 0.7, tint: PINE_LIT }, far);
-  if (!far) shoots(axis(tall), 3, 1.08, sway(tall) + 0.2);
+  // Its top is a point: short boughs that hang from under the leader, and the leader's shoots.
+  for (let i = 0, n = far ? 2 : 4; i < n; i++) shag(m, roll, axis(tall - 0.55), turns + 2 * PI * (i + 0.3 * roll()) / n, (1 + 0.2 * roll()) * (far ? 1.15 : 1), { rise: 0, droop: 0.7, lit: 0.94, sway: sway(tall) + 0.2 }, far);
+  if (!far) shoots(axis(tall), 2, 0.96, sway(tall) + 0.2);
   if (!old) return m.finish();
   // The old one's other leader: dead, its bark gone, its top snapped, a few limbs left on it with their twigs.
   const up = (q: number): V3 => plus(axis(fork - 0.4), [-2 * q ** 0.9, 6.4 * q, -0.6 * q]), girth = (q: number) => mix(0.3, 0.1, q);
