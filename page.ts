@@ -72,7 +72,7 @@ const played = (w: any, k: number, i: number, fps: number) => {
   if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
   for (; b.step < steps; b.step++) { const t = b.step / 60, now = w.keys.filter((q: number[]) => q[0]! <= t).at(-1) ?? [0, 0, 0, 0, 0], fresh = w.keys.some((q: number[]) => q[4] && Math.abs(q[0]! - t) < 1 / 121), l = Math.hypot(now[1], now[2]) || 1; walk(land, b.body, { x: now[1] / Math.max(1, l), z: now[2] / Math.max(1, l), run: !!now[3], jump: fresh }, [], 1 / 60); }
   const o = b.body;
-  return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, ...doing(w, i / fps), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+  return { key, look: w.look, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, ...doing(w, i / fps), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
 };
 /** Someone fells a tree: `axe` of a walker is { near: [x, z], from: the way they come from, starts, had: blows it had before, blows }. */
 const trunks = trunksOf(wood), stand = (x: number, z: number, r: number) => trunks.reduce((n, t) => n + (Math.hypot(t.at.x - x, t.at.z - z) < t.r + r ? 1 : 0), 0);
@@ -92,9 +92,9 @@ const pace = (s: any, i: number) => {
   const dt = 1 / s.fps, t = i * dt;
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
     if (w.keys) return played(w, k, i, s.fps);
-    if (w.axe) return { look: w.look, key: 'w' + k, lamp: w.lamp ?? false, air: false, swims: false, ...hews(w, t), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+    if (w.axe) return { look: w.look, key: 'w' + k, lamp: w.lamp ?? false, air: false, swims: false, ...hews(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
     const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
-    return { look: w.look, key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
+    return { look: w.look, key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
   });
   const me = walkers[0];
   if (me && !s.eye) {
