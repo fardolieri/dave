@@ -128,7 +128,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
   // ferns, in patches.
   const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
-  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, soft, lit, PALETTE)); });
+  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE)); });
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
   const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const;

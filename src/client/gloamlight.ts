@@ -2,7 +2,7 @@
 // shadows, the sun's shadow maps, the shading of a surface), and the material of everything that is a model
 // (client/gloamtypes.ts), in two versions: seen, and as the sun sees it, for the shadow maps.
 import * as THREE from 'three';
-import { HALL, LAND, ROOF, SNOW, TARN, hallOff, hash, pathAt, pathBy, smooth } from '../core/gloam';
+import { HALL, LAND, ROOF, SNOW, TARN, groundAt, hallOff, hash, pathAt, pathBy, plainAt, smooth } from '../core/gloam';
 import type { Land, Wood } from '../core/gloam';
 import { SKIN, SKINS } from './gloamtypes';
 
@@ -92,18 +92,28 @@ export function shelterMap(land: Land, wood: Wood) {
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   // The old wood is where the tall pines stand, and a little way around them: its floor is its own (client/gloamland.ts).
-  const m = 256, wide = LAND / m, reach = 7 / wide, aged = new Float32Array(m * m).fill(1), old = new Uint8Array(m * m);
+  const m = 256, wide = LAND / m, reach = 7 / wide, aged = new Float32Array(m * m).fill(1), old = new Uint8Array(m * m * 4);
   for (const t of wood.pines) {
     const u = (t.x + LAND / 2) / wide - 0.5, v = (t.z + LAND / 2) / wide - 0.5, far = Math.ceil(reach * 2.2);
     for (let j = Math.max(0, Math.floor(v) - far); j <= Math.min(m - 1, Math.floor(v) + far); j++) for (let i = Math.max(0, Math.floor(u) - far); i <= Math.min(m - 1, Math.floor(u) + far); i++) aged[j * m + i]! *= 1 - 0.9 * Math.exp(-((i - u) ** 2 + (j - v) ** 2) / (reach * reach));
   }
-  for (let i = 0; i < m * m; i++) old[i] = Math.round((1 - aged[i]!) * 255);
-  const oldWood = new THREE.DataTexture(old, m, m, THREE.RedFormat);
+  // Beside it, the golden plains (core's `plainAt`), and the hollows of the land, where it lies lower than the ground a
+  // dozen steps around: there the grass keeps its green.
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const x = (i + 0.5) * wide - LAND / 2, z = (j + 0.5) * wide - LAND / 2, o = (j * m + i) * 4, plain = plainAt(x, z);
+    old[o] = Math.round((1 - aged[j * m + i]!) * 255);
+    old[o + 1] = Math.round(plain * 255);
+    if (plain === 0) continue;
+    let around = 0;
+    for (let k = 0; k < 8; k++) around += groundAt(land, x + Math.cos(k * Math.PI / 4) * 11, z + Math.sin(k * Math.PI / 4) * 11) / 8;
+    old[o + 2] = Math.round(255 * smooth(0.3, 1, around - groundAt(land, x, z)));
+  }
+  const oldWood = new THREE.DataTexture(old, m, m, THREE.RGBAFormat);
   oldWood.minFilter = oldWood.magFilter = THREE.LinearFilter;
   oldWood.needsUpdate = true;
   return {
     texture,
-    /** How much a spot is in the old wood, 0 to 1. */
+    /** How much a spot is in the old wood (red), in the golden plains (green) and in a hollow of theirs (blue), 0 to 1. */
     old: oldWood,
     /** How thick the crowns stand over a spot, 0 to 1. */
     crowns(x: number, z: number): number {
@@ -193,6 +203,8 @@ float snowOn(vec3 p, float up) {
 float trodAt(vec2 xz) { return texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).a; }
 /* How much a spot is in the old wood, under the tall pines. */
 float oldAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).r; }
+/* x: how much a spot is in the golden plains. y: how much of a hollow it lies in, where the grass keeps its green. */
+vec2 plainAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).gb; }
 /* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */
 float housed(vec3 p) {
   vec2 a = abs(p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)}));
