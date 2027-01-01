@@ -7,6 +7,10 @@
 .gloam-top:hover, .gloam-top:focus-within { opacity: 1; }
 .gloam button { min-width: 40px; min-height: 40px; padding: 0 10px; border: 1px solid #f6ead226; border-radius: 10px; background: #0c1418a6; color: inherit; font: 600 13px/1 system-ui, sans-serif; text-transform: none; letter-spacing: normal; text-shadow: none; box-shadow: none; cursor: pointer; touch-action: manipulation; }
 .gloam button:focus-visible { outline: 2px solid #ffcf87; }
+/* What one can do with arms and legs, under its button. */
+.gloam-acts { display: none; position: absolute; top: 46px; right: 0; gap: 6px; }
+.gloam-acts.open { display: flex; }
+.gloam .gloam-acts button { min-width: 48px; min-height: 48px; font-size: 22px; }
 /* Where the boat is within reach, and on it. */
 .gloam-board { display: none; position: absolute; left: 50%; bottom: 40px; translate: -50% 0; }
 .gloam .gloam-board { min-width: 56px; min-height: 56px; border-radius: 50%; font-size: 24px; }

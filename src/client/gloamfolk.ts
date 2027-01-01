@@ -2,7 +2,8 @@
 // core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
 // lamp swinging from its hand, and where they sit in the boat.
 import * as THREE from 'three';
-import { floorAt, housed, mix, smooth, type Land } from '../core/gloam';
+import { floorAt, housed, mix, smooth, type Does, type Land } from '../core/gloam';
+import { act } from '../core/gloamacts';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
 import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
 import { modelLook, type Lit, type Look } from './gloamlight';
@@ -16,6 +17,7 @@ export type Walker = {
   seat?: number;
   /** Where their eyes go, which way in the world and how far up. */
   looks?: { yaw: number; pitch: number };
+  does?: Does;
 };
 /** A foot that came down. */
 export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number };
@@ -29,7 +31,8 @@ export type FolkOptions = {
   /** Where one can sit down: how high over the floor, and which way one looks there. Null where there is nothing to sit by. */
   rest: (x: number, y: number, z: number, taken: (x: number, z: number) => boolean) => Rest | null;
 };
-export type Rest = { x: number; y: number; z: number; yaw: number; high: number };
+/** `own`: where they stood, because they wanted to sit. */
+export type Rest = { x: number; y: number; z: number; yaw: number; high: number; own?: true };
 
 const { PI, acos, atan2, min, max, sin, cos, hypot } = Math;
 const clamp = (v: number, a: number, b: number) => min(b, max(a, v));
@@ -46,6 +49,8 @@ type Puppet = {
   still: number; rest: Rest | null; sank: { x: number; z: number }; idle: Pose; own: number;
   /** Where on the tiller the hand is, and how nearly the lamp is over the knee. */
   grip: number; lap: number;
+  /** What they do, since when, how much of it is seen, and the last beat a dancer's foot came down on. */
+  does: Does | null; began: number; much: number; beat: number;
   /** How they are drawn now. Out of one way of being into another (standing, sitting, on the boat) they go from how they were `was`, in `long` seconds since `since`; `aboard`, that is told from the boat, which goes on meanwhile. */
   shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean } | null;
 };
@@ -90,7 +95,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, does: null, began: 0, much: 0, beat: 0, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -191,7 +196,11 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     Object.assign(pose.chest, { pitch: (low ? -0.42 : -0.22) - 0.1 * warm + 0.016 * breath, yaw: 0.05 * about, roll: 0.02 * about });
     const seeks = w.looks ? clamp(((w.looks.yaw - r.yaw + 3 * PI) % (2 * PI)) - PI, -1.1, 1.1) : 0.4 * about;
     Object.assign(pose.head, { pitch: (low ? 0.12 : 0.02) + (w.looks ? 0.4 * clamp(w.looks.pitch, -0.6, 0.6) : -0.1 * (1 - Math.abs(about))), yaw: seeks * 0.8, roll: 0 });
-    pose.feet.forEach((f, k) => { const s = k ? -1 : 1; Object.assign(f, { x: s * (low ? 0.15 : 0.13), y: LEG.ankle, z: (low ? -0.42 : -0.4) - (k ? 0.07 : 0), pitch: 0, yaw: -s * 0.15 }); });
+    pose.feet.forEach((f, k) => {
+      const s = k ? -1 : 1, x = s * (low ? 0.15 : 0.13), z = (low ? -0.42 : -0.4) - (k ? 0.07 : 0), c = cos(r.yaw), n = sin(r.yaw);
+      // Where one sat down anywhere the ground may go up or down before one, or end.
+      Object.assign(f, { x, y: LEG.ankle + (r.own ? clamp(floorAt(land, r.x + x * c + z * n, r.z + z * c - x * n) - r.y, -0.22, 0.2) : 0), z, pitch: 0, yaw: -s * 0.15 });
+    });
     pose.arms.forEach((a, k) => { Object.assign(a, { swing: mix(low ? 0.72 : 0.42, low ? 1.05 : 0.95, warm), out: 0.12, turn: mix(0.45, 0.15, warm), bend: mix(low ? 0.7 : 1, 0.5, warm) + 0.03 * (k ? breath : -breath) }); });
     return pose;
   };
@@ -222,17 +231,21 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   };
   const turned = (by: number) => by - Math.round(by / (2 * PI)) * 2 * PI, sitting = (x: number, z: number) => { for (const q of puppets.values()) if (q.rest && q !== asks && hypot(q.rest.x - x, q.rest.z - z) < 0.6) return true; return false; };
   let asks: Puppet | null = null;
-  const turn = new THREE.Quaternion(), inv = new THREE.Quaternion(), keel = V(), hand = V(), hang = V(), wind = { x: 0, y: 0, z: 0 }, looking = { yaw: 0, pitch: 0 };
+  const turn = new THREE.Quaternion(), inv = new THREE.Quaternion(), keel = V(), hand = V(), hang = V(), wind = { x: 0, y: 0, z: 0 }, more = { lift: 0, yaw: 0, lamp: 0, beat: 0 }, looking = { yaw: 0, pitch: 0 };
 
   const move = (p: Puppet, w: Walker, time: number) => {
     const dt = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.1), sat = w.seat !== undefined;
     let pose: Pose;
     // Who stands still by a fire for a while sits down there; the first step gets them up.
-    p.still = sat || w.speed > 0.12 || w.air || w.swims || p.at < 0 ? 0 : p.still + dt;
-    const before = p.rest;
+    const busy = w.does && w.does !== 'sit' && !p.rest;
+    p.still = sat || w.speed > 0.12 || w.air || w.swims || p.at < 0 ? 0 : busy ? 0.01 : p.still + dt;
+    const before = p.rest, asked = w.does === 'sit' && p.still > 0;
     // Or they were moved off without a step: back at the camp, say, after they closed the game and came back.
     if (p.still === 0 || (p.rest && hypot(w.x - p.sank.x, w.z - p.sank.z) > 1)) { p.rest = null; p.still = 0; }
-    else if (!p.rest && p.still > 2.6) { asks = p; p.rest = rest(w.x, w.y, w.z, sitting); if (!p.rest) p.still = 1; p.sank.x = w.x; p.sank.z = w.z; }
+    else if (!p.rest && (asked || p.still > 2.6) && w.does !== 'dance') {
+      asks = p; p.rest = rest(w.x, w.y, w.z, sitting); if (!p.rest) p.still = min(p.still, 1); p.sank.x = w.x; p.sank.z = w.z;
+      if (asked) p.rest ??= { x: w.x, y: w.y, z: w.z, yaw: w.yaw, high: 0.03, own: true };
+    } else if (p.rest && (w.does === 'dance' || (p.rest.own && !w.does))) { p.rest = null; p.still = min(p.still, 0.01); }
     if (p.at >= 0 && (p.seat !== (w.seat ?? -1) || before !== p.rest)) {
       p.root.updateMatrixWorld(true);
       const to2 = sat ? spot.set(...seats[w.seat!]!).applyMatrix4(ship.matrixWorld) : spot.set(w.x, w.y, w.z), far = to2.distanceTo(p.root.position), boards = p.seat !== (w.seat ?? -1);
@@ -262,6 +275,16 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     p.stood.x = w.x; p.stood.y = w.y; p.stood.z = w.z; p.stood.yaw = w.yaw;
     if (p.was) pose = between(p, pose, time);
     if (pose !== p.shown) onto(p.shown, pose);
+    // What they do is laid over that; one thing is over before the next begins.
+    const does = w.does && w.does !== 'sit' && w.seat !== 0 && !w.swims && !w.air ? w.does : null, still = sat || p.rest !== null;
+    if (p.much === 0) { p.does = does; p.began = time; p.beat = NaN; }
+    p.much = clamp(p.much + (does !== null && does === p.does ? dt : -dt) / 0.28, 0, 1);
+    more.lamp = 0;
+    if (p.does && p.much > 0) {
+      act(p.does, pose = p.shown, smooth(0, 1, p.much), time - p.began, time, still, more);
+      p.root.position.y += more.lift; p.root.quaternion.multiply(turn.setFromAxisAngle(UP, more.yaw));
+      if (!still && more.beat !== p.beat) { if (!Number.isNaN(p.beat) && p.much > 0.5) steps.push({ key: w.key, x: w.x, y: w.y, z: w.z, yaw: w.yaw, right: (more.beat & 1) === 1, hard: 0.35 }); p.beat = more.beat; }
+    }
     p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
     for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
     if (w.lamp && !w.swims) {
@@ -269,7 +292,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       // Sat down they hold it over the knee.
       const l = pose.arms[1], calm = l.swing * 0.22;
       p.lap += ((p.rest ? 1 : 0) - p.lap) * (1 - Math.exp(-4 * dt));
-      arm(p, { swing: mix(0.5 + calm, 0.95, p.lap), out: mix(0.16 + 0.3 * l.out, 0.3, p.lap), turn: 0.12, bend: mix(0.8 + 0.1 * (l.bend - 0.9), 0.75, p.lap) }, 1);
+      arm(p, { swing: mix(0.5 + calm, 0.95, p.lap) + 1.5 * more.lamp, out: mix(0.16 + 0.3 * l.out, 0.3, p.lap), turn: 0.12, bend: mix(0.8 + 0.1 * (l.bend - 0.9), 0.75, p.lap) }, 1);
     } else arm(p, pose.arms[1], 1);
     arm(p, pose.arms[0], 0);
     leg(p, pose, 0); leg(p, pose, 1);
@@ -337,9 +360,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       }
       return steps;
     },
-    /** Where somebody's lamp glows. */
     /** Where somebody's head is, its middle. */
     headOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.set(0, 0.12, 0).applyMatrix4(p.head.matrixWorld); return !!p; },
+    /** Where somebody's lamp glows. */
     lampOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.copy(p.bob); return !!p; },
     dispose(): void { for (const [key, p] of [...puppets]) drop(key, p); },
   };

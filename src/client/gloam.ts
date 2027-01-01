@@ -6,7 +6,7 @@ import './gloam.css';
 import { untrack } from 'solid-js';
 import {
   BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
-  type Frame, type Post, type Sky, type Turn, type Weather,
+  DOES, DOES_S, type Does, type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
 import { createPace } from '../core/gloampace';
@@ -169,6 +169,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
   const stopLinks = links.onChange(() => { if (turned.at) links.broadcast(turnText(turned)); });
   button('🌗', 'Later', top, heardFirst(nextStop));
+  button('👋', 'Wave, dance', top, () => acts.classList.toggle('open'));
   const skyButton = button('🌤️', 'Weather', top, heardFirst(nextSky));
   const setLamp = (on: boolean) => { lamp = on; lampTouched = true; };
   button('🏮', 'Lamp', top, () => setLamp(!lamp));
@@ -182,16 +183,29 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     names4gear();
   });
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
-  hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F';
+  hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F · 1–4';
   root.classList.add('loading');
   void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
   names4gear();
   resize.observe(root);
 
+  // What I do where I stand, until it is over or I walk off. Sat down I can wave too, and sit on.
+  const acts = el('div', 'gloam-acts', top);
+  let does: Does | null = null, did = 0, sits = false;
+  const doing = (): Does | undefined => does ?? (sits ? 'sit' : undefined);
+  const perform = (what: Does) => {
+    if (seated === 0 || body.swims || (seated > 0 && what === 'sit')) return;
+    if (what === 'sit') { sits = !sits; does = null; return; }
+    if (what === 'dance') sits = false;
+    if (does === what) { if (DOES_S[what] === Infinity) does = null; return; }
+    does = what; did = performance.now();
+  };
+  DOES.forEach((what, i) => button(['👋', '🙌', '💃', '🪑'][i]!, ['Wave', 'Cheer', 'Dance', 'Sit'][i]!, acts, () => { acts.classList.remove('open'); perform(what); }));
+
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
   let jump = false;
-  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE']);
+  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', ...DOES.map((_, i) => `Digit${i + 1}`)]);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
     if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.code)) return;
@@ -199,6 +213,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     e.preventDefault();
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
     if (e.code === 'KeyE' && !e.repeat) board();
+    if (e.code.startsWith('Digit') && !e.repeat) perform(DOES[Number(e.code.slice(5)) - 1]!);
     if (seated >= 0 && !e.repeat) { if (e.code === 'KeyW' || e.code === 'ArrowUp') trim(1); if (e.code === 'KeyS' || e.code === 'ArrowDown') trim(-1); }
     if (e.code === 'Space') jump = true;
     held.add(e.code);
@@ -218,6 +233,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const onDown = (e: PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     host.focus({ preventScroll: true });
+    acts.classList.remove('open');
     if (e.pointerType === 'mouse') {
       if (!caught()) void (root.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => undefined);
     } else {
@@ -329,7 +345,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const p = a.f.ship, q = b.f.ship;
       ship = { ...ship, x: mix(p.x, q.x, t), z: mix(p.z, q.z, t), yaw: p.yaw + spin(q.yaw - p.yaw) * t, v: mix(p.v, q.v, t), rudder: mix(p.rudder, q.rudder, t), gear: q.gear };
     }
-    return { key, ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), colour: threeColourOf(key) };
+    return { key, ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), colour: threeColourOf(key) };
   };
 
   const sound = createSound();
@@ -476,6 +492,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const l = Math.max(1, Math.hypot(sx, sy));
     sx /= l; sy /= l;
     const wish = { x: sx * Math.cos(yaw) + sy * Math.sin(yaw), z: sy * Math.cos(yaw) - sx * Math.sin(yaw), run: on('ShiftLeft', 'ShiftRight') === 1 || Math.hypot(push.x, push.y) > 0.92, jump };
+    if (wish.jump || sx || sy || body.swims || seated === 0) { sits = false; if (seated <= 0) does = null; }
+    if (does && now - did > DOES_S[does] * 1000) does = null;
     jump = false;
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
     if (seated >= 0) dips = dipping = 0;
@@ -516,7 +534,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const f = 1 - Math.exp(-16 * dt), fy = 1 - Math.exp(-9 * dt);
     // Afloat, the sea lifts and drops it too.
     const lifts = seated >= 0 ? sea(ship.x, ship.z) : body.swims ? sea(body.x, body.z) : 0;
-    eyeAt.x = mix(eyeAt.x, body.x, f); eyeAt.z = mix(eyeAt.z, body.z, f); eyeAt.y = mix(eyeAt.y, body.y + lifts, fy);
+    eyeAt.x = mix(eyeAt.x, body.x, f); eyeAt.z = mix(eyeAt.z, body.z, f); eyeAt.y = mix(eyeAt.y, body.y + lifts - (sits ? 0.5 : 0), fy);
 
     // A turned sky comes round quickly, but is seen coming.
     // Whole days are skipped unseen and the rest takes its time, so day and night never flicker by.
@@ -537,7 +555,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
     if (now - lastSent > SEND_MS) {
       lastSent = now;
-      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch },
+      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...(doing() ? { does: doing()! } : {}),
         ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
     if (turned.at && now - lastTurn > 3000) { lastTurn = now; links.broadcast(turnText(turned)); }
@@ -546,7 +564,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
     aim();
-    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
+    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...(doing() ? { does: doing()! } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
     const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, ship, follows: me });
