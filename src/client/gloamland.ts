@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FEET, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
@@ -173,7 +173,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
     fragmentShader: /* glsl */`
       ${COMMON} ${SKY} ${SHADOW}
       varying vec3 vAt; varying float vOut;
-      uniform vec4 uShip; uniform vec2 uShipGoes;
+      uniform vec4 uShip; uniform vec2 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
       void main() {
         // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
         vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
@@ -190,14 +190,28 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         float rough = pow(uWind.z, 1.6), crest = 0.0, tall = 0.0;
         ${swell((w) => `rides += vec2(${n(w.x)}, ${n(w.z)}) * a * 1.9 * cos(p) * e * (1.0 - smoothstep(${n(w.long * 12)}, ${n(w.long * 40)}, far)); crest += a * e; tall += a;`)}
         slope += rides * vOut; crest /= tall;
-        // Rings run out from whoever wades or swims, and from every drop of rain.
+        // Rings run out from every step and stroke of whoever wades or swims, wider and fainter, and from every drop of rain.
         float stirred = 0.0;
+        #ifndef BARE
+        if (uRinged.z > 0.0 && distance(xz, uRinged.xy) < uRinged.z) for (int i = 0; i < ${RINGS}; i++) {
+          float age = uTime - uRings[i].z;
+          if (age < 0.0 || age > ${RING_S.toFixed(1)}) continue;
+          vec2 off = xz - uRings[i].xy; float l = length(off), out2 = 0.18 + 1.9 * (1.0 - exp(-0.62 * age)), wide = 0.1 + 0.09 * age, q = (l - out2 + (s3.x + s3.y) * 1.6) / wide;
+          float left = uRings[i].w * sq(1.0 - age / ${RING_S.toFixed(1)}), ring = exp(-q * q) * left;
+          slope -= off / max(l, 0.05) * q * ring * 0.85;
+          stirred += smoothstep(0.16, 0.6, ring) * 0.8 + exp(-age * 1.5) * smoothstep(out2 + 0.15, 0.0, l) * uRings[i].w * 0.9;
+        }
+        #endif
         for (int i = 0; i < ${FEET}; i++) {
           vec2 off = vAt.xz - uFeet[i].xz; float l = length(off), wades = uFeet[i].w * step(uFeet[i].y, 0.3) * step(-3.0, uFeet[i].y);
           if (wades <= 0.0 || l > 6.0) continue;
+          #ifdef BARE
           float ring = sin(l * 6.0 - uTime * 6.5 + (s3.x + s3.y) * 20.0) * exp(-l * 0.75) * smoothstep(0.1, 0.5, l) * wades;
           slope += off / max(l, 0.05) * ring * 0.42;
           stirred += smoothstep(0.3, 0.75, ring) + 0.5 * smoothstep(0.75, 0.3, l) * wades;
+          #else
+          stirred += 0.45 * smoothstep(0.7, 0.3, l) * wades;
+          #endif
         }
         // The boat parts it: foam along its sides, a wake that opens behind it.
         float goes = clamp(abs(uShipGoes.x) / 5.0, 0.0, 1.0) * uShipGoes.y, churn = 0.0;

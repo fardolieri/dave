@@ -6,7 +6,7 @@ import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TOR, WRECK, groundAt, ha
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
-import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
+import { FEET, FIRES, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
@@ -296,6 +296,38 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     }
   };
 
+  /** Whoever was in the picture last time: where, in the water or not, where they left their last ring and when. */
+  const wet = new Map<string, { x: number; y: number; z: number; at: number; falls: number; in2: boolean; rx: number; rz: number; since: number }>();
+  let ringed = 0;
+  const ring = (x: number, z: number, strong: number, at: number) => { ringed = (ringed + 1) % RINGS; lit.uRings.value[ringed]!.set(x, z, at % 3600, strong); };
+  /** What whoever moves in the sea leaves on it: a ring every half a metre or so, and a splash where they fall in. Returns how hard each fell in, for who listens. */
+  const stirs = (walkers: readonly Walker[], time: number): Step[] => {
+    const splashes: Step[] = [];
+    for (const key of [...wet.keys()]) if (!walkers.some((w) => w.key === key)) wet.delete(key);
+    for (const w of walkers) {
+      let p = wet.get(w.key);
+      if (!p) { p = { x: w.x, y: w.y, z: w.z, at: time, falls: 0, in2: true, rx: w.x, rz: w.z, since: time }; wet.set(w.key, p); }
+      const dt = Math.max(1e-3, time - p.at), near2 = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 50, sea = w.seat === undefined && near2 && groundAt(land, w.x, w.z) < 0.3 ? afloat(w.x, w.z, time) : -99, in2 = w.swims || (w.y < sea - 0.05 && jettyAt(w.x, w.z) === null);
+      const falls = w.air ? Math.max(p.falls * 0.8, (p.y - w.y) / dt) : p.falls;
+      if (in2 && !p.in2 && falls > 2.5 && dt < 0.3) {
+        const hard = Math.min(1, falls / 9);
+        for (let i = 0; i < 2 + 4 * hard; i++) feet.puff('water', w.x + (hash(i, 1, 71) - 0.5) * 0.7, sea + 0.05, w.z + (hash(i, 2, 71) - 0.5) * 0.7, 0.5 + hard, time);
+        for (const [late, strong] of [[0, 1.5], [0.2, 1.1], [0.45, 0.7]] as const) ring(w.x, w.z, strong * (0.4 + 0.6 * hard), time + late);
+        splashes.push({ key: w.key, x: w.x, y: 0, z: w.z, yaw: w.yaw, right: true, hard });
+        p.rx = w.x; p.rz = w.z; p.since = time;
+      } else if (in2) {
+        const gone = Math.hypot(w.x - p.rx, w.z - p.rz);
+        if (gone > Math.max(0.5, 0.24 * w.speed) || time - p.since > 1.2) { ring(w.x, w.z, Math.min(0.9, 0.28 + 0.2 * w.speed), time); p.rx = w.x; p.rz = w.z; p.since = time; }
+      }
+      Object.assign(p, { x: w.x, y: w.y, z: w.z, at: time, falls: w.air ? falls : 0, in2 });
+    }
+    // Where all of them are, so that the rest of the sea need not look for any.
+    const now = time % 3600, alive = lit.uRings.value.filter((r) => now - r.z < RING_S && now - r.z > -1), at = lit.uRinged.value.set(0, 0, 0);
+    for (const r of alive) { at.x += r.x / alive.length; at.y += r.y / alive.length; }
+    for (const r of alive) at.z = Math.max(at.z, Math.hypot(r.x - at.x, r.y - at.y) + 2.6);
+    return splashes;
+  };
+
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
   const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42), MOSS = new THREE.Color(0.55, 2.5, 2.0);
   type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
@@ -367,6 +399,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       float(s);
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position);
       for (const f of steps) lands(f, s.time);
+      const splashes = stirs(s.walkers, s.time);
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
@@ -430,7 +463,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // In the hall it is as dark by day as by night, but for the fire.
       air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.25, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
       drawn++;
-      return steps;
+      return splashes.length ? [...steps, ...splashes] : steps;
     },
     /** Where a spot is on the picture, 0 to 1 from its upper left, and how far away; null behind the eye. */
     project(x: number, y: number, z: number): { x: number; y: number; far: number } | null {
