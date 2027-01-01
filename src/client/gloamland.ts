@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
 import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
-import type { Model } from './gloamtypes';
+import { SKIN, type Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
 const GROUND = /* glsl */`
@@ -87,17 +87,22 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         c = mix(c, lawn * turf(q, vAt.y) * vec3(2.0, 1.6, 1.15), green);
         if (green > 0.5) { skin = blade; paint = lawn; }
 
-        // Where it is steep the rock shows, its beds lying along the wall, with moss where a ledge holds any soil.
-        float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * (b.r - 0.5));
-        vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1, wa = (side > 0.5 ? px.zy : px.xy) * 0.1, wb = (side > 0.5 ? py.zy : py.xy) * 0.1;
+        // Where it is steep the rock shows, with moss where a ledge holds any soil.
         float steep = 0.83 - vUp.y + 0.16 * (b.r - 0.5) + 0.1 * (f.g - 0.5);
         float bare = mix(step(0.0, steep), smoothstep(-0.04, 0.04, steep), melt);
         if (bare > 0.0) {
-          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * a.g);
-          float moss = step(0.66, paleness(rock) * 0.55 + a.a * 0.35 + 0.45 * vUp.y * b.b);
+          // Its skin lies along the wall, on the side it faces more. And what lies where on it, moss or a lighter
+          // stone, is decided in the wall's own texels: a texel of the ground is a stripe from a wall's foot to its top.
+          float level = (floor(vAt.y * 12.8) + 0.5) / 12.8;
+          float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * (texture2D(uNoise, (q + mix(level, vAt.y, melt) * vec2(0.37, 0.61)) * 0.21).r - 0.5));
+          vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1, wa = (side > 0.5 ? px.zy : px.xy) * 0.1, wb = (side > 0.5 ? py.zy : py.xy) * 0.1;
+          vec2 wq = mix((floor(wall * ${SKIN.toFixed(1)}) + 0.5) / ${(SKIN / 10).toFixed(1)}, wall * 10.0, melt) + side * 17.0;
+          vec4 wide = texture2D(uNoise, wq * 0.045), fine = texture2D(uNoise, wq * 0.21);
+          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * wide.g);
+          float moss = step(0.66, paleness(rock) * 0.55 + wide.a * 0.35 + 0.45 * vUp.y * fine.b);
           stone = mix(stone, lawn * uMoss * 2.4, moss * 0.85);
           c = mix(c, stone, bare);
-          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; }
+          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; }
         }
         // High on the mountain snow lies on all of it but the walls, thinner where feet have been.
         if (vAt.y > ${(SNOW - 15).toFixed(1)}) {
