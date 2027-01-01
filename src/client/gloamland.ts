@@ -69,15 +69,15 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
     fragmentShader: /* glsl */`
       ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} ${GROUND}
       varying vec3 vAt, vUp;
-      /* A ground skin, 8 m wide, from one of two places, so its repeats are not seen. */
-      vec2 turned(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.125, -0.125) : xz * 0.125; }
+      /* A ground skin, 4 m wide, its texels 3 cm, from one of two places, so its repeats are not seen. */
+      vec2 turned(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.25, -0.25) : xz * 0.25; }
       vec2 spread(vec2 xz, float pick) { return turned(xz, pick) + 0.37 * pick; }
       void main() {
         vec3 n = normalize(vUp);
         float far = length(uEye - vAt);
         // What lies where is decided texel by texel, as if painted by hand; afar, where they melt, evenly.
-        float melt = smoothstep(-0.5, 1.5, melts(vAt.xz * 0.125));
-        vec2 q = mix((floor(vAt.xz * 16.0) + 0.5) / 16.0, vAt.xz, melt);
+        float melt = smoothstep(-0.5, 1.5, melts(vAt.xz * 0.25));
+        vec2 q = mix((floor(vAt.xz * 32.0) + 0.5) / 32.0, vAt.xz, melt);
         vec4 a = texture2D(uNoise, q * 0.045), b = texture2D(uNoise, q * 0.21), f = texture2D(uNoise, q * 0.55);
         float pick = step(0.5, a.b * 0.7 + f.g * 0.3);
         vec2 uv = spread(vAt.xz, pick);
@@ -121,10 +121,12 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         if (bare > 0.0) {
           // Its skin lies along the wall, on the side it faces more. And what lies where on it, moss or a lighter
           // stone, is decided in the wall's own texels: a texel of the ground is a stripe from a wall's foot to its top.
-          float level = (floor(vAt.y * 12.8) + 0.5) / 12.8;
-          float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * (texture2D(uNoise, (q + mix(level, vAt.y, melt) * vec2(0.37, 0.61)) * 0.21).r - 0.5));
-          vec2 wall = (side > 0.5 ? vAt.zy : vAt.xy) * 0.1, wa = (side > 0.5 ? px.zy : px.xy) * 0.1, wb = (side > 0.5 ? py.zy : py.xy) * 0.1;
-          vec2 wq = mix((floor(wall * ${SKIN.toFixed(1)}) + 0.5) / ${(SKIN / 10).toFixed(1)}, wall * 10.0, melt) + side * 17.0;
+          float level = (floor(vAt.y * 25.6) + 0.5) / 25.6, turn = texture2D(uNoise, (q + mix(level, vAt.y, melt) * vec2(0.37, 0.61)) * 0.21).r - 0.5;
+          float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * turn);
+          // A slope that one could still climb wears it from above: laid along a wall it would be drawn out down the slope.
+          float lies = step(0.7 + 0.1 * turn, vUp.y);
+          vec2 wall = (lies > 0.5 ? vAt.xz : side > 0.5 ? vAt.zy : vAt.xy) * 0.2, wa = (lies > 0.5 ? px.xz : side > 0.5 ? px.zy : px.xy) * 0.2, wb = (lies > 0.5 ? py.xz : side > 0.5 ? py.zy : py.xy) * 0.2;
+          vec2 wq = mix((floor(wall * ${SKIN.toFixed(1)}) + 0.5) / ${(SKIN / 5).toFixed(1)}, wall * 5.0, melt) + side * 17.0 + lies * 31.0;
           vec4 wide = texture2D(uNoise, wq * 0.045), fine = texture2D(uNoise, wq * 0.21);
           vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * wide.g);
           float moss = step(0.66, paleness(rock) * 0.55 + wide.a * 0.35 + 0.45 * vUp.y * fine.b);
@@ -868,7 +870,7 @@ export function printMesh(lit: Lit): { mesh: THREE.Mesh; print(x: number, z: num
       precision highp float; varying vec2 vOn; varying float vLeft, vSnow;
       float sole(vec2 p) { return min(length((p - vec2(-0.08, -0.36)) * vec2(1.7, 1.75)), length((p - vec2(0.0, 0.52)) * vec2(2.1, 2.5))); }
       void main() {
-        // In the same texels as all paint here, 16 to a metre, but half their size: a foot is small.
+        // In the same texels as the ground here, 32 to a metre.
         vec2 p = (floor(vOn * vec2(5.0, 8.0)) + 0.5) / vec2(5.0, 8.0);
         float in2 = step(sole(p), 1.0), rim = step(sole(p + vec2(0.0, 0.2)), 1.0) * (1.0 - in2);
         vec3 dark = mix(vec3(0.66, 0.62, 0.58), vec3(0.42, 0.56, 0.78), vSnow);
