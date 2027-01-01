@@ -194,6 +194,8 @@ export function createMenu(o: {
   };
   // The window went first and the pointer with it, but told of it later.
   const onBlur = () => { if (open && performance.now() - lost < 400) { caught = false; hide(false); } };
+  /** When Esc was pressed last, by the key's own clock: a slow picture between two presses does not pull them apart. */
+  let pressed = -Infinity;
   const onEsc = (e: KeyboardEvent) => {
     if (e.code !== 'Escape' || e.repeat) return;
     // Mine when it is typed at the game, or at anything while the game has the whole screen; never one typed into the chat.
@@ -202,6 +204,10 @@ export function createMenu(o: {
     e.preventDefault();
     // Where a browser frees the pointer and tells the page of the key as well, that is one press, not two.
     if (open && performance.now() - lost < 400) return;
+    const twice = e.timeStamp - pressed < 500;
+    pressed = e.timeStamp;
+    // Twice in a row is out of fullscreen, whatever the first one did to the menu.
+    if (twice && full()) { pressed = -Infinity; caught = false; hide(false); exitFullscreenSafely(); return; }
     if (!open) { show(true); return; }
     // Shut by Esc, the pointer is caught again only where the key is the page's own. Anywhere else Chromium takes back, at
     // the key's release, whatever was caught at its press, and refuses for a second after: the next click takes it there.

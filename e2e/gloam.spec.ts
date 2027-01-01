@@ -109,6 +109,15 @@ test('GLOAM in fullscreen is the picture alone: its menu keeps the sound, takes 
   await menu.getByRole('button', { name: 'Leave fullscreen' }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
   await expect(tile.locator('.share-head')).toBeVisible();
+  // Esc twice in a row is out of it as well, with the menu shut. (Both from within the page: a slow machine answers each key late.)
+  await menu.getByRole('button', { name: 'Fullscreen' }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect(menu).toBeHidden();
+  await page.evaluate(() => { for (let i = 0; i < 2; i++) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })); });
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expect(menu).toBeHidden();
+
+  await tile.getByRole('button', { name: 'Menu' }).click();
   await menu.getByRole('button', { name: 'Leave game' }).click();
   await expect(page.locator('.gloam')).toHaveCount(0);
 });
