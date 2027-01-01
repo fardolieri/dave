@@ -1099,7 +1099,7 @@ const STICKS: Part = [1 / N, 65 / N, 63 / N, 127 / N], CAP: Part = [64.5 / N, 64
 const SHELF: Part = [64.5 / N, 96.5 / N, 95.5 / N, 127.5 / N], SCALES: Part = [96.5 / N, 96.5 / N, 127.5 / N, 127.5 / N];
 // What is laid over a pine's needles in the light, warmer than a spire's, and over its bark: dark and cool at its foot,
 // warm where the bark is young, high up. Over dead wood.
-const PINE_LIT: V3 = [0.98, 1.04, 0.88], BARK_LOW: V3 = [0.8, 0.78, 0.82], BARK_HIGH: V3 = [1.62, 1.1, 0.7], SILVER: V3 = [0.84, 0.82, 0.8];
+const PINE_LIT: V3 = [0.98, 1.04, 0.88], BARK_LOW: V3 = [0.8, 0.78, 0.82], BARK_HIGH: V3 = [1.62, 1.1, 0.7], SILVER: V3 = [0.84, 0.82, 0.8], /** What died on a tree that lives: dark, in its shade. */ DEAD: V3 = [0.4, 0.36, 0.33];
 // A skin's texels are 2 cm on a trunk: once around takes a trunk 0.4 m thick, a limb is a part of it.
 export const GIRTH = 2.56;
 
@@ -1171,11 +1171,12 @@ function pine(kind: number, far: boolean): Model {
   const top = min(tall, fork);
   stem(far ? [-0.6, bare * 0.6, mix(bare, top, 0.5), top] : [-0.6, 0.05, 0.9, 3, bare * 0.72, bare, mix(bare, top, 0.3), mix(bare, top, 0.6), mix(bare, top, 0.85), top], far ? 3 : 8);
   if (old) stem(far ? [fork - 0.5, tall] : [fork - 0.5, mix(fork, tall, 0.3), mix(fork, tall, 0.65), tall], far ? 3 : 6);
-  const dead = (u: number): V3 => times(SILVER, mix(0.78, 1, u)), twigs = (at: V3, to: V3, wide: V3, hold: number) => sprig(m, at, to, long(wide), unit(cross(wide, to)), 0.6, 'twigs', WHOLE, () => ({ n: [to[0], 0.7, to[2]], c: [0.64, 0.6, 0.56], t: [hold, 0, 0, 0.3] }));
-  // On the bare trunk: stubs, snapped short, and a thin dead bough or two that still hold their twigs.
+  const dead = (u: number): V3 => times(DEAD, mix(0.78, 1, u)), twigs = (at: V3, to: V3, wide: V3, hold: number) => sprig(m, at, to, long(wide), unit(cross(wide, to)), 0.6, 'twigs', WHOLE, () => ({ n: [to[0], 0.7, to[2]], c: [0.34, 0.31, 0.29], t: [hold, 0, 0, 0.3] }));
+  // On the bare trunk: stubs, snapped to a point, and thin dead boughs that still hold their twigs, dark against the
+  // light between the trunks.
   if (!far) for (let i = 0, n = [5, 4, 6][kind]!; i < n; i++) {
     const y = mix(2.3, bare - 0.5, (i + roll()) / n), a = roll() * 2 * PI, o: V3 = [cos(a), 0, sin(a)], at = plus(axis(y), times(o, thick(y) * 0.6));
-    if (i % 3 === 1) {
+    if (i % 2 === 1) {
       const l = 1.7 + 1.3 * roll(), mid = plus(at, [o[0] * l * 0.5, 0.06 * l, o[2] * l * 0.5]), end = plus(at, [o[0] * l, -0.22 * l, o[2] * l]);
       limb(m, [at, mid, end], [0.05, 0.034, 0.014], 3, 'deadwood', dead, () => sway(y), 0.12, GIRTH);
       // Their twigs hang, on a card folded along its stem: one that lay flat, or was seen from its edge, would be a
@@ -1184,7 +1185,7 @@ function pine(kind: number, far: boolean): Model {
       twigs(plus(at, times(o, l * 0.2)), [o[0] * l * 0.3 - o[2] * l * 0.2, -0.3 * l, o[2] * l * 0.3 + o[0] * l * 0.2], [o[0] * l * 0.2 + o[2] * l * 0.1, 0.1 * l, o[2] * l * 0.2 - o[0] * l * 0.1], sway(y));
     } else {
       const l = 0.22 + 0.5 * roll();
-      limb(m, [at, plus(at, [o[0] * (l + thick(y) * 0.4), l * 0.35, o[2] * (l + thick(y) * 0.4)])], [0.075, 0.05], 4, 'deadwood', dead, () => sway(y), 0.16, GIRTH);
+      limb(m, [at, plus(at, [o[0] * (l + thick(y) * 0.4), l * 0.35, o[2] * (l + thick(y) * 0.4)])], [0.07, 0], 4, 'deadwood', dead, () => sway(y), 0.16, GIRTH);
     }
   }
   // The crown: boughs in tiers up the trunk's upper half, each tier turned against the one below it, a bough missing
