@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { floorAt, groundAt, hash, housed, mix, slipAt, smooth, type Does, type Land } from '../core/gloam';
 import { HAFT, act, swing } from '../core/gloamacts';
 import { SWING } from '../core/gloamfell';
+import type { Coming } from './gloamfell';
 import { createTrails } from './gloamtrail';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
 import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
@@ -45,7 +46,7 @@ const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), UP2 = new 
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
   root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
-  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number;
+  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; clutch: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
   /** The lamp's own weight: where it hangs now and hung before; where what it hangs from was, and how fast that goes. */
@@ -70,6 +71,8 @@ const NOTHING = createGait(() => 0).pose;
 const HOOK = [-0.235, 0.07, 0.12] as const;
 /** Small habits of whoever stands about: the hand to the hat's brim, or over the eyes to look far; with a lamp they look round by that. How long each takes, and where on the head the hand goes. */
 const HABITS = [{ long: 2.3, at: [0.235, 0.2, -0.2] }, { long: 4.6, at: [0.13, 0.115, -0.19] }] as const;
+/** How much of the cape below its collar hangs by the way they go, not by the shoulders, and the air it streams in at a run, m/s. Of a back bent lower than `STOOPS` it lies on the back down to one row, and falls from there. */
+const FOLLOWS = 0.6, STREAMS = 6, STOOPS = -0.24, BACK = 3;
 /** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
 const CLOAK = { firm: [0, 80, 38, 16, 6, 3, 1.8, 1.2], light: 0.26 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
 
@@ -107,7 +110,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, dropping: 0, plunges: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, dropping: 0, plunges: 0, awe: 0, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -180,10 +183,27 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     p.axe.updateMatrixWorld(true);
   };
 
-  const a = V(), b = V(), n = V(), dressed = V();
+  /** The tree that falls just now. */
+  let coming: Coming | null = null;
+  const a = V(), b = V(), n = V(), dressed = V(), neck = V(), evens = new THREE.Quaternion(), falls = new THREE.Quaternion(), leans = new THREE.Euler();
   const dress = (p: Puppet, d: Drape, rods: readonly Rod[], dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number | ((x: number, z: number) => number)) => {
     const { sheet, cloth } = d, { rows, cols, rest, of, side } = sheet, m = d.on.matrixWorld, held = cloth.held, now = cloth.now, at = d.at.array as Float32Array, facing = d.facing.array as Float32Array;
-    for (let i = 0; i < rest.length; i += 3) { a.fromArray(rest, i).applyMatrix4(m); held[i] = a.x; held[i + 1] = a.y; held[i + 2] = a.z; }
+    // Only its collar turns with the shoulders. Below that it hangs by the way they go, or every stride would fling the hem from side to side.
+    const cape = d.on === p.chest, hung = cols * 3;
+    if (cape) {
+      d.on.matrixWorld.decompose(neck, evens, n); evens.premultiply(inv.copy(p.root.quaternion).invert());
+      leans.setFromQuaternion(evens, 'YXZ'); leans.y = 0; leans.z *= 0.4; evens.setFromEuler(leans).premultiply(p.root.quaternion);
+      leans.x = max(leans.x, STOOPS); falls.setFromEuler(leans).premultiply(p.root.quaternion);
+    }
+    for (let i = 0; i < rest.length; i += 3) {
+      const below = Math.floor(i / hung) - BACK, over = i - below * hung;
+      if (cape && below > 0) a.fromArray(rest, i).sub(n.fromArray(rest, over)).applyQuaternion(falls).add(n.fromArray(held, over));
+      else {
+        a.fromArray(rest, i).applyMatrix4(m);
+        if (cape && i >= hung) a.lerp(n.fromArray(rest, i).applyQuaternion(evens).add(neck), min(FOLLOWS, 0.4 * Math.floor(i / hung)));
+      }
+      held[i] = a.x; held[i + 1] = a.y; held[i + 2] = a.z;
+    }
     cloth.go(dt, time, wind, rods, floor);
     // Kept near the wayfarer in numbers too, so that none are lost far out on the island.
     const o = p.root.position;
@@ -226,16 +246,19 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     const pose = p.idle, low = r.high < 0.2, breath = sin(time * 1.6 + own * 9), warm = max(0, min(1, (sin(time * 0.23 + own * 17) - 0.35) * 4)), about = clamp(sin(time * 0.29 + own * 7) * 2.2 + sin(time * 0.13 + own * 3), -1, 1);
     p.root.position.set(r.x, r.y, r.z); p.root.quaternion.setFromAxisAngle(UP, r.yaw);
     pose.y = r.y;
-    Object.assign(pose.hips, { x: 0, high: r.high + 0.1, z: low ? 0.12 : 0.02, pitch: low ? 0.2 : 0.05, yaw: 0, roll: 0 });
-    Object.assign(pose.chest, { pitch: (low ? -0.42 : -0.22) - 0.1 * warm + 0.016 * breath, yaw: 0.05 * about, roll: 0.02 * about });
+    // Nobody sits like a stone: for a while a leg is stretched out, or they lean on one thigh with the forearm.
+    const turn2 = time / 11 + own * 31, now = Math.floor(turn2), q = (turn2 - now) * 11, kind = hash(now, Math.round(own * 997), 143), eases = smooth(0.4, 1.6, q) * (1 - smooth(8.2, 9.6, q)), right = hash(now, Math.round(own * 997), 144) < 0.5 ? 0 : 1, stretch = kind < 0.45 ? eases : 0, rests = kind > 0.6 && !w.lamp ? eases * (1 - warm) : 0;
+    Object.assign(pose.hips, { x: 0, high: r.high + 0.1, z: low ? 0.12 : 0.02, pitch: low ? 0.2 : 0.05, yaw: 0, roll: 0.03 * (right ? -1 : 1) * stretch });
+    Object.assign(pose.chest, { pitch: (low ? -0.42 : -0.22) - 0.1 * warm + 0.016 * breath, yaw: 0.05 * about + (right ? 0.1 : -0.1) * rests, roll: 0.02 * about + (right ? 0.07 : -0.07) * rests });
+    pose.chest.pitch -= 0.14 * rests - 0.05 * stretch;
     const seeks = w.looks ? clamp(((w.looks.yaw - r.yaw + 3 * PI) % (2 * PI)) - PI, -1.1, 1.1) : 0.4 * about;
     Object.assign(pose.head, { pitch: (low ? 0.12 : 0.02) + (w.looks ? 0.4 * clamp(w.looks.pitch, -0.6, 0.6) : -0.1 * (1 - Math.abs(about))), yaw: seeks * 0.8, roll: 0 });
     pose.feet.forEach((f, k) => {
-      const s = k ? -1 : 1, x = s * (low ? 0.15 : 0.13), z = (low ? -0.42 : -0.4) - (k ? 0.07 : 0), c = cos(r.yaw), n = sin(r.yaw);
+      const s = k ? -1 : 1, x = s * (low ? 0.15 : 0.13), out = k === right ? stretch : 0, z = (low ? -0.42 : -0.4) - (k ? 0.07 : 0) - (low ? 0.24 : 0.2) * out, c = cos(r.yaw), n = sin(r.yaw);
       // Where one sat down anywhere the ground may go up or down before one, or end.
-      Object.assign(f, { x, y: LEG.ankle + (r.own ? clamp(floorAt(land, r.x + x * c + z * n, r.z + z * c - x * n) - r.y, -0.45, 0.2) : 0), z, pitch: 0, yaw: -s * 0.15 });
+      Object.assign(f, { x, y: LEG.ankle + (r.own ? clamp(floorAt(land, r.x + x * c + z * n, r.z + z * c - x * n) - r.y, -0.45, 0.2) : 0) + 0.05 * sin(PI * out), z, pitch: 0.3 * out, yaw: -s * (0.15 + 0.15 * out) });
     });
-    pose.arms.forEach((a, k) => { Object.assign(a, { swing: mix(low ? 0.72 : 0.42, low ? 1.05 : 0.95, warm), out: 0.12, turn: mix(0.45, 0.15, warm), bend: mix(low ? 0.7 : 1, 0.5, warm) + 0.03 * (k ? breath : -breath) }); });
+    pose.arms.forEach((a, k) => { Object.assign(a, { swing: mix(low ? 0.72 : 0.42, low ? 1.05 : 0.95, warm), out: 0.12, turn: mix(0.45, 0.15, warm), bend: mix(low ? 0.7 : 1, 0.5, warm) + 0.03 * (k ? breath : -breath) }); if (k === right && rests > 0) { a.swing += 0.12 * rests; a.turn += 0.35 * rests; a.bend += 0.3 * rests; } });
     return pose;
   };
   const euler = new THREE.Euler(), heading = (q: THREE.Quaternion) => euler.setFromQuaternion(q, 'YXZ').y, spot = V(), left = V();
@@ -362,10 +385,29 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       pose.chest.pitch -= much * (0.07 * p.soaks + gusts * (0.06 + 0.13 * into)); pose.hips.pitch -= much * 0.05 * gusts * into; pose.chest.roll -= much * 0.1 * gusts * aside;
       pose.head.pitch -= 0.13 * p.soaks + 0.07 * gusts * max(0, into) - 0.5 * much * gusts * 0.13 * into; pose.head.roll += 0.05 * gusts * aside;
     }
+    // Whoever stands near a tree that falls looks up at it, follows it down, and ducks as it lands.
+    const near = coming ? hypot(coming.x - w.x, coming.z - w.z) : 1e9, stares = coming && near < 2.2 * coming.tall && w.speed < 2.5 && !w.swims && !w.air && !hews && coming.left > -1.1 ? 1 : 0;
+    p.awe += (stares - p.awe) * (1 - Math.exp(-(stares ? 5 : 2.5) * dt));
+    if (p.awe > 0.01 && coming) {
+      pose = p.shown;
+      const yaw = heading(p.root.quaternion), to2 = atan2(w.x - coming.x, w.z - coming.z) - yaw, side = atan2(sin(to2), cos(to2)), up = atan2(coming.y - w.y - 1.5, near), turns = clamp(side, -1.5, 1.5), e = p.awe * (1 - 0.6 * smooth(1.9, 2.6, Math.abs(side)));
+      const ducks = e * smooth(0.25, -0.03, coming.left) * smooth(-0.9, -0.2, coming.left) * smooth(1.9, 0.9, near / coming.tall);
+      pose.chest.yaw += 0.3 * turns * e; pose.chest.pitch += (0.16 * max(0, up) - 0.5 * pose.chest.pitch) * e - 0.22 * ducks; pose.hips.high -= 0.09 * ducks; pose.hips.pitch -= 0.1 * ducks;
+      pose.head.yaw += (0.62 * turns - pose.head.yaw) * e; pose.head.pitch += (clamp(0.62 * up, -0.25, 0.7) - pose.head.pitch) * e - 0.35 * ducks;
+      // An arm comes up before the face.
+      const a = pose.arms[turns < 0 ? 0 : 1]; a.swing += (1.75 - a.swing) * ducks; a.bend += (1.35 - a.bend) * ducks; a.turn += (0.75 - a.turn) * ducks; a.out += (0.3 - a.out) * ducks;
+    }
     // The axe comes off the back for a swing, stays in the hand for a while, and goes back.
     const puts = !hews && (time - p.hewed > 5 || sat || w.swims || !!p.rest);
     p.draws = clamp(p.draws + (puts ? -dt / 0.5 : dt / 0.13) * (p.hewed > 0 ? 1 : 0), 0, 1); p.wields = clamp(p.wields + (hews ? dt / 0.1 : -dt / 0.3), 0, 1);
     const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : SWING.over, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest) : null;
+    // For it the left foot goes a step ahead, and stays there for the next one.
+    p.steps = clamp(p.steps + (hews && !p.rest ? (hews.since > 0.08 || p.steps > 0 ? dt / 0.2 : 0) : -dt / 0.28), 0, 1);
+    if (p.steps > 0) {
+      const f = (pose = p.shown).feet[1], e = smooth(0, 1, p.steps), c = cos(w.yaw), s = sin(w.yaw), ground = (z: number) => floorAt(land, w.x + c * f.x + s * z, w.z - s * f.x + c * z), till = f.z - 0.26 * e;
+      f.y += clamp(ground(till) - ground(f.z), -0.25, 0.25) + 0.08 * sin(PI * p.steps); f.z = till; f.yaw += 0.15 * e;
+      pose.hips.z -= 0.1 * e; pose.hips.high -= 0.035 * e;
+    }
     p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
     for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
     p.lit = clamp(p.lit + (w.lamp && !w.swims ? dt : -dt) / 0.5, 0, 1);
@@ -389,6 +431,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       spot.x -= before * sin(w.yaw); spot.z -= before * cos(w.yaw);
       reach(p, spot, smooth(0, 0.3, holds));
     }
+    p.clutch += ((w.air && !sat && p.dropping < -7 ? 1 : 0) - p.clutch) * (1 - Math.exp(-(w.air ? 9 : 5) * dt));
+    if (p.clutch > 0.01 && !hold) reach(p, p.head.localToWorld(spot.set(0.2, 0.235, -0.03)), smooth(0, 1, p.clutch));
     if (hold) reach(p, p.root.localToWorld(spot.set(...hold.hand)), wields, hold.elbow);
     else if (puts && p.draws > 0) reach(p, p.chest.localToWorld(spot.set(0.13, 0, 0.3)), sin(PI * p.draws) * 0.9, [0.9, -0.3, 0.6]);
     carries(p, hold, wields);
@@ -441,7 +485,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // Who falls has the air rush up round them: it takes the cloak out from the back and lifts it.
     p.plunges += ((w.air && !sat ? clamp(-p.dropping / 2.5, 0, 1.4) : 0) - p.plunges) * (1 - Math.exp(-20 * dt));
     if (p.plunges > 0.01) { wind.x += 9 * p.plunges * sin(w.yaw); wind.z += 9 * p.plunges * cos(w.yaw); }
-    wind.y = 14 * p.plunges;
+    // At a run it streams out behind them: they go through still air, and their own back does not keep it off.
+    const streams = sat || w.air || w.swims ? 0 : STREAMS * smooth(3, 7, w.speed);
+    wind.x += streams * sin(w.yaw); wind.z += streams * cos(w.yaw);
+    wind.y = 14 * p.plunges + 0.35 * streams;
     // The trunk is broader than it is deep: two side by side, with belt and strap on them.
     for (const k of [0, 9] as const) { const x = k ? -0.045 : 0.045; rod(p.rods[k]!, a.set(x, 0, 0.01).applyMatrix4(p.hips.matrixWorld), b.set(x, 0.22, 0.01).applyMatrix4(p.chest.matrixWorld), 0.185); }
     for (const k of [0, 1] as const) {
@@ -471,7 +518,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
 
   return {
     /** All of them as they are now. Tells which feet came down since the last picture. */
-    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3): readonly Step[] {
+    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3, comes: Coming | null = null): readonly Step[] {
+      coming = comes;
       steps.length = 0;
       const here = new Set(walkers.map((w) => w.key));
       for (const [key, p] of puppets) if (!here.has(key)) drop(key, p);

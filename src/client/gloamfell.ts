@@ -98,6 +98,8 @@ function barkAt(model: Model, x: number, z: number): number {
 }
 
 /** What is heard and felt of it: a blow, a trunk that begins to tip, one that comes down. */
+/** A tree on its way down: where the middle of its crown is, how tall it is, and the seconds until it lands, below 0 once it has. */
+export type Coming = { x: number; y: number; z: number; tall: number; left: number };
 export type Felled = { what: 'chop' | 'creak' | 'crash'; x: number; y: number; z: number; /** How big, 0 to 1. */ big: number };
 export type FellingOptions = {
   land: Land; trunks: readonly Trunk[];
@@ -124,6 +126,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
   const known = new Map<number, { at: number; since: number; shakes: boolean; whole: boolean; /** Whether it was falling or down. */ falls: boolean; lies: ReturnType<typeof lying> | null; /** How wide and how deep its trunk is, as its notch meets it from `way`. */ notch: { way: number; wide: number; deep: number } | null }>();
   const m = new THREE.Matrix4(), n = new THREE.Matrix4(), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pivot = new THREE.Vector3(), foot = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3();
   const told: Felled[] = [];
+  let coming: Coming | null = null;
   /** `base` turned `by` rad over the spot `over`, toward `way`, and moved by what `to` is from there. */
   const tipped = (base: THREE.Matrix4, way: number, by: number, over: THREE.Vector3, to: THREE.Vector3) => {
     turn.setFromAxisAngle(axis.set(-cos(way), 0, sin(way)), by);
@@ -131,9 +134,11 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
   };
 
   return {
+    /** The one that falls just now, or has just landed: the last of them, if there are more. */
+    coming: (): Coming | null => coming,
     /** All that were struck as they are `now`, by the Room's clock. Tells what there is to hear. */
     draw(fells: ReadonlyMap<number, Fell>, now: number, time: number): readonly Felled[] {
-      told.length = 0;
+      told.length = 0; coming = null;
       for (const p of cut.values()) p.stump.count = p.top.count = 0;
       bites.count = 0;
       for (const [tree, k] of known) if (!fells.has(tree)) { if (!k.whole) stands(tree).put(stands(tree).m, true); known.delete(tree); }
@@ -175,6 +180,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
           // It turns on the far edge of its stump until it slides off that onto the ground.
           pivot.set(x + dx * t.r * 0.7, high, z + dz * t.r * 0.7); foot.set(x, high, z);
           const down = foot.set(mix(pivot.x, lies.x, slips), mix(pivot.y, lies.y - 0.7 * t.r, slips * slips) - (1 - there) * (2.2 * t.r + 0.06 * t.tall), mix(pivot.z, lies.z, slips));
+          if (since < lands + 1.5 && (!coming || lands - since > coming.left)) coming = { x: pivot.x + dx * sin(by) * 0.6 * t.tall, y: pivot.y + cos(by) * 0.6 * t.tall, z: pivot.z + dz * sin(by) * 0.6 * t.tall, tall: t.tall, left: lands - since };
           const lag = trails(since, t.tall, lies.to);
           parts.top.geometry.getAttribute('lags').setXYZ(parts.top.count, -dx * cos(by) * lag, sin(by) * lag, -dz * cos(by) * lag);
           parts.top.setMatrixAt(parts.top.count++, tipped(s.m, f.way, by, pivot, down));
