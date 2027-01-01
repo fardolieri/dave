@@ -372,7 +372,7 @@
   "ticket": "93"
  },
  {
-  "match": "^game\\.spec\\.ts › a game: started from the call in one click, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| Alice sees Alice win",
+  "match": "^game\\.spec\\.ts › a game: started from the call(?: in one click)?, joined from its tile, rounds counted down and played, a bonk felt on both sides \\| Alice sees Alice win",
   "ticket": "97"
  },
  {
@@ -494,5 +494,9 @@
  {
   "match": "^haul\\.spec\\.ts › HAUL: cast under shooting stars and reel with Space, .* \\| expect\\(received\\)\\.toContain\\(expected\\)",
   "ticket": "125"
+ },
+ {
+  "match": "^call\\.spec\\.ts › regression: the call's sound that stopped playing while voices arrive plays again, and a report says how it plays \\| expect\\(locator\\)\\.toBeVisible\\(\\) failed",
+  "ticket": "126"
  }
 ]
