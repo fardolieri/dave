@@ -519,12 +519,17 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
 
     // The lamp hangs by its own weight, from the hand while it burns, or else from the belt.
     on(p.arms[1], p.bends.arms[1], HAND[0], HAND[1], HAND[2], hand);
-    p.puts += ((p.rest || w.seat ? (p.was ? smooth(0.4, 1, (time - p.was.since) / p.was.long) : 1) : 0) - p.puts) * (1 - Math.exp(-9 * dt));
+    // (On their way up from a seat they bend down for it first.)
+    const moves = p.was ? (time - p.was.since) / p.was.long : 1;
+    p.puts += ((p.rest || w.seat ? smooth(0.4, 1, moves) : p.was && !p.was.aboard && p.puts > 0.05 ? 1 - smooth(0.3, 0.75, moves) : 0) - p.puts) * (1 - Math.exp(-(p.rest || w.seat ? 9 : 14) * dt));
     if (p.lit < 1) {
       p.hips.localToWorld(spot.set(...HOOK));
       // Who sits down has set it on the ground beside them, or before a log they sit on, and keeps it in the hand aboard.
       if (p.puts > 0.01 && sat) spot.lerp(hand, smooth(0, 1, p.puts));
-      else if (p.puts > 0.01) { if (p.rest) p.logs = p.rest.high > 0.2; p.root.localToWorld(p.logs ? hang.set(-0.38, 0, -0.44) : hang.set(-0.4, 0, 0.02)); hang.y += clamp(floorAt(land, hang.x, hang.z) - hang.y, -0.5, 0.3) + 0.335; spot.lerp(hang, smooth(0, 1, p.puts)); }
+      else if (p.puts > 0.01) { if (p.rest) p.logs = p.rest.high > 0.2; p.root.localToWorld(p.logs ? hang.set(-0.38, 0, -0.44) : hang.set(-0.4, 0, 0.02)); hang.y += clamp(floorAt(land, hang.x, hang.z) - hang.y, -0.5, 0.3) + 0.335; spot.lerp(hang, smooth(0, 1, p.puts));
+        // The left hand carries it there and back.
+        if (p.was && p.lit < 0.3) reach(p, hang.copy(spot).add(UP2), smooth(0, 0.28, p.puts) * (p.rest ? smooth(0.99, 0.8, p.puts) : smooth(0.02, 0.28, moves)) * (1 - p.lit / 0.3), [0.7, -0.3, 0.6], 1);
+      }
       hand.lerpVectors(spot, hang.copy(hand), smooth(0.1, 0.75, p.lit));
     }
     if (dt === 0 || p.bob.distanceToSquared(hand) > 2) { p.bob.copy(hand).y -= 0.25; p.bobbed.copy(p.bob); p.drawn.set(0, 0, 0); }
@@ -539,7 +544,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       p.bob.add(hang); p.bob.y -= 9.8 * h * h;
       hang.copy(p.bob).sub(hand).normalize();
       // It does not swing over the hand.
-      if (hang.y > -0.45) { hang.y = -0.45; hang.normalize(); }
+      const most = p.lit < 0.5 ? -0.8 : -0.45;
+      if (hang.y > most) { const by = Math.sqrt((1 - most * most) / max(1e-6, hang.x * hang.x + hang.z * hang.z)); hang.set(hang.x * by, most, hang.z * by); }
       p.bob.copy(hand).addScaledVector(hang, 0.25);
       if (p.lit < 0.5 && p.puts < 0.5) {
         // At the belt it lies against the hip, not in it.
