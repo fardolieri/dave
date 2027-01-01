@@ -4,6 +4,8 @@ import type { Heard, Sound } from './gloamtypes';
 import { cueAudio } from './sound';
 
 const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+type Thump = { metres: number; pan: number };
+type Snort = Thump & { kind: number };
 type Foot = Parameters<Sound['foot']>[0];
 
 // For the feet of others, make each floor once. A low thud and the sound of what it
@@ -203,6 +205,40 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       if (!floors.has(floor)) floors.set(floor, tread(c, floor));
       return floors.get(floor)!;
     }, between(.91, 1.12) * (hoof ? .74 : 1));
+  }
+
+  // Make both when the island wakes. The first warning comes in the same picture as the herd's turn.
+  const breath = c.createBuffer(1, 9120, 24000), turf = c.createBuffer(1, 4800, 24000);
+  {
+    const puff = breath.getChannelData(0), knock = turf.getChannelData(0);
+    let low = 0, middle = 0, high = 0;
+    for (let i = 0; i < puff.length; i++) {
+      const t = i / breath.sampleRate, sample = between(-1, 1);
+      low += .027 * (sample - low);
+      middle += .15 * (sample - middle);
+      high += .57 * (sample - high);
+      // The nostrils flutter as the pressure falls. Only the first burst has a sharp edge.
+      const flutter = 1 + .42 * Math.sin(2 * Math.PI * t * (34 - 27 * t) + .5 * Math.sin(81 * t));
+      puff[i] = smooth(0, .006, t) * (1 - smooth(.055, .38, t))
+        * ((middle - low) * flutter * .084 + (high - middle) * (.023 + .068 * Math.exp(-34 * t)));
+      if (i < knock.length) {
+        const heel = Math.sin(2 * Math.PI * t * (158 - 270 * t));
+        knock[i] = smooth(0, .005, t) * (1 - smooth(.12, .2, t))
+          * ((.018 * heel + .11 * low) * Math.exp(-33 * t) + .024 * (high - low) * smooth(.008, .034, t) * Math.exp(-19 * t));
+      }
+    }
+  }
+
+  function snort({ metres, pan, kind }: Snort) {
+    if (metres >= 45 || c.state !== 'running') return;
+    const colour = filter('lowpass', 6200 / (1 + metres / 7), -3);
+    colour.connect(outside);
+    nearby(metres, pan, (1 - smooth(23, 45, metres)) / (1 + metres / 10), colour, () => breath, .84 + .32 * kind);
+  }
+
+  function thump({ metres, pan }: Thump) {
+    if (metres >= 14 || c.state !== 'running') return;
+    nearby(metres, pan, (1 - smooth(6, 14, metres)) / (1 + metres / 4), outside, () => turf, between(.91, 1.09));
   }
 
   // A scoop up to the note, then a little turn back down. In flight the turn comes early.
@@ -899,10 +935,10 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, step, other, twitter, flush, thunder, volume, stop };
+  return { c, hear, step, other, twitter, flush, snort, thump, thunder, volume, stop };
 }
 
-export function createSound(): Sound {
+export function createSound(): Sound & { snort(s: Snort): void; thump(s: Thump): void } {
   let world: ReturnType<typeof island> | undefined, floor: Heard['floor'] = 'grass';
   let hiss: AudioBuffer | undefined, impulse: AudioBuffer | undefined;
   let volume = 1, wait = 0, stopped = false;
@@ -929,6 +965,8 @@ export function createSound(): Sound {
     step(hard) { world?.step(floor, hard); },
     foot(f) { world?.other(f); },
     chirp(f) { world?.twitter(f); },
+    snort(s) { world?.snort(s); },
+    thump(s) { world?.thump(s); },
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {
