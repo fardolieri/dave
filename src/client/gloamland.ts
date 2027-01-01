@@ -321,6 +321,19 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         vec3 c = mix(water, sky, mirror);
         vec3 h = normalize(uDir - d);
         c += uKey * sun * (pow(max(dot(n, h), 0.0), 420.0) * 16.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.55 + pow(max(dot(n, h), 0.0), 18.0) * 0.16 * (1.0 - smoothstep(0.1, 0.6, uSun.y))) * (0.3 + 0.7 * mirror + 0.2);
+        #ifndef BARE
+        // A path of glitter toward a low sun, and toward the moon: the water is all small facets, and wherever one would
+        // have to be tilted only a little to throw the light at the eye, some are. Many of them along the way to the
+        // light, so the path is white there; few to its sides, where single ones flash and go out.
+        vec2 tilt = -h.xz / max(h.y, 0.05) - slope; float ruffled = 0.13 + 0.1 * uWind.z;
+        float path = exp(-dot(tilt, tilt) / (2.0 * ruffled * ruffled)) * (1.0 - smoothstep(0.3, 0.75, uDir.y)) * (1.0 - pond);
+        if (path > 0.004) {
+          float flash = texture2D(uNoise, vAt.xz * 1.3 + uTime * vec2(0.11, 0.07)).a * texture2D(uNoise, vAt.xz * 1.9 - uTime * vec2(0.09, 0.13)).a;
+          // Afar, where a pixel holds many facets, what they add up to.
+          float glints = mix(smoothstep(0.44 - 0.18 * path, 0.48 - 0.18 * path, flash), 0.6 * path, smoothstep(50.0, 170.0, far));
+          c += uKey * sun * glints * sqrt(path) * mix(14.0, 16.0, uNight);
+        }
+        #endif
         // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
         // crests break.
         float lace = texture2D(uNoise, vAt.xz * 0.16 + uTime * 0.012).a * 0.6 + texture2D(uNoise, vAt.xz * 0.05 - uTime * 0.01).b * 0.4;
