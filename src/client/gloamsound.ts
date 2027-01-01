@@ -462,7 +462,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   function gear(what: Parameters<Sound['gear']>[0], metres: number, pan: number, own: boolean) {
     if (!(metres < 5)) return;
     const at = c.currentTime, near = (1 - smooth(2, 5, metres)) / (1 + metres / 2);
-    const pitch = between(.84, 1.16), pull = near * between(.78, 1.14) * (what === 'run' ? own ? .49 : .14 : 1);
+    const pitch = between(.84, 1.16), pull = near * between(.78, 1.14) * (what === 'run' ? soles * (own ? .49 : .14) : 1);
     if (what === 'run') {
       bend(at + .012, 510 * pitch, between(.09, .16), .045 * pull, pan, mix);
       rush(at + between(.026, .064), 1980 * pitch, .14, .018 * pull, .038, pan);
@@ -492,9 +492,10 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   }
 
   // A last step as they stop bears little weight. The boot is almost quiet by then.
+  let soles = 1;
   function weight(hard: number, pace: Pace) {
     const force = .02 + .82 * Math.min(.3, hard) + .34 * Math.max(0, hard - .3);
-    return force * (pace === 'sneak' ? .6 : pace === 'land' ? 1.12 : 1);
+    return (afloat ? 1 : soles) * force * (pace === 'sneak' ? .6 : pace === 'land' ? 1.12 : 1);
   }
 
   function recorded(steps: Steps, floor: Heard['floor'], hard: number, depth: number, pace: Pace, pan: number, metres = -1) {
@@ -1397,7 +1398,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       glass = undefined;
     }, 420);
   }
-  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
+  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, steps(v: number) { soles = v; }, stop };
 }
 
 export function createSound(): Sound {
@@ -1416,7 +1417,7 @@ export function createSound(): Sound {
       if (!stopped) steps = cuts(buffer);
     } catch { /* The made steps still work offline or if the game closed during the fetch. */ }
   }
-  let volume = 1, wait = 0, stopped = false;
+  let volume = 1, treads = 1, wait = 0, stopped = false;
   function quiet() { world?.stop(); world = undefined; }
   return {
     hear(h) {
@@ -1435,6 +1436,7 @@ export function createSound(): Sound {
         if (impulse?.sampleRate !== c.sampleRate) impulse = reflections(c);
         world = island(c, hiss, impulse, () => steps);
         world.volume(volume);
+        world.steps(treads);
       }
       world.slide(h);
       world.hear(h);
@@ -1461,6 +1463,7 @@ export function createSound(): Sound {
       if (v) world?.volume(v);
       else quiet();
     },
+    steps(v) { treads = v; world?.steps(v); },
     stop() { stopped = true; loading.abort(); steps = undefined; quiet(); hiss = impulse = undefined; },
   };
 }
