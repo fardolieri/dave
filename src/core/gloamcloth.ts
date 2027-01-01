@@ -29,8 +29,8 @@ export function createCloth(cut: Cut) {
     /** Where its points ought to be just now, of which the first row is where it hangs: set these, then `go`. */
     held,
     drop(): void { known = false; },
-    /** `wind`: metres a second. `rods`: the body. `floor`: what it lies on. */
-    go(dt: number, time: number, wind: { x: number; y: number; z: number }, rods: readonly Rod[], floor: number): void {
+    /** `wind`: metres a second. `rods`: the body. `floor`: what it lies on, one height or one for each spot. */
+    go(dt: number, time: number, wind: { x: number; y: number; z: number }, rods: readonly Rod[], floor: number | ((x: number, z: number) => number)): void {
       const jumped = !known || (held[0]! - before[0]!) ** 2 + (held[1]! - before[1]!) ** 2 + (held[2]! - before[2]!) ** 2 > 4;
       if (jumped) { known = true; age = 0; now.set(held); was.set(held); before.set(held); return; }
       // The body goes from where it was to where it is with the steps, or a quick arm would jump through the cloth.
@@ -86,7 +86,8 @@ export function createCloth(cut: Cut) {
               }
               if (d < b.r * b.r && d > 1e-9) { const g = b.r / sqrt(d) - 1; now[a]! += dx * g; now[a + 1]! += dy * g; now[a + 2]! += dz * g; }
             }
-            if (now[a + 1]! < floor) { now[a + 1] = floor; was[a] = was[a]! + (now[a]! - was[a]!) * 0.5; was[a + 2] = was[a + 2]! + (now[a + 2]! - was[a + 2]!) * 0.5; }
+            const low = typeof floor === 'number' ? floor : floor(now[a]!, now[a + 2]!);
+            if (now[a + 1]! < low) { now[a + 1] = low; was[a] = was[a]! + (now[a]! - was[a]!) * 0.5; was[a + 2] = was[a + 2]! + (now[a + 2]! - was[a + 2]!) * 0.5; }
           }
           if (closed) for (let i = 0; i < rows; i++) for (let c = 0; c < 3; c++) { const a = i * cols * 3 + c, b = a + (cols - 1) * 3, mid = (now[a]! + now[b]!) / 2; now[a] = now[b] = mid; }
         }

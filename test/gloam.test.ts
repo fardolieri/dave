@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
+import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { herdsAt } from '../src/core/gloamherd';
 import { createPace } from '../src/core/gloampace';
@@ -69,6 +69,9 @@ it('GLOAM: one walks into the hall by its door, up onto its boards, and through 
 it('GLOAM: what players send is read back, and anything off is not', () => {
   const f = { t: 12, x: 1.5, y: 2, z: -3.25, yaw: 0.5, speed: 3.4, lamp: true, air: false, swims: true };
   expect(parseFrame(frameText(f))).toEqual(f);
+  // Where they look and what they do share a number: every one of them comes back, and without its own pair of eyes too.
+  const looks = { yaw: (40 / 64) * Math.PI * 2, pitch: -0.3 };
+  for (const does of DOES) for (const g of [{ ...f, does }, { ...f, does, looks }, { ...f, looks }, { ...f, does, looks, rests: true }, { ...f, rests: true }]) expect(parseFrame(frameText(g))).toEqual(g);
   const t = { at: 5, shift: 1000, sky: 'fog' as const };
   expect(parseTurn(turnText(t))).toEqual(t);
   expect(parseFrame(turnText(t))).toBeNull();
