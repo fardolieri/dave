@@ -24,7 +24,7 @@ vec3 turf(vec2 xz, float y) {
   c = mix(c, uMoss, smoothstep(0.46, 0.7, b) * 0.7);
   // And in every few steps a warmer or a cooler one, so that no meadow is one green.
   float d = texture2D(uNoise, xz * 0.047 + 0.13).b * 0.65 + texture2D(uNoise, xz * 0.013 + 0.7).a * 0.35;
-  return c * mix(vec3(0.82, 0.93, 1.0), vec3(1.36, 1.1, 0.74), smoothstep(0.36, 0.66, d));
+  return c * mix(vec3(0.82, 0.93, 1.0), vec3(1.2, 1.08, 0.78), smoothstep(0.36, 0.66, d));
 }
 `;
 
