@@ -41,8 +41,8 @@ function reach(u: readonly [number, number], w: readonly [number, number], folds
 
 // ---- The harts.
 
-/** A hart as it is told: where, which way it looks (its nose toward -sin, -cos of `yaw`), how far its nose is down, how big. */
-export type Hoofed = { x: number; z: number; yaw: number; graze: number; size: number };
+/** A hart as it is told: where, which way it stands (its nose toward -sin, -cos of `yaw`), how far its nose is down, how big, and which way from there it looks, if there is something to look at. */
+export type Hoofed = { x: number; z: number; yaw: number; graze: number; size: number; looks?: number };
 /** A leg as it is drawn: where it hangs (the left one's place; the right is its mirror), and its turns. */
 export type Leg = { x: number; y: number; z: number; swing: number; splay: number; bend: number; hoof: number };
 /**
@@ -284,7 +284,8 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     nodding += (130 * (want - nods) - 13 * nodding) * dt; nods += nodding * dt;
     // It looks at one thing and then at another, and not at all while it listens.
     const glance = floor(time / (2.4 * tempo + 1.5 * grazes) + own * 7), seeks = (hash(glance, own, 6154) - 0.5) * mix(1.15, 0.55, grazes) * (hash(glance, own, 6155) < 0.3 ? 0.2 : 1);
-    looks += ((clamp(spun * 0.32, -0.5, 0.5) * go + seeks * (1 - go) * (1 - alert) - lead) - looks) * soon(alert > 0.5 ? 0.8 : mix(4.5, 2, grazes));
+    if (w.looks !== undefined && flees < 0.5) looks += (clamp(w.looks, -1.25, 1.25) * mix(1, 0.5, go) - lead - looks) * soon(5);
+    else looks += ((clamp(spun * 0.32, -0.5, 0.5) * go + seeks * (1 - go) * (1 - alert) - lead) - looks) * soon(alert > 0.5 ? 0.8 : mix(4.5, 2, grazes));
     pose.neck.pitch = nods; pose.neck.yaw = looks; pose.neck.roll = -0.4 * roll;
 
     // The tail goes up in flight and flicks now and then; the ears turn each for itself, lie back in flight, and
