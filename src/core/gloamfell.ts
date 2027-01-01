@@ -41,14 +41,16 @@ export function newer(a: Fell | undefined, b: Fell, takes: number): Fell {
 export const gone = (f: Fell, takes: number, now: number): boolean => now - f.at >= (f.hits >= takes ? REGROWS + GROWS : FORGETS) * 1000;
 
 /** Where it starts from, how fast it tips at first, and how long it takes until it lies `to` rad over. */
-const LEANS = 0.022;
+const LEANS = 0.04;
 const quick = (tall: number) => 1.45 * Math.sqrt(14.7 / tall);
 export const fallsFor = (tall: number, to: number): number => acosh(max(1, to / LEANS)) / quick(tall);
-/** How far over it is so many seconds after the last blow: slowly at first, then ever faster, and a bounce or two where it comes down. */
+/** What holds it breaks: it lurches, springs back a little, and hangs there before it goes. */
+const cracks = (since: number): number => 0.05 * (1 - exp(-5.5 * since) * cos(10 * since));
+/** How far over it is so many seconds after the last blow: a lurch, slowly then, then ever faster, and a bounce or two where it comes down. */
 export function tips(since: number, tall: number, to: number): number {
   if (since <= 0) return 0;
   const lands = fallsFor(tall, to), after = since - lands;
-  if (after < 0) return LEANS * (cosh(quick(tall) * since) - 1) * (to / (to - LEANS));
+  if (after < 0) return cracks(since) + LEANS * (cosh(quick(tall) * since) - 1) * max(0, (to - cracks(lands)) / (to - LEANS));
   return to - 0.075 * abs(sin((PI * after) / 0.46)) * exp(-3.4 * after);
 }
 /** How far its branches stay behind on the way down, in rad: the faster it goes the more, and when it lands they go on without it and whip back. */

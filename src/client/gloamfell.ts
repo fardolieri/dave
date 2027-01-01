@@ -185,6 +185,11 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
           parts.top.geometry.getAttribute('lags').setXYZ(parts.top.count, -dx * cos(by) * lag, sin(by) * lag, -dz * cos(by) * lag);
           parts.top.setMatrixAt(parts.top.count++, tipped(s.m, f.way, by, pivot, down));
         }
+        // Needles come down out of the crown all the way.
+        if (there > 0 && since < lands && since - k.since < 0.5) for (let n = Math.floor(k.since * 14); n < Math.floor(since * 14); n++) {
+          const by = tips(since, t.tall, lies.to), far = t.tall * (0.4 + 0.5 * Math.random()), off = (Math.random() - 0.5) * 0.25 * t.tall;
+          puff(leafOf(s.model), x + dx * sin(by) * far + dz * off, high + cos(by) * far, z + dz * sin(by) * far - dx * off, 0.3, time);
+        }
         if (k.since < lands && since >= lands && since - lands < 1) {
           const along = (far: number) => [lies.x + dx * far, lies.z + dz * far] as const, leaf = leafOf(s.model);
           for (let far = 0.5; far < 0.9 * t.tall; far += t.tall / 11) for (const side of [-1, 1]) { const [a, b] = along(far), off = side * (0.4 + 0.5 * Math.random()); puff('dust', a + dz * off, ground(a + dz * off, b - dx * off) + 0.1, b - dx * off, 1.6, time); }
