@@ -179,8 +179,8 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
   // What the lens lets go soft: half as fine, gathered over a disc, by how far out of focus each spot is.
   const soft = opts.lens ? new THREE.WebGLRenderTarget(4, 4, hdr) : null;
   const FOCUS = /* glsl */`
-    /* How far out of focus: negative before the eye, positive afar, where it stays gentle. */
-    float focus(float z) { return smoothstep(26.0, 190.0, z) * 0.85 - smoothstep(1.9, 0.5, z); }
+    /* How far out of focus: negative before the eye, positive afar, where it stays gentle: the air takes what is far, not the lens. */
+    float focus(float z) { return smoothstep(40.0, 260.0, z) * 0.45 - smoothstep(1.9, 0.5, z); }
   `;
   const gather = pass(/* glsl */`
     precision highp float;
@@ -219,7 +219,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       vec2 out2 = (vUv - 0.5) * ${opts.lens ? '1.0' : '0.0'}; float rim = dot(out2, out2);
       vec2 part = out2 * rim * 0.011;
       vec3 c = ${opts.lens ? 'vec3(texture2D(uAir, vUv - part).r, texture2D(uAir, vUv).g, texture2D(uAir, vUv + part).b)' : 'texture2D(uAir, vUv).rgb'};
-      ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.16, 0.5, rim) * 0.6, 0.0, 1.0);
+      ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.24, 0.5, rim) * 0.25, 0.0, 1.0);
       c = mix(c, vec3(texture2D(uSoft, vUv - part).r, texture2D(uSoft, vUv).g, texture2D(uSoft, vUv + part).b), blur);` : ''}
       ${opts.bloom ? 'c = mix(c, texture2D(uBloom, vUv).rgb, 0.17);' : ''}
       c *= uOpen;
@@ -237,7 +237,9 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       c += (vec3(-0.006, 0.004, 0.011) * (1.0 - l) + vec3(0.012, 0.003, -0.012) * l) * (1.0 - 0.6 * uNight);
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
       vec2 e = (vUv - 0.5) * vec2(1.0, 0.86);
-      c *= 1.0 - 0.55 * smoothstep(0.32, 0.86, length(e) * 1.18);
+      // By day the corners are a little darker, no more: a meadow is as bright at the picture's edge as in its middle.
+      // By night they close in.
+      c *= 1.0 - mix(0.2, 0.48, uNight) * smoothstep(0.32, 0.86, length(e) * 1.18);
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
       float grain = fract(sin(dot(floor(vUv * uSize) + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
       gl_FragColor = vec4(c + grain * (0.012 + 0.016 * uNight), 1.0);
