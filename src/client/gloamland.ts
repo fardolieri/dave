@@ -238,11 +238,13 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         // crests break.
         float lace = texture2D(uNoise, vAt.xz * 0.16 + uTime * 0.012).a * 0.6 + texture2D(uNoise, vAt.xz * 0.05 - uTime * 0.01).b * 0.4;
         float slow = texture2D(uNoise, vAt.xz * 0.012).r, foam = 0.55 * stirred * smoothstep(0.35, 0.6, lace);
+        // What a wave leaves is a net of thin lines, torn wider the older it is.
+        float net = min(abs(texture2D(uNoise, vAt.xz * 0.19 + vec2(uTime * 0.006, slow)).a - 0.5), abs(texture2D(uNoise, vAt.xz * 0.27 - vec2(slow, uTime * 0.005)).b - 0.5));
         // None of it on the tarn.
         float open = 1.0 - tarnBy(xz);
         for (int i = 0; i < 2; i++) {
           float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = deep - at2 - (lace - 0.5) * 0.35;
-          foam += (smoothstep(0.1, 0.0, abs(off)) + 0.55 * smoothstep(0.5, 0.0, off) * step(0.0, off) * smoothstep(0.46, 0.62, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t) * open;
+          foam += (smoothstep(0.1, 0.0, abs(off)) + 0.6 * step(0.0, off) * smoothstep(0.5, 0.0, off) * smoothstep(0.008 + 0.075 * sq(max(1.0 - off * 2.2, 0.0)), 0.0, net) * smoothstep(0.36, 0.56, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t) * open;
         }
         foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.25 + 0.75 * open);
         foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
