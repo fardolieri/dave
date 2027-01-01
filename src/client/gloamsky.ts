@@ -99,7 +99,10 @@ export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight
     out.rich *= mix(1, 0.86, fog);
   }
   const low = 1 - smooth(0.05, 0.5, Math.abs(s.y));
-  out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low + 0.0135 * fog;
+  // A low sun stands in thick air, morning and evening: what is a hundred steps off is half gone in it, warm toward
+  // the sun and blue away from it.
+  const slant = (1 - smooth(0.1, 0.55, s.y)) * smooth(-0.1, 0.02, s.y);
+  out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low + 0.004 * slant * (1 - c) + 0.0135 * fog;
   // It gathers at night and burns off through the morning.
   const damp = 0.35 + 0.65 * Math.max(out.night, smooth(0.4, 0.25, hour) * smooth(0.15, 0.25, hour), 0.75 * smooth(0.69, 0.78, hour));
   out.mist = 0.004 + 0.034 * weather.mist * damp;
