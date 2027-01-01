@@ -249,6 +249,25 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
       ${COMMON} ${SKY} ${SHADOW} ${HULL_GLSL}
       varying vec3 vAt; varying float vOut;
       uniform vec4 uShip; uniform mat4 uHull; uniform vec3 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
+      #ifndef BARE
+      /* Small ripples all over the water, as high as they stand above the rest of them: 0 on average, seldom beyond
+         2 either way. Three sizes of them lie over one another, each drifting its own way, so that a high spot comes
+         and goes where two meet and none keeps its place or its shape. cell: how wide the smallest are, in metres,
+         which the size the noise comes in follows step by step, a new one fading in as the smallest fades out.
+         long2: how many times longer than wide they are, along y. Each drifts by whole turns of the noise in an
+         hour, when uTime starts over. */
+      float glints(vec2 q, float cell, float long2) {
+        float l = log2(cell), n = floor(l), f = l - n, sum = 0.0, all = 0.0;
+        for (int k = 0; k < 3; k++) {
+          float w = k == 0 ? 0.5 * sq(1.0 - f) : k == 1 ? 0.5 + f * (1.0 - f) : 0.5 * f * f, m = mod(n + 60.0, 3.0);
+          vec2 drifts = m < 0.5 ? vec2(0.025, 0.02) : m < 1.5 ? vec2(-0.03, 0.005) : vec2(0.005, -0.025);
+          sum += w * (textureLod(uNoise, q * vec2(1.0, 1.0 / long2) / (64.0 * exp2(n)) + 0.37 * m + uTime * drifts, 1.0).a - 0.5); all += w * w; n += 1.0;
+        }
+        return sum / (0.13 * sqrt(all));
+      }
+      /* Two such fields, one fading into the other, and as rough in between as either alone. */
+      float both(float a, float b, float t) { return mix(a, b, t) / sqrt(1.0 - 2.0 * t * (1.0 - t)); }
+      #endif
       void main() {
         // In the boat's own metres: right, and back from its middle.
         vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
@@ -355,23 +374,38 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         #ifndef BARE
         // A path of glitter toward a low sun, and toward the moon: the water is all small facets, and wherever one would
         // have to be tilted only a little to throw the light at the eye, some are. Many of them along the way to the
-        // light; few to its sides, where single ones flash and go out.
-        vec2 tilt = -h.xz / max(h.y, 0.05) - slope; float ruffled = 0.13 + 0.1 * uWind.z;
+        // light, where they melt into one another; few to its sides and toward the eye, single sparks.
+        // Behind haze, mist or cloud the light comes from a wide patch of sky, not from one spot: the path is wider
+        // then, dimmer and milky, and the air before it veils it like everything else out there.
+        float veil = clamp(smoothstep(0.2, 0.9, uCloud) + smoothstep(0.2, 0.9, (uHaze.w - 5.0) / 5.0), 0.0, 1.0);
+        vec2 tilt = -h.xz / max(h.y, 0.05) - slope; float ruffled = 0.13 + 0.1 * uWind.z + 0.16 * veil;
         float path = exp(-dot(tilt, tilt) / (2.0 * ruffled * ruffled)) * (1.0 - smoothstep(0.3, 0.75, uDir.y)) * (1.0 - pond);
-        if (path > 0.004) {
-          // A glint is a small flat patch of the water, longer along the way to the light than across it. Twice as far
-          // off they are twice as large, so they stay glints up to the horizon, where they lie ever flatter, and do
-          // not melt into a sheet.
-          vec2 way = normalize(uDir.xz + 1e-4);
-          // (In whole steps, the length too: one that grew with every step of the eye would sweep them all over the water.)
-          float ring = exp2(floor(log2(max(far, 6.0) / 6.0))), size = 0.16 * ring;
-          vec2 cell = vec2(dot(vAt.xz, way) / (size * (1.0 + 0.7 * ring)), dot(vAt.xz, vec2(-way.y, way.x)) / (size * 1.7)), f = abs(fract(cell) - 0.5);
-          float own = fract(sin(dot(floor(cell), vec2(12.9898, 78.233)) + size) * 43758.5453);
-          // Each flashes in its own time, and the nearer the middle of the path, the more of them are alight at once.
-          float alight = step(fract(own * 7.0 + uTime * (0.5 + own)), 0.85 * pow(path, 0.7) * mix(1.0, 0.4, uNight)) * step(max(f.x, f.y), 0.2 + 0.25 * fract(own * 13.0));
-          // It is the sun itself that they show: the haze, which veils all that is far, does not put them out.
-          float through = exp(min(uHaze.x * far, 2.4));
-          c += uKey * sun * (alight + 0.2 * path) * sqrt(path) * through * mix(12.0, 1.8, uNight);
+        // How many metres of water a pixel is wide out there, and how many times longer than wide, so flatly is it seen.
+        float pixel = max(far * length(dFdx(d)), 1e-4), lies = clamp(far / max(uEye.y - vAt.y, 0.4), 1.0, 400.0);
+        if (path > 0.008) {
+          // Toward the horizon they are too flat to tell apart, and behind a veil too dim: an even shine.
+          float z = 0.0, even = max(smoothstep(40.0, 90.0, lies), min(1.25 * veil, 1.0));
+          // Which facets are alight is read from the water, not drawn by lot: where the ripples of glints() stand
+          // high. A fleck is some pixels wide and two or three high wherever it lies, so near the eye it is round and
+          // a hand wide, and far out, seen flatly, metres long toward the eye: that one from a field drawn out the
+          // way one looks, which is the nearest of sixteen ways, so that no step of the eye turns it.
+          if (even < 1.0) {
+            float longer = smoothstep(6.5, 9.0, lies);
+            if (longer < 1.0) z = glints(vAt.xz, max(2.0, 1.1 * lies) * pixel, 1.0);
+            if (longer > 0.0) {
+              float turn = atan(d.z, d.x) * 2.546479 + 0.5, nth = floor(turn), next = smoothstep(0.8, 1.0, turn - nth), cell = max(2.0, 0.28 * lies) * pixel;
+              vec2 way = vec2(cos(nth * 0.3926991), sin(nth * 0.3926991));
+              float drawn = glints(vec2(way.x * vAt.z - way.y * vAt.x, dot(way, vAt.xz)), cell, 4.0);
+              if (next > 0.0) {
+                way = vec2(way.x * 0.9238795 - way.y * 0.3826834, way.y * 0.9238795 + way.x * 0.3826834);
+                drawn = both(drawn, glints(vec2(way.x * vAt.z - way.y * vAt.x, dot(way, vAt.xz)), cell, 4.0), next);
+              }
+              z = both(z, drawn, longer);
+            }
+          }
+          // The more of them are alight the nearer the middle of the path; each swells and fades, none goes on or off.
+          float from = mix(2.3, -1.3, sqrt(path) * mix(1.0, 0.75, uNight)), alight = mix(smoothstep(from - 0.6, from + 0.6, z), smoothstep(2.4, -2.4, from), even);
+          c += uKey * sun * alight * smoothstep(0.008, 0.06, path) * (0.4 + 0.6 * path) * mix(6.0, 1.2, uNight) / (1.0 + 3.0 * veil);
         }
         #endif
         // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
