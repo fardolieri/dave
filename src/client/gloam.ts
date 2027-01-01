@@ -603,8 +603,6 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   /** A foot came down: mine, or a friend's near by. */
   const treads = (f: Movement) => {
     if ('gear' in f) { const at = from(f.x, f.z); sound.gear(f.gear, at.metres, at.pan, f.key === me); return; }
-    // Both feet land together. One blow sounds for the pair.
-    if (f.lands && !f.right) return;
     if (f.runs) { const at = from(f.x, f.z); sound.gear('run', at.metres, at.pan, f.key === me); }
     if (f.falls) { const at = from(f.x, f.z); if (at.metres < 60) sound.splash({ ...at, hard: f.hard }); return; }
     const pace = f.lands ? 'land' : f.sneaks ? 'sneak' : f.runs ? 'run' : 'walk';

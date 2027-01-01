@@ -10,15 +10,29 @@ import { createGait } from '../src/core/gloamgait';
 
 const land = growLand();
 
-it('GLOAM: both feet tell the sound when a jump ends', () => {
-  const gait = createGait(() => 0);
-  const walker = { x: 0, y: 0, z: 0, yaw: 0, air: false, swims: false };
-  gait.go(walker, .05, 0);
-  gait.go({ ...walker, air: true, y: .2 }, .05, .05);
-  gait.go(walker, .05, .1);
-  expect(gait.falls.map((f) => f.lands)).toEqual([true, true]);
-  gait.go(walker, .05, .15);
-  expect(gait.falls).toHaveLength(0);
+it('GLOAM: a jump ends on one foot, and the other comes down softly after it', () => {
+  const gait = createGait(() => 0), walker = { x: 0, y: 0, z: 0, yaw: 0, air: false, swims: false }, heard: { at: number; lands: boolean; hard: number }[] = [];
+  for (let n = 0; n < 60; n++) {
+    const up = n > 0 && n < 20;
+    gait.go({ ...walker, air: up, y: up ? 2 - 0.02 * (n - 10) ** 2 : 0 }, 1 / 60, n / 60);
+    for (const f of gait.falls) heard.push({ at: n / 60, lands: !!f.lands, hard: f.hard });
+  }
+  expect(heard.map((f) => f.lands)).toEqual([true, false]);
+  expect(heard[0]!.hard).toBeGreaterThan(heard[1]!.hard);
+  expect(heard[1]!.at - heard[0]!.at).toBeLessThan(0.25);
+});
+
+it('GLOAM: a jump out of a run ends on one foot, and the other takes the next step', () => {
+  for (const speed of [1, 2.5, 3.4, 7.2]) for (let n0 = 0; n0 < 12; n0++) {
+    const gait = createGait(() => 0), heard: { at: number; right: boolean }[] = [];
+    for (let n = 0; n < 150; n++) {
+      const up = n >= 60 + n0 && n < 100 + n0, at = n - 80 - n0;
+      gait.go({ x: 0, y: up ? 0.9 - 0.9 * (at / 20) ** 2 : 0, z: -speed * n / 60, yaw: 0, air: up, swims: false }, 1 / 60, n / 60);
+      for (const f of gait.falls) heard.push({ at: n / 60, right: f.right });
+    }
+    // Before and after the jump it may be the same one; on the ground never.
+    for (const [i, f] of heard.entries()) if (i && f.at - heard[i - 1]!.at < 0.6) expect(f.right, `${speed} m/s, a step ${(f.at - heard[i - 1]!.at).toFixed(2)} s after the last`).not.toBe(heard[i - 1]!.right);
+  }
 });
 
 it('GLOAM: from the fire the land falls to the sea in the west, where the sun sets', () => {

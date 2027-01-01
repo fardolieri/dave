@@ -528,7 +528,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   function step(floor: Heard['floor'], hard: number, wet = 0, pace: Pace = 'walk') {
     // A change of pace can move the stride counter several times in a tenth of a second.
     const at = c.currentTime;
-    if (at - lastStep < .16) return;
+    if (at - lastStep < .09) return;
     lastStep = at;
     foot = -foot;
     if (wet > .05) floor = 'water';
