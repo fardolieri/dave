@@ -92,7 +92,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   let known = false, last = 0, px = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, v = 0, spun = 0, push = 0, trots = 0, flees = 0, round = me(3), goes = false, stood = 9, ran = 0;
   // Shoulders and croup: how high over their ground, and how fast they rise.
   const high = [0, 0], rises = [0, 0], air = [0, 0], lies = [0, 0], gives = [0, 0, 0, 0];
-  let roll = 0, sway = 0, lead = 0, nods = 0, nodding = 0, looks = 0, grazes = 0, grazed = 0, wary = 0, rests = 0, resting = 2, lifts = 0, wags = 0, noses = 0;
+  let roll = 0, sway = 0, lead = 0, nods = 0, nodding = 0, looks = 0, grazes = 0, grazed = 0, wary = 0, rests = 0, resting = 2, lifts = 0, wags = 0, noses = 0, gathers = 0;
   const ears = [0, 0];
   const spot = { x: 0, z: 0 };
 
@@ -109,7 +109,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   const stand = (w: Hoofed, time: number) => {
     feet.forEach((f, k) => { rest(k, w.x, w.z, w.yaw, w.size, time); f.x = spot.x; f.z = spot.z; f.yaw = w.yaw; f.heel = f.was = 0; plant(f, w.size); f.bears = 1; });
     high[0] = frame.fore.at[1] * w.size * 0.99; high[1] = frame.hind.at[1] * w.size * 0.99; rises[0] = rises[1] = 0;
-    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = noses = 0; ears[0] = ears[1] = 0;
+    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = noses = gathers = 0; ears[0] = ears[1] = 0;
     goes = false; stood = 9; ran = 0; grazes = grazed = w.graze; gives.fill(0);
   };
 
@@ -120,6 +120,8 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     px = x; pz = z; pyaw = yaw;
     v = hypot(vx, vz);
     push += (clamp((v - was) / dt, -12, 12) - push) * soon(6);
+    // Off from a stand they sink on their hocks and throw the forehand up.
+    const drives = clamp(((v - was) / dt - 3) / 5, 0, 1) * (1 - smooth(4, 8, v)); gathers += (drives - gathers) * soon(drives > gathers ? 20 : 5);
     // Bigger animals take longer strides for the same gait.
     const u = v / sqrt(s);
     trots += (smooth(TROTS - 0.45, TROTS + 0.45, u) - trots) * soon(4); flees += (smooth(FLEES - 0.65, FLEES + 0.65, u) - flees) * soon(4);
@@ -203,7 +205,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
       const l = i ? frame.hind : frame.fore, a = feet[i * 2]!, b = feet[i * 2 + 1]!, gx = x + n * l.at[2] * s, gz = z + c * l.at[2] * s, gy = ground(gx, gz), press = a.bears + b.bears;
       // In flight the back rocks: the croup is down while the hind legs gather and push, the shoulders while the forelegs take it.
       const rocks = flees * (i ? 0.035 + 0.05 * cos(2 * PI * (round - 0.14)) : 0.04 + 0.03 * cos(2 * PI * (round - 0.6)));
-      const sinks = (0.012 * (1 - trots) * (0.75 - press) + trots * (1 - flees) * (0.015 + (i ? 0.05 : 0.035) * (min(press, 1.15) - 0.55)) + rocks) * go + (i ? 0.014 * rests : 0.012 * grazes) + 0.003 * (1 - go) * (1 + sin(time * 1.6 + own));
+      const sinks = (0.012 * (1 - trots) * (0.75 - press) + trots * (1 - flees) * (0.015 + (i ? 0.05 : 0.035) * (min(press, 1.15) - 0.55)) + rocks) * go + gathers * (i ? 0.24 : -0.03) + (i ? 0.014 * rests : 0.012 * grazes) + 0.003 * (1 - go) * (1 + sin(time * 1.6 + own));
       // With no hoof of theirs on the ground they fly, in flight.
       const top = l.at[1] * s * (1.004 + 0.12 * flees * (1 - min(1, press * 3))), low = l.at[1] * s * 0.972;
       let most = 9, soft = 9;
