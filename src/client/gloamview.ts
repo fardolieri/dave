@@ -19,7 +19,7 @@ import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharb
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
-import { createFolk, type Rest, type Step, type Walker } from './gloamfolk';
+import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
 import { SUNK, THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
@@ -485,12 +485,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     },
     /** One picture. The camera is where it was put before. */
     /** Draws it, and tells which feet came down since the last time. */
-    draw(s: Scene): readonly Step[] {
+    draw(s: Scene): readonly Movement[] {
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
       float(s);
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, s.fells ? felling.coming() : [], s.harts);
-      for (const f of steps) lands(f, s.time);
+      for (const f of steps) if (!('gear' in f)) lands(f, s.time);
       const splashes = stirs(s.walkers, s.mere?.stirs ?? [], s.time);
       fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);

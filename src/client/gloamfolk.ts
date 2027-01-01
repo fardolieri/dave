@@ -26,7 +26,8 @@ export type Walker = {
   swing?: { since: number; kind: number; off: { far: number; high: number } | null };
 };
 /** A foot that came down, or, if it `falls`, somebody who came down into the water. */
-export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number; wet?: number; falls?: boolean };
+export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number; runs?: boolean; wet?: number; falls?: boolean };
+export type Movement = Step | { key: string; x: number; z: number; gear: 'cape' | 'lamp' };
 export type FolkOptions = {
   scene: THREE.Scene; lit: Lit; folk: Folk; land: Land; soft: boolean;
   /** Told of every mesh that throws a shadow, and of a wayfarer who is gone. */
@@ -83,7 +84,7 @@ const FOLLOWS = 0.6, STREAMS = 6, STOOPS = -0.24, BACK = 3;
 const CLOAK = { firm: [0, 80, 38, 16, 6, 3, 1.8, 1.2], light: 0.26 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
 
 export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, seats, afloat, tiller, rest, drips, sprays }: FolkOptions) {
-  const J = folk.joints, puppets = new Map<string, Puppet>(), steps: Step[] = [], trails = createTrails(lit);
+  const J = folk.joints, puppets = new Map<string, Puppet>(), steps: Movement[] = [], trails = createTrails(lit);
   scene.add(trails.mesh);
 
   const drape = (sheet: Sheet, how: typeof CLOAK, look: Look, on: THREE.Object3D): Drape => {
@@ -355,7 +356,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
         pose = p.gait.go({ ...then, slips, braces: hews !== undefined, sneaks: w.sneaks === true && !sat, wet: shallow }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
-        for (const f of p.gait.falls) steps.push({ key: w.key, wet: shallow, ...f, yaw: then.yaw });
+        for (const f of p.gait.falls) steps.push({ key: w.key, runs: w.speed > 4 && shallow < 0.06 && !w.swims, wet: shallow, ...f, yaw: then.yaw });
       }
       // The leg that goes forward through the sea throws it up before its shin, and the boot drips once it is out.
       const ploughs = shallow > 0.05 ? p.gait.feet.find((f) => f.up) : undefined;
@@ -422,7 +423,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     p.soaks += (outside * lit.uWet.value - p.soaks) * (1 - Math.exp(-1.6 * dt)); p.braves += (outside * smooth(0.45, 1, gale.z) - p.braves) * (1 - Math.exp(-1.6 * dt));
     // A gust that one sees come through the grass takes them by the shoulders, and they catch themselves: most on the plains, half as much on other open land.
     const crest = outside ? gustAt(lit.uNoise.value as THREE.DataTexture, w.x, w.z, lit.uTime.value, gale.z) * smooth(0.12, 0.8, gale.z) * mix(0.5 * (1 - woodAt(w.x, w.z)), 1, plainAt(w.x, w.z)) : 0, struck = p.gust < 0 ? 0 : clamp(crest - p.gust, 0, 1) * (sat || p.rest ? 0.5 : 1);
+    const reeled = p.reels;
     for (let left = dt; left > 1e-4; left -= 1 / 60) { const h = min(left, 1 / 60); p.reeling += ((struck - p.reels) * 64 - 7.5 * p.reeling) * h; p.reels += p.reeling * h; }
+    if (reeled < 0.12 && p.reels >= 0.12) steps.push({ key: w.key, x: w.x, z: w.z, gear: 'cape' });
     // (The arms come after it, and go down again last.)
     const hit = p.reels; p.flails += (max(0, hit) - p.flails) * (1 - Math.exp(-(hit > p.flails ? 11 : 4.5) * dt));
     // One that blew already when they came out into it does not take them by surprise.
@@ -521,6 +524,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     on(p.arms[1], p.bends.arms[1], HAND[0], HAND[1], HAND[2], hand);
     // (On their way up from a seat they bend down for it first.)
     const moves = p.was ? (time - p.was.since) / p.was.long : 1;
+    const put = p.puts;
     p.puts += ((p.rest || w.seat ? smooth(0.4, 1, moves) : p.was && !p.was.aboard && p.puts > 0.05 ? 1 - smooth(0.3, 0.75, moves) : 0) - p.puts) * (1 - Math.exp(-(p.rest || w.seat ? 9 : 14) * dt));
     if (p.lit < 1) {
       p.hips.localToWorld(spot.set(...HOOK));
@@ -528,6 +532,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       if (p.puts <= 0.01 || sat) p.fetches = 0;
       if (p.puts > 0.01 && sat) spot.lerp(hand, smooth(0, 1, p.puts));
       else if (p.puts > 0.01) { if (p.rest) p.logs = p.rest.high > 0.2; p.root.localToWorld(p.logs ? hang.set(-0.38, 0, -0.44) : hang.set(-0.4, 0, 0.02)); hang.y += clamp(floorAt(land, hang.x, hang.z) - hang.y, -0.5, 0.3) + 0.335; spot.lerp(hang, smooth(0, 1, p.puts));
+        if (p.logs && p.lit < 0.3 && (put >= 0.9) !== (p.puts >= 0.9)) steps.push({ key: w.key, x: w.x, z: w.z, gear: 'lamp' });
         // The left hand carries it there and back.
         const fetches = (p.was ? (p.rest ? smooth(0.05, 0.3, p.puts) * smooth(0.95, 0.75, p.puts) : smooth(0.15, 0.4, p.puts)) : 0) * max(0, 1 - p.lit / 0.3);
         p.fetches += (fetches - p.fetches) * (1 - Math.exp(-13 * dt));
@@ -598,7 +603,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
 
   return {
     /** All of them as they are now. Tells which feet came down since the last picture. */
-    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3, comes: readonly Coming[] = [], about: readonly Sight[] = []): readonly Step[] {
+    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3, comes: readonly Coming[] = [], about: readonly Sight[] = []): readonly Movement[] {
       coming = comes; sights = about;
       steps.length = 0;
       const here = new Set(walkers.map((w) => w.key));
