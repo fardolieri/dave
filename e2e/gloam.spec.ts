@@ -58,7 +58,7 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await expect.poll(() => ask(bob, (g) => g.ship().mine), { timeout: 60_000, message: 'Bob keeps the boat' }).toBe(true);
 });
 
-test('GLOAM in fullscreen is the picture alone: its menu keeps the sound, and is the way out', async ({ crowd, browserName }) => {
+test('GLOAM in fullscreen is the picture alone: its menu keeps the sound, takes a controller, and is the way out', async ({ crowd, browserName }) => {
   test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
   test.setTimeout(240_000);
   const alice = await crowd.open('Alice');
@@ -91,8 +91,17 @@ test('GLOAM in fullscreen is the picture alone: its menu keeps the sound, and is
   await expect(tile.locator('.share-head')).toBeHidden();
   await expect(tile.locator('.share-bar')).toBeHidden();
 
-  await tile.getByRole('button', { name: 'Menu' }).click();
+  // A controller: its left stick walks, its Start opens the menu.
+  const pad = (axes: number[], ...down: number[]) => page.evaluate(([a, d]) => {
+    const state = { connected: true, mapping: 'standard', axes: a, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: d!.includes(i), touched: d!.includes(i), value: d!.includes(i) ? 1 : 0 })) };
+    navigator.getGamepads = () => [state as unknown as Gamepad];
+  }, [axes, down]);
+  const from = (await ask(alice, (g) => g.me()))!;
+  await pad([0, -1, 0, 0]);
+  await expect.poll(async () => { const at = (await ask(alice, (g) => g.me()))!; return Math.hypot(at.x - from.x, at.z - from.z); }, { timeout: 60_000 }).toBeGreaterThan(1);
+  await pad([0, 0, 0, 0], 9);
   await expect(menu).toBeVisible();
+  await pad([0, 0, 0, 0]);
 
   // Out of fullscreen from the menu, and out of the game.
   await menu.getByRole('button', { name: 'Leave fullscreen' }).click();

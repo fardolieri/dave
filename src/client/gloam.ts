@@ -1,5 +1,5 @@
-// GLOAM on screen: a quiet island friends walk together (core/gloam.ts). This is me in it: keys, mouse and fingers,
-// the eye behind my back, where the others are as their apps say, the hour and the weather, which are
+// GLOAM on screen: a quiet island friends walk together (core/gloam.ts). This is me in it: keys, mouse, fingers and a
+// controller, the eye behind my back, where the others are as their apps say, the hour and the weather, which are
 // everyone's, and the few things on the glass. What it looks like is client/gloamview.ts, what it sounds like
 // client/gloamsound.ts, and what one sets and looks up is in its menu, client/gloammenu.ts. Loaded only once a friend
 // plays (client/Game.tsx).
@@ -17,6 +17,7 @@ import { postsOf } from '../core/gloamstone';
 import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
 import { gainOf } from '../core/gloamloud';
 import type { Graphics } from '../core/haulgraphics';
+import { createPad } from '../core/gloampad';
 import type { GameHandle } from './game';
 import { PEOPLE } from './gloamheads';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
@@ -633,6 +634,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     sound.foot({ floor, pace, wet: f.wet ?? 0, hoof: false, metres: far, pan: far < 0.5 ? 0 : ((f.x - body.x) * Math.cos(yaw) - (f.z - body.z) * Math.sin(yaw)) / far, hard: f.hard });
   };
 
+  // Controllers of the layout browsers know; of several, the one that is used (core/gloampad.ts).
+  const pad = createPad();
+  const pads = () => { try { return [...(navigator.getGamepads?.() ?? [])].map((p) => (p && p.connected && p.mapping === 'standard' ? p : null)); } catch { return []; } };
+  /** Where the thumb's stick and a controller's lean together. */
+  let lean = { x: 0, y: 0 };
   let last = performance.now(), raf = 0, gone = false, roamed = last;
   /** For pictures and tests: an hour and a sky held still. */
   let pinned: { hour?: number; sky?: Sky } = {};
@@ -644,16 +650,31 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (now - last > 1500) for (const o of others.values()) o.heard = now;
     last = now;
     const on = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
-    let sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + push.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + push.y;
+    // A controller, while this page is the one before somebody's eyes. The menu has it while it is open, and its Start always.
+    const g = pad.read(document.visibilityState === 'visible' && document.hasFocus() ? pads() : [], dt);
+    if (g.used) { plays('pad'); hint.classList.add('gone'); }
+    if (menu.pad(g)) lean = { x: 0, y: 0 };
+    else {
+      // Its left stick is the thumb's on the glass, its right one the mouse.
+      lean = { x: push.x + g.walk.x, y: push.y + g.walk.y };
+      yaw -= g.look.x * dt; pitch = Math.min(1.15, Math.max(-1.25, pitch - g.look.y * dt));
+      back = Math.min(9, Math.max(2.2, back * Math.exp(1.3 * g.zoom * dt)));
+      if (g.jump) jump = true;
+      if (g.sneak) sneak(!sneaks);
+      if (g.board) board();
+      if (g.lamp) setLamp(!lamp);
+      if (g.act >= 0) perform(ACTS[g.act]!);
+    }
+    let sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + lean.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + lean.y;
     const l = Math.max(1, Math.hypot(sx, sy));
     sx /= l; sy /= l;
-    const wish = { x: sx * Math.cos(yaw) + sy * Math.sin(yaw), z: sy * Math.cos(yaw) - sx * Math.sin(yaw), run: on('ShiftLeft', 'ShiftRight') === 1 || (!sneaks && Math.hypot(push.x, push.y) > 0.92), jump };
+    const wish = { x: sx * Math.cos(yaw) + sy * Math.sin(yaw), z: sy * Math.cos(yaw) - sx * Math.sin(yaw), run: on('ShiftLeft', 'ShiftRight') === 1 || (!sneaks && Math.hypot(lean.x, lean.y) > 0.92), jump };
     if (wish.jump || sx || sy || body.swims || seated === 0) { sits = false; if (seated <= 0) does = null; }
     if (seated >= 0) sits = false;
     if (does && now - did > DOES_S[does] * 1000) does = null;
     jump = false;
     // Whoever swings an axe stands still for it, and up.
-    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyX') === 1, now, dt) : null;
+    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyX') === 1 || (g.axe && !menu.open), now, dt) : null;
     // Who runs, jumps, swims or swings is up again; ducked one goes slowly.
     if (sneaks && (wish.run || wish.jump || swing || seated >= 0 || body.swims || sits)) sneak(false);
     if (sneaks) { wish.x *= 0.62; wish.z *= 0.62; }
@@ -687,7 +708,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       for (let rest = dt; rest > 1e-5; rest -= 1 / 60) sail(land, ship, seated === 0 ? sx : 0, weather.wind, Math.min(rest, 1 / 60));
     } else ship.set += (Math.min(1, Math.max(0, (ship.gear - 1) / 2)) - ship.set) * (1 - Math.exp(-0.9 * dt));
     if (seated >= 0) {
-      if (Math.abs(push.y) < 0.3) flicked = false; else if (!flicked && Math.abs(push.y) > 0.7) { flicked = true; trim(push.y < 0 ? 1 : -1); }
+      if (Math.abs(lean.y) < 0.3) flicked = false; else if (!flicked && Math.abs(lean.y) > 0.7) { flicked = true; trim(lean.y < 0 ? 1 : -1); }
       const at = isle!.boat.seats[seated]!, [x, z] = fromShip(ship, at[0], at[2]);
       Object.assign(body, { x, z, y: at[1] - (seated ? 0.6 : 0), vx: 0, vy: 0, vz: 0, yaw: ship.yaw, ground: true, swims: false });
     }
