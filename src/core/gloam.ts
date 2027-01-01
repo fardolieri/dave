@@ -261,8 +261,8 @@ export type Wood = {
   under: Thing[];
   /** Loose stones, rock that breaks out of a slope (`turn`: its face looks down it), and what fell in the wood. */
   rocks: Thing[]; crags: Thing[]; logs: Thing[];
-  /** What the sea left on the sand, the reeds of the tarn, and the piles of stones by the way up the mountain. */
-  drift: Thing[]; weed: Thing[]; bits: Thing[]; reeds: Thing[]; cairns: Thing[];
+  /** What the sea left on the sand, the reeds and the lily pads of the tarn, and the piles of stones by the way up the mountain. */
+  drift: Thing[]; weed: Thing[]; bits: Thing[]; reeds: Thing[]; pads: Thing[]; cairns: Thing[];
 };
 /** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, and down to the tarn. */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
@@ -311,7 +311,7 @@ const placeBy = (x: number, z: number): number => Math.min(Math.hypot(x - BEACON
 /** How deep in it one is: 0 at its edge to 1 where it is old, the trees tall and far apart. */
 export const deepAt = (x: number, z: number): number => smooth(0.54, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
 
-/** The shore: driftwood and weed lie along the water's edge as it left them, and reeds stand in the tarn. */
+/** The shore: driftwood and weed lie along the water's edge as it left them; in the tarn stand reeds, and lilies lie on it farther out. */
 function strew(land: Land, wood: Wood): void {
   /** Which way a thing that is long in x lies along the shore. */
   const along = (x: number, z: number) => Math.atan2(groundAt(land, x - 3, z) - groundAt(land, x + 3, z), groundAt(land, x, z - 3) - groundAt(land, x, z + 3));
@@ -319,10 +319,13 @@ function strew(land: Land, wood: Wood): void {
   const step = 2.4;
   for (let gx = -LAND / 2 + 8; gx < LAND / 2 - 8; gx += step) for (let gz = -LAND / 2 + 8; gz < LAND / 2 - 8; gz += step) {
     const i = Math.round(gx / step), j = Math.round(gz / step), x = gx + hash(i, j, 31) * step, z = gz + hash(i, j, 32) * step, y = groundAt(land, x, z);
+    const tarn = Math.hypot(x - TARN.x, z - TARN.z), roll = hash(i, j, 33), turn = hash(i, j, 34) * Math.PI * 2, s = hash(i, j, 35), pick = hash(i, j, 36);
+    if (tarn < TARN.r && y < -0.35 && y > -2.9 && noise(x / 11 + 7, z / 11, SEED + 52) > 0.5 + 0.1 * roll) wood.pads.push({ x, y: 0, z, turn, kind: Math.floor(pick * 3), size: 0.8 + 0.5 * s });
+    // Boulders stand in its shallows.
+    if (tarn < TARN.r && y > -1.3 && y < 0.5 && hash(i, j, 38) > 0.955) wood.rocks.push({ x, y, z, turn, kind: Math.floor(pick * 3), size: 0.5 + 0.7 * s });
     if (y < -0.6 || y > 2.5) continue;
-    const roll = hash(i, j, 33), turn = hash(i, j, 34) * Math.PI * 2, s = hash(i, j, 35), pick = hash(i, j, 36), tarn = Math.hypot(x - TARN.x, z - TARN.z);
     if (tarn < TARN.r + 8) {
-      if (y < 0.1 && noise(x / 9, z / 9 + 60, SEED + 50) > 0.4) for (let k = 0; k < 5; k++) {
+      if (y < 0.1 && noise(x / 9, z / 9 + 60, SEED + 50) > 0.42) for (let k = 0; k < 5; k++) {
         const a = x + (hash(i, j, 137 + k) - 0.5) * step, b = z + (hash(i, j, 147 + k) - 0.5) * step, deep = groundAt(land, a, b);
         if (deep < 0.12 && deep > -0.6) wood.reeds.push({ x: a, y: 0, z: b, turn: hash(i, j, 157 + k) * Math.PI * 2, kind: Math.floor(hash(i, j, 167 + k) * 3), size: 0.75 + 0.45 * hash(i, j, 177 + k) });
       }
@@ -343,7 +346,7 @@ function strew(land: Land, wood: Wood): void {
 }
 
 export function growWood(land: Land): Wood {
-  const wood: Wood = { spires: [], broads: [], lanterns: [], pines: [], giants: [], shrubs: [], ferns: [], blooms: [], under: [], rocks: [], crags: [], logs: [], drift: [], weed: [], bits: [], reeds: [], cairns: [] };
+  const wood: Wood = { spires: [], broads: [], lanterns: [], pines: [], giants: [], shrubs: [], ferns: [], blooms: [], under: [], rocks: [], crags: [], logs: [], drift: [], weed: [], bits: [], reeds: [], pads: [], cairns: [] };
   const step = 5;
   for (let gx = -LAND / 2; gx < LAND / 2; gx += step) for (let gz = -LAND / 2; gz < LAND / 2; gz += step) {
     const i = gx / step, j = gz / step;
