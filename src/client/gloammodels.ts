@@ -899,6 +899,8 @@ function folk(): Folk {
   // The mantle over the shoulders, its own hem trimmed, a stand of collar, a clasp where it closes.
   const mantle = robe(WAIST, [[1.2, .292, .224], [1.3, .288, .195], [1.385, .271, .162], [1.44, .198, .13], [1.475, .102, .095], [1.515, .096, .098]], 16, 6, .06, .07);
   mantle.p = mantle.p.map(([x, y, z]) => [x, y - .045 * smooth(1.44 - WAIST, 1.515 - WAIST, y) * smooth(.02, -.09, z), z]);
+  // How much of it goes with an arm: with the right one where that is more than 0, with the left one where less.
+  mantle.t = mantle.p.map(([x, y]): Trait => [Math.sign(x) * smooth(.1, .2, abs(x)) * smooth(1.5 - WAIST, 1.42 - WAIST, y), .05, 0, .15]);
   shoulders.add(mantle, { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
   body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - WAIST, -.158, -PI / 2 + .2)), metal(BRASS));
   // What they carry: a rolled blanket across the back in two straps, and the strap that holds it, over the right
