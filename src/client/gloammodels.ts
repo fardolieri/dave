@@ -162,8 +162,8 @@ export type Look = {
   /** Laid over the part's own colour: by where a corner is, which way it looks, whether its face wears moss, and whether moss and bare faces meet in it. */
   tint?: (p: V3, n: V3, moss: boolean, edge: boolean) => V3;
 };
-/** Metres to a whole skin: texels of 2.5 cm on what a hand could hold, of 6 cm on rock. */
-export const FINE = SKIN * .025, COARSE = SKIN * .06;
+/** Metres to a whole skin: texels of 2.5 cm on what a hand could hold, of 3.5 cm on rock, which is drawn up to twice its size. */
+export const FINE = SKIN * .025, COARSE = SKIN * .035;
 const skinAt = (name: Skin) => SKINS.indexOf(name);
 
 export function model() {

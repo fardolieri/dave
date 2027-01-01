@@ -390,7 +390,7 @@ function stack(kind: number): Model {
   const m = model(), roll = dice(330 + kind), all = STACKS[kind]!.map(pillar), top = max(...all.map((s) => s.top[1]));
   // Wet and dark where the sea reaches, pale from the gulls toward the top; grass where it is level.
   const look: Look = {
-    ...rocky(0.8, 0, 'cliff', 10, 0), how: 'flat', bare: (mid) => mid[1] < 2.4 || hash(round(mid[0]), round(mid[1]) * 7 + round(mid[2]), 331) < 0.4,
+    ...rocky(0.8, 0, 'cliff', 5, 0), how: 'flat', bare: (mid) => mid[1] < 2.4 || hash(round(mid[0]), round(mid[1]) * 7 + round(mid[2]), 331) < 0.4,
     tint: (p, n, moss, edge) => moss ? (edge ? [0.6, 0.66, 0.42] : [1.05, 1.1, 0.8]) : times(between(between([0.3, 0.36, 0.32], [1.05, 1.03, 1], smooth(0.1, 2.2, p[1])), [1.3, 1.27, 1.2], 0.7 * smooth(top - 4, top, p[1])), n[1] < -0.2 ? 0.62 : 1),
   };
   for (const s of all) m.add(s.part, look);
