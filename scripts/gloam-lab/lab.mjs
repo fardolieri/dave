@@ -2,6 +2,7 @@
 //   node scripts/gloam-lab/lab.mjs numbers [case …] [--against origin/master] [--fps 60]
 //   node scripts/gloam-lab/lab.mjs film <case …> [--against origin/master] [--from back|side|front|low|top|game] [--slow 1] [--cloak off] [--out dir]
 //   node scripts/gloam-lab/lab.mjs strip <case …> [--at 1.2,2.4] [--n 12] …
+//   node scripts/gloam-lab/lab.mjs hunt [players] [--first 1] [--n 12]   (then: strip hunt:36 --at 17.7,18.2)
 //   node scripts/gloam-lab/lab.mjs turn <model …>   (hart, rocks:0, logs:1, shelter …)
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,9 +35,15 @@ try {
     const of = {};
     for (const [side, src] of sides) {
       const file = join(temp, side.replace(/\W/g, '-') + '.mjs'); writeFileSync(file, await bundle('measure.ts', src, 'node'));
-      of[side] = (await import(pathToFileURL(file))).all(names.length ? names : Object.keys(CASES), Number(opts.fps ?? 60));
+      of[side] = (await import(pathToFileURL(file))).all(names.length ? names : Object.keys(CASES).filter((c) => !CASES[c].sea), Number(opts.fps ?? 60));
     }
     console.table(Object.fromEntries(Object.keys(of.now).flatMap((c) => sides.map(([side]) => [sides.length > 1 ? `${c} · ${side}` : c, of[side][c]]))));
+  } else if (what === 'hunt') {
+    for (const [side, src] of sides) {
+      const file = join(temp, side.replace(/\W/g, '-') + '.mjs'); writeFileSync(file, await bundle('hunt.ts', src, 'node'));
+      const { worst, spread, ...rest } = (await import(pathToFileURL(file))).hunt(Number(names[0] ?? 40), Number(opts.first ?? 1));
+      console.log(side, rest); console.table(spread); console.table(worst.slice(0, Number(opts.n ?? 12)).map(({ n, ...w }) => ({ n: +n.toFixed(2), ...w })));
+    }
   } else if (what === 'film' || what === 'strip' || what === 'turn') {
     const { chromium } = require('@playwright/test'), out = resolve(opts.out ?? '.'), [w, h] = (opts.size ?? (what === 'film' ? '480x480' : '240x300')).split('x').map(Number), fps = Number(opts.fps ?? 30);
     mkdirSync(out, { recursive: true });
@@ -53,13 +60,13 @@ try {
       for (const name of names) {
         const ext = what === 'film' ? 'mp4' : 'png', file = join(out, `${name.replace(':', '')}-${what === 'turn' ? 'turn' : from}.${ext}`);
         const parts = await Promise.all(pages.map(async ([side, page], i) => {
-          const part = join(temp, `${i}.${ext}`), job = { name, from, fps, label: pages.length > 1 ? `${name} · ${side}` : name, person: Number(opts.person ?? 0), bare: opts.cloak === 'off' };
+          const part = join(temp, `${i}.${ext}`), job = { name, from, fps, label: pages.length > 1 ? `${name} · ${side}` : name, from2: at?.[0], to2: at?.[1], person: Number(opts.person ?? 0), bare: opts.cloak === 'off' };
           if (what === 'turn') {
             const { picture, note } = await page.evaluate((j) => window.lab.turn(j), { name, n: Number(opts.n ?? 8), cols: Number(opts.cols ?? 4) });
             writeFileSync(part, Buffer.from(picture.split(',')[1], 'base64')); console.log(name, side, note); return part;
           }
           if (what === 'strip') {
-            const picture = await page.evaluate((j) => window.lab.strip(j), { ...job, from2: at?.[0], to2: at?.[1], n: Number(opts.n ?? 12), cols: Number(opts.cols ?? 6) });
+            const picture = await page.evaluate((j) => window.lab.strip(j), { ...job, n: Number(opts.n ?? 12), cols: Number(opts.cols ?? 6) });
             writeFileSync(part, Buffer.from(picture.split(',')[1], 'base64')); return part;
           }
           // Frame by frame into ffmpeg, so that the film is even however slowly this machine draws.
@@ -73,5 +80,5 @@ try {
         console.log(file);
       }
     } finally { await browser.close(); }
-  } else console.log('numbers | film | strip | turn: see README.md beside this');
+  } else console.log('numbers | hunt | film | strip | turn: see README.md beside this');
 } finally { rmSync(temp, { recursive: true, force: true }); }

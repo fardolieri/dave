@@ -2,7 +2,7 @@
 // movement out of it, so a case shows what a player sees.
 
 /** `keys`: [from second, right, ahead, run, jump], until the next one. `looks`: which way the camera looks, in radians, by the second. */
-export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number };
+export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number; /** In deep water. */ sea?: boolean };
 
 const R = 1;
 /** Ahead all the time, the sideways key in turn: none, right, none, left, each for `each` seconds. */
@@ -32,6 +32,9 @@ export const CASES: Record<string, Case> = {
   starts: { lasts: 6, keys: [[0, 0, 0], [0.5, 0, 1, R], [1.1, 0, 0], [1.9, 1, 0], [2.5, 0, 0], [3.4, 0, -1, R], [4.2, 0, 0]] },
   leap: { lasts: 4, keys: [[0, 0, 1, R], [1.6, 0, 1, R, 1], [1.7, 0, 1, R]] },
   uphill: { lasts: 7, keys: weave(0.45, R), slope: -0.35 },
+  swim: { lasts: 6, keys: [[0, 0, 1]], sea: true },
+  /** Out of treading the water into a stroke, round a bend, back the other way, and still again. */
+  swims: { lasts: 9, keys: [[0, 0, 0], [1.5, 0, 1], [4, 1, 1], [5.2, 0, -1], [7, 0, 0]], sea: true },
   downhill: { lasts: 7, keys: weave(0.45, R), slope: 0.35 },
 };
 /** What the player wants at a moment. `now` a step of `dt`. */
