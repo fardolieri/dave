@@ -78,7 +78,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       around *= mix(vec3(1.0), mix(vec3(0.62, 1.12, 1.4), vec3(1.14, 1.04, 0.9), smoothstep(-0.4, 0.8, s)), 1.0 - uNight);
       vec3 sum = vec3(0.0);
       float oldLight = dot(uKey * (0.1 + 0.035 * ahead) + (uUp + uRim) * 0.13, vec3(0.3, 0.6, 0.1));
-      float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy);
+      float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy), toSun = smoothstep(0.0, 0.8, s);
       for (int i = 0; i < ${opts.steps}; i++) {
         // Short steps near the eye, where a shaft is seen best, long ones far off.
         float k = (float(i) + turn) / ${opts.steps.toFixed(1)}, next = end * ((float(i) + 1.0) / ${opts.steps.toFixed(1)});
@@ -93,7 +93,8 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         float gone = 1.0 - exp(-t * step1);
         // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
         vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.2, 0.25, 0.38);
-        if (old.x > 0.0) light = mix(light, light * 0.3 + oldLight * mix(mix(vec3(1.06, 0.96, 0.88), vec3(1.62, 0.9, 0.06), old.y / uWood), vec3(0.8, 1.0, 1.2), uNight), old.x / t);
+        // Golden toward the sun; away from it the wood's air is the sky's own cyan, and what stands far in it is blue.
+        if (old.x > 0.0) light = mix(light, light * 0.3 + oldLight * mix(mix(mix(vec3(0.36, 0.98, 1.28), vec3(0.1, 0.84, 1.5), old.y / uWood), mix(vec3(1.06, 0.96, 0.88), vec3(1.62, 0.9, 0.06), old.y / uWood), toSun), vec3(0.8, 1.0, 1.2), uNight), old.x / t);
         sum += left * gone * light;
         for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;
