@@ -518,6 +518,8 @@ export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz
 export type Wish = { x: number; z: number; run: boolean; jump: boolean };
 export const WALK = 3.4, RUN = 7.2, SWIM = 2.4;
 const GRAVITY = 19, JUMP = 7.2;
+/** How fast they get up onto a step, in metres a second. */
+const STEPS = 3.2;
 /** No slope steeper than this, in metres up for one along, is walked up. */
 export const STEEPEST = 1.25;
 /** How deep a wayfarer stands in water before they swim. */
@@ -556,6 +558,7 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     if (wish.jump) { b.vx -= 3 * slip * ux; b.vz -= 3 * slip * uz; }
     if (!wish.x && !wish.z) turns = around(Math.atan2(ux, uz) - b.yaw) * smooth(0.2, 0.7, slip) * 0.5;
   }
+  const wasX = b.x, wasZ = b.z;
   let x = b.x + b.vx * dt, z = b.z + b.vz * dt;
   // Too steep to climb: along the slope instead, as far as that goes.
   const climbs = (nx: number, nz: number) => {
@@ -590,7 +593,10 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     // Down a slope the feet stay on it, unless in a jump.
     // Over the edge of a wall at a run they fly.
     const flies = slip > 0.4 && (b.y - b.vy * dt - floor) / dt > SLIDES + 3.5;
-    if (b.y <= floor || (b.ground && !flies && b.y - floor < 0.5)) { b.y = floor; b.vy = 0; b.ground = true; } else b.ground = false;
+    const moved = Math.hypot(b.x - wasX, b.z - wasZ);
+    // Up onto the edge of the boards they step, which takes a moment, where a slope takes none; off it they drop.
+    if (b.y <= floor) { b.y = Math.min(floor, b.y + Math.max(STEEPEST * moved, STEPS * dt) + Math.max(0, -b.vy * dt)); b.vy = 0; b.ground = true; }
+    else if (b.ground && !flies && b.y - floor < Math.min(0.5, 0.12 + 2.5 * moved)) { b.y = floor; b.vy = 0; } else b.ground = false;
   }
   // Round they come at a pace of their own, or a body of some weight would spin like a top.
   if (turns) b.yaw += Math.max(-SPINS * dt, Math.min(SPINS * dt, turns * (1 - Math.exp(-11 * dt))));
