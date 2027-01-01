@@ -14,6 +14,7 @@
  * worker's caches, which are named per build (client/sw.ts).
  */
 import { parseAtlas } from './haulatlas';
+import { parsePerson } from './gloam';
 import { parseGraphics } from './haulgraphics';
 import { parseBuddy, parseChick, parseCups, parseOutfit, parseRun, parseSailor, parseSkipper, parseVolley, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
@@ -111,6 +112,11 @@ export const LOCAL = {
     about: 'The graphics chosen for GLOAM. Missing until then (client/gloam.ts).',
     parse: parseGraphics,
     fixtures: { '2026-12-31, the first': 'high' },
+  },
+  gloamPerson: {
+    about: 'Which of GLOAM’s people I chose to be. Missing until then: one that follows from my key (client/gloam.ts).',
+    parse: parsePerson,
+    fixtures: { '2027-01-01, the first choice': '3' },
   },
   haulBuddy: {
     about: 'The creature travelling with the boat in haulVoyage. Left as it was when everyone started over; not read.',

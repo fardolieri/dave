@@ -651,6 +651,17 @@ export function parseFrame(text: unknown): Frame | null {
     ...(does ? { does } : {}), ...(acts & 8 ? { rests: true } : {}), ...((acts & 7) === SNEAKS ? { sneaks: true } : {}), ...(sits ? { seat } : {}), ...(told ? { ship: { at, x: sx, z: sz, yaw: turn % (Math.PI * 2), v: clamp(pace, -10, 20), gear: clamp(Math.round(gear), -1, 3), rudder: clamp(rudder, -1, 1) } } : {}) };
 }
 
+/** A number of their own for each friend, the same in every app: 0 to 996. */
+export const ownOf = (key: string): number => { let own = 0; for (const c of key) own = (own * 31 + c.charCodeAt(0)) % 997; return own; };
+/** Which of the people somebody is (client/gloamheads.ts), once they chose one: told when they do, and now and then for who came later. */
+export const parsePerson = (raw: string | null): number | null => raw && /^\d{1,2}$/.test(raw) ? Number(raw) : null;
+export const personText = (person: number): string => JSON.stringify(['p', person]);
+export function parsePersonText(text: unknown): number | null {
+  if (typeof text !== 'string' || text.length > 12 || !text.startsWith('["p"')) return null;
+  const found = /^\["p",(\d{1,2})\]$/.exec(text);
+  return found ? Number(found[1]) : null;
+}
+
 /**
  * The sky turned by a player, for everyone: how far the clock was put on (ms), and which weather, null for the clock's own.
  * `at`: when, by the Room's clock; the last turn holds, and everyone says it again now and then for who came later.

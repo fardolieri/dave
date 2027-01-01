@@ -2,7 +2,7 @@ import { expect, needHooks, test, type Friend } from './fixtures';
 
 // GLOAM (client/gloam.ts): friends walk one island, and see each other on it. What it looks like is looked at, not tested.
 
-type Hooks = { me: () => { x: number; z: number }; others: () => string[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
+type Hooks = { me: () => { x: number; z: number }; others: () => string[]; persons: () => number[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
 const ask = <T>(f: Friend, get: (g: Hooks) => T): Promise<T | null> => f.page.evaluate((src) => { const g = (window as unknown as { __gloam?: unknown }).__gloam; return g ? (new Function('g', `return (${src})(g)`)(g) as never) : null; }, get.toString());
 
 test('GLOAM: two friends are on the same island, one walks, and a sky turned by one is turned for both', async ({ crowd }) => {
@@ -25,6 +25,11 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.keyboard.up('w');
   await alice.page.locator('.gloam').getByRole('button', { name: 'Weather' }).click();
   await expect.poll(() => ask(bob, (g) => g.turned().sky), { timeout: 60_000 }).toBe('fog');
+
+  // Alice is somebody else from now on, and Bob sees whom.
+  await alice.page.locator('.game .bonk').focus();
+  await alice.page.keyboard.press('5');
+  await expect.poll(() => ask(bob, (g) => g.persons().length), { timeout: 60_000, message: 'Bob hears who Alice is' }).toBe(1);
 
   // Alice takes her axe to the tree by the fire; Bob's stands struck too.
   await ask(alice, (g) => g.put(-6.5, -1.1, Math.PI / 2, 0));
