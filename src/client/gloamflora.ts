@@ -236,6 +236,7 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
   clump: mass(10, { leaves: [9, 13], long: 4.7, wide: 3.1, hang: 0.15, pots: { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, twig: ink(0x2c241c) }),
   clumpLight: mass(11, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2c5a34), ink(0x3a6e30)], mid: [ink(0x5b8f33), ink(0x7aa838)], light: [ink(0xa3c648), ink(0xcbd960)] }, twig: ink(0x4a3f2c) }, true),
   // The lantern trees' leaves: long ones that hang. Their twigs are dark: pale ones stand in a crown like needles.
+  clumpCopper: mass(12, { leaves: [9, 13], long: 5, wide: 2.7, hang: 0.4, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
   copper: sprays(6, { leaves: [8, 12], long: 5.3, wide: 2.5, hang: 0.7, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
   // Pale and smooth, its grain turning around the trunk, with the dark eyes old boughs leave.
   paleBark(px) {
@@ -952,14 +953,14 @@ function lantern(kind: number, far: boolean): Model {
     const a = i * 2.1 + roll(), d: V3 = [cos(a), 0, sin(a)];
     limb(m, [plus(times(d, h.foot * 0.5), [0, 0.5, 0]), plus(times(d, h.foot * 1.9), [0, 0.12, 0]), plus(times(d, h.foot * 3.2), [0, -0.3, 0])], [h.foot * 0.5, h.foot * 0.36, h.foot * 0.16], 4, h.bark, () => [0.86, 0.84, 0.8], () => 0);
   }
-  // A cloud to each limb: flat clumps over the ends of its twigs and between them, the sprays at their rims hanging.
-  const ends = buds.filter((b) => !b.inner), crown = crownOf(ends, { skin: 'copper', out: COPPER, deep: [0.5, 0.4, 0.46], squat: 0.6, hang: 0.55, long: [0.55, 0.85], thick: 18 });
+  // A cloud to each limb: one flat clump over the ends of its twigs, as the broad trees have them, the sprays at its
+  // rim hanging.
+  const ends = buds.filter((b) => !b.inner), crown = crownOf(ends, { skin: 'clumpCopper', sprays: 'copper', out: COPPER, deep: [0.5, 0.4, 0.46], squat: 0.6, hang: 0.55, long: [0.55, 0.85], thick: 18 });
   for (const of of new Set(ends.map((b) => b.of))) {
     // The same places close by and afar.
     const own = ends.filter((b) => b.of === of), place = dice(h.row * 31 + of), mid = times(own.reduce((sum, b) => plus(sum, b.at), [0, 0, 0] as V3), 1 / own.length);
     const at: V3 = [mid[0], max(mid[1] + 0.35, 3.4), mid[2]], r = own.reduce((most, b) => max(most, hypot(b.at[0] - mid[0], b.at[2] - mid[2])), 0) + 1.25;
-    for (const b of own) bunch(m, roll, [b.at[0], max(b.at[1] + 0.3, 3.3), b.at[2]], b.r * 1.15, crown, far);
-    for (let i = 0; i < 3; i++) { const a = place() * 2 * PI, d = r * (0.25 + 0.3 * place()); bunch(m, roll, plus(at, [cos(a) * d, 0.3 * place(), sin(a) * d]), 0.9 + 0.3 * place(), crown, far); }
+    clump(m, dice(h.row * 37 + of), at, r * 1.12, crown, far);
     // The pods, under the cloud so they hang against the sky.
     for (let i = 0; i < (far ? 1 : 2); i++) {
       const a = place() * 2 * PI, off = r * (0.2 + 0.4 * place()), size = 1.15 + 0.45 * place(), from: V3 = [at[0] + cos(a) * off, at[1] - 0.3, at[2] + sin(a) * off], string = min(0.7 + 0.9 * place(), from[1] - 0.44 * size - 1.75), low = plus(from, [0, -string, 0]);
