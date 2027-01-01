@@ -474,7 +474,9 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
     }
     {
       pen = [0, 0, N, 73, 1];
-      const twigs: Twig[] = [[3, 57, 40, 58, 1], [40, 58, 84, 56, 1], [84, 56, 122, 57, 1]], needles: Needle[] = [], shoots: [number, number][] = [];
+      // Its twig wanders: drawn straight, it would be a ruled line through the needles from wherever one looks.
+      const twigs: Twig[] = [], needles: Needle[] = [], shoots: [number, number][] = [], wander = roll() * 6, twig = (x: number) => 55.5 + 2.7 * sin(x * 0.083 + wander) + 1.6 * sin(x * 0.21 + 2 * wander);
+      for (let x = 3; x < 122; x += 7) twigs.push([x, twig(x), min(122, x + 7), twig(min(122, x + 7)), 1]);
       const hang = (x: number, y: number, long: number, lit: number, up = false) => {
         let a = (up ? PI / 2 : -PI / 2) + (roll() - 0.3) * 0.9;
         const bend = up ? (roll() - 0.5) * 0.2 : (roll() - 0.5) * 0.16 - 0.02 * Math.sign(a + PI / 2);
@@ -485,15 +487,17 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
         }
         if (lit > 0.7) shoots.push([x, y]);
       };
-      // It begins short at the bough's root: a curtain that began at its full depth would begin with a ruled edge.
-      const tear = roll() * 6, taper = (x: number) => (1 - 0.62 * smooth(60, 126, x)) * (0.22 + 0.78 * smooth(0, 30, x)) * (0.5 + 0.5 * abs(sin(x * 0.11 + tear)) ** 0.6);
+      // It begins short at the bough's root and ends in nearly nothing, and halfway (NOTCH) it is torn up to the twig: a
+      // curtain that began or ended at its full depth would do so with a ruled edge, and so would a half of it.
+      const tear = roll() * 6, taper = (x: number) => (1 - 0.62 * smooth(60, 126, x)) * (0.22 + 0.78 * smooth(0, 30, x)) * (0.5 + 0.5 * abs(sin(x * 0.11 + tear)) ** 0.6) * (0.12 + 0.88 * smooth(0, 11, abs(x - NOTCH + 5))) * (1 - 0.85 * smooth(106, 125, x));
       // Around the twig itself needles every way, so its line is not seen.
-      for (let x = 3; x < 124; x += 2.4) { whorl(roll, needles, x + roll(), 57, -PI / 2 + 0.3, 1.3, 5 + 2 * roll(), 0.32); whorl(roll, needles, x + roll(), 57.5, PI / 2 - 0.5, 1.2, 3 + 2 * roll(), 0.75); }
+      for (let x = 3; x < 124; x += 2.4) { const thin = 1 - 0.6 * smooth(108, 124, x); whorl(roll, needles, x + roll(), twig(x), -PI / 2 + 0.3, 1.3, (5 + 2 * roll()) * thin, 0.32); whorl(roll, needles, x + roll(), twig(x) + 0.5, PI / 2 - 0.5, 1.2, (3 + 2 * roll()) * thin, 0.75); }
       // Those behind first, dark; then those in front.
-      for (let i = 0; i < 20; i++) { const x = 3 + i * 6 + roll() * 3; hang(x, 57, (20 + 34 * roll()) * taper(x), 0.42); }
-      for (let i = 0; i < 17; i++) { const x = 4 + i * 7 + roll() * 4; hang(x, 57, (14 + 38 * roll()) * taper(x), 1); }
-      // And over the twig they stand, in tufts of all heights: a bough's back is no ruled line, from below or from its side.
-      for (let x = 4; x < 122; x += 3 + 4 * roll()) hang(x, 58, (3 + 10 * roll() ** 1.4) * (0.5 + 0.5 * taper(x)), 0.8 + 0.3 * roll(), true);
+      for (let i = 0; i < 20; i++) { const x = 3 + i * 6 + roll() * 3; hang(x, twig(x), (20 + 34 * roll()) * taper(x), 0.42); }
+      for (let i = 0; i < 17; i++) { const x = 4 + i * 7 + roll() * 4; hang(x, twig(x), (14 + 38 * roll()) * taper(x), 1); }
+      // And over the twig they stand, in tufts, most of them low and a few tall: a bough's back is no ruled line, from
+      // below or from its side.
+      for (let x = 4; x < 122; x += 3 + 5 * roll()) hang(x, twig(x) + 1, min(65 - twig(x), (1.5 + 12 * roll() ** 2) * min(1, 0.25 + 1.5 * taper(x)) * (1 - 0.7 * smooth(104, 122, x))), 0.8 + 0.3 * roll(), true);
       lay(twigs, needles, shoots);
     }
     pen = [0, 0, N, N, 4];
@@ -1087,7 +1091,7 @@ function tuft(kind: number): Model {
 export type Part = readonly [number, number, number, number];
 // The squares of `pineNeedles`: an upright spray, and a bough from its side, its twig along the upper edge.
 /** How high the needle curtain's picture is, and how much of that is over its twig. */
-const CURTAIN = 71, OVER = (CURTAIN - 57) / (CURTAIN - 1);
+const CURTAIN = 71, NOTCH = 64, OVER = (CURTAIN - 57) / (CURTAIN - 1);
 const SHOOT = (n: number): Part => [(n * 32 + 1) / N, 97 / N, (n * 32 + 31) / N, 127 / N];
 // The squares of `underwood`.
 const BERRY = (n: number): Part => [(n * 64 + 1) / N, 1 / N, (n * 64 + 63) / N, 63 / N];
@@ -1135,8 +1139,8 @@ function shag(m: Maker, roll: Roll, root: V3, a: number, long: number, g: Shag, 
     return ridge;
   };
   const across = (at: V3, a: number, q: number) => {
-    const d: V3 = [cos(a), 0, sin(a)], s: V3 = [-sin(a), 0, cos(a)], w = long * 0.3 * (1 - 0.3 * q), h = down * (1.05 - 0.25 * q), x0 = 4 + floor(roll() * 56), lean = 0.18 * h;
-    sheet(m, flat(plus(at, [d[0] * lean, -h, d[2] * lean]), times([-d[0] * lean, h, -d[2] * lean], 1 / (1 - OVER)), times(s, w)), 'pineNeedles', [x0 / N, 1 / N, (x0 + 60) / N, CURTAIN / N], (_, u, v) => ({ n: [d[0] * (0.3 + 0.4 * q) + s[0] * (u - 0.5) * 0.6, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * (u - 0.5) * 0.6], c: times(tint(q, v), 0.94), t: feel(q, v) }));
+    const d: V3 = [cos(a), 0, sin(a)], s: V3 = [-sin(a), 0, cos(a)], w = long * 0.3 * (1 - 0.3 * q), h = down * (1.05 - 0.25 * q), turned = roll() < 0.5, lean = 0.18 * h;
+    sheet(m, flat(plus(at, [d[0] * lean, -h, d[2] * lean]), times([-d[0] * lean, h, -d[2] * lean], 1 / (1 - OVER)), times(s, w)), 'pineNeedles', [(turned ? NOTCH : 2) / N, 1 / N, (turned ? 2 : NOTCH) / N, CURTAIN / N], (_, u, v) => ({ n: [d[0] * (0.3 + 0.4 * q) + s[0] * (u - 0.5) * 0.6, 0.62, d[2] * (0.3 + 0.4 * q) + s[2] * (u - 0.5) * 0.6], c: times(tint(q, v), 0.94), t: feel(q, v) }));
   };
   if (plain || long <= 1.5) {
     const ridge = stretch(root, a, long, g.rise, g.droop, 0, 1, plain ? [0, 1] : [0, 0.5, 1]);
