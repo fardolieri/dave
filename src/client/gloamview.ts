@@ -26,7 +26,7 @@ export type Quality = 'high' | 'medium' | 'low' | 'bare';
 const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
   high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [52_000, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
   medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [28_000, 60], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
-  low: { pixels: 560_000, ratio: 1, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
+  low: { pixels: 560_000, ratio: 1.6, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
   bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [700, 30], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
 };
@@ -101,7 +101,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   for (const map of [near, far, hearth]) if (map) renderer.initRenderTarget(map.target);
   const air = createAir(renderer, lit, spend, plain);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.12, 2400);
+  const FOV = 58, camera = new THREE.PerspectiveCamera(FOV, 1, 0.12, 2400);
   scene.matrixWorldAutoUpdate = true;
 
   const light = daylight();
@@ -373,16 +373,22 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     renderer.render(scene, map.camera);
   };
 
+  /** Pixels drawn for one of the page's, at most, along a side. */
+  const most = (w: number, h: number) => Math.min(devicePixelRatio || 1, spend.ratio, Math.sqrt(spend.pixels / Math.max(1, w * h)));
   return {
     renderer, camera, light, lit,
+    /** The share of its pixels to begin with: on Low no more than the page has, of which a phone's screen has several for one. */
+    begins: (w: number, h: number): number => (quality === 'low' ? Math.min(1, 1 / most(w, h) ** 2) : 1),
     /** For a canvas so wide and tall, with a share of the pixels it could have (core/gloampace.ts). */
     size(w: number, h: number, share = 1): void {
-      const ratio = Math.min(devicePixelRatio || 1, spend.ratio, Math.sqrt(spend.pixels / Math.max(1, w * h))) * Math.sqrt(share);
+      const ratio = most(w, h) * Math.sqrt(share);
       wide = Math.max(2, Math.round(w * ratio)); tall = Math.max(2, Math.round(h * ratio));
       renderer.setPixelRatio(1);
       renderer.setSize(wide, tall, false);
       air.size(wide, tall);
       camera.aspect = wide / tall;
+      // Upright on a phone one would look through a slit: there it takes in more above and below, for some more at the sides.
+      camera.fov = Math.min(74, Math.max(FOV, 2 * Math.atan(Math.tan(23 * Math.PI / 180) / camera.aspect) * 180 / Math.PI));
       camera.updateProjectionMatrix();
     },
     /** Has the graphics card make its programs while the page goes on; done once the first picture will not stall it. */
@@ -441,7 +447,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       const m = (motes.material as THREE.ShaderMaterial).uniforms;
-      m['uRain']!.value = s.weather.rain; m['uTall']!.value = tall;
+      m['uRain']!.value = s.weather.rain; m['uTall']!.value = Math.min(wide, tall);
 
       camera.getWorldDirection(ahead);
       ahead.y = 0;

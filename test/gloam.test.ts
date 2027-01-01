@@ -171,8 +171,8 @@ it('GLOAM: the boat sails out from its berth, not against the wind, never onto t
 
 it('GLOAM: a slow machine gets fewer pixels until it goes smoothly, and a lighter picture where that is no help', () => {
   /** What a machine that takes `each` ms a picture and `pixels` ms for all of its pixels ends with, after `n` pictures. */
-  const plays = (each: number, pixels: number, n = 4000) => {
-    const pace = createPace(), said: string[] = [];
+  const plays = (each: number, pixels: number, n = 4000, from = 1) => {
+    const pace = createPace(from), said: string[] = [];
     for (let i = 0; i < n; i++) { const s = pace.took(Math.max(16.7, each + pixels * pace.share)); if (s) said.push(s); }
     return { share: pace.share, said };
   };
@@ -185,6 +185,9 @@ it('GLOAM: a slow machine gets fewer pixels until it goes smoothly, and a lighte
   expect(plays(33.3, 0)).toEqual({ share: 1, said: Array.from({ length: 6 }, () => 'share') });
   expect(plays(60, 0).said.filter((s) => s === 'lighter')).toHaveLength(1);
   expect(plays(60, 0).share).toBe(1);
+  // A phone begins with few of them: a quick one has all soon, a slow one as few as ever.
+  expect(plays(4, 8, 1200, 0.4).share).toBe(1);
+  expect(plays(5, 100, 4000, 0.4).share).toBeCloseTo(0.42 * 0.4, 2);
   // Busy for some seconds, once: nothing of it is left after a while.
   const busy = createPace(), heard: string[] = [];
   for (let i = 0; i < 9000; i++) { const s = busy.took(i > 300 && i < 420 ? 50 : 16.7); if (s) heard.push(s); }

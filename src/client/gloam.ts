@@ -140,7 +140,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // Asked before anything is drawn, so the first view costs little.
     if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
     pace = soft ? pacer(gl) : null;
-    share = createPace();
+    share = createPace(made.begins(root.clientWidth, root.clientHeight));
     fit();
     // A card that is reset, or out of memory, takes the picture away: made anew, and at the second time one step lighter.
     canvas.addEventListener('webglcontextlost', () => {

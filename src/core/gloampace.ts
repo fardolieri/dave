@@ -13,10 +13,11 @@ export type Pace = {
   took(ms: number): 'share' | 'lighter' | null;
 };
 
-export function createPace(): Pace {
-  let share = 1, seen: number[] = [], skip = 60, before = 0, dropped = false, over = false, calm = 0, slow = 0, wait = 12, tried = 0, held = 0;
+/** `from`: the share to begin with, and to go back to. Below 1, for a screen with more pixels than one needs: then it goes up from there as long as it goes smoothly, and as far below it as from 1. */
+export function createPace(from = 1): Pace {
+  let share = from, seen: number[] = [], skip = 60, before = 0, dropped = false, over = false, calm = 0, slow = 0, wait = from < 1 ? 3 : 12, tried = 0, held = 0;
   const change = (to: number): 'share' | null => {
-    const next = Math.min(1, Math.max(LEAST, to));
+    const next = Math.min(1, Math.max(LEAST * from, to));
     if (Math.abs(next - share) < 0.01) return null;
     share = next;
     skip = Math.max(skip, 12); // the first pictures at a new size are slow by themselves
@@ -46,13 +47,13 @@ export function createPace(): Pace {
       if (tried) { tried = 0; wait = Math.min(400, wait * 2); }
       // Fewer pixels, and it takes as long as ever: something else holds it up, or the screen itself is that slow.
       const helps = !dropped || mean < before * 0.93;
-      if (helps && share > LEAST) { before = mean; dropped = true; return change(share * Math.max(0.62, Math.min(0.88, 17 / mean))); }
+      if (helps && share > LEAST * from) { before = mean; dropped = true; return change(share * Math.max(0.62, Math.min(0.88, 17 / mean))); }
       dropped = false;
       if (helps && mean <= 40) return null;
       // It may only have been busy for a moment. The same again a while later, and it holds.
       held++;
       skip = 600;
-      const back = helps ? null : change(1);
+      const back = helps ? null : change(from);
       if (mean > 40 && held > 1) { over = true; return 'lighter'; }
       if (held > 2) over = true;
       return back;
