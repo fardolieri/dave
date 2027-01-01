@@ -1016,11 +1016,29 @@ function young(m: Maker, roll: Roll, at: V3, tall: number, tiers: number, far: b
   if (!far) for (let i = 0; i < 2; i++) sheet(m, flat(up(2.3 - 0.45), [0, 0.6 * k, 0], [cos(turns + i * PI / 2) * 0.2 * k, 0, sin(turns + i * PI / 2) * 0.2 * k]), 'needles', WHOLE, (_, __, v) => ({ n: UP, c: times(NEEDLE, 0.85), t: [0.5 + 0.5 * v, 0.9, 0, LEAF] }));
 }
 
-// A young spire, a round bush, and a scruffy one of the heath, half of it bare twigs.
+/**
+ * A young pine, 3 m: a thin stem and boughs from the ground up, long below and short under its tip, a cone of torn
+ * fans with no bare trunk yet. The boughs are the old pines' (`shag`).
+ */
+function sapling(m: Maker, roll: Roll, far: boolean): void {
+  const tall = 3, turns = roll() * 6, up = (y: number): V3 => [0.05 * y, y, 0.03 * y], tiers = far ? 4 : 6;
+  limb(m, far ? [up(-0.3), up(tall)] : [up(-0.3), up(tall * 0.5), up(tall)], far ? [0.06, 0] : [0.06, 0.04, 0], far ? 3 : 4, 'pineBark', () => [0.9, 0.86, 0.84], (u) => 0.3 * u);
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1), y = mix(0.45, tall - 0.5, t ** 0.9), n = far ? 3 : t < 0.5 ? 4 : 3, own = mix(1.3, 0.42, t ** 0.85) * (far ? 1.1 : 1);
+    for (let j = 0; j < n; j++) shag(m, roll, up(y), turns + i * 2.4 + 2 * PI * (j + (roll() - 0.5) * 0.5) / n, own * (0.85 + 0.3 * roll()), { rise: mix(0.05, 0.45, t), droop: mix(0.5, 0.3, t), lit: mix(0.62, 0.96, t), sway: 0.1 + 0.3 * t, out: own * 0.42, down: own * 0.6 }, far);
+  }
+  if (!far) for (let k = 0; k < 2; k++) {
+    const b = turns + k * 3, to = unit([cos(b) * 0.25, 1, sin(b) * 0.25]);
+    sprig(m, up(tall - 0.3), times(to, 0.6), 0.3, unit(cross(to, [cos(b + 1.6), 0.2, sin(b + 1.6)])), 0.6, 'pineNeedles', SHOOT(k), (_, __, v) => ({ n: [cos(b) * 0.4, 1, sin(b) * 0.4], c: times(between(DEEP, NEEDLE, 0.6 + 0.4 * v), 0.96), t: [0.4 + 0.4 * v, 0.6, 0, LEAF] }));
+  }
+}
+
+// A young spire, a round bush, and a scruffy one of the heath, half of it bare twigs; and the young pine of the old wood.
 function shrub(kind: number, far: boolean): Model {
   const m = maker(), roll = dice(60 + kind);
   if (kind === 0) { young(m, roll, [0, 0, 0], 2.3, far ? 5 : 8, far); return m.finish(); }
   const round = kind === 1, wide = round ? 1.1 : 1, high = round ? 1.6 : 1.1, n = far ? 3 : round ? 12 : 8, buds: Bud[] = [];
+  if (kind === 3) { sapling(m, roll, far); return m.finish(); }
   for (let i = 0; i < n; i++) {
     // A dome of them: a ring low and outside, a ring over it, some on top.
     const t = far ? 0.5 : i / (n - 1), a = i * 2.4 + roll(), out = (far ? 0.4 : sqrt(1 - t * 0.9)) * (0.75 + 0.25 * roll()), r = (round ? 0.48 : 0.36) * (0.8 + 0.4 * roll()) * (far ? 1.15 : 1);
@@ -1433,5 +1451,5 @@ function giant(kind: number): Model {
 export function growFlora(): Flora {
   const three = <T>(make: (kind: number) => T): T[] => [0, 1, 2].map(make);
   const both = (make: (kind: number, far: boolean) => Model) => three((kind): Tree => ({ near: make(kind, false), far: make(kind, true) }));
-  return { spires: both(spire), broads: both(broad), lanterns: both(lantern), pines: both(pine), giants: [0, 1].map(giant), shrubs: both(shrub), ferns: three(fern), blooms: three(bloom), under: three(under), grass: three(tuft) };
+  return { spires: both(spire), broads: both(broad), lanterns: both(lantern), pines: both(pine), giants: [0, 1].map(giant), shrubs: [0, 1, 2, 3].map((kind): Tree => ({ near: shrub(kind, false), far: shrub(kind, true) })), ferns: three(fern), blooms: three(bloom), under: three(under), grass: three(tuft) };
 }

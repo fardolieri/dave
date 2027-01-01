@@ -84,7 +84,7 @@ export type Flora = {
   broads: Tree[];
   /** Pale and gnarled, copper leaves, with pods that glow at night. */
   lanterns: Tree[];
-  /** Bushes and saplings, 1 to 2.5 m. */
+  /** Bushes and saplings, 1 to 2.5 m, and as the fourth the old wood's young pine, 1.5 to 4 m. */
   shrubs: Tree[];
   ferns: Model[];
   /** Low plants in flower, knee high: they stand in drifts. */
