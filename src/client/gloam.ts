@@ -399,6 +399,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const flocks = createFlocks(land, free);
   /** Where harts run just now, and where they did in the last picture: who sees that runs too. */
   let starts: { x: number; z: number }[] = [], frights: { x: number; z: number }[] = [];
+  /** How far off a spot is, and on which side of where I look. */
+  const from = (x: number, z: number) => { const metres = Math.hypot(x - body.x, z - body.z); return { metres, pan: metres < 0.5 ? 0 : ((x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw)) / metres }; };
   const roam = (at: number, comers: readonly Comer[], dt: number) => {
     harts.length = 0; hares.length = 0; starts.length = 0;
     herdsAt(at).forEach((g, i) => {
@@ -413,8 +415,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       g.x += own.x; g.z += own.z;
       const s = own.shy;
       // Those nobody is near are only where the clock has them.
+      const calmed = s.since;
       if (Math.hypot(g.x - body.x, g.z - body.z) < 210) shies(g, s, comers, free, dt, frights); else own.shy = calm(g, s.own);
       const x = g.x + s.x, z = g.z + s.z;
+      // The first that starts warns the others.
+      if (s.flees > 0 && calmed > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
       if (s.flees > 0.3) starts.push({ x, z });
       harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
     });
@@ -431,8 +436,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     for (const b of burrows) {
       if (hares.length >= MOST_HARES) break;
       if (Math.hypot(b.at.x + b.shy.x - body.x, b.at.z + b.shy.z - body.z) > 58) continue;
+      const calmed = b.shy.since;
       shies(b.at, b.shy, comers, free, dt);
       const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z;
+      if (b.shy.flees > 0 && calmed > 3) sound.thump(from(x, z));
       hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size });
     }
   };
@@ -596,8 +603,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     roamed = now;
     const { birds, told } = flocks.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y > 0.04 && weather.rain < 0.35);
     for (const e of told) {
-      const metres = Math.hypot(e.x - body.x, e.z - body.z), pan = metres < 0.5 ? 0 : ((e.x - body.x) * Math.cos(yaw) - (e.z - body.z) * Math.sin(yaw)) / metres;
-      if (e.what === 'flush') sound.flush({ metres, pan, many: e.many }); else sound.chirp({ metres, pan, kind: e.kind });
+      if (e.what === 'flush') sound.flush({ ...from(e.x, e.z), many: e.many }); else sound.chirp({ ...from(e.x, e.z), kind: e.kind });
     }
     const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, ship, follows: me });
     pace?.drawn(now);

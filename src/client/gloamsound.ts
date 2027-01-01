@@ -205,6 +205,40 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }, between(.91, 1.12) * (hoof ? .74 : 1));
   }
 
+  // Make both when the island wakes. The first warning comes in the same picture as the herd's turn.
+  const breath = c.createBuffer(1, 9120, 24000), turf = c.createBuffer(1, 4800, 24000);
+  {
+    const puff = breath.getChannelData(0), knock = turf.getChannelData(0);
+    let low = 0, middle = 0, high = 0;
+    for (let i = 0; i < puff.length; i++) {
+      const t = i / breath.sampleRate, sample = between(-1, 1);
+      low += .027 * (sample - low);
+      middle += .15 * (sample - middle);
+      high += .57 * (sample - high);
+      // The nostrils flutter as the pressure falls. Only the first burst has a sharp edge.
+      const flutter = 1 + .42 * Math.sin(2 * Math.PI * t * (34 - 27 * t) + .5 * Math.sin(81 * t));
+      puff[i] = smooth(0, .006, t) * (1 - smooth(.055, .38, t))
+        * ((middle - low) * flutter * .084 + (high - middle) * (.023 + .068 * Math.exp(-34 * t)));
+      if (i < knock.length) {
+        const heel = Math.sin(2 * Math.PI * t * (158 - 270 * t));
+        knock[i] = smooth(0, .005, t) * (1 - smooth(.12, .2, t))
+          * ((.018 * heel + .11 * low) * Math.exp(-33 * t) + .024 * (high - low) * smooth(.008, .034, t) * Math.exp(-19 * t));
+      }
+    }
+  }
+
+  function snort({ metres, pan, kind }: Parameters<Sound['snort']>[0]) {
+    if (metres >= 45 || c.state !== 'running') return;
+    const colour = filter('lowpass', 6200 / (1 + metres / 7), -3);
+    colour.connect(outside);
+    nearby(metres, pan, (1 - smooth(23, 45, metres)) / (1 + metres / 10), colour, () => breath, .84 + .32 * kind);
+  }
+
+  function thump({ metres, pan }: Parameters<Sound['thump']>[0]) {
+    if (metres >= 14 || c.state !== 'running') return;
+    nearby(metres, pan, (1 - smooth(6, 14, metres)) / (1 + metres / 4), outside, () => turf, between(.91, 1.09));
+  }
+
   // A scoop up to the note, then a little turn back down. In flight the turn comes early.
   function whistle(b: AudioBuffer, at: number, kind: number, alarm: boolean, gain: number) {
     const data = b.getChannelData(0), offset = Math.round(at * b.sampleRate);
@@ -457,39 +491,31 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   }
 
   // The hart's call starts in the chest, catches higher for a moment, then falls away on
-  // the same breath. For the alarm it gets only the start and the break.
+  // the same breath.
   let throat: PeriodicWave | undefined;
-  function bellow(at: number, pan: number, strength: number, alarm: boolean) {
+  function bellow(at: number, pan: number, strength: number) {
     throat ??= c.createPeriodicWave([0, 0, 0, 0, 0, 0, 0, 0], [0, .74, 1, .49, .19, .32, .12, .06]);
-    const voice = c.createOscillator(), root = between(96, 123), length = alarm ? .39 : between(3.2, 4.7);
+    const voice = c.createOscillator(), root = between(96, 123), length = between(3.2, 4.7);
     voice.setPeriodicWave(throat);
     const f = voice.frequency;
-    f.setValueAtTime(root * (alarm ? 1.58 : .86), at);
-    f.exponentialRampToValueAtTime(root * (alarm ? 2.26 : 1.22), at + length * .18);
-    f.exponentialRampToValueAtTime(root * (alarm ? 1.24 : 1.19), at + length * .32);
-    if (!alarm) {
-      f.exponentialRampToValueAtTime(root * 1.68, at + length * .4);
-      f.exponentialRampToValueAtTime(root * 1.61, at + length * .54);
-    }
+    f.setValueAtTime(root * .86, at);
+    f.exponentialRampToValueAtTime(root * 1.22, at + length * .18);
+    f.exponentialRampToValueAtTime(root * 1.19, at + length * .32);
+    f.exponentialRampToValueAtTime(root * 1.68, at + length * .4);
+    f.exponentialRampToValueAtTime(root * 1.61, at + length * .54);
     f.exponentialRampToValueAtTime(root * .84, at + length * .94);
-    play(voice, at, length, strength * (alarm ? .038 : .031), length * (alarm ? .07 : .36), pan, undefined, outside);
-    rush(at, alarm ? 675 : 310, length * .86, .115 * strength, length * .12, pan, outside);
+    play(voice, at, length, strength * .031, length * .36, pan, undefined, outside);
+    rush(at, 310, length * .86, .115 * strength, length * .12, pan, outside);
   }
-  let herd = c.currentTime + between(60, 180), graze = 0, startled = false, bark = 0;
+  let herd = c.currentTime + between(60, 180), graze = 0;
   function deer(at: number, h: Heard) {
     const { hart, hartPan, hartRuns, hour } = h;
-    if (hartRuns < .3) startled = false;
     if (hart >= 150) return;
     if (at >= herd && hartRuns < .3) {
       const twilight = Math.abs(hour - .25) < .06 || Math.abs(hour - .75) < .06;
-      bellow(at, hartPan, (1 - smooth(95, 150, hart)) / (1 + hart / 82), false);
+      bellow(at, hartPan, (1 - smooth(95, 150, hart)) / (1 + hart / 82));
       herd = at + between(60, 180) * (twilight ? .68 : 1);
       graze = at + 6;
-    }
-    if (!startled && hartRuns > .75 && hart < 55 && at >= bark) {
-      bellow(at, hartPan, 1 - smooth(5, 55, hart), true);
-      startled = true;
-      bark = at + 8;
     }
     if (hart >= 25 || hartRuns > .2 || at < graze) return;
     const near = 1 - smooth(2, 25, hart);
@@ -899,7 +925,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, step, other, twitter, flush, thunder, volume, stop };
+  return { c, hear, step, other, twitter, flush, snort, thump, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -929,6 +955,8 @@ export function createSound(): Sound {
     step(hard) { world?.step(floor, hard); },
     foot(f) { world?.other(f); },
     chirp(f) { world?.twitter(f); },
+    snort(s) { world?.snort(s); },
+    thump(s) { world?.thump(s); },
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {

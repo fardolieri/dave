@@ -269,6 +269,9 @@ export type Sound = {
   foot(f: { floor: Heard['floor']; hoof: boolean; metres: number; pan: number; hard: number }): void;
   /** How many birds took wing, how far away and which way. */
   flush(f: { metres: number; pan: number; many: number }): void;
+  /** The first hart of a herd that starts warns the rest, heard to some 45 m; `kind` 0 to 1 tells them apart. And a hare's hind foot on the turf as it darts off, to some 14 m. */
+  snort(s: { metres: number; pan: number; kind: number }): void;
+  thump(s: { metres: number; pan: number }): void;
   /** One bird in the grass, kind 0 to 1. */
   chirp(f: { metres: number; pan: number; kind: number }): void;
   /** Lightning, this many metres away: the thunder comes when it comes. */
