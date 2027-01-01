@@ -1,4 +1,5 @@
 import { postsOf } from '../src/core/gloamstone';
+import { perchesOf } from '../src/core/gloamseats';
 import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FINS, FLOATS, HALL, TARN, TOR, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, pathAt, plainAt, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
@@ -270,4 +271,16 @@ it('GLOAM: a slab stops one where it stands out of the ground, and nowhere else'
   const posts = postsOf(wall, { x: 10, y: 0, z: 5, turn: 0, kind: 3, size: 1 }, 0, (x) => 2 * Math.max(0, x - 10)), stops = (x: number, z: number) => posts.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.35);
   expect([[8.2, 5], [9, 5], [10, 5.4], [9, 4.6]].every(([x, z]) => stops(x!, z!))).toBe(true);
   expect([[12, 5], [9, 6.1], [9, 3.9], [7.2, 5]].some(([x, z]) => stops(x!, z!))).toBe(false);
+});
+
+it('GLOAM: a trunk that lies there has places to sit, each as high as a seat, with the legs free of it', () => {
+  const wood = growWood(land), perches = perchesOf(land, wood);
+  expect(perches.length).toBeGreaterThan(20);
+  for (const p of perches) {
+    expect(p.high).toBeGreaterThan(0.3);
+    expect(p.high).toBeLessThan(0.66);
+    // Their knees are off the middle of the trunk they sit on, on the side they look to.
+    const trunks = [...wood.logs, ...wood.drift].filter((t) => t.kind === 0 && Math.hypot(t.x - p.x, t.z - p.z) < 1.7);
+    expect(trunks.some((t) => { const off = (by: number) => Math.abs((p.x - Math.sin(p.yaw) * by - t.x) * Math.sin(t.turn) + (p.z - Math.cos(p.yaw) * by - t.z) * Math.cos(t.turn)); return off(0) < 0.25 && off(0.6) > 0.4; })).toBe(true);
+  }
 });

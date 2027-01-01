@@ -35,7 +35,7 @@ export type FolkOptions = {
   /** A spot on the tiller, from its end (0) back to its post (1), in the world. */
   tiller: (along: number, out: THREE.Vector3) => THREE.Vector3;
   /** Where one can sit down: how high over the floor, and which way one looks there. Null where there is nothing to sit by. */
-  rest: (x: number, y: number, z: number, taken: (x: number, z: number) => boolean) => Rest | null;
+  rest: (x: number, y: number, z: number, taken: (x: number, z: number) => boolean, /** They want to sit, not only stand about. */ asked: boolean) => Rest | null;
 };
 /** `own`: where they stood, because they wanted to sit. */
 export type Rest = { x: number; y: number; z: number; yaw: number; high: number; own?: true };
@@ -310,7 +310,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // Or they were moved off without a step: back at the camp, say, after they closed the game and came back.
     if (p.still === 0 || (p.rest && hypot(w.x - p.sank.x, w.z - p.sank.z) > 1)) { p.rest = null; p.still = 0; }
     else if (!p.rest && (asked || p.still > 2.6) && w.does !== 'dance') {
-      asks = p; p.rest = rest(w.x, w.y, w.z, sitting); if (!p.rest) p.still = min(p.still, 1); p.sank.x = w.x; p.sank.z = w.z;
+      asks = p; p.rest = rest(w.x, w.y, w.z, sitting, asked); if (!p.rest) p.still = min(p.still, 1); p.sank.x = w.x; p.sank.z = w.z;
       if (asked && !p.rest) {
         // On a slope one sits down facing down it.
         const gx = (floorAt(land, w.x + 0.5, w.z) - floorAt(land, w.x - 0.5, w.z)), gz = (floorAt(land, w.x, w.z + 0.5) - floorAt(land, w.x, w.z - 0.5)), steep = hypot(gx, gz);

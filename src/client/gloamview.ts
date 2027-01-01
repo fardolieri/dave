@@ -3,6 +3,7 @@
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
 import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, plainAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { perchesOf, type Perch } from '../core/gloamseats';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
@@ -328,10 +329,11 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   /** How high the sea carries what swims or drifts in it at a spot. */
   const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
+  const perches = perchesOf(land, wood);
   const wayfarers = createFolk({
     scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, afloat, casts,
     tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
-    rest: (x, y, z, taken) => restBy(land, x, y, z, taken),
+    rest: (x, y, z, taken, asked) => restBy(land, x, y, z, taken) ?? (asked ? perchBy(perches, x, y, z, taken) : null),
     forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
   });
   /** What a foot throws up where it comes down, and the print it leaves. */
@@ -620,6 +622,15 @@ function restBy(land: Land, x: number, y: number, z: number, taken: (x: number, 
   if (best || camp > 3.4 || taken(x, z)) return best;
   const r = Math.max(camp, 1.7), px = CAMP.x + ((x - CAMP.x) / camp) * r, pz = CAMP.z + ((z - CAMP.z) / camp) * r;
   return { x: px, y: groundAt(land, px, pz), z: pz, yaw: facing(px, pz, CAMP), high: 0.03 };
+}
+/** The place on a trunk that lies there next to whoever stands before it, on their side of it. */
+function perchBy(perches: readonly Perch[], x: number, y: number, z: number, taken: (x: number, z: number) => boolean): Rest | null {
+  let best: Perch | null = null, near = 1.4;
+  for (const p of perches) {
+    const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+    if (d < near && Math.abs(p.y - y) < 0.6 && -dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw) > 0 && !taken(p.x, p.z)) { near = d; best = p; }
+  }
+  return best && { ...best, own: true };
 }
 /** What stands at the camp: the shelter's open side and the seats face the fire, and the west beyond it is left free. */
 export const campPlaces = () => [
