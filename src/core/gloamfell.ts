@@ -15,6 +15,8 @@ export const CUT = 0.72;
 export const FORGETS = 120, LIES = 50, SINKS = 4, REGROWS = 420, GROWS = 50;
 /** One swing of the axe: when it has been drawn back, when it strikes, how long it sticks in the wood, and when the next may begin. */
 export const SWING = { back: 0.36, hits: 0.47, sticks: 0.1, over: 0.98 };
+/** Which blow of a row this one is: from the right, back from the left, down from above, and again. It is one that begins soon after the last, both in ms. */
+export const inRow = (last: { at: number; kind: number } | undefined, at: number): number => (last && at - last.at < 1000 * SWING.over + 450 ? (last.kind + 1) % 3 : 0);
 
 /** All that can be felled, in an order every app has alike. */
 export function trunksOf(wood: Wood): Trunk[] {
@@ -80,15 +82,15 @@ export function before(trunks: readonly Trunk[], near: Iterable<number>, b: { x:
   return best;
 }
 
-/** What goes from app to app: a swing that began (my own clock, as in a frame), and trees with their blows. */
-export type Blow = { swing: number } | { fells: Fell[] };
-export const blowText = (b: Blow): string => JSON.stringify('swing' in b ? ['x', Math.round(b.swing)] : ['x', 0, ...b.fells.map((f) => [f.tree, f.hits, Math.round(f.at), Math.round(f.way * 100) / 100])]);
+/** What goes from app to app: a swing that began (my own clock, as in a frame) and which of a row it is, and trees with their blows. */
+export type Blow = { swing: number; kind: number } | { fells: Fell[] };
+export const blowText = (b: Blow): string => JSON.stringify('swing' in b ? ['x', Math.round(b.swing), b.kind] : ['x', 0, ...b.fells.map((f) => [f.tree, f.hits, Math.round(f.at), Math.round(f.way * 100) / 100])]);
 export function parseBlow(text: unknown, trees: number): Blow | null {
   if (typeof text !== 'string' || text.length > 4000 || !text.startsWith('["x"')) return null;
   let v: unknown;
   try { v = JSON.parse(text); } catch { return null; }
   if (!Array.isArray(v) || typeof v[1] !== 'number' || !Number.isFinite(v[1])) return null;
-  if (v[1] !== 0) return v.length === 2 && v[1] > 0 ? { swing: v[1] } : null;
+  if (v[1] !== 0) return v[1] > 0 && v.length < 4 && [undefined, 0, 1, 2].includes(v[2]) ? { swing: v[1], kind: v[2] ?? 0 } : null;
   const fells: Fell[] = [];
   for (const f of v.slice(2) as unknown[]) {
     if (!Array.isArray(f) || f.length !== 4 || !f.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;

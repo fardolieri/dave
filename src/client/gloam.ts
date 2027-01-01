@@ -37,7 +37,7 @@ const HEARD_MS = 6000;
 const STOPS = [0.255, 0.42, 0.722, 0.93] as const;
 const SKY_ICONS: Record<Sky, string> = { clear: '☀️', hazy: '🌤️', fog: '🌫️', grey: '☁️', rain: '🌧️', storm: '⛈️' };
 
-type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; x: number; z: number; /** When, by their clock, they began their last swings, and where each meets a trunk, known once it is drawn. */ swings: { at: number; off?: Swing['off'] }[] };
+type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; x: number; z: number; /** When, by their clock, they began their last swings, which of a row each is, and where it meets a trunk, known once it is drawn. */ swings: { at: number; kind: number; off?: Swing['off'] }[] };
 
 export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: string; links: GameLinks; faceOf: (key: string) => Face }): () => void {
   const { me, links, faceOf } = opts;
@@ -348,7 +348,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const word = parseWord(data);
     if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
     const hewn = axe.hears(data);
-    if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing }); if (o.swings.length > 4) o.swings.shift(); } return; }
+    if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing, kind: hewn.kind ?? 0 }); if (o.swings.length > 4) o.swings.shift(); } return; }
     const f = parseFrame(data);
     if (!f) return;
     const now = performance.now(), o = others.get(from) ?? { frames: [], heard: now, ahead: Infinity, x: f.x, z: f.z, swings: [] };
@@ -385,7 +385,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < SWING.over * 1000);
     if (hewing && hewing.off === undefined) hewing.off = axe.meets({ x, y: mix(a.f.y, b.f.y, t), z, yaw: b.f.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
-    return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
+    return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, kind: hewing.kind, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
   };
 
   const sound = createSound();

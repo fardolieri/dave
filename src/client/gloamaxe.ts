@@ -1,14 +1,14 @@
 // My axe in GLOAM, and what everyone's did to the wood (core/gloamfell.ts): the swing I make, the trunk it meets, what the
 // others are told of it and what they tell, and what lies about then and stops one.
 import { STEEPEST, floorAt, groundAt, type Body, type Land, type Post, type Wood } from '../core/gloam';
-import { CUT, LIES, SINKS, SWING, before, blowText, fallsFor, freest, gone, grown, lying, newer, parseBlow, trunksOf, type Fell } from '../core/gloamfell';
+import { CUT, LIES, SINKS, SWING, inRow, before, blowText, fallsFor, freest, gone, grown, lying, newer, parseBlow, trunksOf, type Fell } from '../core/gloamfell';
 
 const { PI, atan2, cos, exp, floor, hypot, max, min, sin } = Math;
 const spin = (a: number) => a - Math.round(a / (2 * PI)) * 2 * PI;
 /** How far from the bark one stands to strike it. */
 const STANDS = 0.95;
-/** A swing as it is drawn: how long ago it began, and where it meets a trunk, if it does. */
-export type Swing = { since: number; off: { far: number; high: number } | null };
+/** A swing as it is drawn: how long ago it began, which of a row it is, and where it meets a trunk, if it does. */
+export type Swing = { since: number; kind: number; off: { far: number; high: number } | null };
 
 /** `stems`: what stops one at each trunk, in `trunksOf`'s order. `others`: what else stands near a spot. `behind`: how many ms after I hear of it a friend is drawn doing something. */
 export function createAxe({ land, wood, stems, roomNow, say, others, behind }: { land: Land; wood: Wood; stems: readonly Post[]; roomNow: () => number; say: (text: string) => void; others: (x: number, z: number) => readonly Post[]; behind: number }) {
@@ -29,14 +29,14 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
   };
   /** Friends' blows that their axes, as they are drawn here, have yet to strike. */
   const coming: { f: Fell; due: number }[] = [];
-  let began = -1e9, struck = true, target: { tree: number; off: number } | null = null;
+  let began = -1e9, kind = 0, struck = true, target: { tree: number; off: number } | null = null;
 
   return {
     fells: fells as ReadonlyMap<number, Fell>,
     /** What lies within so many metres of a spot and stops one. */
     lies(x: number, z: number, out: Post[]): void { for (const l of logs.values()) for (const p of l) if (Math.abs(p.x - x) < 12 && Math.abs(p.z - z) < 12) out.push(p); },
     /** Whether something a friend's app sent was of axes: then what it told is known, or when they began a swing, by their clock. */
-    hears(text: unknown): { swing?: number } | null {
+    hears(text: unknown): { swing?: number; kind?: number } | null {
       const b = parseBlow(text, trunks.length);
       if (!b) return null;
       if ('swing' in b) return b;
@@ -54,9 +54,9 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
       let since = (now - began) / 1000;
       if (since >= SWING.over) {
         if (!wants) return null;
-        began = now; since = 0; struck = false;
+        kind = inRow({ at: began, kind }, now); began = now; since = 0; struck = false;
         target = meets({ x: b.x, z: b.z, yaw }) ?? meets(b);
-        say(blowText({ swing: now }));
+        say(blowText({ swing: now, kind }));
       }
       const t = target && trunks[target.tree]!;
       if (since < SWING.hits) {
@@ -68,7 +68,7 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
           if (floorAt(land, x, z) - floorAt(land, b.x, b.z) <= STEEPEST * hypot(x - b.x, z - b.z)) { b.x = x; b.z = z; }
         }
       } else if (!struck) { struck = true; if (target && upright(target.tree)) strike(target.tree, b); }
-      return { since, off: target && at(target.tree, b) };
+      return { since, kind, off: target && at(target.tree, b) };
     },
     /** What fell lies there, or is gone again. */
     settles(): void {

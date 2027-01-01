@@ -1,15 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import { createAxe } from '../src/client/gloamaxe';
 import { growLand, growWood, groundAt } from '../src/core/gloam';
-import { FORGETS, GROWS, REGROWS, before, blowText, fallsFor, lying, newer, parseBlow, tips, trunksOf, type Fell } from '../src/core/gloamfell';
+import { FORGETS, GROWS, REGROWS, before, blowText, fallsFor, inRow, lying, newer, parseBlow, tips, trunksOf, type Fell } from '../src/core/gloamfell';
 
 const land = growLand(), wood = growWood(land), trunks = trunksOf(wood);
 
 it('GLOAM: what an axe did reaches a friend as it was told, and nonsense does not', () => {
   const fells: Fell[] = [{ tree: 3, hits: 2, at: 1_900_000_000_123, way: 1.25 }, { tree: trunks.length - 1, hits: 6, at: 5, way: -3 }];
   expect(parseBlow(blowText({ fells }), trunks.length)).toEqual({ fells });
-  expect(parseBlow(blowText({ swing: 1234.4 }), trunks.length)).toEqual({ swing: 1234 });
-  for (const t of ['["x"', '["x"]', '["x",0]', '["x",-1]', `["x",0,[${trunks.length},1,5,0]]`, '["x",0,[0.5,1,5,0]]', '["x",0,[1,0,5,0]]', '["x",0,[1,1,null,0]]', '["x",0,7]', 4]) expect(parseBlow(t, trunks.length)).toBeNull();
+  expect(parseBlow(blowText({ swing: 1234.4, kind: 2 }), trunks.length)).toEqual({ swing: 1234, kind: 2 });
+  for (const t of ['["x"', '["x"]', '["x",0]', '["x",-1]', '["x",5,3]', '["x",5,1,1]', `["x",0,[${trunks.length},1,5,0]]`, '["x",0,[0.5,1,5,0]]', '["x",0,[1,0,5,0]]', '["x",0,[1,1,null,0]]', '["x",0,7]', 4]) expect(parseBlow(t, trunks.length)).toBeNull();
+});
+
+it('GLOAM: the blows of a row come one after the other, and start anew after a pause', () => {
+  let last = { at: -1e9, kind: 0 };
+  expect([0, 985, 1990, 2975, 4600].map((at) => (last = { at, kind: inRow(last, at) }).kind)).toEqual([0, 1, 2, 0, 0]);
 });
 
 it('GLOAM: two who strike one tree agree on it, whoever heard of whom first', () => {
