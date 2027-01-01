@@ -35,6 +35,21 @@ it('GLOAM: a jump out of a run ends on one foot, and the other takes the next st
   }
 });
 
+it('GLOAM: whoever stops is heard coming to a stand, softly, and then shifts their feet without a sound', () => {
+  const gait = createGait(() => 0), heard: { at: number; hard: number }[] = [];
+  let shifts = 0;
+  for (let n = 0; n < 60 * 60; n++) {
+    const at = n / 60, up = gait.feet.some((f) => f.up);
+    gait.go({ x: 0, y: 0, z: -3.4 * Math.min(at, 2), yaw: at < 40 ? 0 : 0.5 * (at - 40), air: false, swims: false }, 1 / 60, at);
+    for (const f of gait.falls) heard.push({ at, hard: f.hard });
+    if (at > 4 && !up && gait.feet.some((f) => f.up)) shifts++;
+  }
+  const walks = heard.filter((f) => f.at < 2), stops = heard.filter((f) => f.at >= 2);
+  expect(shifts).toBeGreaterThan(3);
+  expect(stops.length).toBeGreaterThan(0);
+  for (const f of stops) { expect(f.at).toBeLessThan(3.2); expect(f.hard).toBeLessThan(0.5 * walks[0]!.hard); }
+});
+
 it('GLOAM: whoever turns round, aside or stops in the middle of any stride has no foot that jumps', () => {
   const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
   for (const run of [true, false]) for (const [x, z] of [[0, 1], [1, 0], [0, 0]] as const) for (let at = 0; at < 0.72; at += 0.06) {

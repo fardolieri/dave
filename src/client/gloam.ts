@@ -608,11 +608,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (f.runs) { const at = from(f.x, f.z); sound.gear('run', at.metres, at.pan, f.key === me); }
     if (f.falls) { const at = from(f.x, f.z); if (at.metres < 60) sound.splash({ ...at, hard: f.hard }); return; }
     const pace = f.lands ? 'land' : f.sneaks ? 'sneak' : f.runs ? 'run' : 'walk';
-    if (f.key === me) { sound.step(Math.min(1, 0.4 + 0.6 * f.hard), f.wet ?? 0, pace); return; }
+    if (f.key === me) { sound.step(f.hard, f.wet ?? 0, pace); return; }
     const far = Math.hypot(f.x - body.x, f.z - body.z);
     if (far > 40) return;
     const floor = housed(f.x, f.y + 1, f.z) || jettyAt(f.x, f.z) !== null ? 'boards' : stonesAt(f.x, f.y, f.z) ? 'stone' : floorOf(f.x, f.z, groundAt(land, f.x, f.z));
-    sound.foot({ floor, pace, wet: f.wet ?? 0, hoof: false, metres: far, pan: far < 0.5 ? 0 : ((f.x - body.x) * Math.cos(yaw) - (f.z - body.z) * Math.sin(yaw)) / far, hard: Math.min(1, 0.4 + 0.6 * f.hard) });
+    sound.foot({ floor, pace, wet: f.wet ?? 0, hoof: false, metres: far, pan: far < 0.5 ? 0 : ((f.x - body.x) * Math.cos(yaw) - (f.z - body.z) * Math.sin(yaw)) / far, hard: f.hard });
   };
 
   let last = performance.now(), raf = 0, gone = false, roamed = last;

@@ -63,6 +63,8 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
   let round = 0, goes = false, flew = false, fell = 0, sinks = 0, sinking = 0, split = 0, high: number = LEG.high, stroke = 0, slides = 0, slid = false, scrapes = 0, heads = 1, low = 0, pace = 0, checks = 0, checking = 0;
   /** Who stands about has their weight on one leg, the other put out: for how long they stood, on which (1 the right, 0 both), how nearly, and until when. */
   let stood = 0, leans = 0, eases = 0, until = 0;
+  /** Seconds since their last stride: who stopped just now still comes to a stand in a last step or two. */
+  let halted = 9;
   /** Where the feet are from the body while they slide. */
   const skates = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
   /** How far the feet are still behind when they come out of the water. */
@@ -195,6 +197,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       // Who creeps or turns away from under their weight stands on both again, and steps.
       if (eases * leans > 0.3 && !bearer.up && (hypot(bearer.x - near.x, bearer.z - near.z) > 0.13 || abs(spin(w.yaw - bearer.yaw)) > 0.6)) stood = leans = 0;
       eases += ((!leans ? 0 : eases * leans > 0 || (!bearer.up && hypot(bearer.x - near.x, bearer.z - near.z) < 0.07) ? leans : abs(eases) > 0.05 ? -leans : 0) - eases) * soon(leans ? 3.2 : 9);
+      halted = goes ? 0 : halted + dt;
       if (!free && !skids) {
         if (!goes && v > 0.35) {
           // The foot that is up, or else the one farther behind, goes first.
@@ -259,7 +262,8 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
             const drop = goes ? mix(0.45, 1.05, jog) + 0.25 * run : 0.25, lands = goes ? mix(0.32, 0.12, jog) : 0;
             f.pitch = g < 0.35 ? mix(f.from.pitch, -drop, smooth(0, 0.35, g)) : mix(-drop, lands, smooth(0.35, 0.95, g));
             f.yaw = f.from.yaw + spin(w.yaw - (k ? -1 : 1) * (!goes && leans * (k ? -1 : 1) < 0 ? 0.42 : 0.12) * (1 - 0.25 * jog - 0.4 * run) - f.from.yaw) * e;
-            if (g >= 1 && !goes) plant(f, k, w, f.drops ? 0.3 : 0.15);
+            // (Who only shifts their feet does it without a sound.)
+            if (g >= 1 && !goes) plant(f, k, w, f.drops ? 0.2 : halted < 0.8 ? 0.1 : 0);
           }
           // Turning on the spot they are faster than any foot could follow. What would be left behind, or cross the other
           // leg, is dragged along close under them: a boot that is down turns and skids, one that is up goes round with the knee bent.
