@@ -98,7 +98,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // Under the tall pines moss lies on everything but the way and the sand.
         float old = oldAt(q), grown = fertile(q, vAt.y, vUp.y) * (1.0 - shore);
         float moss = mix(step(0.5 + 0.3 * (f.b - 0.5), old) * step(0.4 + 0.3 * (f.a - 0.5), grown), smoothstep(0.35, 0.65, old) * smoothstep(0.2, 0.6, grown), melt);
-        c = mix(c, lawn * mossOf(q) * 1.7, moss);
+        c = mix(c, lawn * mossOf(q) * 1.45, moss);
         green = max(green, moss);
         if (green > 0.5) { skin = blade; paint = lawn; }
 
@@ -387,7 +387,7 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         // Dark and cool at the root, where no light comes, and warm at the tip, which it shines through.
         vec3 c = vTint * mix(vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), paint.rgb, 0.75) * mix(vec3(0.42, 0.56, 0.74), vec3(2.5, 1.24, 1.75), smoothstep(0.1, 1.0, vTip)) * (1.0 - 0.2 * uWet);
         // The wood's plants wear their own colours, darker toward the ground.
-        if (vWood > 0.5) c = vTint * paint.rgb * mix(vec3(0.2, 0.27, 0.32), vec3(0.4, 0.5, 0.5), smoothstep(0.0, 1.0, vTip)) * (1.0 - 0.2 * uWet);
+        if (vWood > 0.5) c = vTint * paint.rgb * mix(vec3(0.16, 0.23, 0.28), vec3(0.3, 0.4, 0.42), smoothstep(0.0, 1.0, vTip)) * (1.0 - 0.2 * uWet);
         gl_FragColor = vec4(shadeAll(vAt, normalize(vUp), c, (0.1 + 0.5 * vTip) * (1.0 - 0.9 * vWood), 0.5, ign(gl_FragCoord.xy)), there);
       }`,
   }));

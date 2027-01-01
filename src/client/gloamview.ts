@@ -127,7 +127,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
   const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const;
-  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });
+  const crown = modelLook(lit, { ...leaf, crown: true, moss, foot: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
@@ -169,11 +169,11 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const lowBoughs = (t: Thing) => { const chance = mix(0.76, 0.1, smooth(6, 12, pathAt(t.x, t.z))); return [0, 1, 2].reduce((bits, i) => bits | (hash(Math.round(t.x * 8), Math.round(t.z * 8), 40 + i) < chance ? 1 << i : 0), 0); };
   scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34, some: lowBoughs });
   scatter(wood.giants, flora.giants, { near: mossed }, { sink: 0.12, throws: 12 });
-  scatter(wood.under, flora.under, { near: low }, { sink: 0.03, to: spend.low });
+  scatter(wood.under, flora.under, { near: aged }, { sink: 0.03, to: spend.low });
   scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
   scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
   scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
-  scatter(wood.ferns, flora.ferns, { near: low }, { sink: 0.03, to: spend.low });
+  scatter(wood.ferns, flora.ferns, { near: aged }, { sink: 0.03, to: spend.low });
   scatter(wood.blooms, flora.blooms, { near: low }, { sink: 0.03, to: spend.low });
   scatter(wood.drift, shore.drift, { near: solid }, { sink: 0.1, throws: 6 });
   scatter(wood.weed, shore.weed, { near: low }, { sink: 0.02, to: spend.low });
@@ -548,7 +548,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
-      for (const l of [crown, crownFar, low, marks, felled, solid, mossed, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [crown, crownFar, low, aged, marks, felled, solid, mossed, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();

@@ -533,14 +533,17 @@ type LookOptions = {
   /** In the old wood moss of this colour grows on it, on what faces up; at its `foot` too, on all sides, as on a trunk. */
   moss?: THREE.Color;
   foot?: boolean;
+  /** Its leaves' colour is times this in the old wood: what grows in that shade is dark, and no leaf there has turned. */
+  aged?: THREE.Color;
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
     uniform vec4 uBend;
+    uniform vec3 uAged;
     uniform float uEven;
     uniform vec2 uBelly;
     vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
@@ -572,7 +575,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         float some = floor((length(m[0].xyz) / max(length(m[2].xyz), 1e-6) - 1.0) * 500.0 + 0.5);
         gone = mod(floor(some * exp2(10.0 - floor(-trait.z))), 2.0) < 0.5;
       }` : ''}
-      vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0))' : ''};
+      vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0)) * mix(vec3(1.0), uAged, smoothstep(0.25, 0.5, oldAt(m[3].xz)))' : ''};
       vTile = tile;
       #ifdef USE_INSTANCING
         vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
