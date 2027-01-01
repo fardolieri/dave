@@ -13,11 +13,12 @@ import { playerOf } from './chance';
 import { landOf } from './measure';
 
 const canvas = document.querySelector('canvas')!;
-const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-r.setSize(canvas.clientWidth, canvas.clientHeight, false); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const r = renderer; r.setSize(canvas.clientWidth, canvas.clientHeight, false); r.outputColorSpace = THREE.LinearSRGBColorSpace;
 const SUN = new THREE.Vector3(0.5, 0.75, 0.55).normalize(), skins = { value: null as THREE.Texture | null }, eye = { value: new THREE.Vector3() };
+export const seen = { skins, eye };
 /** The game's figures bend and swing in their own vertex shader; this is the same with a simple light. */
-const dress = (m: THREE.Mesh, look: { seen: THREE.ShaderMaterial }) => {
+export const dress = (m: THREE.Mesh, look: { seen: THREE.ShaderMaterial }) => {
   const u = look.seen.uniforms;
   m.material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, glslVersion: THREE.GLSL3, uniforms: { uSkins: skins, uSun: { value: SUN }, uEye: eye, uBend: u.uBend!, uFree: u.uFree!, uLeft: u.uLeft!, uOwn: u.uOwn! },
@@ -41,12 +42,12 @@ const dress = (m: THREE.Mesh, look: { seen: THREE.ShaderMaterial }) => {
   });
 };
 /** Squares of half a metre: what slides on them is seen at once. */
-const ground = new THREE.ShaderMaterial({
+export const ground = new THREE.ShaderMaterial({
   vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
-  fragmentShader: 'varying vec3 vP; uniform vec2 uAt; void main() { vec2 q = floor(vP.xz * 2.); float k = mod(q.x + q.y, 2.), far = smoothstep(5., 16., distance(vP.xz, cameraPosition.xz)), d = distance(vP.xz, uAt); gl_FragColor = vec4(mix(vec3(.44, .5, .36) + .07 * mix(k, .5, far), vec3(.16, .2, .14), .55 * smoothstep(.42, .1, d)), 1.); }',
-  uniforms: { uAt: { value: new THREE.Vector2() } },
+  fragmentShader: 'varying vec3 vP; uniform vec2 uAt, uFades; void main() { vec2 q = floor(vP.xz * 2.); float k = mod(q.x + q.y, 2.), far = smoothstep(uFades.x, uFades.y, distance(vP.xz, cameraPosition.xz)), d = distance(vP.xz, uAt); gl_FragColor = vec4(mix(vec3(.44, .5, .36) + .07 * mix(k, .5, far), vec3(.16, .2, .14), .55 * smoothstep(.42, .1, d)), 1.); }',
+  uniforms: { uAt: { value: new THREE.Vector2() }, /** Between which distances the squares blur into one. */ uFades: { value: new THREE.Vector2(5, 16) } },
 });
-const models = growModels(); models.folk.heads.push(...PEOPLE.map((_, k) => growHead(k))); models.folk.lids.push(...PEOPLE.map((_, k) => growLids(k)));
+export const models = growModels(); models.folk.heads.push(...PEOPLE.map((_, k) => growHead(k))); models.folk.lids.push(...PEOPLE.map((_, k) => growLids(k)));
 type Job = { name: string; from: string; from2?: number; to2?: number; fps: number; label: string; person: number; bare: boolean };
 
 /** Where the eye is, from the body: right, up, back, and how far over the ground it looks. By `game` it is the player's. */
@@ -58,7 +59,7 @@ const began = async (job: Job) => {
   skins.value ??= await skinTexture(async () => undefined, THING_SKINS, BEAST_SKINS, { face: paintFace });
   // `hunt:7` is the seventh of the players at random, on the real island.
   const wild = /^hunt:(\d+)$/.exec(job.name), p = wild ? playerOf(Number(wild[1])) : null, c = p ? { lasts: 40, keys: [] } : CASES[job.name]; if (!c) throw new Error(`no case "${job.name}": ${Object.keys(CASES).join(' ')} hunt:1…`);
-  const FLAT = c.sea ? -5 : 60, slope = c.slope ?? 0, land = p?.land ?? landOf(slope, FLAT), scene = new THREE.Scene(), none = new THREE.Texture(), lit = litUniforms(noiseTexture(), none, none, none, none);
+  const FLAT = c.sea ? -c.sea : 60, slope = c.slope ?? 0, land = p?.land ?? landOf(slope, FLAT), scene = new THREE.Scene(), none = new THREE.Texture(), lit = litUniforms(noiseTexture(), none, none, none, none);
   scene.background = new THREE.Color(0.62, 0.72, 0.8);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), ground); floor.position.y = FLAT; floor.rotation.x = -Math.atan(slope); scene.add(floor);
   if (c.sea) { const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.24, 0.3), transparent: true, opacity: 0.62 })); sea.renderOrder = 9; scene.add(sea); }
@@ -72,7 +73,7 @@ const began = async (job: Job) => {
     for (let by = dt; t < till - 1e-6; t += by) {
       const wish = t < 0 ? { x: 0, z: 0, run: false, jump: false } : wishOf(c, t, dt);
       if (p) by = p.step(); else walk(land, b, wish, [], dt);
-      const w: Walker = { key: 'one', look: job.person, x: b.x, y: b.y, z: b.z, yaw: b.yaw, speed: Math.hypot(b.vx, b.vz), lamp: false, air: !b.ground && !b.swims, swims: b.swims, colour };
+      const w: Walker = { key: 'one', look: job.person, x: b.x, y: b.y, z: b.z, yaw: b.yaw, speed: Math.hypot(b.vx, b.vz), lamp: false, air: !b.ground && !b.swims, swims: b.swims, ...(c.sneaks ? { sneaks: true } : {}), colour };
       folk.draw([w], 20 + t, 'nobody', v.set(b.x, b.y + 50, b.z), [], []);
       turned += (b.yaw - turned) * (1 - Math.exp(-3 * by)); high += (b.y - FLAT - slope * b.z - high) * 0.1;
     }

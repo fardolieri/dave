@@ -2,7 +2,7 @@
 // movement out of it, so a case shows what a player sees.
 
 /** `keys`: [from second, right, ahead, run, jump], until the next one. `looks`: which way the camera looks, in radians, by the second. */
-export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number; /** In deep water. */ sea?: boolean };
+export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number; /** In so many metres of water. */ sea?: number; /** How far the stick is tilted. */ tilt?: number; sneaks?: boolean };
 
 const R = 1;
 /** Ahead all the time, the sideways key in turn: none, right, none, left, each for `each` seconds. */
@@ -29,16 +29,24 @@ export const CASES: Record<string, Case> = {
   corner: { lasts: 4, keys: [[0, 0, 1, R], [1.5, 1, 0, R]] },
   about: { lasts: 4, keys: [[0, 0, 1, R], [1.5, 0, -1, R]] },
   stop: { lasts: 4, keys: [[0, 0, 1, R], [2, 0, 0]] },
+  stoplate: { lasts: 4, keys: [[0, 0, 1, R], [2.13, 0, 0]] },
+  stopwalk: { lasts: 4, keys: [[0, 0, 1], [2, 0, 0]] },
   starts: { lasts: 6, keys: [[0, 0, 0], [0.5, 0, 1, R], [1.1, 0, 0], [1.9, 1, 0], [2.5, 0, 0], [3.4, 0, -1, R], [4.2, 0, 0]] },
   leap: { lasts: 4, keys: [[0, 0, 1, R], [1.6, 0, 1, R, 1], [1.7, 0, 1, R]] },
   uphill: { lasts: 7, keys: weave(0.45, R), slope: -0.35 },
-  swim: { lasts: 6, keys: [[0, 0, 1]], sea: true },
+  /** With the stick half way: this slowly they walk. */
+  stroll: { lasts: 6, keys: [[0, 0, 1]], tilt: 0.5 },
+  strollweave: { lasts: 7, keys: weave(0.7, 0), tilt: 0.5 },
+  creep: { lasts: 6, keys: weave(1, 0), tilt: 0.62, sneaks: true },
+  wade: { lasts: 6, keys: weave(1, 0), sea: 0.5 },
+  swim: { lasts: 6, keys: [[0, 0, 1]], sea: 5 },
   /** Out of treading the water into a stroke, round a bend, back the other way, and still again. */
-  swims: { lasts: 9, keys: [[0, 0, 0], [1.5, 0, 1], [4, 1, 1], [5.2, 0, -1], [7, 0, 0]], sea: true },
+  swims: { lasts: 9, keys: [[0, 0, 0], [1.5, 0, 1], [4, 1, 1], [5.2, 0, -1], [7, 0, 0]], sea: 5 },
   downhill: { lasts: 7, keys: weave(0.45, R), slope: 0.35 },
 };
 /** What the player wants at a moment. `now` a step of `dt`. */
 export const wishOf = (c: Case, t: number, dt: number) => {
   const at = c.keys.filter((k) => k[0] <= t + 1e-6).at(-1) ?? [0, 0, 0], l = Math.hypot(at[1], at[2]) || 1, sx = at[1] / l, sy = -at[2] / l, yaw = -(c.looks?.(t) ?? 0);
-  return { x: sx * Math.cos(yaw) + sy * Math.sin(yaw), z: sy * Math.cos(yaw) - sx * Math.sin(yaw), run: !!at[3], jump: c.keys.some((k) => k[4] && Math.abs(k[0] - t) < dt / 2) };
+  const by = c.tilt ?? 1;
+  return { x: by * (sx * Math.cos(yaw) + sy * Math.sin(yaw)), z: by * (sy * Math.cos(yaw) - sx * Math.sin(yaw)), run: !!at[3], jump: c.keys.some((k) => k[4] && Math.abs(k[0] - t) < dt / 2) };
 };

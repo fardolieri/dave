@@ -15,7 +15,7 @@ export const played = (c: Case, fps = 60): Frame[] => {
   const slope = c.slope ?? 0, land = landOf(slope), ground = (_x: number, z: number) => 60 + slope * z, b = bodyAt(land, 0, 0, 0), gait = createGait(ground, 0.4), dt = 1 / fps, out: Frame[] = [];
   for (let t = -0.5; t < c.lasts; t += dt) {
     walk(land, b, t < 0 ? { x: 0, z: 0, run: false, jump: false } : wishOf(c, t, dt), [], dt);
-    const pose = gait.go({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, air: !b.ground && !b.swims, swims: b.swims }, dt, t + 10);
+    const pose = gait.go({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, air: !b.ground && !b.swims, swims: b.swims, sneaks: c.sneaks === true, wet: c.sea ?? 0 }, dt, t + 10);
     if (t >= 0) out.push({ t, v: Math.hypot(b.vx, b.vz), yaw: b.yaw, x: b.x, z: b.z, feet: pose.feet.map((f, k) => ({ x: f.x, y: f.y, z: f.z, up: gait.feet[k]!.up, wx: gait.feet[k]!.at.x, wz: gait.feet[k]!.at.z })) });
   }
   return out;

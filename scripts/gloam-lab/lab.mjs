@@ -5,7 +5,7 @@
 //   node scripts/gloam-lab/lab.mjs hunt [players] [--first 1] [--n 12]   (then: strip hunt:36 --at 17.7,18.2)
 //   node scripts/gloam-lab/lab.mjs turn <model …>   (hart, rocks:0, logs:1, shelter …)
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -25,7 +25,11 @@ const sourceOf = (ref) => {
 };
 const bundle = async (entry, src, platform) => (await esbuild.build({
   entryPoints: [join(here, entry)], bundle: true, write: false, format: platform === 'node' ? 'esm' : 'iife', platform, nodePaths: [join(root, 'node_modules')], logLevel: 'error',
-  define: { 'import.meta.env': '{}' }, plugins: [{ name: 'gloam', setup: (b) => b.onResolve({ filter: /^@gloam\// }, ({ path }) => ({ path: join(src, path.slice(7)) + '.ts' })) }],
+  define: { 'import.meta.env': '{}' }, plugins: [{ name: 'gloam', setup: (b) => {
+    b.onResolve({ filter: /^@gloam\// }, ({ path }) => ({ path: join(src, path.slice(7)) + '.ts' }));
+    // With `--take` the figures get the gait that plays a recording.
+    if (opts.take) b.onResolve({ filter: /core\/gloamgait$/ }, ({ path, importer }) => (path[0] === '@' || importer.endsWith('taken.ts') ? undefined : { path: join(here, 'taken.ts') }));
+  } }],
 })).outputFiles[0].text;
 const sides = [['now', sourceOf()], ...(opts.against ? [[opts.against, sourceOf(opts.against)]] : [])];
 
@@ -54,6 +58,7 @@ try {
         page.on('pageerror', (e) => console.error(side, e.stack?.slice(0, 900)));
         await page.setContent('<style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas>');
         await page.addScriptTag({ content: await bundle('page.ts', src, 'browser') });
+        if (opts.take) { const [file, take] = opts.take.split(':'); await page.evaluate(([takes, take]) => Object.assign(window, { takes, take }), [JSON.parse(readFileSync(file, 'utf8')), take]); }
         return [side, page];
       }));
       const from = opts.from ?? 'back', at = opts.at?.split(',').map(Number), slow = Number(opts.slow ?? 1);
@@ -80,5 +85,11 @@ try {
         console.log(file);
       }
     } finally { await browser.close(); }
-  } else console.log('numbers | hunt | film | strip | turn: see README.md beside this');
+  } else if (what === 'pick') {
+    // One file to open anywhere: `names[0]` holds the recorded rounds and which of them are to choose from at which pace.
+    opts.take = 'all';
+    const safe = (text) => text.replace(/<\/(script)/gi, '<\\/$1'), file = resolve(opts.out ?? 'pick.html'), code = safe(await bundle('pick.ts', sides[0][1], 'browser'));
+    writeFileSync(file, readFileSync(join(here, 'pick.html'), 'utf8').replace('/*DATA*/', () => `Object.assign(window, ${safe(readFileSync(names[0], 'utf8'))})`).replace('/*CODE*/', () => code));
+    console.log(file);
+  } else console.log('numbers | hunt | film | strip | turn | pick: see README.md beside this');
 } finally { rmSync(temp, { recursive: true, force: true }); }

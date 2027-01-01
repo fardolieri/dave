@@ -9,12 +9,16 @@ node scripts/gloam-lab/lab.mjs strip weave --at 1.3,2.5 --from low --cloak off -
 node scripts/gloam-lab/lab.mjs film weave --from game --against origin/master --out <dir>   # 7 s of film in 20 s
 node scripts/gloam-lab/lab.mjs hunt 40                                    # players at random on the island: where a leg went wrong
 node scripts/gloam-lab/lab.mjs strip hunt:36 --at 17.75,18.15 --cloak off --out <dir>   # and that moment drawn
+node scripts/gloam-lab/lab.mjs strip walk --take takes.json:easy          # the same figure with a recorded round in place of its own
+node scripts/gloam-lab/lab.mjs pick pick.json --out pick.html             # a page to choose a walk on, one file, for a phone too
 node scripts/gloam-lab/lab.mjs turn hart rocks:1 --out <dir>              # a model from all round
 ```
 
 - `cases.ts`: what the players do. A complaint about a movement starts as a case here, as near to what they did as it gets.
 - `measure.ts`: what the eye trips over, in numbers. `out`: how far a foot is sideways from under its own hip; `cross`:
   how far over the middle (below zero: on its own side); `skate`: how fast a foot slides that should stand.
+- `take.py` makes one round of steps out of a recording, and `bake.py` turns two of them into `src/core/gloamwalk.ts`, which the gait
+  plays. Watch the recording on the figure first (`--take`, `pick`): that is what was chosen, and the gait has to look like it.
 - `hunt.ts`: the cases run on even ground and measure feet. The worst was neither: a knee that sprang 40 cm aside within one
   picture, on a slope. So `hunt` lets players at random (`chance.ts`, the same for a seed) run about on the real island and
   lists the moments in which a knee or a foot went sideways the quickest. Look at the first few: what is left of them should
