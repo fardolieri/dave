@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_GAME_BODY_BYTES, current, currents, gameLinkId, gameOfLink, gameText, parseGame, sameGame, type Game } from '../src/core/game';
 import {
-  BALL_RADIUS, COUNT_MS, GUST_ACCEL, GUST_EVERY_MS, GUST_MS, TIE_MS, DASH_COOLDOWN_MS, DASH_SPEED, DROP_PLAY_MS, DROP_WINS, DROP_Y, FAST, FELT_HIT, FLOE_MID, FLOE_START, GIGA_LOW, HEAVY_MASS, ITEM_EVERY, PLAIN, GIGA_MOST, GIGA_TOP, SKY_TOP, MAX_ROLL, OVER_MS, SHRINK_END_MS, SHRINK_MID_MS, SUNK_Y,
-  advance, ahead, ask, canBlow, gust, gustFrame, windAt, ballAt, ballFrame, bonk, canDash, dash, dropDue, dropIn, dropped, dropsLeft, effectsOf, fastFrom, firstStage, giga, gigaPower, gigaTier, gone, hitFrame, itemFrame, itemOf, movesOf, playClock, pushFrame, speedAt, stageFrame, stageOf, stageOfFrame, touched, knocked, toward, firstRound, floeRadius, leaderOf, parseFrame, roll, roundFrame, roundOf, spawnAt, steer, whoOf,
+  BALL_RADIUS, COUNT_MS, GUST_ACCEL, GUST_EVERY_MS, GUST_MS, TIE_MS, DASH_COOLDOWN_MS, DASH_SPEED, DROP_PLAY_MS, DROP_WINS, DROP_Y, FAST, FELT_HIT, FLOE_MID, FLOE_START, GIGA_LOW, HEAVY_MASS, ITEM_EVERY, PLAIN, GIGA_MOST, GIGA_TOP, SKY_TOP, MAX_ROLL, OVER_MS, SHRINK_END_MS, SHRINK_MID_MS, SUNK_Y, BONK_AGAIN_MS, TWIN_MS,
+  advance, ahead, ask, canBlow, gust, gustFrame, windAt, ballAt, ballFrame, bonk, canDash, dash, dropDue, dropIn, dropped, dropsLeft, effectsOf, fastFrom, firstStage, giga, gigaPower, gigaTier, gone, hitFrame, hitTaken, itemFrame, itemOf, movesOf, playClock, pushFrame, speedAt, stageFrame, stageOf, stageOfFrame, touched, knocked, toward, firstRound, floeRadius, leaderOf, parseFrame, roll, roundFrame, roundOf, spawnAt, steer, whoOf,
   type Ball, type Counted, type Led, type Round,
 } from '../src/core/bonk';
 
@@ -479,6 +479,21 @@ describe('Bonk, the rounds (core/bonk.ts)', () => {
 });
 
 describe('Bonk, on the wire (core/bonk.ts)', () => {
+  it('takes a bonk worked out by both apps once, however late the other\'s copy comes, and a later one again', () => {
+    // My app worked out a bonk at 1000 and sent the knock; the other app worked out the same one, and its copy comes a
+    // second later, from a page drawing in software: not taken, or my ball would go twice as far (this dev box, 2027-01-01).
+    const mine = { at: 1000, owed: true };
+    expect(hitTaken(mine, 1000 + BONK_AGAIN_MS + 750)).toEqual({ take: false, last: { at: 1000, owed: false } });
+    // The next one it sends is a bonk of its own, taken; as is any once TWIN_MS is over.
+    expect(hitTaken({ at: 1000, owed: false }, 2500)).toEqual({ take: true, last: { at: 2500, owed: false } });
+    expect(hitTaken(mine, 1000 + TWIN_MS).take).toBe(true);
+    // Its copy a moment after mine went, or after one of its own I took: not taken either, and nothing owed after it.
+    expect(hitTaken(mine, 1100)).toEqual({ take: false, last: { at: 1000, owed: false } });
+    expect(hitTaken({ at: 1000, owed: false }, 1100).take).toBe(false);
+    // The first bonk with a ball, or one long after the last: taken.
+    expect(hitTaken(undefined, 5).take).toBe(true);
+    expect(hitTaken({ at: 1000, owed: false }, 1000 + BONK_AGAIN_MS).take).toBe(true);
+  });
   it('reads back a ball and a round, and a follower takes the round where the leader has it', () => {
     const b = ballFrame({ ...ballAt(1.23456, -2), vx: 3.333, alive: false, y: -1 }, 4, 5, true);
     expect(parseFrame(JSON.stringify(b))).toEqual({ k: 'b', r: 4, n: 5, x: 1.23, z: -2, vx: 3.33, vz: 0, y: -1, a: false, d: true, m: 1 });

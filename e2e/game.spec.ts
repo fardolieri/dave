@@ -61,21 +61,21 @@ test('a game: started from the call, joined from its tile, rounds counted down a
   await expect(tile(alice).locator('.bonk-giga')).toHaveText('Hyper giga: your next bonk');
   await expect.poll(async () => (await view(bob))!.others[0]!.giga, { message: 'Bob sees Alice giga' }).toBe(50);
 
-  // Alice rolls into Bob, who stands still: the giga bonk sends him far out to sea, and Alice wins the round, on both
+  // Alice dashes into Bob, who stands still: the giga bonk sends him far out to sea, and Alice wins the round, on both
   // screens. Either app may work the bonk out (core/bonk.ts, `bonk`, `HitFrame`), as the timing of the two apps decides;
   // the knock's sums are test/game.test.ts's.
-  await tile(alice).locator('.bonk').click();
   const { me: bobFrom, round: played } = (await view(bob))!;
-  const toward = bobFrom.z > (await view(alice))!.me.z ? 'ArrowDown' : 'ArrowUp';
-  // No shared round here (TIE_MS is the tie test's): Alice wins once Bob is counted down, if she still stands. She rolls on until
-  // a read of Bob's page sees him pushed, which on a page drawing its game in software takes a third of a second to over
-  // one (ticket 93), and her app steers by the key for all of a frame that long: she may follow him off the floe (ticket 97).
+  // No shared round here (TIE_MS is the tie test's): Alice wins once Bob is counted down, as she still stands. She dashes at
+  // him by the mouse's right button and steers nothing, so the bonk leaves her standing near where it met him. A key held
+  // until a read of Bob's page saw him pushed kept her rolling on after it, off the floe a second later; and her app, which
+  // leads, counted her fall before Bob's page, drawing its game in software, said that he fell (ticket 97).
   await Promise.all([alice, bob].map((f) => f.page.evaluate(() => (window as unknown as { __daveTie: (ms: number) => void }).__daveTie(0))));
-  await alice.page.keyboard.down(toward);
-  await expect.poll(async () => { const me = (await view(bob))!.me; return !me.alive || Math.abs(me.z - bobFrom.z) > 0.5; }, { timeout: 10_000, intervals: [50], message: 'Bob is pushed' }).toBe(true);
-  await alice.page.keyboard.up(toward);
+  const spot = await alice.page.evaluate(([x, z]) => (window as unknown as { __daveScreen: (x: number, z: number) => { x: number; y: number } }).__daveScreen(x!, z!), [bobFrom.x, bobFrom.z]);
+  await alice.page.mouse.click(spot.x, spot.y, { button: 'right' });
+  await expect.poll(async () => { const me = (await view(bob))!.me; return !me.alive || Math.abs(me.z - bobFrom.z) > 0.5; }, { timeout: 10_000, message: 'Bob is pushed' }).toBe(true);
   // A plain bonk lands him a few steps past the edge (FLOE_START, 9); a giga one throws him up and beyond 20.
   await expect.poll(async () => { const me = (await view(bob))!.me; return Math.hypot(me.x, me.z); }, { timeout: 5000, message: 'Bob flies far' }).toBeGreaterThan(20);
+  expect((await view(alice))!.me.alive, 'Alice still stands').toBe(true);
   await expect.poll(async () => (await view(alice))!.me.giga, { message: 'the giga is spent' }).toBe(0);
   await expect(tile(alice).locator('.bonk-giga')).toBeHidden();
   for (const f of [alice, bob]) await expect.poll(async () => (await view(f))!.wins, { timeout: 15_000, message: `${f.name} sees Alice win` }).toEqual({ [aliceWho]: 1 });
