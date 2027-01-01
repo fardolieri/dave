@@ -28,7 +28,7 @@ export type Pose = {
   feet: [Ankle, Ankle]; arms: [Arm, Arm];
 };
 /** A foot that came down: where, and how hard, 0 to 1. */
-export type Fall = { x: number; y: number; z: number; right: boolean; hard: number };
+export type Fall = { x: number; y: number; z: number; right: boolean; hard: number; lands?: boolean };
 
 const FEET = ['x', 'y', 'z', 'pitch', 'yaw'] as const;
 type Foot = Ankle & {
@@ -71,12 +71,12 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     const bears = leans * (k ? -1 : 1), side = (k ? -1 : 1) * (w.braces ? 0.19 : bears ? (bears > 0 ? 0.075 : 0.205) : 0.115), ahead = w.braces ? (k ? 0.24 : -0.19) : w.sneaks ? (k ? 0.17 : -0.15) : bears ? (bears > 0 ? -0.03 : 0.1) : k ? 0.05 : -0.04;
     out.x = w.x + cos(w.yaw) * side - sin(w.yaw) * ahead; out.z = w.z - sin(w.yaw) * side - cos(w.yaw) * ahead;
   };
-  const plant = (f: Foot, k: number, w: Goer, hard: number) => {
+  const plant = (f: Foot, k: number, w: Goer, hard: number, lands = false) => {
     const y = under(f.x, f.z, w);
     f.at.x = f.x; f.at.z = f.z; f.at.y = y; f.up = false; f.gone = 1;
     const a = under(f.x - sin(f.yaw) * 0.12, f.z - cos(f.yaw) * 0.12, w), b = under(f.x + sin(f.yaw) * 0.08, f.z + cos(f.yaw) * 0.08, w);
     f.slope = clamp(atan2(a - b, 0.2), -0.6, 0.6);
-    if (hard > 0) falls.push({ x: f.x, y, z: f.z, right: k === 0, hard: hard * (1 - 0.7 * low) });
+    if (hard > 0) falls.push({ x: f.x, y, z: f.z, right: k === 0, lands, hard: hard * (1 - 0.7 * low) });
   };
   const lift = (f: Foot, since: number) => { f.up = true; f.gone = f.short = 0; f.since = since; Object.assign(f.from, { x: f.x, y: f.y, z: f.z, pitch: f.pitch, yaw: f.yaw }); };
   const stand = (w: Goer) => { feet.forEach((f, k) => { rest(k, w, f); f.yaw = w.yaw; f.pitch = 0; plant(f, k, w, 0); f.y = f.at.y + LEG.ankle; }); goes = false; };
@@ -138,7 +138,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       else if (flew) {
         // Down again: both feet stay where they touch, and the knees take it.
         sinking -= min(11, fell) * mix(0.95, 0.5, smooth(2, 6, v));
-        feet.forEach((f, k) => plant(f, k, w, clamp(0.35 + fell / 9, 0, 1)));
+        feet.forEach((f, k) => plant(f, k, w, clamp(0.35 + fell / 9, 0, 1), true));
       }
       flew = free;
       heads += (-(n * dx + c * dz) - heads) * soon(7);

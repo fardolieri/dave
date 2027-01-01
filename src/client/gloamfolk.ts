@@ -30,7 +30,7 @@ export type Walker = {
   swing?: { since: number; kind: number; off: { far: number; high: number } | null };
 };
 /** A foot that came down, or, if it `falls`, somebody who came down into the water. */
-export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number; runs?: boolean; wet?: number; falls?: boolean };
+export type Step = { key: string; x: number; y: number; z: number; yaw: number; right: boolean; hard: number; runs?: boolean; sneaks?: boolean; lands?: boolean; wet?: number; falls?: boolean };
 export type Movement = Step | { key: string; x: number; z: number; gear: 'cape' | 'lamp' };
 export type FolkOptions = {
   scene: THREE.Scene; lit: Lit; folk: Folk; land: Land; soft: boolean;
@@ -396,7 +396,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
         pose = p.gait.go({ ...then, slips, braces: hews !== undefined, sneaks: w.sneaks === true && !sat, wet: shallow }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
-        for (const f of p.gait.falls) steps.push({ key: w.key, runs: w.speed > 4 && shallow < 0.06 && !w.swims, wet: shallow, ...f, yaw: then.yaw });
+        for (const f of p.gait.falls) steps.push({ key: w.key, sneaks: !!w.sneaks, runs: w.speed > 4 && shallow < 0.06 && !w.swims, wet: shallow, ...f, yaw: then.yaw });
       }
       // The leg that goes forward through the sea throws it up before its shin, and the boot drips once it is out.
       const ploughs = shallow > 0.05 ? p.gait.feet.find((f) => f.up) : undefined;
