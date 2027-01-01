@@ -438,7 +438,7 @@ export function growWood(land: Land): Wood {
     }
   }
   // The low ones stand close: ferns in the shade, flowers in drifts out in the light.
-  const near = 2.2;
+  const near = 2.2, shaded = (x: number, z: number) => [wood.spires, wood.broads, wood.lanterns, wood.pines].some((kind) => kind.some((t) => Math.hypot(t.x - x, t.z - z) < 6));
   for (let gx = -LAND / 2; gx < LAND / 2; gx += near) for (let gz = -LAND / 2; gz < LAND / 2; gz += near) {
     const i = Math.round(gx / near), j = Math.round(gz / near), roll = hash(i, j, 11);
     if (roll > 0.42) continue;
@@ -452,7 +452,8 @@ export function growWood(land: Land): Wood {
     const y = groundAt(land, x, z);
     if (y < 2.6 || y > SNOW - 12 || steepAt(land, x, z) > 0.8 || dead.some((by) => by({ x, z }) < 1.1)) continue;
     const turn = hash(i, j, 14) * Math.PI * 2, s = hash(i, j, 15);
-    if (roll < fern) wood.ferns.push({ x, y, z, turn, kind: Math.floor(hash(i, j, 16) * 3), size: 0.7 + s * 0.7 });
+    // (A wood has its clearings, and a fern out in the sun is a yellow basket.)
+    if (roll < fern) { if (shaded(x, z)) wood.ferns.push({ x, y, z, turn, kind: Math.floor(hash(i, j, 16) * 3), size: 0.7 + s * 0.7 }); }
     else if (roll < low) { const patch = noise(x / 11 + 20, z / 11, SEED + 43); wood.under.push({ x, y, z, turn, kind: patch > 0.52 ? 0 : hash(i, j, 17) < 0.16 ? 1 : 2, size: 0.75 + s * 0.6 }); }
     // One drift is of one kind.
     else wood.blooms.push({ x, y, z, turn, kind: Math.floor(noise(x / 60, z / 60 + 7, SEED + 42) * 5.999) % 3, size: 0.75 + s * 0.5 });

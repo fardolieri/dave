@@ -1101,7 +1101,7 @@ function fronds(m: Maker, roll: Roll, kind: number, n: number, foot: V3, size: n
       if (j) { const tilt = rise - droop * (j - 1); at = plus(at, [d[0] * cos(tilt) * far / 2, sin(tilt) * far / 2, d[2] * cos(tilt) * far / 2]); }
       return [less(at, side), plus(at, side)];
     });
-    sheet(m, rows, 'fern', broad ? [0.5, 0, 1, 1] : [0, 0, 0.5, 1], (_, __, v) => ({ n: [d[0] * (0.2 + 0.5 * v), 1, d[2] * (0.2 + 0.5 * v)], c: times(between([0.55, 0.66, 0.72], [1.1, 1.08, 0.92], v), upright ? 0.9 : 1), t: [v, 0.85, 0, LEAF] }));
+    sheet(m, rows, 'fern', broad ? [0.5, 0, 1, 1] : [0, 0, 0.5, 1], (_, __, v) => ({ n: [d[0] * (0.2 + 0.5 * v), 1, d[2] * (0.2 + 0.5 * v)], c: times(between([0.55, 0.66, 0.72], [1.1, 1.08, 0.92], v), upright ? 0.9 : 1), t: [v, broad ? 0.5 : 0.75, 0, LEAF] }));
   }
 }
 
