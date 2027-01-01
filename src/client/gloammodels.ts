@@ -615,6 +615,28 @@ function crag(kind: number): Model {
   return m.finish();
 }
 
+// The plains' tall stones: beds of a harder rock that the land once tipped on edge, and that the wind has left standing
+// when all around them went. Those of a group lean one way, over their thin side, the tallest farthest; a piece of one
+// lies at their feet. Pale and bare: no moss holds on them. They are crags to all else (kinds 3 and 4, core's FINS).
+/** How deep crags are set into the ground, at size 1. */
+export const SUNK = 0.35;
+export function fin(kind: number): Model {
+  const m = model(), look: Look = { ...rocky(2, -.4, 'rock', COARSE), crease: 1.5, tint: (p, n) => dim([1.42, 1.32, 1.14], mix(.5, 1, smooth(-.3, 1.8, p[1])) * (n[1] < -.2 ? .8 : 1) * (.86 + .28 * hash(round(p[1] * 1.3), round(p[0] + p[2]), 571))) };
+  // Each: its middle, half its width, height and thickness, how far it leans, and how it is turned.
+  const blades: { row: number; at: V3; half: V3; lean: number; turn?: number; cuts?: number }[] = kind === 0 ? [
+    { row: 560, at: [0, 3, 0], half: [1.45, 4.7, .5], lean: .3, cuts: 7 },
+    { row: 561, at: [1.5, 1.7, -1.35], half: [1.05, 3.3, .42], lean: .27, turn: .12, cuts: 6 },
+    { row: 562, at: [-1.35, .7, 1.5], half: [.8, 2, .36], lean: .36, turn: -.1, cuts: 5 },
+    { row: 563, at: [-.6, 0, -2.5], half: [1.3, .32, .8], lean: .08, turn: .7, cuts: 3 },
+  ] : [
+    { row: 565, at: [0, 2.3, 0], half: [1.05, 3.9, .55], lean: .42, cuts: 7 },
+    { row: 566, at: [.3, .3, -1.7], half: [.95, 1.5, .48], lean: .36, turn: -.15, cuts: 5 },
+    { row: 567, at: [1.9, -.1, .9], half: [.7, .36, .95], lean: -.1, turn: .5, cuts: 3 },
+  ];
+  for (const { row, at, half, lean, turn = 0, cuts = 5 } of blades) m.add(place(boulder(row, half, 8 + cuts, .62), put(...at, lean, turn, 0)), look);
+  return m.finish();
+}
+
 // Wood. The end of a trunk: its rings laid over the corners of `ring`, around `mid`.
 export function sawn(ring: V3[], mid: V3, far = .43): Part {
   const n = ring.length, all = [...ring, mid];
@@ -971,5 +993,5 @@ function folk(): Folk {
 
 export function growModels(): Models {
   const three = <M>(make: (kind: number) => M) => [0, 1, 2].map(make);
-  return { rocks: three(rock), crags: three(crag), logs: three(fallen), stones: three(standing), hearth: hearth(), seat: seat(), shelter: shelter(), folk: folk() };
+  return { rocks: three(rock), crags: [...three(crag), fin(0), fin(1)], logs: three(fallen), stones: three(standing), hearth: hearth(), seat: seat(), shelter: shelter(), folk: folk() };
 }

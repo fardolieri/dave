@@ -271,7 +271,7 @@ export type Wood = {
  */
 export const FINS: readonly { x: number; z: number; size: number; turn: number; kind: number }[] = [
   { x: 174, z: 23, size: 1.15, turn: 0.4, kind: 3 }, { x: 108, z: 78, size: 0.9, turn: 0.75, kind: 4 }, { x: 176, z: -24, size: 1, turn: 0.2, kind: 4 },
-  { x: 158, z: 64, size: 0.85, turn: 0.6, kind: 3 }, { x: 118, z: -12, size: 0.8, turn: 0.45, kind: 4 },
+  { x: 158, z: 64, size: 0.85, turn: 0.6, kind: 3 }, { x: 122, z: 1, size: 0.8, turn: 0.45, kind: 4 },
 ];
 /** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, down to the tarn, and around it out into the plains. */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [

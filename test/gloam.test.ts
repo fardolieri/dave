@@ -1,3 +1,4 @@
+import { postsOf } from '../src/core/gloamstone';
 import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FINS, FLOATS, HALL, TARN, TOR, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, pathAt, plainAt, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
@@ -261,4 +262,12 @@ it('GLOAM: a flock feeds on the ground, bursts up when somebody comes, and comes
   expect(most).toBeLessThan(20);
   const q = flocks.places()[0]!;
   expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeGreaterThan(12);
+});
+
+it('GLOAM: a slab stops one where it stands out of the ground, and nowhere else', () => {
+  // Two sides of a wall 4 m long and 3 m high, 0.6 m apart, on a slope that buries one end of it.
+  const wall = [-0.3, 0.3].flatMap((z) => [-2, 0, z, 2, 0, z, 2, 3, z, -2, 0, z, 2, 3, z, -2, 3, z]);
+  const posts = postsOf(wall, { x: 10, y: 0, z: 5, turn: 0, kind: 3, size: 1 }, 0, (x) => 2 * Math.max(0, x - 10)), stops = (x: number, z: number) => posts.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.35);
+  expect([[8.2, 5], [9, 5], [10, 5.4], [9, 4.6]].every(([x, z]) => stops(x!, z!))).toBe(true);
+  expect([[12, 5], [9, 6.1], [9, 3.9], [7.2, 5]].some(([x, z]) => stops(x!, z!))).toBe(false);
 });
