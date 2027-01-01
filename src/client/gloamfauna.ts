@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { groundAt, hash, smooth, type Land } from '../core/gloam';
 import type { Finch } from '../core/gloamflock';
 import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
-import { COMMON, SHADOW, SURFACE, type Lit, type Look } from './gloamlight';
+import type { Leaper, Swimmer } from '../core/gloammere';
+import { COMMON, SHADOW, SKINNED, SURFACE, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
 
 /** A hart as it is told: where it is, which way it stands and from there looks, how far its nose is down. How it steps follows from that. */
@@ -40,9 +41,9 @@ const hang = (from: THREE.Matrix4, p: Joint, x: number, y: number, z: number, ou
   out.multiplyMatrices(from, step.compose(at.set(p[0] * side, p[1], p[2]), turn.setFromEuler(how.set(x, y * side, z * side, 'YXZ')), size.set(side, 1, 1)));
 const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4) => { m.toArray(mesh.instanceMatrix.array, 16 * mesh.count++); };
 
-export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9, MOST_FINCHES = 36;
+export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9, MOST_FINCHES = 36, MOST_MERES = 4, MOST_CHICKS = 6;
 
-export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THREE.Mesh, look: Look) => void) {
+export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THREE.Mesh, look: Look) => void, /** How high the water stands at a spot. */ afloat: (x: number, z: number, time: number) => number) {
   const ground = (x: number, z: number) => groundAt(land, x, z);
   const H = kinds.hart, J = H.joints, harts = drove(look, MOST_HARTS, add);
   const body = harts.part(H.body), neck = harts.part(H.neck), crown = harts.part(H.crown), tail = harts.part(H.tail), ear = harts.part(H.ear, 2);
@@ -156,18 +157,50 @@ export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THR
     }
   };
 
+  const M = kinds.mere, meres = drove(look, MOST_MERES, add), chicks = drove(look, MOST_CHICKS, add), leapers = drove(look, 1, add);
+  const mereBody = meres.part(M.body), mereHead = meres.part(M.head), mereTail = meres.part(M.tail), mereFolded = meres.part(M.folded), mereArm = meres.part(M.wing[0], 2), mereHand = meres.part(M.wing[1], 2), mereFoot = meres.part(M.foot, 2);
+  const chickBody = chicks.part(kinds.chick.body), chickHead = chicks.part(kinds.chick.head), fishBody = leapers.part(kinds.fish.body), fishTail = leapers.part(kinds.fish.tail);
+  const mere = (b: Swimmer, time: number) => {
+    root.compose(at.set(b.x, afloat(b.x, b.z, time) + b.y * b.size, b.z), turn.setFromEuler(how.set(b.pitch, b.yaw, b.roll, 'YXZ')), size.setScalar(b.size));
+    if (b.young) {
+      if (chickBody.count < MOST_CHICKS) { put(chickBody, root); put(chickHead, hang(root, kinds.chick.joints.neck, -b.neck.pitch, b.neck.yaw, b.neck.roll, into)); }
+      return;
+    }
+    if (mereBody.count >= MOST_MERES) return;
+    put(mereBody, root);
+    put(mereHead, hang(root, M.joints.neck, -b.neck.pitch, b.neck.yaw, b.neck.roll, into));
+    put(mereTail, hang(root, M.joints.tail, 0, b.tail, 0, into));
+    if (b.wing === null) put(mereFolded, root);
+    for (let k = 0; k < 2; k++) {
+      // Its feet push back in turn and come forward folded.
+      const side = k ? -1 : 1, kick = sin(b.strokes * 2 * PI + k * PI);
+      put(mereFoot, hang(root, M.joints.foot, 0.15 + 0.85 * kick, 0, 0, into, side));
+      if (b.wing === null) continue;
+      hang(root, M.joints.wing, 0, 0.1, -(0.15 + 0.85 * b.wing), upper, side);
+      put(mereArm, upper);
+      put(mereHand, hang(upper, M.joints.bend, 0, 0, 0.45 * b.wing, lower));
+    }
+  };
+  const leaper = (b: Leaper) => {
+    root.compose(at.set(b.x, b.y, b.z), turn.setFromEuler(how.set(b.pitch, b.yaw - 0.35 * b.bend, b.roll, 'YXZ')), size.setScalar(b.size));
+    put(fishBody, root);
+    put(fishTail, hang(root, kinds.fish.joints.tail, 0, b.bend, 0, into));
+  };
+
   return {
     /** All of them for this picture. Those far from the eye are left out. */
-    set(all: { harts: readonly Hart[]; hares: readonly Hare[]; finches?: readonly Finch[] }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
-      harts.clear(); hares.clear(); gulls.clear(); finches.clear();
+    set(all: { harts: readonly Hart[]; hares: readonly Hare[]; finches?: readonly Finch[]; mere?: { birds: readonly Swimmer[]; fish: Leaper | null } }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
+      harts.clear(); hares.clear(); gulls.clear(); finches.clear(); meres.clear(); chicks.clear(); leapers.clear();
       picture++;
       for (let i = 0; i < all.harts.length; i++) { const b = all.harts[i]!; if (body.count < MOST_HARTS && hypot(b.x - eye.x, b.z - eye.z) < 190) hart(b, i, time); }
       for (let i = 0; i < all.hares.length; i++) { const b = all.hares[i]!; if (hareBody.count < MOST_HARES && hypot(b.x - eye.x, b.z - eye.z) < 60) hare(b, time); }
       if (night < 0.5 && eye.x < 20) for (let i = 0; i < GULLS; i++) gull(i, time, wind);
       for (const b of all.finches ?? []) if (finchBody.count < MOST_FINCHES) finch(b);
-      harts.done(); hares.done(); gulls.done(); finches.done();
+      for (const b of all.mere?.birds ?? []) mere(b, time);
+      if (all.mere?.fish) leaper(all.mere.fish);
+      harts.done(); hares.done(); gulls.done(); finches.done(); meres.done(); chicks.done(); leapers.done();
     },
-    dispose(): void { harts.dispose(); hares.dispose(); gulls.dispose(); finches.dispose(); },
+    dispose(): void { for (const d of [harts, hares, gulls, finches, meres, chicks, leapers]) d.dispose(); },
   };
 }
 
@@ -200,6 +233,46 @@ export function flutterMesh(homes: readonly { x: number; y: number; z: number }[
         gl_Position = size <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `${COMMON} ${SHADOW} ${SURFACE} varying vec3 vAt, vN, vC; void main() { gl_FragColor = vec4(shadeAll(vAt, normalize(vN), vC, 0.6, 0.1, ign(gl_FragCoord.xy)), 1.0); }`,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Dragonflies over the reeds and the lilies, by day and in dry air: each stands in the air by its spot, darts to the next and stands again. `homes`: where reeds grow. */
+export function dartMesh(kind: Beasts['dart'], homes: readonly { x: number; z: number }[], count: number, lit: Lit): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry(), all: Record<'position' | 'normal' | 'color' | 'tile' | 'trait' | 'beats', number[]> = { position: [], normal: [], color: [], tile: [], trait: [], beats: [] };
+  // The body and both pairs of wings in one; `beats` says which wing a corner is on.
+  for (const [model, side] of [[kind.body, 0], [kind.wing, 1], [kind.wing, -1]] as const) {
+    const flat = model.index ? model.toNonIndexed() : model;
+    for (const k of ['position', 'normal', 'color', 'tile', 'trait'] as const) { const a = flat.getAttribute(k); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) all[k].push(a.getComponent(i, c) * (side < 0 && c === 0 && (k === 'position' || k === 'normal') ? -1 : 1)); }
+    for (let i = 0; i < flat.getAttribute('position').count; i++) all.beats.push(side);
+  }
+  for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['tile', 3], ['trait', 4], ['beats', 1]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(all[k]), n));
+  const home = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) { const h = homes[floor(hash(i, 1, 93) * homes.length)]; if (h) home.set([h.x, h.z, hash(i, 2, 93)], i * 3); }
+  g.setAttribute('home', new THREE.InstancedBufferAttribute(home, 3));
+  g.instanceCount = homes.length ? count : 0;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: lit, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      ${COMMON}
+      attribute vec3 home, color, tile; attribute vec4 trait; attribute float beats;
+      varying vec3 vAt, vN, vC, vTile; varying vec2 vFeel;
+      vec3 stand(float k) { vec3 r = fract(sin(vec3(k, k + 7.3, k + 3.9) * 12.9898 + home.z * vec3(311.7, 183.3, 246.1)) * 43758.5453); return vec3(home.x + (r.x - 0.5) * 3.4, 0.35 + 0.95 * r.y, home.y + (r.z - 0.5) * 3.4); }
+      void main() {
+        float t = uTime * (0.5 + 0.3 * home.z) + home.z * 50.0, k = floor(t), f = t - k;
+        vec3 from = stand(k - 1.0), to = stand(k), goes = to - from, at = mix(from, to, smoothstep(0.0, 0.17, f));
+        at += 0.03 * vec3(sin(uTime * 5.0 + k), sin(uTime * 7.0 + home.z * 9.0), cos(uTime * 4.0 + k));
+        float far = length(at - uEye), a = atan(-goes.x, -goes.z) + 0.35 * sin(t * 6.3) * smoothstep(0.3, 1.0, f), s = sin(a), c = cos(a);
+        float size = 1.25 * step(uNight, 0.3) * step(uWet, 0.1) * step(far, 32.0), beat = beats * (0.25 + 0.7 * sin(uTime * 83.0 + home.z * 40.0));
+        vec3 p = position, n = normal;
+        if (beats != 0.0) { float w = sin(beat), v = cos(beat); p = vec3(v * p.x - w * p.y, w * p.x + v * p.y, p.z); n = vec3(v * n.x - w * n.y, w * n.x + v * n.y, n.z); }
+        p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
+        vAt = at + p * size; vN = n; vTile = tile; vFeel = trait.yw;
+        vC = color * mix(vec3(1.0), fract(home.z * 7.0) < 0.6 ? vec3(0.25, 0.75, 1.3) : vec3(1.5, 0.45, 0.2), beats == 0.0 ? 1.0 : 0.15);
+        gl_Position = size <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: `${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} varying vec3 vAt, vN, vC, vTile; varying vec2 vFeel; void main() { vec4 paint = skinAt(floor(vTile.z + 0.5), vTile.xy); if (paint.a < 0.5) discard; gl_FragColor = vec4(shadeAll(vAt, normalize(vN), vC * paint.rgb, vFeel.x, vFeel.y, ign(gl_FragCoord.xy)), 1.0); }`,
   }));
   mesh.frustumCulled = false;
   return mesh;

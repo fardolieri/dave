@@ -10,6 +10,7 @@ import {
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
 import { createFlocks } from '../core/gloamflock';
+import { createMere } from '../core/gloammere';
 import { createPace } from '../core/gloampace';
 import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
@@ -427,7 +428,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const drove: { shy: Shy; x: number; z: number; led: boolean }[] = [], harts: Hart[] = [], hares: Hare[] = [];
   const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
   const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
-  const flocks = createFlocks(land, free);
+  const flocks = createFlocks(land, free), mere = createMere();
   /** Where harts run just now, and where they did in the last picture: who sees that runs too. */
   let starts: { x: number; z: number }[] = [], frights: { x: number; z: number }[] = [];
   /** How far off a spot is, and on which side of where I look. */
@@ -664,7 +665,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     for (const e of told) {
       if (e.what === 'flush') sound.flush({ ...from(e.x, e.z), many: e.many }); else sound.chirp({ ...from(e.x, e.z), kind: e.kind });
     }
-    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, ship, follows: me, fells: axe.fells, now: roomNow() });
+    const lake = mere.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y);
+    for (const e of lake.told) { const at = from(e.x, e.z); if (at.metres < 60) { if (e.what === 'plop') sound.plop({ ...at, big: e.kind }); else if (e.what === 'flap') sound.flap(at); else sound.quack({ ...at, kind: e.kind }); } }
+    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, mere: lake, ship, follows: me, fells: axe.fells, now: roomNow() });
     pace?.drawn(now);
     for (const f of steps) treads(f);
     for (const f of view.felled()) {

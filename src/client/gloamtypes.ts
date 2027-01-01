@@ -151,6 +151,10 @@ export type Beasts = {
    * the soles are at y = -high.
    */
   finch: Bird & { folded: Model; head: Model; legs: Model; joints: { wing: Joint; bend: Joint; neck: Joint; high: number } };
+  mere: { body: Model; head: Model; tail: Model; folded: Model; wing: readonly [Model, Model]; foot: Model; joints: { neck: Joint; tail: Joint; wing: Joint; bend: Joint; foot: Joint } };
+  chick: { body: Model; head: Model; joints: { neck: Joint } };
+  fish: { body: Model; tail: Model; joints: { tail: Joint } };
+  dart: { body: Model; wing: Model };
 };
 
 /** The hall (core `HALL`), its floor at y = 0, its door toward -x. */
