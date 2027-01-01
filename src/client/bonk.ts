@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import {
   BALL_RADIUS, DROP_Y, FELT_HIT, FLOE_START, GUST_EVERY_MS, PILLAR_H, GUST_MS, PLAIN, RESPAWN_MS, STILL, SUNK_Y, BONK_AGAIN_MS, advance, ahead, ask, ballAt, ballFrame, bonk, canBlow, dash, dropDue, dropIn,
-  dropTime, dropped, dropsLeft, effectsOf, fastFrom, firstRound, firstStage, floeRadius, gigaPower, gigaTier, gone, gust, gustFrame, hitFrame, itemFrame, itemOf, knocked, leaderOf, movesOf,
-  parseFrame, playClock, pushFrame, roll, roundOf, speedAt, stageFrame, stageOf, stageOfFrame, steer, toward, touched, whoOf, windAt, COUNT_MS, ITEMS, TIE_MS, type Ball, type BallFrame,
-  type Counted, type GameView, type Gust, type Item, type Led, type Round, type Stage,
+  dropTime, dropped, dropsLeft, effectsOf, fastFrom, firstRound, firstStage, floeRadius, gigaPower, gigaTier, gone, gust, gustFrame, hitAgain, hitFrame, hitMade, hitTaken, itemFrame, itemOf, knocked, leaderOf, movesOf,
+  parseFrame, playClock, pushFrame, roll, roundOf, speedAt, stageFrame, stageOf, stageOfFrame, steer, toward, touched, whoOf, windAt, unbonked, COUNT_MS, ITEMS, TIE_MS, type Ball, type BallFrame,
+  type Bonked, type Counted, type GameView, type Gust, type Item, type Led, type Round, type Stage,
 } from '../core/bonk';
 import { HOLE_R, MAPS, ROUNDS_PER_MAP, groundOf, holeAt, holePlan, mapOf, postAt, reachOf, riseOf, roundOnMap, seatOn, stands, type BonkMap, type Hole, type HolePlan } from '../core/bonkmaps';
 import type { GameLinks } from './gamelinks';
@@ -127,8 +127,10 @@ export function mountBonk(host: HTMLElement, opts: { me: string; links: GameLink
   let lastSent = 0;
   let lastRoundSent = 0;
   let shake = 0;
-  /** When my ball last bonked each other player's, either app's working out: the same bonk is not taken twice. */
-  const bonkedAt = new Map<string, number>();
+  /** When my ball last bonked each other player's, either app's working out: the same bonk is not taken twice (`hitTaken`). */
+  const bonked = new Map<string, Bonked>();
+  /** When my ball last bonked the mystery ball. */
+  let itemBonkedAt = -Infinity;
   /** For a bonk, the giga it spent (0 for none), to say so. */
   const events: { x: number; z: number; hard: number; giga: number }[] = [];
   /** My ball's giga (core `gigaPower`, 0 for none), got from a mystery ball, spent by its next felt bonk. */
@@ -301,9 +303,11 @@ export function mountBonk(host: HTMLElement, opts: { me: string; links: GameLink
       return;
     }
     if (f.k === 'h') {
-      // A bonk the other app worked out, for my ball: taken unless mine worked out the same one a moment ago.
-      if (f.to !== myWho || now - (bonkedAt.get(from) ?? -Infinity) < BONK_AGAIN_MS || !ball.alive) return;
-      bonkedAt.set(from, now);
+      // A bonk the other app worked out, for my ball: taken unless mine worked out the same one.
+      if (f.to !== myWho || !ball.alive) return;
+      const taken = hitTaken(bonked.get(from) ?? unbonked, now, f);
+      bonked.set(from, taken.last);
+      if (!taken.take) return;
       ball = knocked(ball, f);
       // My giga is spent only if their app saw it, and used it: else it waits for the next bonk.
       if (f.hit >= FELT_HIT) hadBonk((f.u ?? 0) > 0);
@@ -418,10 +422,12 @@ export function mountBonk(host: HTMLElement, opts: { me: string; links: GameLink
         const met = bonk(ball, ahead({ x: f.x, z: f.z, vx: f.vx, vz: f.vz, alive: true, y: f.y }, (now - o.at) * speed), giga, f.g ?? 0, moves.mass, massOf.get(o.key) ?? 1);
         if (met.hit === 0) { ball = met.ball; continue; }
         // Taken a moment ago, from either side: only kept apart.
-        if (now - (bonkedAt.get(o.key) ?? -Infinity) < BONK_AGAIN_MS) { ball = { ...ball, x: met.ball.x, z: met.ball.z }; continue; }
+        if (hitAgain(bonked.get(o.key) ?? unbonked, now, o.at)) { ball = { ...ball, x: met.ball.x, z: met.ball.z }; continue; }
         ball = met.ball;
-        bonkedAt.set(o.key, now);
-        links.sendTo(o.key, JSON.stringify(hitFrame(o.key, met.knock, met.hit, met.spent)));
+        // Their app may work out the same bonk and send it: that one is not taken (`hitTaken`).
+        const made = hitMade(bonked.get(o.key) ?? unbonked, now);
+        bonked.set(o.key, made);
+        links.sendTo(o.key, JSON.stringify(hitFrame(o.key, met.knock, met.hit, met.spent, made)));
         if (met.hit >= FELT_HIT) {
           hadBonk(met.spent.mine > 0);
           const spent = Math.max(met.spent.mine, met.spent.theirs);
@@ -435,10 +441,10 @@ export function mountBonk(host: HTMLElement, opts: { me: string; links: GameLink
         const seen = item.ball;
         const met = bonk(ball, seen, giga, 0, moves.mass, 1);
         if (met.hit === 0) ball = met.ball;
-        else if (now - (bonkedAt.get('item') ?? -Infinity) < BONK_AGAIN_MS) ball = { ...ball, x: met.ball.x, z: met.ball.z };
+        else if (now - itemBonkedAt < BONK_AGAIN_MS) ball = { ...ball, x: met.ball.x, z: met.ball.z };
         else {
           ball = met.ball;
-          bonkedAt.set('item', now);
+          itemBonkedAt = now;
           item.ball = knocked(item.ball, met.knock);
           if (leader === me) stage = touched(stage, item.id, myWho);
           else if (leader) links.sendTo(leader, JSON.stringify(pushFrame(item.id, met.knock)));

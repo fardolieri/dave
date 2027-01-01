@@ -458,6 +458,39 @@ export const playClock = (ms: number, fast: number | null): number => (fast === 
  * bonk, each from where it sees the other, and send it; the first one taken counts.
  */
 export const BONK_AGAIN_MS = 250;
+/**
+ * How long after my app worked out a bonk with another ball that ball's app may still send the same one, worked out on
+ * its side (`HitFrame`): a frame of each and a link later, and a frame of a page drawing in software, or of a busy phone,
+ * can be most of a second. The first bonk it sends in that time is that one, and is not taken (`hitTaken`).
+ */
+export const TWIN_MS = 2000;
+/**
+ * My ball's bonks with one other ball: when the last was; `mine`: how many my app worked out, which numbers them; `owed`:
+ * the one of those whose twin may still come, 0 for none; `took`: the last of theirs that has no twin of mine, by their
+ * number, which tells their app not to wait for one; `heard`: when I took it.
+ */
+export type Bonked = { at: number; mine: number; owed: number; took: number; heard: number };
+export const unbonked: Bonked = { at: -Infinity, mine: 0, owed: 0, took: 0, heard: -Infinity };
+/**
+ * Whether a bonk my app works out with that ball at `now` is one it has had already: moments after the last, or from
+ * where I heard it was (at `seen`) before I took their last one. Then their ball is long knocked away over there, and a
+ * page whose frames take half a second would send that bonk back as another.
+ */
+export const hitAgain = (last: Bonked, now: number, seen: number): boolean => now - last.at < BONK_AGAIN_MS || seen <= last.heard;
+/** My app worked out a bonk with that ball: its number is `mine`. */
+export const hitMade = (last: Bonked, now: number): Bonked => ({ ...last, at: now, mine: last.mine + 1, owed: last.mine + 1 });
+/**
+ * Whether a bonk another ball's app worked out for mine (`HitFrame`) is taken at `now`, after the `last` with that ball,
+ * and what is kept of them then. Not within BONK_AGAIN_MS of the last; nor, once, within TWIN_MS of one my app worked
+ * out, as the other app may have worked out that one too: taken twice, it knocked my ball twice as far. Unless the other
+ * app says it took that one from mine (`t`): then this is another. An app from before that says nothing of it, and a bonk
+ * only it sees in those 2 s is lost.
+ */
+export function hitTaken(last: Bonked, now: number, f: { n?: number; t?: number } = {}): { take: boolean; last: Bonked } {
+  const owed = f.t !== undefined && f.t === last.owed ? 0 : last.owed, took = owed ? last.took : f.n ?? last.took;
+  if (now - last.at < BONK_AGAIN_MS || (owed && now - last.at < TWIN_MS)) return { take: false, last: { ...last, owed: 0, took } };
+  return { take: true, last: { ...last, at: now, owed: 0, took: f.n ?? last.took, heard: now } };
+}
 
 /**
  * Where another player's ball is `ageMs` after this app last heard of it: on as it was going, for a quarter of a second
@@ -563,9 +596,10 @@ export type BallFrame = { k: 'b'; r: number; n: number; x: number; z: number; vx
 /**
  * A bonk my app worked out, for the ball of `to` (the start of its key): the change in its speed (`bonk`, `knock`), with
  * `up` how fast a giga throws it up. `g`: my giga, spent on it; `u`: theirs, spent on my own ball's change, so their app
- * knows it is gone (`bonk`, `spent`). Each left out for none.
+ * knows it is gone (`bonk`, `spent`). Each left out for none. `n`: its number among those I sent them, `t`: the last of
+ * theirs I took without one of mine to match (`Bonked`).
  */
-export type HitFrame = { k: 'h'; to: string; vx: number; vz: number; hit: number; up?: number; g?: number; u?: number };
+export type HitFrame = { k: 'h'; to: string; vx: number; vz: number; hit: number; up?: number; g?: number; u?: number; n?: number; t?: number };
 /**
  * The round with Bonk's items (`Stage`, of the round's `n`), from the leader; `st` is left out by apps from before items.
  * `mp`: 1 for a round played on the maps (core/bonkmaps.ts), as its leader decided; left out for one on the floe with no
@@ -613,9 +647,10 @@ export const gustFrame = (n: number, g: Gust): GustFrame => ({ k: 'w', n, x: rou
 
 export const pushFrame = (id: number, knock: Knock): PushFrame => ({ k: 'p', id, vx: round2(knock.vx), vz: round2(knock.vz), up: round2(knock.up) });
 
-export const hitFrame = (to: string, knock: Knock, hit: number, spent = { mine: 0, theirs: 0 }): HitFrame => ({
+export const hitFrame = (to: string, knock: Knock, hit: number, spent = { mine: 0, theirs: 0 }, of?: Bonked): HitFrame => ({
   k: 'h', to: whoOf(to), vx: round2(knock.vx), vz: round2(knock.vz), hit: round2(hit),
   ...(knock.up > 0 ? { up: round2(knock.up) } : {}), ...(spent.mine ? { g: spent.mine } : {}), ...(spent.theirs ? { u: spent.theirs } : {}),
+  ...(of ? { n: of.mine, ...(of.took ? { t: of.took } : {}) } : {}),
 });
 
 /**
@@ -640,7 +675,8 @@ export function parseFrame(text: unknown): Frame | null {
     if (!isWho(to) || !num(vx, 100) || !num(vz, 100) || !num(hit, 100) || (hit as number) < 0) return null;
     // The giga's fields, each taken as none when off (`gigaOf`); a throw up as far as SKY_TOP.
     const g = gigaOf(f['g']), u = gigaOf(f['u']), up = num(f['up'], 1e6) && f['up'] > 0 ? Math.min(SKY_TOP, f['up']) : undefined;
-    return { k: 'h', to, vx, vz, hit: hit as number, ...(up !== undefined ? { up } : {}), ...(g !== undefined ? { g } : {}), ...(u !== undefined ? { u } : {}) };
+    const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : undefined), n = count(f['n']), t = count(f['t']);
+    return { k: 'h', to, vx, vz, hit: hit as number, ...(up !== undefined ? { up } : {}), ...(g !== undefined ? { g } : {}), ...(u !== undefined ? { u } : {}), ...(n !== undefined ? { n } : {}), ...(t !== undefined ? { t } : {}) };
   }
   if (f['k'] === 'r') {
     const r = parseRoundFrame(f);
