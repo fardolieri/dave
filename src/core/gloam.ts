@@ -256,6 +256,7 @@ export type Wood = {
   spires: Thing[]; broads: Thing[]; lanterns: Thing[];
   /** The tall ones of the deep wood, bare to over one's head, and those of them that died: one fallen (its trunk along x), one still up. */
   pines: Thing[]; giants: Thing[];
+  /** Bushes (kinds 0 to 2) and the young pines of the old wood (kind 3): nothing of them stops a walker. */
   shrubs: Thing[]; ferns: Thing[]; blooms: Thing[];
   /** What covers the deep wood's ground: berry bushes, toadstools, dead sticks. */
   under: Thing[];
@@ -391,6 +392,20 @@ export function growWood(land: Land): Wood {
     const head = groundAt(land, x + Math.cos(turn) * 5, z - Math.sin(turn) * 5), foot = groundAt(land, x - Math.cos(turn) * 5, z + Math.sin(turn) * 5);
     dead.push(by);
     wood.giants.push({ x, y: kind ? y : Math.max(y - 0.3, (head + foot) / 2), z, turn, kind, size: 0.9 + 0.25 * hash(i, j, 25), ...(kind ? {} : { lean: Math.atan2(head - foot, 10) }) });
+  }
+  // Young pines come up where an old one left them light: in twos to fives, in the gaps of the old wood and at its rim,
+  // the tallest of a group in its middle.
+  const young = 9;
+  for (let gx = -LAND / 2; gx < LAND / 2; gx += young) for (let gz = -LAND / 2; gz < LAND / 2; gz += young) {
+    const i = Math.round(gx / young), j = Math.round(gz / young);
+    if (hash(i, j, 31) > 0.36) continue;
+    const x = gx + hash(i, j, 32) * young, z = gz + hash(i, j, 33) * young, off = (u: number, v: number) => wood.pines.reduce((least, t) => Math.min(least, Math.hypot(t.x - u, t.z - v)), 1e9), by = off(x, z);
+    if (by < 4 || by > 10.5 || pathAt(x, z) < 3.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < 16 || hallOff(x, z) < 12 || placeBy(x, z) < 3) continue;
+    for (let k = 0, n = 2 + Math.floor(hash(i, j, 34) * 3.999); k < n; k++) {
+      const a = hash(i, j, 35 + k) * Math.PI * 2 + k * 2.4, far = k ? 1 + 1.7 * hash(i, j, 40 + k) : 0, u = x + Math.cos(a) * far, v = z + Math.sin(a) * far, y = groundAt(land, u, v);
+      if (y < 3 || y > SNOW - 12 || steepAt(land, u, v) > 0.6 || pathAt(u, v) < 2.2 || off(u, v) < 2.4 || dead.some((lies) => lies({ x: u, z: v }) < 1.6) || wood.rocks.some((t) => Math.hypot(t.x - u, t.z - v) < 1.6)) continue;
+      wood.shrubs.push({ x: u, y, z: v, turn: hash(i, j, 45 + k) * Math.PI * 2, kind: 3, size: (k ? 0.5 + 0.55 * hash(i, j, 50 + k) : 0.95 + 0.35 * hash(i, j, 50)) });
+    }
   }
   // The low ones stand close: ferns in the shade, flowers in drifts out in the light.
   const near = 2.2;
