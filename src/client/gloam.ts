@@ -12,7 +12,7 @@ import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type 
 import { createFlocks } from '../core/gloamflock';
 import { createMere } from '../core/gloammere';
 import { createPace } from '../core/gloampace';
-import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
+import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
@@ -465,7 +465,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         // The first that starts warns the others.
         if (s.flees > 0 && was[i]! > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
         if (s.flees > 0.3) starts.push({ x, z });
-        harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
+        harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, ...minding(g, s), size: g.size, crown: g.crown });
       });
       first += count;
     });

@@ -17,7 +17,7 @@ export const SKINS = [
   // The ground (client/gloamskins.ts).
   'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving', 'snow',
   // The animals (client/gloambeasts.ts).
-  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch',
+  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch', 'mere',
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).

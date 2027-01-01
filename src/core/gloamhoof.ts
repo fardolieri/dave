@@ -41,8 +41,8 @@ function reach(u: readonly [number, number], w: readonly [number, number], folds
 
 // ---- The harts.
 
-/** A hart as it is told: where, which way it stands (its nose toward -sin, -cos of `yaw`), how far its nose is down, how big, and which way from there it looks, if there is something to look at. */
-export type Hoofed = { x: number; z: number; yaw: number; graze: number; size: number; looks?: number };
+/** A hart as it is told: where, which way it stands (its nose toward -sin, -cos of `yaw`), how far its nose is down, how big, which way from there it looks, if there is something to look at, and whether it stretches its nose out to it. */
+export type Hoofed = { x: number; z: number; yaw: number; graze: number; size: number; looks?: number; sniffs?: boolean };
 /** A leg as it is drawn: where it hangs (the left one's place; the right is its mirror), and its turns. */
 export type Leg = { x: number; y: number; z: number; swing: number; splay: number; bend: number; hoof: number };
 /**
@@ -92,7 +92,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   let known = false, last = 0, px = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, v = 0, spun = 0, push = 0, trots = 0, flees = 0, round = me(3), goes = false, stood = 9, ran = 0;
   // Shoulders and croup: how high over their ground, and how fast they rise.
   const high = [0, 0], rises = [0, 0], air = [0, 0], lies = [0, 0], gives = [0, 0, 0, 0];
-  let roll = 0, sway = 0, lead = 0, nods = 0, nodding = 0, looks = 0, grazes = 0, grazed = 0, wary = 0, rests = 0, resting = 2, lifts = 0, wags = 0;
+  let roll = 0, sway = 0, lead = 0, nods = 0, nodding = 0, looks = 0, grazes = 0, grazed = 0, wary = 0, rests = 0, resting = 2, lifts = 0, wags = 0, noses = 0;
   const ears = [0, 0];
   const spot = { x: 0, z: 0 };
 
@@ -109,7 +109,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   const stand = (w: Hoofed, time: number) => {
     feet.forEach((f, k) => { rest(k, w.x, w.z, w.yaw, w.size, time); f.x = spot.x; f.z = spot.z; f.yaw = w.yaw; f.heel = f.was = 0; plant(f, w.size); f.bears = 1; });
     high[0] = frame.fore.at[1] * w.size * 0.99; high[1] = frame.hind.at[1] * w.size * 0.99; rises[0] = rises[1] = 0;
-    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = 0; ears[0] = ears[1] = 0;
+    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = noses = 0; ears[0] = ears[1] = 0;
     goes = false; stood = 9; ran = 0; grazes = grazed = w.graze; gives.fill(0);
   };
 
@@ -278,9 +278,13 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     wary = max(0, wary - dt / (4 + 3 * me(5)));
     if (goes) wary = min(wary, 0.3);
     grazes += (w.graze - grazes) * soon(w.graze < grazes ? 8 : 2.4);
-    const alert = smooth(0.25, 0.6, wary), press = feet[0]!.bears + feet[1]!.bears, tug = frac(time * 1.15 * tempo + own * 0.37), tugs = 0.08 * (smooth(0, 0.1, tug) - smooth(0.1, 0.55, tug));
+    // To someone it sniffs at: the neck comes out long and low, draws back, and comes out again; the nose is never still.
+    const reaches = smooth(-0.35, 0.5, sin(time * 0.9 * tempo + own * 2.1));
+    noses += ((w.sniffs ? 0.35 + 0.65 * reaches : 0) - noses) * soon(w.sniffs ? 2.6 : 7);
+    const sniff = noses * 0.035 * sin(time * 17) * smooth(0, 0.6, sin(time * 2.9 + own));
+    const alert = max(smooth(0.25, 0.6, wary), w.sniffs ? 0.8 : 0), press = feet[0]!.bears + feet[1]!.bears, tug = frac(time * 1.15 * tempo + own * 0.37), tugs = 0.08 * (smooth(0, 0.1, tug) - smooth(0.1, 0.55, tug));
     const carry = 0.13 * (1 - go) + 0.2 * alert - 0.1 * trots - 0.2 * flees;
-    const want = carry * (1 - grazes) - 1.32 * grazes + tugs * grazes - 0.85 * tip - 0.07 * (press - 0.75) * (1 - trots) * go + 0.1 * flees * sin(2 * PI * (round - 0.2)) + 0.012 * sin(time * 1.6 + own) * (1 - go);
+    const want = carry * (1 - grazes) * (1 - noses) - 0.62 * noses + sniff - 1.32 * grazes + tugs * grazes - 0.85 * tip - 0.07 * (press - 0.75) * (1 - trots) * go + 0.1 * flees * sin(2 * PI * (round - 0.2)) + 0.012 * sin(time * 1.6 + own) * (1 - go);
     nodding += (130 * (want - nods) - 13 * nodding) * dt; nods += nodding * dt;
     // It looks at one thing and then at another, and not at all while it listens.
     const glance = floor(time / (2.4 * tempo + 1.5 * grazes) + own * 7), seeks = (hash(glance, own, 6154) - 0.5) * mix(1.15, 0.55, grazes) * (hash(glance, own, 6155) < 0.3 ? 0.2 : 1);
