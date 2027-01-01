@@ -1,3 +1,3 @@
-2x this week (2x in 30 days) brawl.spec.ts › Puff Puff Pow: fighters picked, one Start for both, a foe down, the ar: expect(received).toBe(expected) // Object.is equality (ticket 121)
+1x this week (2x in 30 days) brawl.spec.ts › Puff Puff Pow: fighters picked, one Start for both, a foe down, the ar: expect(received).toBe(expected) // Object.is equality (ticket 121)
 1x this week (2x in 30 days) party.spec.ts › a watch party's queue: cards queued by anyone in it, moved and taken o: expect(received).toBe(expected) // Object.is equality (ticket 119)
 1x this week (1x in 30 days) game.spec.ts › a game: started from the call, joined from its tile, rounds counted do: Alice sees Alice win (ticket 97)
