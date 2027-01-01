@@ -1,0 +1,21 @@
+GLOAM footsteps
+
+All recordings are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+Cut to mono, filtered and levelled. Each 280 ms holds a heel and a scuff.
+The first 120 ms are for finding the start after MP3 decoding.
+
+ 0–5   Sand, Fantozzi, SandL1–3 and SandR1–3
+ 6–11  Stone, Fantozzi, StoneL1–3 and StoneR1–3
+       https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+12–19  Snow, Corsica_S, Walking on snow covered gravel and ice 01–08
+       https://opengameart.org/content/42-snow-and-gravel-footsteps
+20–27  Grass, TheParappa, footsteps on grass
+       https://freesound.org/people/TheParappa/sounds/560291/
+28–35  Needles, SpliceSound, sneakers on dry leaves
+       https://freesound.org/people/SpliceSound/sounds/218305/
+36–43  Boards, PMarcy, Footsteps - Wood Deck, Sneakers
+       https://freesound.org/people/PMarcy/sounds/399309/
+44–51  Rock, SamuelGremaud, FOOTSTEP IN GRAVEL
+       https://freesound.org/people/SamuelGremaud/sounds/429182/
+52–59  Water, ChristopherJngs, Splashing Footsteps Shallow Water
+       https://freesound.org/people/ChristopherJngs/sounds/861369/

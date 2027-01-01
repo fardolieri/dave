@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { cacheVersion, laterVersion, precacheUrls } from '../src/core/precache';
 
 describe('precacheUrls', () => {
+  it('leaves GLOAM’s recordings until the game opens', () => {
+    expect(precacheUrls(['index.html', 'assets/gloamsteps-abc.mp3'])).toEqual(['/']);
+  });
   it('caches every served file of a build as a URL, index.html as the root', () => {
     expect(precacheUrls(['index.html', 'assets/index-B_MR.js', 'assets/index-CBzW.css', 'icon-192.png', 'manifest.webmanifest']))
       .toEqual(['/', '/assets/index-B_MR.js', '/assets/index-CBzW.css', '/icon-192.png', '/manifest.webmanifest']);

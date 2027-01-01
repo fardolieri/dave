@@ -3,13 +3,14 @@ export const SW_FILE = 'sw.js';
 
 /**
  * What the service worker caches at install, from the files of a build: all of them but source maps (only devtools asks
- * for those), the service worker itself, dotfiles (build metadata, never served) and web fonts. The fonts belong to the
- * themes (client/themes/), over a megabyte together, and a browser needs only those of the theme it picked: the service
- * worker keeps each one the first time it is used (client/sw.ts). index.html is cached as `/`, the URL
+ * for those), the service worker itself, dotfiles (build metadata, never served), web fonts and GLOAM’s steps. Only the game
+ * fetches the steps. The fonts belong to the themes (client/themes/), over a megabyte together, and a browser needs
+ * only those of the theme it picked: the service worker keeps each one the first time it is used (client/sw.ts).
+ * index.html is cached as `/`, the URL
  * every page load is answered with. Sorted, so the same build gives the same list.
  */
 export function precacheUrls(files: string[]): string[] {
-  const kept = files.filter((f) => !f.endsWith('.map') && !f.endsWith('.woff2') && f !== SW_FILE && !f.split('/').some((part) => part.startsWith('.')));
+  const kept = files.filter((f) => !f.endsWith('.map') && !f.endsWith('.woff2') && !f.startsWith('assets/gloamsteps-') && f !== SW_FILE && !f.split('/').some((part) => part.startsWith('.')));
   return [...new Set(kept.map((f) => (f === 'index.html' ? '/' : `/${f}`)))].sort();
 }
 
