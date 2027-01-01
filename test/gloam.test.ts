@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
+import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { calm, heeds, HERD_SIZES, herdsAt, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
@@ -29,6 +29,20 @@ it('GLOAM: a wayfarer stops at a trunk, stays on the ground, and swims in the se
   for (let i = 0; i < 60 * 40; i++) walk(land, b, { x: -1, z: 0, run: true, jump: false }, [], 1 / 60);
   expect(b.swims).toBe(true);
   expect(b.y).toBeCloseTo(-FLOATS, 1);
+});
+
+it('GLOAM: whoever leaps into the sea goes under and comes up, and whoever stands on a wall slides to its foot', () => {
+  const still = { x: 0, z: 0, run: false, jump: false }, b = bodyAt(land, CAMP.x - 125, CAMP.z);
+  b.y = 2; b.ground = b.swims = false;
+  let deepest = 0;
+  for (let i = 0; i < 60 * 4; i++) { walk(land, b, still, [], 1 / 60); deepest = Math.min(deepest, b.y); }
+  expect(deepest).toBeLessThan(-FLOATS - 0.3);
+  expect(b.y).toBeCloseTo(-FLOATS, 1);
+  const c = bodyAt(land, 50, -107), from = c.y;
+  expect(slipAt(land, c.x, c.z)).toBeGreaterThan(0.5);
+  for (let i = 0; i < 60 * 8; i++) walk(land, c, still, [], 1 / 60);
+  expect(c.y).toBeLessThan(from - 10);
+  expect(slipAt(land, c.x, c.z)).toBeLessThan(0.3);
 });
 
 it('GLOAM: one can walk the path up the mountain to its top, past every tree and rock', () => {
