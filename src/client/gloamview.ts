@@ -171,7 +171,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.weed, shore.weed, { near: low }, { sink: 0.02, to: spend.low });
   scatter(wood.bits, shore.bits, { near: low }, { sink: 0.01, to: spend.low * 0.6 });
   scatter(wood.reeds, shore.reeds, { near: low }, { sink: 0, to: spend.low * 1.6, throws: 3 });
-  scatter(wood.pads, shore.pads, { near: low }, { sink: 0, to: spend.low * 1.6 });
+  // Lilies lie too low to be in anyone's way.
+  scatter(wood.pads, shore.pads, { near: modelLook(lit, { ...leaf, upTo: spend.low * 1.6 }) }, { sink: 0, to: spend.low * 1.6 });
   scatter(wood.cairns, shore.cairns, { near: marks }, { sink: 0.14, throws: 6 });
   scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: stone }, { sink: 0, throws: 30 });
   scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });

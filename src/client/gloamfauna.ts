@@ -2,7 +2,7 @@
 // Where they are is told (core/gloamherd.ts for the harts); how they carry themselves there, hoof by hoof, is counted in
 // core/gloamhoof.ts, one count kept for each animal; here their parts are hung on that.
 import * as THREE from 'three';
-import { groundAt, hash, smooth, type Land } from '../core/gloam';
+import { groundAt, hash, smooth, TARN, type Land } from '../core/gloam';
 import type { Finch } from '../core/gloamflock';
 import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
 import type { Leaper, Swimmer } from '../core/gloammere';
@@ -238,7 +238,7 @@ export function flutterMesh(homes: readonly { x: number; y: number; z: number }[
   return mesh;
 }
 
-/** Dragonflies over the reeds and the lilies, by day and in dry air: each stands in the air by its spot, darts to the next and stands again. `homes`: where reeds grow. */
+/** Dragonflies over the water before the reeds, by day and in dry air: each stands in the air by its spot, darts to the next and stands again. `homes`: where reeds grow. */
 export function dartMesh(kind: Beasts['dart'], homes: readonly { x: number; z: number }[], count: number, lit: Lit): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry(), all: Record<'position' | 'normal' | 'color' | 'tile' | 'trait' | 'beats', number[]> = { position: [], normal: [], color: [], tile: [], trait: [], beats: [] };
   // The body and both pairs of wings in one; `beats` says which wing a corner is on.
@@ -249,7 +249,7 @@ export function dartMesh(kind: Beasts['dart'], homes: readonly { x: number; z: n
   }
   for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['tile', 3], ['trait', 4], ['beats', 1]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(all[k]), n));
   const home = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) { const h = homes[floor(hash(i, 1, 93) * homes.length)]; if (h) home.set([h.x, h.z, hash(i, 2, 93)], i * 3); }
+  for (let i = 0; i < count; i++) { const h = homes[floor(hash(i, 1, 93) * homes.length)]; if (!h) continue; const far = hypot(TARN.x - h.x, TARN.z - h.z) || 1; home.set([h.x + (TARN.x - h.x) / far * 1.7, h.z + (TARN.z - h.z) / far * 1.7, hash(i, 2, 93)], i * 3); }
   g.setAttribute('home', new THREE.InstancedBufferAttribute(home, 3));
   g.instanceCount = homes.length ? count : 0;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -258,13 +258,13 @@ export function dartMesh(kind: Beasts['dart'], homes: readonly { x: number; z: n
       ${COMMON}
       attribute vec3 home, color, tile; attribute vec4 trait; attribute float beats;
       varying vec3 vAt, vN, vC, vTile; varying vec2 vFeel;
-      vec3 stand(float k) { vec3 r = fract(sin(vec3(k, k + 7.3, k + 3.9) * 12.9898 + home.z * vec3(311.7, 183.3, 246.1)) * 43758.5453); return vec3(home.x + (r.x - 0.5) * 3.4, 0.35 + 0.95 * r.y, home.y + (r.z - 0.5) * 3.4); }
+      vec3 stand(float k) { vec3 r = fract(sin(vec3(k, k + 7.3, k + 3.9) * 12.9898 + home.z * vec3(311.7, 183.3, 246.1)) * 43758.5453); return vec3(home.x + (r.x - 0.5) * 3.4, 0.25 + 0.8 * r.y, home.y + (r.z - 0.5) * 3.4); }
       void main() {
         float t = uTime * (0.5 + 0.3 * home.z) + home.z * 50.0, k = floor(t), f = t - k;
         vec3 from = stand(k - 1.0), to = stand(k), goes = to - from, at = mix(from, to, smoothstep(0.0, 0.17, f));
         at += 0.03 * vec3(sin(uTime * 5.0 + k), sin(uTime * 7.0 + home.z * 9.0), cos(uTime * 4.0 + k));
         float far = length(at - uEye), a = atan(-goes.x, -goes.z) + 0.35 * sin(t * 6.3) * smoothstep(0.3, 1.0, f), s = sin(a), c = cos(a);
-        float size = 1.25 * step(uNight, 0.3) * step(uWet, 0.1) * step(far, 32.0), beat = beats * (0.25 + 0.7 * sin(uTime * 83.0 + home.z * 40.0));
+        float size = 2.3 * step(uNight, 0.3) * step(uWet, 0.1) * step(far, 32.0), beat = beats * (0.25 + 0.7 * sin(uTime * 83.0 + home.z * 40.0));
         vec3 p = position, n = normal;
         if (beats != 0.0) { float w = sin(beat), v = cos(beat); p = vec3(v * p.x - w * p.y, w * p.x + v * p.y, p.z); n = vec3(v * n.x - w * n.y, w * n.x + v * n.y, n.z); }
         p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
