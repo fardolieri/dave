@@ -11,6 +11,8 @@ import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
+import { createFelling, type Felled } from './gloamfell';
+import { trunksOf, type Fell } from '../core/gloamfell';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
@@ -46,6 +48,8 @@ export type Scene = {
   hares: readonly Hare[];
   finches?: readonly Finch[];
   ship: Pick<Ship, 'x' | 'z' | 'yaw' | 'v' | 'set' | 'rudder'>;
+  /** The trees somebody took an axe to (core/gloamfell.ts), and the Room's clock. */
+  fells?: ReadonlyMap<number, Fell>; now?: number;
   /** Whom the eye follows: the key of one of them. */
   follows?: string;
 };
@@ -124,8 +128,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4 }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; to: number; throws: number };
+  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; to: number; throws: number };
   const herds: Herd[] = [];
+  /** Where each tree of the wood is kept, for whoever takes an axe to it. */
+  const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
   /** `sink`: how deep it stands, `to`: how far it is drawn, `throws`: how far off its shadow may still fall into the picture. */
   const scatter = (all: readonly Thing[], kinds: readonly (Model | Tree)[], looks: { near: Look; far?: Look }, g: { sink: number; to?: number; throws?: number }) => {
     kinds.forEach((what, kind) => {
@@ -143,7 +149,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         spare.push(mesh);
         return mesh;
       };
-      if (throws) make(tree ? tree.far : model, looks.far ?? looks.near, true);
+      const still = throws ? make(tree ? tree.far : model, looks.far ?? looks.near, true) : null;
+      if (tree) list.forEach((t, i) => { placed.set(t, { model, on: things[i]!, still, i }); });
       herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, to: g.to ?? Infinity, throws });
     });
   };
@@ -176,7 +183,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       let n = 0, f = 0;
       for (const t of h.things) {
         const off = Math.hypot(t.x - ex, t.z - ez);
-        if (off > h.to) continue;
+        if (off > h.to || t.gone) continue;
         ball.center.set(t.x, t.y, t.z);
         ball.radius = t.r + (off < NEAR_REACH ? Math.min(4, h.throws) : 0);
         let seen = frustum.intersectsSphere(ball);
@@ -276,6 +283,23 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const feet = puffMesh(lit);
   const prints = printMesh(lit);
+  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, way: 2.4 });
+  const felling = createFelling({
+    land, trunks, look: felled, wood: solid, puff: (...a) => { feet.puff(...a); },
+    add: (mesh, look) => { scene.add(mesh); casts(mesh, look); },
+    stands: (tree) => {
+      const p = placed.get(trunks[tree]!.at)!;
+      let m = whole.get(tree);
+      if (!m) whole.set(tree, m = p.on.m.clone());
+      return { model: p.model, m, put: (now, still) => {
+        p.on.gone = now === null;
+        if (now) p.on.m.copy(now);
+        // The far shadows hold all trees as they stand, drawn now and then: now, that is.
+        if (still && p.still) { p.still.setMatrixAt(p.i, now ?? nothing); p.still.instanceMatrix.needsUpdate = true; farSpot.x = 1e6; }
+      } };
+    },
+  });
+  spare.push(felling);
   scene.add(feet.mesh, prints.mesh);
   const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
   scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit));
@@ -371,6 +395,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     return all.sort((a, b) => off(a) - off(b));
   };
 
+  let fallen: readonly Felled[] = [];
   let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0;
   const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
@@ -425,6 +450,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position);
       for (const f of steps) lands(f, s.time);
       const splashes = stirs(s.walkers, s.time);
+      fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
@@ -498,13 +524,15 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     },
     /** The same for the spot over a wayfarer's head, where it is now: sat down it is lower, and beside where they stand. */
     above(w: Walker): { x: number; y: number; far: number } | null { return wayfarers.headOf(w.key, lampAt) ? this.project(lampAt.x, lampAt.y + 0.42, lampAt.z) : this.project(w.x, w.y + 2, w.z); },
+    /** What was struck, began to tip or came down in the last picture. */
+    felled: (): readonly Felled[] => fallen,
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
-      for (const l of [crown, crownFar, low, marks, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [crown, crownFar, low, marks, felled, solid, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();

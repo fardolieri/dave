@@ -656,11 +656,15 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
   return { mesh: group, burn };
 }
 
-/** What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. And what a body does that falls into the sea: a crown of white water, then a jet where the sea closes over it. */
-export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow' | 'splash' | 'jet';
-const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4, splash: 5, jet: 5.5 };
+/**
+ * What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. What a body does that falls
+ * into the sea: a crown of white water, then a jet where the sea closes over it. And what an axe sends about: chips from
+ * the cut, and out of the crown needles, leaves, or the copper ones.
+ */
+export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow' | 'splash' | 'jet' | 'chip' | 'needle' | 'leaf' | 'copper';
+const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4, splash: 5, jet: 5.5, chip: 6, needle: 7, leaf: 8, copper: 9 };
 export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number): void } {
-  const each = 8, most = 36 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
+  const each = 8, most = 90 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
   for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -675,24 +679,31 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
       ${COMMON} ${SHADOW}
       attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC; varying float vTorn;
       void main() {
-        bool burst = kind.x > 4.5, sheet = burst && fract(seat.x * 17.0) < 0.4, snow = kind.x > 3.5 && !burst, wet = burst || (kind.x > 2.5 && !snow), bits = kind.x > 1.5 && kind.x < 2.5;
+        bool chip = kind.x > 5.8 && kind.x < 6.5, leaf = kind.x > 6.5, burst = kind.x > 4.5 && kind.x < 5.8, sheet = burst && fract(seat.x * 17.0) < 0.4, snow = kind.x > 3.5 && kind.x < 4.5, wet = burst || (kind.x > 2.5 && kind.x < 3.5), bits = kind.x > 1.5 && kind.x < 2.5;
         float jet = step(5.25, kind.x), rises = (1.3 + 2.1 * seat.y) * (0.3 + kind.y) * (1.0 + 0.35 * jet) * (sheet ? 0.6 : 1.0);
         // What goes up comes down: it lasts until it is back in the sea.
-        float life = burst ? 0.06 + rises / 4.9 : (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
+        float life = chip ? 0.9 + 0.5 * seat.y : leaf ? 2.2 + 2.2 * seat.y : burst ? 0.06 + rises / 4.9 : (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
         vec3 out2 = vec3(cos(a), 0.0, sin(a)) * (0.35 + 0.9 * seat.z) * (0.5 + kind.y), p = born.xyz;
         vec3 goes = vec3(out2.x, 0.0, out2.z) * mix(0.8, 0.18, jet) + vec3(0.0, rises, 0.0);
         if (burst) { p += out2 * mix(0.14, 0.05, jet) + goes * s; p.y -= 4.9 * s * s; goes.y -= 9.8 * s; }
+        // Chips fly off and fall; leaves come down slowly, this way and that.
+        else if (chip) { p += out2 * s * (1.3 - 0.35 * s) * (0.6 + seat.y) + vec3(0.0, (0.6 + 3.4 * seat.y) * s - 4.9 * s * s, 0.0); p.y = max(p.y, landAt(p.xz) + 0.03); }
+        else if (leaf) p += out2 * (0.5 + 1.1 * kind.y * (1.0 - exp(-2.2 * s))) + vec3(0.22 * sin(s * 3.1 + seat.x * 40.0), 1.5 * kind.y * seat.y * (1.0 - exp(-3.0 * s)) - (0.75 + 0.5 * seat.z) * s, 0.22 * cos(s * 2.7 + seat.y * 40.0)) + vec3(uWind.x, 0.0, uWind.y) * uWind.z * s * 1.2;
         else if (wet) p += out2 * s * 1.3 + vec3(0.0, (1.7 + 1.6 * seat.y) * (0.4 + kind.y) * s - 4.9 * s * s, 0.0);
         else if (bits) p += out2 * s + vec3(0.0, (1.3 + seat.y) * (0.4 + kind.y) * s - 3.4 * s * s, 0.0);
         else p += out2 * 0.55 * (1.0 - exp(-3.0 * s)) + vec3(0.0, 0.05 + 0.3 * seat.y * s, 0.0) + vec3(uWind.x, 0.0, uWind.y) * uWind.z * s * 0.8;
-        float size = sheet ? (0.07 + 0.1 * seat.z) * (0.7 + 0.9 * t) : burst ? 0.014 + 0.03 * seat.z * seat.z : wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
+        float size = chip ? 0.018 + 0.042 * seat.z * seat.z : leaf ? 0.03 + 0.03 * seat.z : sheet ? (0.07 + 0.1 * seat.z) * (0.7 + 0.9 * t) : burst ? 0.014 + 0.03 * seat.z * seat.z : wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
         vec3 to = normalize(uEye - p), side = normalize(cross(vec3(0.0, 1.0, 0.0), to)), up = cross(to, side);
         // Thrown water is drawn out along its way.
         if (burst) { vec3 way = goes - to * dot(goes, to); float v = length(way); if (v > 0.2) { up = way / v; side = cross(up, to); } up *= 1.0 + v * (sheet ? 0.16 : 0.018 / size); }
-        vTorn = sheet ? seat.x * 7.0 : -1.0;
+        // They tumble: round and round, and now seen flat, now from the edge.
+        if (chip || leaf) { float r = seat.x * 50.0 + s * (chip ? 9.0 : 2.3) * (seat.y > 0.5 ? 1.0 : -1.0), f = 0.25 + 0.75 * abs(cos(s * (chip ? 11.0 : 3.4) + seat.z * 20.0)); vec3 o = side; side = side * cos(r) + up * sin(r); up = (up * cos(r) - o * sin(r)) * f * (leaf ? 0.6 : 0.7); }
+        vTorn = sheet ? seat.x * 7.0 : chip || leaf ? -2.0 : -1.0;
         vec3 paint = snow ? vec3(0.86, 0.93, 1.0) : wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
         if (burst) paint = vec3(0.86, 0.94, 0.95);
-        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), burst ? (sheet ? 0.85 * (1.0 - t * t) : 0.9 * smoothstep(1.0, 0.8, t)) : (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
+        if (chip) paint = mix(vec3(0.58, 0.38, 0.18), vec3(0.84, 0.62, 0.34), seat.z);
+        if (leaf) paint = (kind.x < 7.5 ? vec3(0.05, 0.13, 0.05) : kind.x < 8.5 ? vec3(0.14, 0.27, 0.05) : vec3(0.42, 0.17, 0.05)) * (0.7 + 0.8 * seat.z);
+        vC = vec4(paint * (uShade * 1.2 + uUp * (chip ? 0.36 : 0.2) + uKey * 0.28 * sunThrough(p)), chip || leaf ? smoothstep(1.0, 0.85, t) : burst ? (sheet ? 0.85 * (1.0 - t * t) : 0.9 * smoothstep(1.0, 0.8, t)) : (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
         vUv2 = position.xy;
         gl_Position = t < 0.0 || t > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + (side * position.x + up * position.y) * size, 1.0);
       }`,
@@ -700,7 +711,7 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
       precision highp float; uniform sampler2D uNoise; varying vec2 vUv2; varying vec4 vC; varying float vTorn;
       void main() {
         float l = length(vUv2), torn = texture2D(uNoise, vUv2 * 0.05 + vTorn).a;
-        gl_FragColor = vec4(vC.rgb, vC.a * (vTorn < 0.0 ? smoothstep(1.0, 0.35, l) : smoothstep(0.1, 0.3, torn - 0.2 - 0.45 * l * l)));
+        gl_FragColor = vec4(vC.rgb, vC.a * (vTorn < -1.5 ? 1.0 : vTorn < 0.0 ? smoothstep(1.0, 0.35, l) : smoothstep(0.1, 0.3, torn - 0.2 - 0.45 * l * l)));
       }`,
   }));
   mesh.frustumCulled = false;

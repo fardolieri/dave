@@ -60,6 +60,8 @@ export type Folk = {
   leg: Model;
   /** What they carry in the left hand, hanging from its handle; its `trait.z` glows. */
   lamp: Model;
+  /** What they carry at the belt and take in the right hand, around where that holds it: the haft runs along -z, the edge looks down. */
+  axe: Model;
   /** Where the joints are, in the body's own metres, the feet at y = 0; `arm` and `leg` are the right ones (x > 0). */
   joints: { waist: number; neck: [number, number, number]; arm: [number, number, number] };
   bends: { arm: readonly [number, number]; leg: readonly [number, number] };
@@ -277,6 +279,13 @@ export type Sound = {
   thump(s: { metres: number; pan: number }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
   splash(s: { metres: number; pan: number; hard: number }): void;
+  /**
+   * An axe strikes a trunk, mine or a friend's (`big`: how thick it is, 0 to 1); the last blow was struck and the tree
+   * begins to tip, slowly for a second and then ever faster (`big`: how tall it is), for 2.5 to 4 s; it comes down.
+   */
+  chop(s: { metres: number; pan: number; big: number }): void;
+  creak(s: { metres: number; pan: number; big: number }): void;
+  crash(s: { metres: number; pan: number; big: number }): void;
   /** One bird in the grass, kind 0 to 1. */
   chirp(f: { metres: number; pan: number; kind: number }): void;
   /** Lightning, this many metres away: the thunder comes when it comes. */

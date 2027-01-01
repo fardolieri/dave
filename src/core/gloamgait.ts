@@ -11,8 +11,8 @@ const spin = (a: number) => a - Math.round(a / (2 * PI)) * 2 * PI;
 export const LEG = { high: 0.88, apart: 0.095, thigh: 0.42, shin: 0.38, ankle: 0.08, ball: 0.12 } as const;
 const REACH = LEG.thigh + LEG.shin - 0.004;
 
-/** `slips`: 0 to 1, how little the ground holds them where they are. */
-export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean; slips?: number };
+/** `slips`: 0 to 1, how little the ground holds them where they are. `braces`: they stand with the feet wide apart, the left one ahead. */
+export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean; slips?: number; braces?: boolean };
 /** An ankle: where it is, how far the toes are up, and which way they point. */
 export type Ankle = { x: number; y: number; z: number; pitch: number; yaw: number };
 /** `swing`: forward from hanging down, `out` from the body, `turn`: the elbow's hollow inward, `bend`: the elbow. */
@@ -64,7 +64,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
   /** The ground under a foot; where it breaks off or stands up steeper than one can walk, the more nearly as high as the body is. */
   const under = (x: number, z: number, w: Goer) => { const d = floor(x, z) - w.y, most = 0.4 + 1.25 * hypot(x - w.x, z - w.z); return w.y + d * clamp((1.6 * most - abs(d)) / (0.6 * most), 0, 1); };
   const rest = (k: number, w: Goer, out: { x: number; z: number }) => {
-    const bears = leans * (k ? -1 : 1), side = (k ? -1 : 1) * (bears ? (bears > 0 ? 0.075 : 0.205) : 0.115), ahead = bears ? (bears > 0 ? -0.03 : 0.1) : k ? 0.05 : -0.04;
+    const bears = leans * (k ? -1 : 1), side = (k ? -1 : 1) * (w.braces ? 0.19 : bears ? (bears > 0 ? 0.075 : 0.205) : 0.115), ahead = w.braces ? (k ? 0.24 : -0.19) : bears ? (bears > 0 ? -0.03 : 0.1) : k ? 0.05 : -0.04;
     out.x = w.x + cos(w.yaw) * side - sin(w.yaw) * ahead; out.z = w.z - sin(w.yaw) * side - cos(w.yaw) * ahead;
   };
   const plant = (f: Foot, k: number, w: Goer, hard: number) => {
@@ -138,7 +138,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       }
       slid = skids;
       // Now and then they change legs: the free one comes in, takes the weight, and the other goes out.
-      stood = free || skids || goes || v > 0.04 || abs(spun) > 0.25 || w.swims ? 0 : stood + dt;
+      stood = free || skids || goes || w.braces || v > 0.04 || abs(spun) > 0.25 || w.swims ? 0 : stood + dt;
       if (stood === 0) leans = 0;
       else if (stood > 1.3 && (!leans || time > until || until > time + 20)) { leans = leans ? -leans : sin(own * 40) < 0 ? -1 : 1; until = time + 11 + 4 * sin(time * 1.3 + own * 30); }
       const bearer = feet[leans > 0 ? 0 : 1];

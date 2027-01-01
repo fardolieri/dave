@@ -467,7 +467,9 @@ export function lightsAt(now: number): number {
 export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; ground: boolean; swims: boolean };
 export type Wish = { x: number; z: number; run: boolean; jump: boolean };
 export const WALK = 3.4, RUN = 7.2, SWIM = 2.4;
-const GRAVITY = 19, JUMP = 7.2, STEEPEST = 1.25;
+const GRAVITY = 19, JUMP = 7.2;
+/** No slope steeper than this, in metres up for one along, is walked up. */
+export const STEEPEST = 1.25;
 /** How deep a wayfarer stands in water before they swim. */
 export const FLOATS = 1.15;
 /** What stops a wayfarer: a trunk or a rock, a circle seen from above. */

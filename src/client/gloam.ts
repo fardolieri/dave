@@ -16,6 +16,8 @@ import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
 import type { GameLinks } from './gamelinks';
+import { createAxe, type Swing } from './gloamaxe';
+import { SWING } from '../core/gloamfell';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
@@ -34,7 +36,7 @@ const HEARD_MS = 6000;
 const STOPS = [0.255, 0.42, 0.722, 0.93] as const;
 const SKY_ICONS: Record<Sky, string> = { clear: '☀️', hazy: '🌤️', fog: '🌫️', grey: '☁️', rain: '🌧️', storm: '⛈️' };
 
-type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; x: number; z: number };
+type Other = { frames: { at: number; f: Frame }[]; heard: number; ahead: number; x: number; z: number; /** When, by their clock, they began their last swings, and where each meets a trunk, known once it is drawn. */ swings: { at: number; off?: Swing['off'] }[] };
 
 export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: string; links: GameLinks; faceOf: (key: string) => Face }): () => void {
   const { me, links, faceOf } = opts;
@@ -54,17 +56,19 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const land = growLand(), wood = growWood(land);
   // Trunks, rocks and stones stop one: kept by the 8 m square they stand in.
   const posts = new Map<string, Post[]>();
-  const post = (x: number, z: number, r: number, over = false) => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k); if (l) l.push({ x, z, r, over }); else posts.set(k, [{ x, z, r, over }]); };
+  const post = (x: number, z: number, r: number, over = false): Post => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k), p = { x, z, r, over }; if (l) l.push(p); else posts.set(k, [p]); return p; };
+  /** The trunks an axe can take, as core/gloamfell.ts counts them. */
+  const stems: Post[] = [];
   // As thick as each kind's trunk is at the ground (client/gloamflora.ts).
-  for (const t of wood.spires) post(t.x, t.z, [0.38, 0.34, 0.2][t.kind % 3]! * t.size);
-  for (const t of wood.pines) post(t.x, t.z, [0.6, 0.51, 0.71][t.kind % 3]! * t.size);
+  for (const t of wood.spires) stems.push(post(t.x, t.z, [0.38, 0.34, 0.2][t.kind % 3]! * t.size));
+  for (const t of wood.pines) stems.push(post(t.x, t.z, [0.6, 0.51, 0.71][t.kind % 3]! * t.size));
   // The dead ones: along the whole of the fallen trunk, around the one that stands and along the top it lost.
   for (const t of wood.giants) {
     const part = (x: number, z: number, r: number) => post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size, true);
     if (t.kind) { post(t.x, t.z, 0.6 * t.size); part(1.4, 1.04, 0.28); part(2.3, 0.72, 0.28); part(3.2, 0.27, 0.25); } else for (let k = 0; k <= 10; k++) part(k * 0.98 - 4.9, 0, k ? 0.55 : 1.1);
   }
-  for (const t of wood.broads) post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size);
-  for (const t of wood.lanterns) post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size);
+  for (const t of wood.broads) stems.push(post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size));
+  for (const t of wood.lanterns) stems.push(post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size));
   for (const t of wood.crags) post(t.x, t.z, 2.6 * t.size);
   // The slab is longer than it is deep, with a smaller stone at its corner.
   for (const t of wood.rocks) if (t.size > 0.45) for (const [x, z, r] of t.kind % 3 === 2 ? [[-0.5, 0, 1.1], [0.5, 0, 1.1], [-1.1, -0.75, 0.5]] as const : [[0, 0, 1.05]] as const) post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size);
@@ -84,8 +88,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     near.length = 0;
     const i = Math.floor(x / 8), j = Math.floor(z / 8);
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = posts.get(`${a}:${b}`); if (l) near.push(...l); }
+    axe.lies(x, z, near);
     return near;
   };
+  const axe = createAxe({ land, wood, stems, roomNow, say: (text) => { links.broadcast(text); }, others: postsBy, behind: BEHIND_MS });
 
   // Come in by the fire, each at a place of one's own around it, looking west over it to the sea.
   const seat = [...me].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 7;
@@ -182,7 +188,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const wait = born + 3500 - performance.now();
     if (!turned.at && wait > 0 && untrack(() => opts.game.membersOf('gloam').length) > 1) waiting = setTimeout(f, wait); else f();
   };
-  const stopLinks = links.onChange(() => { if (turned.at) links.broadcast(turnText(turned)); });
+  const stopLinks = links.onChange(() => { if (turned.at) links.broadcast(turnText(turned)); axe.tells(); });
   button('🌗', 'Later', top, heardFirst(nextStop));
   button('👋', 'Wave, dance', top, () => acts.classList.toggle('open'));
   const skyButton = button('🌤️', 'Weather', top, heardFirst(nextSky));
@@ -198,7 +204,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     names4gear();
   });
   const names4gear = () => { gear.textContent = quality === 'bare' ? 'Low' : quality[0]!.toUpperCase() + quality.slice(1); };
-  hint.textContent = coarse ? '' : 'WASD · Shift · Space · E · F · 1–4';
+  hint.textContent = coarse ? '' : 'WASD · Shift · Space · 🪓 click · E · F · 1–4';
   root.classList.add('loading');
   void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
   names4gear();
@@ -220,8 +226,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
-  let jump = false;
-  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', ...ACTS.map((_, i) => `Digit${i + 1}`)]);
+  let jump = false, hews = false;
+  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', 'KeyC', ...ACTS.map((_, i) => `Digit${i + 1}`)]);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
     if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || !KEYS.has(e.code)) return;
@@ -235,7 +241,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     held.add(e.code);
     hint.classList.add('gone');
   };
-  const letGo = () => { held.clear(); jump = false; };
+  const letGo = () => { held.clear(); jump = hews = false; };
   // Only what is typed at the game: the chat beside it keeps its own keys, and takes none of mine along.
   host.addEventListener('keydown', onKey);
   host.addEventListener('keyup', onKey);
@@ -251,7 +257,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     host.focus({ preventScroll: true });
     acts.classList.remove('open');
     if (e.pointerType === 'mouse') {
-      if (!caught()) void (root.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => undefined);
+      // Caught, it swings the axe.
+      if (caught()) { if (e.button === 0) hews = true; return; }
+      void (root.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => undefined);
     } else {
       const r = root.getBoundingClientRect(), walks = e.clientX - r.left < r.width * 0.45 && ![...fingers.values()].some((f) => f.walks);
       if (walks) { stick.style.left = `${e.clientX - r.left}px`; stick.style.top = `${e.clientY - r.top}px`; stick.classList.add('on'); }
@@ -273,6 +281,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     f.x = e.clientX; f.y = e.clientY;
   };
   const onUp = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') hews = false;
     if (fingers.get(e.pointerId)?.walks) { push = { x: 0, y: 0 }; stick.classList.remove('on'); (stick.firstElementChild as HTMLElement).style.translate = ''; }
     fingers.delete(e.pointerId);
   };
@@ -282,6 +291,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   root.addEventListener('pointerup', onUp);
   root.addEventListener('pointercancel', onUp);
   root.addEventListener('wheel', onWheel, { passive: false });
+  const axeButton = button('🪓', 'Axe', thumbs, () => undefined);
+  axeButton.addEventListener('pointerdown', () => { hews = true; });
+  for (const what of ['pointerup', 'pointercancel', 'pointerleave'] as const) axeButton.addEventListener(what, () => { hews = false; });
   button('⤴', 'Jump', thumbs, () => undefined).addEventListener('pointerdown', () => { jump = true; });
 
   const others = new Map<string, Other>();
@@ -329,9 +341,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (turn) { turnTo(turn); return; }
     const word = parseWord(data);
     if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
+    const hewn = axe.hears(data);
+    if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing }); if (o.swings.length > 4) o.swings.shift(); } return; }
     const f = parseFrame(data);
     if (!f) return;
-    const now = performance.now(), o = others.get(from) ?? { frames: [], heard: now, ahead: Infinity, x: f.x, z: f.z };
+    const now = performance.now(), o = others.get(from) ?? { frames: [], heard: now, ahead: Infinity, x: f.x, z: f.z, swings: [] };
     others.set(from, o);
     if (o.frames.length && f.t <= o.frames[o.frames.length - 1]!.f.t) return;
     // How far their clock is behind mine at the best: a frame that took longer was only late.
@@ -363,7 +377,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const p = a.f.ship, q = b.f.ship;
       ship = { ...ship, x: mix(p.x, q.x, t), z: mix(p.z, q.z, t), yaw: p.yaw + spin(q.yaw - p.yaw) * t, v: mix(p.v, q.v, t), rudder: mix(p.rudder, q.rudder, t), gear: q.gear };
     }
-    return { key, ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), colour: threeColourOf(key) };
+    const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < SWING.over * 1000);
+    if (hewing && hewing.off === undefined) hewing.off = axe.meets({ x, y: mix(a.f.y, b.f.y, t), z, yaw: b.f.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
+    return { key, ...(hewing ? { swing: { since: (at - hewing.at) / 1000, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), colour: threeColourOf(key) };
   };
 
   const sound = createSound();
@@ -371,6 +387,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const eyeAt = { x: body.x, y: body.y, z: body.z };
   /** How far the eye is down after a landing, and how fast it goes. */
   let dips = 0, dipping = 0;
+  /** How much the eye shakes, from a tree that came down near by or a blow of my own. */
+  let shakes = 0;
   /** How high the sea stands at a spot just now, as the view draws it. */
   const sea = (x: number, z: number) => swellAt(x, z, (performance.now() / 1000) % 3600, weather.wind, groundAt(land, x, z));
   const aim = (dt: number) => {
@@ -392,7 +410,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const c = view!.camera;
     c.position.set(eyeAt.x + cy * beside(backNow) - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * beside(backNow) - fz * backNow);
     c.position.y = Math.max(c.position.y, 0.45 + Math.max(0, sea(c.position.x, c.position.z)), floorAt(land, c.position.x, c.position.z) + 0.28);
-    c.rotation.set(pitch, yaw, 0, 'YXZ');
+    shakes *= Math.exp(-5 * dt);
+    const s = performance.now() / 1000, by = shakes * 0.016;
+    c.rotation.set(pitch + by * Math.sin(s * 47), yaw + 0.7 * by * Math.sin(s * 39 + 1), by * Math.sin(s * 31 + 2), 'YXZ');
   };
 
   // The harts are where the clock has them, but for what drove them off; the hares sit in the grass until someone comes.
@@ -550,6 +570,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (seated >= 0) sits = false;
     if (does && now - did > DOES_S[does] * 1000) does = null;
     jump = false;
+    // Whoever swings an axe stands still for it, and up.
+    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyC') === 1, now, dt) : null;
+    if (swing) { sits = false; does = null; wish.x *= 0.12; wish.z *= 0.12; wish.run = false; }
+    axe.settles();
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
     if (seated >= 0) dips = dipping = 0;
     for (let rest = seated < 0 ? dt : 0; rest > 1e-5; rest -= 1 / 60) {
@@ -613,23 +637,27 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...doing(),
         ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
-    if (turned.at && now - lastTurn > 3000) { lastTurn = now; links.broadcast(turnText(turned)); }
+    if (now - lastTurn > 3000) { lastTurn = now; if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
     if (!pace) measure(gap);
     const wants = pace ? null : share.took(gap);
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
     aim(dt);
-    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...doing(), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
+    const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...doing(), ...(swing ? { swing } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
     const { birds, told } = flocks.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y > 0.04 && weather.rain < 0.35);
     for (const e of told) {
       if (e.what === 'flush') sound.flush({ ...from(e.x, e.z), many: e.many }); else sound.chirp({ ...from(e.x, e.z), kind: e.kind });
     }
-    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, ship, follows: me });
+    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, ship, follows: me, fells: axe.fells, now: roomNow() });
     pace?.drawn(now);
     for (const f of steps) treads(f);
+    for (const f of view.felled()) {
+      const at = from(f.x, f.z);
+      if (f.what === 'chop') { sound.chop({ ...at, big: f.big }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
+    }
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);
   };
@@ -660,6 +688,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       put: (x: number, z: number, toYaw: number, toPitch: number) => { Object.assign(body, bodyAt(land, x, z, toYaw)); Object.assign(eyeAt, { x, y: body.y, z }); yaw = toYaw; pitch = toPitch; },
       pin: (p: { hour?: number; sky?: Sky }) => { pinned = p; },
       turned: () => turned,
+      fells: () => [...axe.fells.values()],
       ship: () => ({ x: ship.x, z: ship.z, mine: keeper === me, seat: seated, taken: [...others.values()].map(seatOf).filter((n) => n >= 0) }),
     };
   }
