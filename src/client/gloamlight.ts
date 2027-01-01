@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { HALL, LAND, ROOF, SNOW, TARN, groundAt, hallOff, hash, pathAt, pathBy, plainAt, smooth } from '../core/gloam';
 import type { Land, Wood } from '../core/gloam';
+import { WIND } from '../core/gloamboat';
 import { SKIN, SKINS } from './gloamtypes';
 
 /** Fires and lamps the shaders know at once: the nearest ones. */
@@ -164,6 +165,20 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
 
 /** For a machine without a graphics card: the shaders leave out what costs most, to make and to run. */
 export const bare = (m: THREE.Material | THREE.Material[]): void => { for (const one of Array.isArray(m) ? m : [m]) if (one instanceof THREE.ShaderMaterial) one.defines = { BARE: 1 }; };
+const wave = { along: 0.0115, drift: 0.075, across: 0.0042, spacing: 0.369849, speed: 2.412045 };
+
+/** The shader's gustAt underfoot. Read the same four texels as the grass, wrapping at the edges. */
+export function gustAt(texture: THREE.DataTexture, x: number, z: number, time: number, wind: number): number {
+  const { data, width: n } = texture.image, along = x * WIND.x + z * WIND.z, across = z * WIND.x - x * WIND.z;
+  const u = (along * wave.along - time * wave.drift) * n - 0.5, v = across * wave.across * n - 0.5;
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  const at = (p: number, q: number, c: number) => data![((q & (n - 1)) * n + (p & (n - 1))) * 4 + c]!;
+  const row = (y: number, c: number) => at(i, y, c) * (1 - a) + at(i + 1, y, c) * a;
+  const wide = (c: number) => (row(j, c) * (1 - b) + row(j + 1, c) * b) / 255;
+  const crest = Math.sin(along * wave.spacing - time * wave.speed + wide(1) * 10 + across * 0.05);
+  return smooth(0.2, 0.95, crest) * smooth(0.4 - 0.2 * wind, 0.56 - 0.2 * wind, wide(0));
+}
+
 /** What every shader below may use. */
 export const COMMON = /* glsl */`
 precision highp float;
@@ -213,8 +228,8 @@ vec2 plainAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).gb
    less of that. (An hour of uTime is a whole number of turns of all of it: it starts over unseen.) */
 float gustAt(vec2 xz) {
   vec2 q = vec2(dot(xz, uWind.xy), dot(xz, vec2(-uWind.y, uWind.x)));
-  vec4 wide = texture2D(uNoise, vec2(q.x * 0.0115 - uTime * 0.075, q.y * 0.0042));
-  float crest = sin(q.x * 0.369849 - uTime * 2.412045 + wide.g * 10.0 + q.y * 0.05);
+  vec4 wide = texture2D(uNoise, vec2(q.x * ${wave.along} - uTime * ${wave.drift}, q.y * ${wave.across}));
+  float crest = sin(q.x * ${wave.spacing} - uTime * ${wave.speed} + wide.g * 10.0 + q.y * 0.05);
   return smoothstep(0.2, 0.95, crest) * smoothstep(0.4 - 0.2 * uWind.z, 0.56 - 0.2 * uWind.z, wide.r);
 }
 /* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */

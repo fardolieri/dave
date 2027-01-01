@@ -122,12 +122,12 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     level.gain.value = 0;
     source.connect(colour).connect(level).connect(to);
     start(source, c.currentTime);
-    return (at: number, hz: number, gain: number, focus?: number) => {
+    return (at: number, hz: number, gain: number, focus?: number, fade = .19) => {
       // Drift through the noise so even the steady parts of the wind don't repeat.
       source.playbackRate.setTargetAtTime(rate * (.9 + .2 * noise(at * .43, rate * 10)), at, .3);
       colour.frequency.setTargetAtTime(hz, at, .24);
       if (focus !== undefined) colour.Q.setTargetAtTime(focus, at, .24);
-      level.gain.setTargetAtTime(gain, at, .19);
+      level.gain.setTargetAtTime(gain, at, fade);
     };
   }
   const fire = keep(c.createStereoPanner());
@@ -412,7 +412,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     return b;
   }
 
-  let foot = .12, lastStep = -1, indoors = false;
+  let plain = 0, foot = .12, lastStep = -1, indoors = false;
   function step(floor: Heard['floor'], hard: number) {
     // A change of pace can move the stride counter several times in a tenth of a second.
     const at = c.currentTime;
@@ -440,7 +440,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
         break;
       case 'grass':
         rush(at + .014, 720 * pitch, .35, .074 * strength, .046, foot);
-        rush(toe, between(2200, 3600), .27, .036 * strength, between(.024, .065), foot);
+        rush(toe, between(2200, 3600) + 1450 * plain, .27 + .16 * plain, (.036 + .016 * plain) * strength, between(.024, .065), foot);
         break;
       case 'sand':
         rush(at, 390 * pitch, .43, .105 * strength, .061, foot);
@@ -1113,12 +1113,15 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     const rustle = (.016 + .036 * gust) * (.68 + .62 * noise(t * 2.6, 6)) * (1 - .5 * weather.rain) * shelter;
     // At ground level the air is nearly still. The wind moves through the crowns in long swells.
     const crown = deep ? weather.wind * (.21 + .89 * noise(t * .089, 8) + .23 * noise(t * .24, 9)) : 0;
-    const treble = (980 + 2310 * wood) * (.84 + gust * .37) * (1 - deep) + deep * (1850 + 1050 * crown);
-    const rustling = rustle * (1 - .42 * wood) * (1 - .76 * shore) * (1 - deep) + deep * (.0055 + .017 * crown);
+    // Where the grass stands tall it takes over from the leaves. Let each crest pass before the next one.
+    plain = h.plain;
+    const stalks = plain * (.006 + .009 * weather.wind + h.crest * (.015 + .021 * weather.wind) * breath);
+    const treble = (980 + 2310 * wood + plain * (1180 + 840 * h.crest)) * (.84 + gust * .37) * (1 - deep) + deep * (1850 + 1050 * crown);
+    const rustling = (rustle * (1 - .58 * plain) + stalks) * (1 - .42 * wood) * (1 - .76 * shore) * (1 - deep) + deep * (.0055 + .017 * crown);
     // At sea the same filters carry the strain of the sail and the wake along the planks.
     const way = Math.min(1, h.goes / 9), draw = aboard * h.sail * h.full;
     leaves(at, aboard ? 159 + 51 * gust + 32 * way : treble * (1 - high) + high * (2060 + 1360 * sweep),
-      aboard ? draw * (.031 + .018 * gust) : rustling * (1 - high) + high * (.004 + .018 * sweep), 1.12 + .85 * high);
+      aboard ? draw * (.031 + .018 * gust) : rustling * (1 - high) + high * (.004 + .018 * sweep), 1.12 + .85 * high - .32 * plain, .19 - .13 * plain);
     // The low roll reaches shore first. The water runs back down the sand as it subsides.
     // The hiss of the shallows falls away faster than the roll as the stair climbs.
     const swellGain = (.014 + shore * (.015 + .046 * wave)) * (1 + .24 * gust) * (1 - .31 * aboard - .68 * deep);
