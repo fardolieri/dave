@@ -111,7 +111,7 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uWho: u(new THREE.Vector3()),
     /** Whose feet the grass gives way to: x, height, z, and how much. */
     /** The boat: where, and the cosine and the sine of its yaw; how fast it goes, and 1 where there is one. */
-    uShip: u(new THREE.Vector4(0, 0, 1, 0)), uShipGoes: u(new THREE.Vector2(0, 0)),
+    uShip: u(new THREE.Vector4(0, 0, 1, 0)), /** How fast the boat goes, whether there is one, and how sharply its way bends to the left, as 1 / metres. */ uShipGoes: u(new THREE.Vector3(0, 0, 0)),
     uFeet: u(Array.from({ length: FEET }, () => new THREE.Vector4(0, -999, 0, 0))),
     /** Rings on the water that whoever moves in it leaves: where (x, z), since when, how strong; and around where they all are, how far out, 0 for none. */
     uRings: u(Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0))), uRinged: u(new THREE.Vector3()),

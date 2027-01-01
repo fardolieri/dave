@@ -173,7 +173,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
     fragmentShader: /* glsl */`
       ${COMMON} ${SKY} ${SHADOW}
       varying vec3 vAt; varying float vOut;
-      uniform vec4 uShip; uniform vec2 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
+      uniform vec4 uShip; uniform vec3 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
       void main() {
         // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
         vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
@@ -216,14 +216,19 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         // The boat parts it: foam along its sides, a wake that opens behind it.
         float goes = clamp(abs(uShipGoes.x) / 5.0, 0.0, 1.0) * uShipGoes.y, churn = 0.0;
         if (uShipGoes.y > 0.5 && abs(by.x) < 26.0 && by.y > -6.0 && by.y < 60.0) {
-          float torn = 0.55 + (s3.x + s3.y) * 6.0;
-          if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull) * step(-0.2, hull) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
-          if (aft > 0.0) {
-            float arm = abs(by.x) - 0.7 - aft * 0.32, dies = exp(-aft / (5.0 + 20.0 * goes)) * goes * smoothstep(0.0, 2.6, aft);
-            churn += (smoothstep(0.5 + aft * 0.05, 0.0, abs(arm)) * 0.8 + smoothstep(1.0 + aft * 0.05, 0.2, abs(by.x)) * 0.75) * dies;
-            slope += vec2(uShip.z, -uShip.w) * sign(by.x) * sin(arm * 2.6) * exp(-abs(arm) * 0.5) * dies * 0.5;
+          if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull + 4.0 * max(-3.1 - by.y, 0.0)) * step(-0.2, hull) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
+          // Its bow throws a wave to either side that runs out along the hull and far behind; between them, white water.
+          // What is behind lies where the boat was: on the bend it came round.
+          float fore = by.y + 3.1, past = clamp(by.y, 0.0, 30.0); by.x += 0.5 * uShipGoes.z * past * past;
+          if (fore > 0.0) {
+            float arm = abs(by.x) - 0.2 - 0.4 * pow(fore, 0.88) + (s3.x + s3.y) * 3.0, dies = exp(-fore / (3.0 + 16.0 * goes)) * goes * smoothstep(0.0, 0.5, fore);
+            // Not one line but short crests one behind the other, here thick and there torn.
+            float patchy = smoothstep(0.34, 0.62, texture2D(uNoise, xz * 0.045).b * 0.6 + texture2D(uNoise, xz * 0.11).g * 0.4), steps = smoothstep(-0.5, 0.9, sin(fore * 1.7 - abs(by.x) * 1.5 + patchy * 2.0));
+            churn += smoothstep(0.3 + fore * 0.07, 0.0, abs(arm)) * mix(1.0, steps * (0.25 + 0.75 * patchy), smoothstep(1.5, 5.0, fore)) * 0.95 * dies;
+            churn += smoothstep(1.15 + aft * 0.07, 0.0, abs(by.x) + (s3.x - s3.y) * 5.0) * (0.35 + 0.65 * patchy) * smoothstep(0.0, 1.0, aft) * exp(-aft / (2.0 + 9.0 * goes)) * goes * 1.1;
+            slope += vec2(uShip.z, -uShip.w) * sign(by.x) * sin(arm * 2.6) * exp(-abs(arm) * 0.5) * dies * 0.6;
           }
-          stirred += churn * torn * 1.5;
+          frays += churn * 1.15;
         }
         #ifndef BARE
         if (uWet > 0.03 && far < 45.0) for (int i = 0; i < 2; i++) {
