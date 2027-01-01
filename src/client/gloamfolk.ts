@@ -398,7 +398,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     if (!p.eyes && time - p.noticed > 9 + 14 * p.own && !sat && !p.rest && !hews && !w.air && !w.swims) for (let i = 0; i < sights.length; i++) { const q = sights[i]!, off2 = hypot(q.x - w.x, q.z - w.z); if (off2 > 3 && off2 < 17 && Math.abs(toward(q)) < 1.9) { p.eyes = { at: i, till: time + 0.9 + 1.1 * p.own }; break; } }
     p.glance += ((p.eyes && spots && !hews && !w.air ? 1 : 0) - p.glance) * (1 - Math.exp(-(p.eyes ? 9 : 4) * dt)); p.follows += (p.glance - p.follows) * (1 - Math.exp(-6 * dt));
     if (p.eyes && spots) p.side = clamp(toward(spots), -1.25, 1.25);
-    if (p.glance > 0.01 && p.awe < 0.3) { pose = p.shown; pose.head.yaw += (0.8 * p.side - pose.chest.yaw - pose.head.yaw) * p.glance; pose.head.pitch -= 0.06 * p.glance; pose.chest.yaw += 0.16 * p.side * p.follows; }
+    // A round hat hides how a head turns: it tips to that side too, and the shoulders come along.
+    if (p.glance > 0.01 && p.awe < 0.3) { pose = p.shown; const aside = clamp(1.6 * p.side, -1, 1); pose.chest.yaw += 0.3 * p.side * p.follows; pose.chest.roll += 0.05 * aside * p.follows; pose.head.yaw += (0.85 * p.side - pose.chest.yaw - pose.head.yaw) * p.glance; pose.head.pitch -= 0.1 * p.glance; pose.head.roll += 0.16 * aside * p.glance; }
     // What was in the sea is dark and drips, and dries from the top down, by a fire four times as fast.
     const deep = sat ? -1 : w.swims ? 2.2 : groundAt(land, w.x, w.z) < 0.4 ? afloat(w.x, w.z, time) - w.y + 0.06 : -1;
     if (deep > 0.06 && deep > p.drenched - 0.25) p.out = time;
