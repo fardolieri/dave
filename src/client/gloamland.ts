@@ -78,7 +78,11 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // What lies where is decided texel by texel, as if painted by hand; afar, where they melt, evenly.
         float melt = smoothstep(-0.5, 1.5, melts(vAt.xz * 0.25));
         vec2 q = mix((floor(vAt.xz * 32.0) + 0.5) / 32.0, vAt.xz, melt);
-        vec4 a = texture2D(uNoise, q * 0.045), b = texture2D(uNoise, q * 0.21), f = texture2D(uNoise, q * 0.55);
+        // On a wall what is decided texel by texel is decided in texels of its height too: one of the ground's is a
+        // stripe from a wall's foot to its top, and where rock met snow or grass there stood a staircase.
+        float level = (floor(vAt.y * 25.6) + 0.5) / 25.6;
+        vec2 qs = q + mix(level, vAt.y, melt) * vec2(0.37, 0.61);
+        vec4 a = texture2D(uNoise, q * 0.045), b = texture2D(uNoise, qs * 0.21), f = texture2D(uNoise, qs * 0.55);
         float pick = step(0.5, a.b * 0.7 + f.g * 0.3);
         vec2 uv = spread(vAt.xz, pick);
         // How far the spot goes from one pixel to the next, for what jumps from texel to texel.
@@ -120,19 +124,25 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         float bare = mix(step(0.0, steep), smoothstep(-0.04, 0.04, steep), melt);
         if (bare > 0.0) {
           // Its skin lies along the wall, on the side it faces more. And what lies where on it, moss or a lighter
-          // stone, is decided in the wall's own texels: a texel of the ground is a stripe from a wall's foot to its top.
-          float level = (floor(vAt.y * 25.6) + 0.5) / 25.6, turn = texture2D(uNoise, (q + mix(level, vAt.y, melt) * vec2(0.37, 0.61)) * 0.21).r - 0.5;
-          float side = step(abs(vUp.z), abs(vUp.x) + 0.2 * turn);
+          // stone, is decided in the wall's own texels.
+          float turn = b.r - 0.5;
+          // (The side is the facet's own, not what its corners agree on: at a wall's foot they call a steep facet flat,
+          // and the skin laid on it from above was drawn out into the treads of a staircase.)
+          vec3 face = abs(normalize(cross(px, py) + 1e-12));
+          float side = step(face.z, face.x + 0.2 * turn);
           // A slope that one could still climb wears it from above: laid along a wall it would be drawn out down the slope.
-          float lies = step(0.7 + 0.1 * turn, vUp.y);
-          vec2 wall = (lies > 0.5 ? vAt.xz : side > 0.5 ? vAt.zy : vAt.xy) * 0.2, wa = (lies > 0.5 ? px.xz : side > 0.5 ? px.zy : px.xy) * 0.2, wb = (lies > 0.5 ? py.xz : side > 0.5 ? py.zy : py.xy) * 0.2;
+          float lies = step(0.7 + 0.1 * turn, face.y);
+          // (Its streaks run down the slope there too: along its foot they were the treads of a staircase.)
+          vec2 wall = (lies > 0.5 ? side > 0.5 ? vAt.zx : vAt.xz : side > 0.5 ? vAt.zy : vAt.xy) * 0.2, wa = (lies > 0.5 ? side > 0.5 ? px.zx : px.xz : side > 0.5 ? px.zy : px.xy) * 0.2, wb = (lies > 0.5 ? side > 0.5 ? py.zx : py.xz : side > 0.5 ? py.zy : py.xy) * 0.2;
           vec2 wq = mix((floor(wall * ${SKIN.toFixed(1)}) + 0.5) / ${(SKIN / 5).toFixed(1)}, wall * 5.0, melt) + side * 17.0 + lies * 31.0;
-          vec4 wide = texture2D(uNoise, wq * 0.045), fine = texture2D(uNoise, wq * 0.21);
-          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * 6.2 * (0.72 + 0.6 * wide.g);
-          float moss = step(0.66, paleness(rock) * 0.55 + wide.a * 0.35 + 0.45 * vUp.y * fine.b);
+          // (The finer of the two is drawn out down a wall: what it decides there runs down it as water and snow do.)
+          vec4 wide = texture2D(uNoise, wq * 0.045), fine = texture2D(uNoise, wq * (lies > 0.5 ? vec2(0.21) : vec2(0.3, 0.08)));
+          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * vec3(4.0, 4.3, 4.75) * (0.86 + 0.28 * wide.g);
+          // Moss where a ledge holds any soil, and none up on the mountain: green crumbs on a bare wall are no moss.
+          float moss = step(0.66, paleness(rock) * 0.55 + wide.a * 0.35 + 0.45 * vUp.y * fine.b) * smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW - 26).toFixed(1)}, vAt.y);
           stone = mix(stone, lawn * uMoss * 2.4, moss * 0.85);
           c = mix(c, stone, bare);
-          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; }
+          if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; if (lies < 0.5) f = fine; }
         }
         // High on the mountain snow lies on all of it but the walls, thinner where feet have been.
         float snowy = 0.0;
@@ -145,7 +155,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
           c = mix(c, white * vec3(0.7, 0.75, 0.82) * (0.8 + 0.4 * a.g) * (0.86 + 0.28 * step(0.5, b.a * 0.6 + f.g * 0.4)), snow);
           snowy = snow;
         }
-        n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 2.6 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 3.4 : 1.4);
+        n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 0.7 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 3.4 : 1.4);
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
 
         c *= 0.86 + 0.28 * a.b;
