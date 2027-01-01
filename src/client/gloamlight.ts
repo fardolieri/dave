@@ -655,8 +655,13 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         if (old > 0.25) {
           vec3 on = grows ? vOwn.xyz : vAt;
           float fleck = texture2D(uNoise, on.xz * 0.61 + on.y * 0.37).g, patch2 = texture2D(uNoise, on.xz * 0.13 + on.y * 0.09).a;
+          // Small cushions of it, in the grain of all skins here, some in the light and some in between.
+          vec2 spot = floor(vec2(on.x + on.z, on.y + 0.3 * (on.x - on.z)) * 30.0) / 30.0;
+          float pads = smoothstep(0.3, 0.7, texture2D(uNoise, spot * 1.9).r * 0.55 + texture2D(uNoise, spot * 5.3 + 0.3).g * 0.45);
+          // It starts in the cracks of the bark and leaves its ridges bare for longest.
+          fleck += 0.6 * (pads - 0.5) - 1.8 * (paleness(paint.rgb) - 0.37);
           float mossy = smoothstep(0.25, 0.55, old) * max(smoothstep(0.5, 0.78, (grows ? vOwn.w : vNormal2.y) + 0.4 * (fleck - 0.5) + 0.4 * (patch2 - 0.5)), grows ? 1.0 - smoothstep(0.15, 1.5, vOwn.y - 0.15 + 1.6 * (patch2 - 0.5) + 0.5 * (fleck - 0.5)) : 0.0);
-          albedo = mix(albedo, uMoss * mix(vec3(0.8, 1.0, 0.8), vec3(1.9, 1.6, 0.6), smoothstep(0.3, 0.7, fleck * 0.5 + patch2 * 0.5)) * (0.4 + 0.65 * paleness(paint.rgb)), step(0.5, mossy));
+          albedo = mix(albedo, uMoss * mix(vec3(0.8, 1.0, 0.8), vec3(1.9, 1.6, 0.6), smoothstep(0.3, 0.7, fleck * 0.5 + patch2 * 0.5)) * (0.2 + 0.68 * pads), step(0.5, mossy));
         }
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * min(vTrait.w, 1.0);
