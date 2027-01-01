@@ -332,14 +332,16 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     const now = heading(p.root.quaternion);
     // Up from a seat the boots come in under them first, the trunk folds over them, and only then the hips rise, the
     // palms on the thighs; the back is straight last. Sitting down goes the same way back.
-    const climbs = was.aboard ? 0 : was.climbs ??= pose.hips.high - was.pose.hips.high, rises = smooth(0.12, 0.3, climbs), sinks = smooth(-0.12, -0.3, climbs), folds = (rises * 0.5 + sinks * 0.3) * smooth(0, 0.34, u) * (1 - smooth(0.45, 1, u)), up = rises > 0 ? mix(e, smooth(0.26, 0.95, u), rises) : e;
+    const climbs = was.aboard ? 0 : was.climbs ??= pose.hips.high - was.pose.hips.high, rises = smooth(0.12, 0.3, climbs), sinks = smooth(-0.12, -0.3, climbs), folds = (rises * 0.5 + sinks * 0.3) * smooth(0, 0.34, u) * (1 - smooth(0.45, 1, u)), off = smooth(0.4, 0.6, climbs), up = rises > 0 ? mix(e, smooth(mix(0.26, 0.1, off), 0.95, u), rises) : e;
     for (const k of HIPS) out.hips[k] = mix(was.pose.hips[k], pose.hips[k], up);
     for (const part of ['chest', 'head'] as const) for (const k of CHEST) out[part][k] = mix(was.pose[part][k], pose[part][k], e);
     out.chest.pitch -= folds; out.head.pitch += 0.55 * folds; out.hips.z -= 0.16 * folds;
+    // Off the ground they come up over the one foot, and the other follows.
+    out.hips.x += 0.07 * off * sin(PI * smooth(0.05, 0.9, u));
     for (const i of [0, 1] as const) {
       for (const k of ARM) out.arms[i][k] = mix(was.pose.arms[i][k], pose.arms[i][k], e);
       for (const [k, till2] of [['swing', 0.72], ['bend', 0.62], ['turn', 0.3]] as const) out.arms[i][k] += (till2 - out.arms[i][k]) * min(1, 2 * folds);
-      const q = smooth(0, 1, clamp(mix(u * 1.6 - i * 0.6, u * 2.6 - i * 0.5, rises), 0, 1)), f = out.feet[i], a2 = was.pose.feet[i], b2 = pose.feet[i];
+      const q = smooth(0, 1, clamp(mix(u * 1.6 - i * 0.6, u * mix(2.6, i ? 1.9 : 2.8, off) - i * 0.5, rises), 0, 1)), f = out.feet[i], a2 = was.pose.feet[i], b2 = pose.feet[i];
       for (const k of FOOT) f[k] = mix(a2[k], b2[k], q);
       left.copy(was.feet[i]); if (was.aboard) left.applyMatrix4(ship.matrixWorld);
       spot.lerpVectors(left, at[i]!, q).y += 0.09 * 4 * q * (1 - q) + was.hop * 4 * u * (1 - u);
