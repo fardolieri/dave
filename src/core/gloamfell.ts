@@ -3,7 +3,7 @@
 // the Room's clock how far it has tipped, whether it lies, and when it has grown again.
 import { smooth, type Thing, type Wood } from './gloam';
 
-const { PI, abs, acosh, atan2, cos, cosh, exp, hypot, max, min, sin } = Math;
+const { PI, abs, acosh, atan2, cos, cosh, exp, hypot, max, min, sin, sinh } = Math;
 /** A tree somebody took an axe to. `hits`: the blows so far; `at`: the last one, by the Room's clock; `way`: where it drove the tree, as a body's `yaw`. */
 export type Fell = { tree: number; hits: number; at: number; way: number };
 /** A tree as an axe meets it: how thick at the cut, how tall, and how many blows it takes. */
@@ -45,6 +45,12 @@ export function tips(since: number, tall: number, to: number): number {
   const lands = fallsFor(tall, to), after = since - lands;
   if (after < 0) return LEANS * (cosh(quick(tall) * since) - 1) * (to / (to - LEANS));
   return to - 0.075 * abs(sin((PI * after) / 0.46)) * exp(-3.4 * after);
+}
+/** How far its branches stay behind on the way down, in rad: the faster it goes the more, and when it lands they go on without it and whip back. */
+export function trails(since: number, tall: number, to: number): number {
+  if (since <= 0) return 0;
+  const lands = fallsFor(tall, to), after = since - lands;
+  return after < 0 ? 0.085 * (sinh(quick(tall) * since) / sinh(quick(tall) * lands)) : 0.085 * cos(after * 19) * exp(-2.9 * after);
 }
 /** How a tree that was struck shakes, along the blow, in rad. */
 export const shudders = (since: number, tall: number): number => (since < 0 || since > 1.6 ? 0 : 0.011 * sin(since * 26) * exp(-4.2 * since) * min(1, 12 / tall));

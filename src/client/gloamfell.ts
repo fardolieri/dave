@@ -2,7 +2,7 @@
 // what stood on it, each with its rings; the upper part tips over the stump, comes down, lies there and is gone.
 import * as THREE from 'three';
 import { groundAt, hash, mix, smooth, type Land } from '../core/gloam';
-import { CUT, fallsFor, grown, lasts, lying, shudders, tips, type Fell, type Trunk } from '../core/gloamfell';
+import { CUT, fallsFor, grown, lasts, lying, shudders, tips, trails, type Fell, type Trunk } from '../core/gloamfell';
 import type { Look } from './gloamlight';
 import type { Puff } from './gloamland';
 import { SKINS, type Model } from './gloamtypes';
@@ -116,7 +116,9 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
   type Parts = { stump: THREE.InstancedMesh; top: THREE.InstancedMesh };
   const cut = new Map<Model, Parts>();
   const many = (g: Model, l: Look, most: number) => { const m = new THREE.InstancedMesh(g, l.seen, most); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; add(m, l); return m; };
-  const partsOf = (model: Model): Parts => { let p = cut.get(model); if (!p) { const { stump, top } = sawnThrough(model, CUT), most = trunks.filter((_, i) => stands(i).model === model).length; p = { stump: many(stump, look, most), top: many(top, look, most) }; cut.set(model, p); } return p; };
+  /** Which way the branches of each that falls are left behind, and how far. */
+  const behind = (g: Model, most: number): Model => { g.setAttribute('lags', new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3).setUsage(THREE.DynamicDrawUsage)); return g; };
+  const partsOf = (model: Model): Parts => { let p = cut.get(model); if (!p) { const { stump, top } = sawnThrough(model, CUT), most = trunks.filter((_, i) => stands(i).model === model).length; p = { stump: many(stump, look, most), top: many(behind(top, most), look, most) }; cut.set(model, p); } return p; };
   const bites = many(bite(), wood, NOTCHED);
   /** How each was in the last picture: when it was last struck, how long ago that was, whether it still shook, and whether it is drawn in its place in the wood. */
   const known = new Map<number, { at: number; since: number; shakes: boolean; whole: boolean; /** Whether it was falling or down. */ falls: boolean; lies: ReturnType<typeof lying> | null; /** How wide and how deep its trunk is, as its notch meets it from `way`. */ notch: { way: number; wide: number; deep: number } | null }>();
@@ -173,6 +175,8 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
           // It turns on the far edge of its stump until it slides off that onto the ground.
           pivot.set(x + dx * t.r * 0.7, high, z + dz * t.r * 0.7); foot.set(x, high, z);
           const down = foot.set(mix(pivot.x, lies.x, slips), mix(pivot.y, lies.y - 0.7 * t.r, slips * slips) - (1 - there) * (2.2 * t.r + 0.06 * t.tall), mix(pivot.z, lies.z, slips));
+          const lag = trails(since, t.tall, lies.to);
+          parts.top.geometry.getAttribute('lags').setXYZ(parts.top.count, -dx * cos(by) * lag, sin(by) * lag, -dz * cos(by) * lag);
           parts.top.setMatrixAt(parts.top.count++, tipped(s.m, f.way, by, pivot, down));
         }
         if (k.since < lands && since >= lands && since - lands < 1) {
@@ -183,7 +187,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
         }
         k.since = since;
       }
-      for (const p of cut.values()) for (const mesh of [p.stump, p.top]) { mesh.visible = mesh.count > 0; if (mesh.visible) mesh.instanceMatrix.needsUpdate = true; }
+      for (const p of cut.values()) for (const mesh of [p.stump, p.top]) { mesh.visible = mesh.count > 0; if (mesh.visible) { mesh.instanceMatrix.needsUpdate = true; const lags = mesh.geometry.getAttribute('lags'); if (lags) lags.needsUpdate = true; } }
       bites.visible = bites.count > 0; if (bites.visible) bites.instanceMatrix.needsUpdate = true;
       return told;
     },
