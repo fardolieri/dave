@@ -60,36 +60,80 @@ export function herdsAt(now: number): Grazer[] {
   return out;
 }
 
-/** How far one has been driven from where its herd would have it, and how fast it goes there. Its look and its legs are eased here too. */
-export type Shy = { x: number; z: number; vx: number; vz: number; yaw: number; way: number; speed: number };
-export const calm = (g: Grazer): Shy => ({ x: 0, z: 0, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0 });
+/**
+ * One's fright: how far it has run from where its herd would have it, and how fast it goes there; which way it looks and
+ * what its legs do, eased here too. `alarm`: 0 at peace to 1 with its head up, `flees`: seconds it still runs, `waits`:
+ * seconds until it starts (below 0: it does not), `since`: seconds since it ran, `looks`: where whoever it minds is, from the way it stands.
+ */
+export type Shy = { x: number; z: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; own: number; hare: boolean };
+/** `own`: from 0 to 1, the same in every app, so that no two start alike. */
+export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, own, hare });
 /** Someone it may be shy of, and how fast they go. */
 export type Comer = { x: number; z: number; speed: number };
 
-/** Moves one on by `dt` seconds: away from who comes close, sooner from who runs, and back in its own time. `free` says where it can stand. */
-export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: number, z: number) => boolean, dt: number): void {
-  let wx = 0, wz = 0, near = false;
-  const x = g.x + s.x, z = g.z + s.z;
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** Ways round what stands before one that runs, nearest first. */
+const ROUND = [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5];
+const NOBODY: readonly { x: number; z: number }[] = [];
+
+/**
+ * Moves one on by `dt` seconds. Whoever comes near it looks at with its head up; closer, and sooner if they run, it is
+ * off for a few seconds, slows down and looks back, and it walks back to its herd when they are gone. `free` says where it can stand, `others`
+ * where those of its herd are who run just now: one that starts takes the rest along.
+ */
+export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: number, z: number) => boolean, dt: number, others = NOBODY): void {
+  const x = g.x + s.x, z = g.z + s.z, off = Math.hypot(s.x, s.z);
+  let who: Comer | null = null, far = 1e9, wary = 0;
   for (const c of comers) {
-    const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), wary = c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5;
-    if (d > wary + 9) continue;
-    near = true;
-    if (d < wary && d > 1e-3) { const hurry = 2.2 + 6.5 * (1 - d / wary); wx += (dx / d) * hurry; wz += (dz / d) * hurry; }
+    // A hare sits tight, and trusts in not being seen.
+    const d = Math.hypot(x - c.x, z - c.z), w = (c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
+    if (d - w < far - wary) { who = c; far = d; wary = w; }
   }
-  const off = Math.hypot(s.x, s.z), hurry = Math.hypot(wx, wz);
-  if (hurry > 8.5) { wx *= 8.5 / hurry; wz *= 8.5 / hurry; }
-  if (!near && off > 0.05) { const back = Math.min(1.5, off * 0.5); wx = (-s.x / off) * back; wz = (-s.z / off) * back; }
-  // Never so far that it could not find its herd again.
-  if (off > 60 && wx * s.x + wz * s.z > 0) { wx = 0; wz = 0; }
-  const ease = 1 - Math.exp(-3.2 * dt);
-  s.vx += (wx - s.vx) * ease; s.vz += (wz - s.vz) * ease;
-  const nx = s.x + s.vx * dt, nz = s.z + s.vz * dt;
-  if (free(g.x + nx, g.z + nz)) { s.x = nx; s.z = nz; }
+  const minds = who !== null && far < wary + (s.hare ? 5 : 11);
+  if (s.flees <= 0 && s.waits < 0) {
+    if (who && far < wary) s.waits = s.since < 2 ? 0 : 0.25 * s.own;
+    else if (s.since > 3 && others.some((o) => Math.hypot(o.x - x, o.z - z) < 11)) s.waits = 0.1 + 0.4 * s.own;
+  }
+  if (s.waits >= 0 && (s.waits -= dt) < 0) { s.waits = -1; s.flees = (s.hare ? 1.3 : 2) + 1.5 * s.own; }
+  s.since = s.flees > 0 ? 0 : s.since + dt;
+  // Who only stands there is nothing to fear after a while.
+  const alarmed = s.flees > 0 || s.waits >= 0 || s.since < 3 || (minds && (who!.speed > 0.4 || s.since < 9));
+  s.alarm = clamp(s.alarm + (alarmed ? 4 : -0.5) * dt, 0, 1);
+  s.looks = who && far < 60 ? spin(Math.atan2(x - who.x, z - who.z) - s.yaw) : 0;
+
+  let wx = 0, wz = 0, most = 4.5, turn = 2.2, to = s.yaw;
+  if (s.flees > 0) {
+    s.flees -= dt;
+    // Away from them, each a little to its own side, and a hare this way and that; not so far that it could not find its herd again.
+    let a = who && far < 60 ? Math.atan2(who.x - x, who.z - z) + (s.own - 0.5) * 0.8 : s.yaw;
+    if (s.hare) a += (Math.floor(s.way / 2.8) % 2 ? 0.75 : -0.75);
+    if (off > 45) a += spin(Math.atan2(s.x, s.z) - a) * smooth(45, 65, off);
+    const sides = s.own < 0.5 ? -1 : 1;
+    for (const k of ROUND) if (free(x - Math.sin(a + k * sides) * 2.6, z - Math.cos(a + k * sides) * 2.6)) { to = a + k * sides; break; }
+    // It gets going as it comes round, and runs where it looks.
+    const pace = (s.hare ? 7.6 : 8.6 - 1.1 * s.own) * clamp(1.25 * Math.cos(to - s.yaw), 0.12, 1);
+    wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; most = 13; turn = 6;
+  } else if (!minds && s.since > 4 && off > 0.05) {
+    // Back to its herd, turning that way first; the last steps any way.
+    const back = Math.min(off > 12 ? 2.8 : 1.5, off * 0.5), home = Math.atan2(s.x, s.z);
+    if (off > 2) { to = home; const pace = back * clamp(1.4 * Math.cos(home - s.yaw) - 0.3, 0.05, 1); wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; } else { wx = (-s.x / off) * back; wz = (-s.z / off) * back; }
+  }
+  const ax = wx - s.vx, az = wz - s.vz, a = Math.hypot(ax, az), by = a > 1e-6 ? Math.min(1, (most * dt) / a, 1 - Math.exp(-7 * dt)) : 0;
+  s.vx += ax * by; s.vz += az * by;
+  if (free(x + s.vx * dt, z + s.vz * dt)) { s.x += s.vx * dt; s.z += s.vz * dt; }
   // Around what is in its way, on the side it leans to already.
   else if (free(x + s.vz * dt, z - s.vx * dt)) { s.x += s.vz * dt; s.z -= s.vx * dt; } else if (free(x - s.vz * dt, z + s.vx * dt)) { s.x -= s.vz * dt; s.z += s.vx * dt; } else { s.vx *= 0.5; s.vz *= 0.5; }
-  const vx = -Math.sin(g.yaw) * g.speed + s.vx, vz = -Math.cos(g.yaw) * g.speed + s.vz, speed = Math.hypot(vx, vz), own = Math.hypot(s.vx, s.vz);
+  // Its herd went on and took it where it cannot stand: nearer to them.
+  if (off > 0.5 && !free(x, z)) { const by = Math.min(1, (2.5 * dt) / off); s.x -= s.x * by; s.z -= s.z * by; }
+  const vx = -Math.sin(g.yaw) * g.speed + s.vx, vz = -Math.cos(g.yaw) * g.speed + s.vz, speed = Math.hypot(vx, vz);
   s.speed += (speed - s.speed) * (1 - Math.exp(-6 * dt));
   s.way += s.speed * dt;
-  const want = own > 0.35 ? Math.atan2(-vx, -vz) : own > 0.08 ? s.yaw : g.yaw;
-  s.yaw += spin(want - s.yaw) * (1 - Math.exp(-(own > 0.35 ? 6 : 2.5) * dt));
+  if (s.flees <= 0) {
+    if (wx || wz ? off <= 2 : Math.hypot(s.vx, s.vz) > 0.35) to = speed > 0.3 ? Math.atan2(-vx, -vz) : s.yaw;
+    else if (wx || wz) { /* It comes round to its herd. */ }
+    // It stands, and turns half round to whoever that was.
+    else if (s.alarm > 0.5 && g.speed < 0.1) to = Math.abs(s.looks) > 1 && s.since > 0.8 ? s.yaw + s.looks - 0.7 * Math.sign(s.looks) : s.yaw;
+    else to = g.yaw;
+  }
+  s.yaw += clamp(spin(to - s.yaw) * (1 - Math.exp(-(s.flees > 0 ? 9 : 3) * dt)), -turn * dt, turn * dt);
 }

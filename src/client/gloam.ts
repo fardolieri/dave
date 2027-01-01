@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
+  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hash, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
   DOES, DOES_S, type Does, type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -394,11 +394,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
   // The harts are where the clock has them, but for what drove them off; the hares sit in the grass until someone comes.
   const drove: { shy: Shy; x: number; z: number }[] = [], harts: Hart[] = [], hares: Hare[] = [];
-  const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; void i; return { at, shy: calm(at) }; });
+  const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
   const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
   const flocks = createFlocks(land, free);
+  /** Where harts run just now, and where they did in the last picture: who sees that runs too. */
+  let starts: { x: number; z: number }[] = [], frights: { x: number; z: number }[] = [];
   const roam = (at: number, comers: readonly Comer[], dt: number) => {
-    harts.length = 0; hares.length = 0;
+    harts.length = 0; hares.length = 0; starts.length = 0;
     herdsAt(at).forEach((g, i) => {
       // Round the rocks and trunks in their way, which the clock knows nothing of.
       let bx = g.x, bz = g.z;
@@ -406,15 +408,17 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         const dx = bx - p.x, dz = bz - p.z, d = Math.max(1e-3, Math.hypot(dx, dz)), r = p.r + 0.6;
         if (d < 2 * r) { bx = p.x + (dx / d) * (r + d / 2); bz = p.z + (dz / d) * (r + d / 2); }
       }
-      const own = drove[i] ??= { shy: calm(g), x: bx - g.x, z: bz - g.z }, f = 1 - Math.exp(-2.5 * dt);
+      const own = drove[i] ??= { shy: calm(g, hash(i, 1, 151)), x: bx - g.x, z: bz - g.z }, f = 1 - Math.exp(-2.5 * dt);
       own.x += (bx - g.x - own.x) * f; own.z += (bz - g.z - own.z) * f;
       g.x += own.x; g.z += own.z;
       const s = own.shy;
       // Those nobody is near are only where the clock has them.
-      if (Math.hypot(g.x - body.x, g.z - body.z) < 210) shies(g, s, comers, free, dt); else own.shy = calm(g);
-      const x = g.x + s.x, z = g.z + s.z, flees = Math.min(1, Math.hypot(s.vx, s.vz));
-      harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - flees), size: g.size, crown: g.crown });
+      if (Math.hypot(g.x - body.x, g.z - body.z) < 210) shies(g, s, comers, free, dt, frights); else own.shy = calm(g, s.own);
+      const x = g.x + s.x, z = g.z + s.z;
+      if (s.flees > 0.3) starts.push({ x, z });
+      harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
     });
+    [frights, starts] = [starts, frights]; starts.length = 0;
     // Two that come to stand in each other step apart.
     for (let a = 0; a < harts.length; a++) for (let b = a + 1; b < harts.length; b++) {
       const dx = harts[a]!.x - harts[b]!.x, dz = harts[a]!.z - harts[b]!.z, d = Math.hypot(dx, dz);

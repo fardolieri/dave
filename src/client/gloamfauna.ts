@@ -8,8 +8,8 @@ import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops
 import { COMMON, SHADOW, SURFACE, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
 
-/** A hart as it is told: where it is, which way it looks, how far its nose is down. How it steps follows from that. */
-export type Hart = { x: number; y: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean };
+/** A hart as it is told: where it is, which way it stands and from there looks, how far its nose is down. How it steps follows from that. */
+export type Hart = { x: number; y: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean; looks?: number };
 export type Hare = { x: number; y: number; z: number; yaw: number; speed: number; way: number; size: number };
 
 const { sin, cos, PI, min, max, hypot, atan2, floor } = Math;
