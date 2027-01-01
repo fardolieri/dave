@@ -20,7 +20,7 @@ export const SWING = { back: 0.36, hits: 0.47, sticks: 0.1, over: 0.98 };
 export function trunksOf(wood: Wood): Trunk[] {
   const of = (all: readonly Thing[], r: readonly number[], tall: readonly number[], takes: number) => all.map((at): Trunk => { const k = at.kind % 3; return { at, r: r[k]! * at.size, tall: tall[k]! * at.size, takes: takes + (r[k]! * at.size > 0.55 ? 2 : 0) }; });
   // As client/gloamflora.ts has them.
-  return [...of(wood.spires, [0.3, 0.27, 0.16], [13.8, 12.5, 9.9], 4), ...of(wood.pines, [0.45, 0.38, 0.52], [22.8, 19.1, 20.2], 6), ...of(wood.broads, [0.2, 0.5, 0.4], [10.6, 10.1, 7.1], 4), ...of(wood.lanterns, [0.38, 0.4, 0.4], [7.5, 6.5, 8.6], 5)];
+  return [...of(wood.spires, [0.3, 0.27, 0.16], [13.8, 12.5, 9.9], 4), ...of(wood.pines, [0.43, 0.37, 0.51], [21.9, 18.5, 19.5], 6), ...of(wood.broads, [0.2, 0.5, 0.4], [11.1, 10.2, 6.9], 4), ...of(wood.lanterns, [0.38, 0.4, 0.4], [7.5, 6.4, 8.1], 5)];
 }
 
 /** What two apps know of one tree, made one: the tree that fell first lies as it fell; else the one struck more often, or later. */

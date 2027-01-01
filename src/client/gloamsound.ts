@@ -1031,6 +1031,7 @@ export function createSound(): Sound {
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
     splash(s) { world?.splash(s); },
+    chop() { /* to come */ }, creak() { /* to come */ }, crash() { /* to come */ },
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {
