@@ -11,14 +11,19 @@ const OVER = 0.1;
 
 /** `at`: its corners, three numbers each, three corners to a side. `sink`: how deep it is set in, at size 1. */
 export function postsOf(at: ArrayLike<number>, t: Thing, sink: number, ground: (x: number, z: number) => number): { x: number; z: number; r: number }[] {
-  const c = cos(t.turn), s = sin(t.turn), half = 64, n = half * 2, rock = new Uint8Array(n * n);
+  const c = cos(t.turn), s = sin(t.turn), half = 64, n = half * 2, rock = new Uint8Array(n * n), floors = new Float32Array((n + 1) * (n + 1)).fill(NaN);
+  // The ground at the corners of those spots, asked for once, and even in between.
+  const corner = (u: number, v: number): number => { const k = v * (n + 1) + u; if (Number.isNaN(floors[k]!)) floors[k] = ground(t.x + (u - half) * CELL, t.z + (v - half) * CELL); return floors[k]!; };
+  const floorOf = (x: number, z: number): number => { const u = floor(x), v = floor(z), a = x - u, b = z - v; return (corner(u, v) * (1 - a) + corner(u + 1, v) * a) * (1 - b) + (corner(u, v + 1) * (1 - a) + corner(u + 1, v + 1) * a) * b; };
   // Where its skin is that low: every side of it, looked at spot by spot.
   for (let i = 0; i < at.length; i += 9) {
-    const long = max(...[0, 3, 6].map((k) => { const j = (k + 3) % 9; return hypot(at[i + k]! - at[i + j]!, at[i + k + 1]! - at[i + j + 1]!, at[i + k + 2]! - at[i + j + 2]!); })) * t.size, steps = max(1, ceil((1.5 * long) / CELL));
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = Array.from({ length: 9 }, (_, k) => at[i + k]! * t.size) as [number, number, number, number, number, number, number, number, number];
+    const steps = max(1, ceil((1.5 * max(hypot(ax - bx, ay - by, az - bz), hypot(bx - cx, by - cy, bz - cz), hypot(cx - ax, cy - ay, cz - az))) / CELL));
     for (let a = 0; a <= steps; a++) for (let b = 0; a + b <= steps; b++) {
-      const on = (k: number) => (at[i + k]! * a + at[i + 3 + k]! * b + at[i + 6 + k]! * (steps - a - b)) / steps * t.size, px = on(0), pz = on(2), x = px * c + pz * s, z = pz * c - px * s, y = t.y - sink * t.size + on(1) - ground(t.x + x, t.z + z);
-      const u = floor(x / CELL) + half, v = floor(z / CELL) + half;
-      if (y > LOW && y < HIGH && u >= 0 && v >= 0 && u < n && v < n) rock[v * n + u] = 1;
+      const p = a / steps, q = b / steps, r = 1 - p - q, px = ax * p + bx * q + cx * r, pz = az * p + bz * q + cz * r, x = (px * c + pz * s) / CELL + half, z = (pz * c - px * s) / CELL + half, u = floor(x), v = floor(z), o = v * n + u;
+      if (u < 0 || v < 0 || u >= n || v >= n || rock[o]) continue;
+      const y = t.y - sink * t.size + ay * p + by * q + cy * r - floorOf(x, z);
+      if (y > LOW && y < HIGH) rock[o] = 1;
     }
   }
   // What one cannot get to from outside is stone too.

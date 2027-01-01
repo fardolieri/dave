@@ -73,7 +73,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   }
   for (const t of wood.broads) stems.push(post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size));
   for (const t of wood.lanterns) stems.push(post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size));
-  for (const t of wood.crags) if (t.kind < 3) post(t.x, t.z, 2.6 * t.size); else for (const p of postsOf(fin(t.kind - 3).toNonIndexed().getAttribute('position').array, t, SUNK, (x, z) => groundAt(land, x, z))) post(p.x, p.z, p.r);
+  const fins = [0, 1].map((k) => fin(k).toNonIndexed().getAttribute('position').array);
+  for (const t of wood.crags) if (t.kind < 3) post(t.x, t.z, 2.6 * t.size); else for (const p of postsOf(fins[t.kind - 3]!, t, SUNK, (x, z) => groundAt(land, x, z))) post(p.x, p.z, p.r);
   // The slab is longer than it is deep, with a smaller stone at its corner.
   for (const t of wood.rocks) if (t.size > 0.45) for (const [x, z, r] of t.kind % 3 === 2 ? [[-0.5, 0, 1.1], [0.5, 0, 1.1], [-1.1, -0.75, 0.5]] as const : [[0, 0, 1.05]] as const) post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size);
   // A fallen trunk is stopped at along its length, a stump all around.
