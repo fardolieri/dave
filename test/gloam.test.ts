@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
-import { herdsAt } from '../src/core/gloamherd';
+import { calm, heeds, HERD_SIZES, herdsAt, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
 
@@ -89,6 +89,34 @@ it('GLOAM: every friend finds the herds in the same place, on dry ground, and th
     now.forEach((h, i) => { const l = last[i]!, d = Math.hypot(h.x - l.x, h.z - l.z); if (d > 0.6 || groundAt(land, h.x, h.z) < 0.5) throw new Error(`hart ${i} at ${t} ms: ${d} m in ${STEP} ms, ground ${groundAt(land, h.x, h.z)}`); });
     last = now;
   }
+});
+
+it('GLOAM: two friends see a frightened herd in the same places, also once the nearer one is gone, and it goes home', () => {
+  const start = 1_800_000_000_000, n = HERD_SIZES[0]!, first = herdsAt(start).slice(0, n), x = first.reduce((s, g) => s + g.x / n, 0), z = first.reduce((s, g) => s + g.z / n, 0);
+  const apps = ['a', 'b'].map((me) => ({ me, keep: unkept(), shy: first.map((g, i) => calm(g, i / n)), runs: [] as { x: number; z: number }[] }));
+  let due: { at: number; from: string; text: string }[] = [], worst = 0, off = 0, told = 0;
+  for (let t = 0; t < 70_000; t += 1000 / 30) {
+    // One runs through them and is gone after seven seconds, the other looks on, a picture behind and with a slower app.
+    const where = [{ x: x - 40 + Math.max(0, t / 1000 - 1) * 7, z, speed: 7 }, { x, z: z - 70, speed: 0 }];
+    apps.forEach((app, i) => {
+      if ((i === 0 && t > 8000) || (i === 1 && Math.round(t * 0.03) % 2)) return;
+      for (const m of due.filter((m) => m.at <= t && m.from !== app.me)) heeds(app.keep, m.from, parseWord(m.text)!);
+      due = due.filter((m) => m.at > t || m.from === app.me);
+      const ones = herdsAt(start + t).slice(0, n).map((g, j) => ({ g, s: app.shy[j]! })), friends = new Map(i === 0 || t <= 8000 ? [[apps[1 - i]!.me, where[1 - i]!]] : []);
+      minds(app.keep, ones, { me: app.me, at: where[i]!, friends, comers: [where[i]!, ...friends.values()], free: () => true, runs: app.runs }, Math.round(start + t), i ? 1 / 15 : 1 / 30, (w) => { told++; due.push({ at: t + 60, from: app.me, text: wordText({ band: 0, ...w }) }); });
+      app.runs = ones.filter(({ s }) => s.flees > 0.3).map(({ g, s }) => ({ x: g.x + s.x, z: g.z + s.z }));
+      off = Math.max(off, ...app.shy.map((s) => Math.hypot(s.x, s.z)));
+    });
+    if (t < 8000) for (let j = 0; j < n; j++) worst = Math.max(worst, Math.hypot(apps[0]!.shy[j]!.x - apps[1]!.shy[j]!.x, apps[0]!.shy[j]!.z - apps[1]!.shy[j]!.z));
+  }
+  expect(off).toBeGreaterThan(15);
+  expect(worst).toBeLessThan(3);
+  expect(told).toBeGreaterThan(50);
+  expect(apps[1]!.keep.key).toBe('');
+  expect(Math.max(...apps[1]!.shy.map((s) => Math.hypot(s.x, s.z)))).toBeLessThan(1.1);
+  const word = { band: 2, at: 5, t: 9, ones: [{ x: 1.25, z: -3, vx: 0.5, vz: 2, yaw: -1.5, alarm: 0.5, mood: -4 }] };
+  expect(parseWord(wordText(word))).toEqual(word);
+  for (const bad of ['["h",0,1,2,[1,2,3]]', '["h",-1,1,2,[]]', '["h",0,1,2,[9999,0,0,0,0,0,0]]', '["h",0,1,2,["1",0,0,0,0,0,0]]', '["h"', 7]) expect(parseWord(bad)).toBe(null);
 });
 
 it('GLOAM: the boat sails out from its berth, not against the wind, never onto the sand, and what is told of it is read back', () => {

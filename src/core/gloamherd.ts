@@ -1,7 +1,8 @@
 // The harts of GLOAM: small herds that graze their way around the island. Where each one is follows from the Room's clock
-// alone, so every friend sees the same herd in the same place and nobody has to tell another. Only their shyness is each
-// app's own: what comes close they step aside from, and it comes to nearly the same for everyone, as all know where all are.
-import { hash, noise, smooth } from './gloam';
+// alone, so every friend sees the same herd in the same place and nobody has to tell another. Once they take fright that no
+// longer does: then the friend nearest to them keeps them and tells the others, until they are back at peace. The hares are
+// kept the same way, each by itself.
+import { hash, LAND, noise, smooth } from './gloam';
 
 /** An animal now: `speed` in metres a second, `way` metres walked, which moves the legs, `graze` 0 looking up to 1 with its nose in the grass. */
 export type Grazer = { x: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean };
@@ -15,6 +16,8 @@ const HERDS: readonly { count: number; stops: readonly (readonly [number, number
 ];
 /** A herd stays at a place this long, the way there included. */
 const STAY = 100;
+/** How many each herd has; `herdsAt` gives them one herd after the other. */
+export const HERD_SIZES: readonly number[] = HERDS.map((h) => h.count);
 const spin = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 /** The spots one animal has at its herd's `visit`th place, one after the other. */
@@ -61,13 +64,16 @@ export function herdsAt(now: number): Grazer[] {
 }
 
 /**
- * One's fright: how far it has run from where its herd would have it, and how fast it goes there; which way it looks and
- * what its legs do, eased here too. `alarm`: 0 at peace to 1 with its head up, `flees`: seconds it still runs, `waits`:
- * seconds until it starts (below 0: it does not), `since`: seconds since it ran, `looks`: where whoever it minds is, from the way it stands.
+ * One's fright: how far it is from where its herd would have it (`x`, `z`; `gx`, `gz`: where that was a picture ago), and
+ * how fast it goes there; which way it looks and what its legs do, eased here too. `alarm`: 0 at peace to 1 with its head
+ * up, `flees`: seconds it still runs, `waits`: seconds until it starts (below 0: it does not), `since`: seconds since it
+ * ran, `looks`: where whoever it minds is, from the way it stands.
  */
-export type Shy = { x: number; z: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; own: number; hare: boolean };
+export type Shy = { x: number; z: number; gx: number; gz: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; own: number; hare: boolean };
 /** `own`: from 0 to 1, the same in every app, so that no two start alike. */
-export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, own, hare });
+export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, gx: g.x, gz: g.z, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, own, hare });
+/** Whether it is out of its herd's ways, and somebody has to keep it. */
+const astir = (s: Shy) => s.flees > 0 || s.waits >= 0 || s.alarm > 0 || Math.hypot(s.x, s.z) > 1;
 /** Someone it may be shy of, and how fast they go. */
 export type Comer = { x: number; z: number; speed: number };
 
@@ -75,6 +81,22 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Ways round what stands before one that runs, nearest first. */
 const ROUND = [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5];
 const NOBODY: readonly { x: number; z: number }[] = [];
+/** How much of its herd's walk it goes along with: all of it among them, none once it is away from them. */
+const along = (s: Shy) => smooth(4, 1, Math.hypot(s.x, s.z));
+/** How fast it goes over the ground. */
+const going = (g: Grazer, s: Shy): [number, number] => { const k = g.speed * along(s); return [-Math.sin(g.yaw) * k + s.vx, -Math.cos(g.yaw) * k + s.vz]; };
+
+/** Whom of the `comers` one at a spot minds most, how far off they are, and how near they may come. */
+function minded(s: Shy, x: number, z: number, comers: readonly Comer[]): { who: Comer | null; far: number; wary: number } {
+  let who: Comer | null = null, far = 1e9, wary = 0;
+  for (const c of comers) {
+    // A hare sits tight, and trusts in not being seen.
+    const d = Math.hypot(x - c.x, z - c.z), w = (c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
+    if (d - w < far - wary) { who = c; far = d; wary = w; }
+  }
+  s.looks = who && far < 60 ? spin(Math.atan2(x - who.x, z - who.z) - s.yaw) : 0;
+  return { who, far, wary };
+}
 
 /**
  * Moves one on by `dt` seconds. Whoever comes near it looks at with its head up; closer, and sooner if they run, it is
@@ -82,13 +104,10 @@ const NOBODY: readonly { x: number; z: number }[] = [];
  * where those of its herd are who run just now: one that starts takes the rest along.
  */
 export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: number, z: number) => boolean, dt: number, others = NOBODY): void {
-  const x = g.x + s.x, z = g.z + s.z, off = Math.hypot(s.x, s.z);
-  let who: Comer | null = null, far = 1e9, wary = 0;
-  for (const c of comers) {
-    // A hare sits tight, and trusts in not being seen.
-    const d = Math.hypot(x - c.x, z - c.z), w = (c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
-    if (d - w < far - wary) { who = c; far = d; wary = w; }
-  }
+  // Its herd walks on without it once it is away from them, and does not pull it into a tree.
+  const k = 1 - along(s), dx = g.x - s.gx, dz = g.z - s.gz, stays = k < 1 && (s.x || s.z) && !free(g.x + s.x - dx * k, g.z + s.z - dz * k) ? 1 : k;
+  s.x -= dx * stays; s.z -= dz * stays; s.gx = g.x; s.gz = g.z;
+  const x = g.x + s.x, z = g.z + s.z, off = Math.hypot(s.x, s.z), { who, far, wary } = minded(s, x, z, comers);
   const minds = who !== null && far < wary + (s.hare ? 5 : 11);
   if (s.flees <= 0 && s.waits < 0) {
     if (who && far < wary) s.waits = s.since < 2 ? 0 : 0.25 * s.own;
@@ -99,8 +118,9 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
   // Who only stands there is nothing to fear after a while.
   const alarmed = s.flees > 0 || s.waits >= 0 || s.since < 3 || (minds && (who!.speed > 0.4 || s.since < 9));
   s.alarm = clamp(s.alarm + (alarmed ? 4 : -0.5) * dt, 0, 1);
-  s.looks = who && far < 60 ? spin(Math.atan2(x - who.x, z - who.z) - s.yaw) : 0;
 
+  /** The way nearest to `a` that is open for the next steps. */
+  const open = (a: number) => { const side = s.own < 0.5 ? -1 : 1; for (const r of ROUND) { const c = Math.sin(a + r * side), d = Math.cos(a + r * side); if (free(x - c * 1.2, z - d * 1.2) && free(x - c * 2.6, z - d * 2.6)) return a + r * side; } return s.yaw; };
   let wx = 0, wz = 0, most = 4.5, turn = 2.2, to = s.yaw;
   if (s.flees > 0) {
     s.flees -= dt;
@@ -108,24 +128,28 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
     let a = who && far < 60 ? Math.atan2(who.x - x, who.z - z) + (s.own - 0.5) * 0.8 : s.yaw;
     if (s.hare) a += (Math.floor(s.way / 2.8) % 2 ? 0.75 : -0.75);
     if (off > 45) a += spin(Math.atan2(s.x, s.z) - a) * smooth(45, 65, off);
-    const sides = s.own < 0.5 ? -1 : 1;
-    for (const k of ROUND) if (free(x - Math.sin(a + k * sides) * 2.6, z - Math.cos(a + k * sides) * 2.6)) { to = a + k * sides; break; }
+    to = open(a);
     // It gets going as it comes round, and runs where it looks.
     const pace = (s.hare ? 7.6 : 8.6 - 1.1 * s.own) * clamp(1.25 * Math.cos(to - s.yaw), 0.12, 1);
     wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; most = 13; turn = 6;
   } else if (!minds && s.since > 4 && off > 0.05) {
     // Back to its herd, turning that way first; the last steps any way.
-    const back = Math.min(off > 12 ? 2.8 : 1.5, off * 0.5), home = Math.atan2(s.x, s.z);
-    if (off > 2) { to = home; const pace = back * clamp(1.4 * Math.cos(home - s.yaw) - 0.3, 0.05, 1); wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; } else { wx = (-s.x / off) * back; wz = (-s.z / off) * back; }
+    // And faster than they walk on, or it would never be there.
+    const back = Math.max(Math.min(off > 12 ? 2.8 : 1.5, off * 0.5), off > 1 ? g.speed * (1 - along(s)) + 0.7 * smooth(1, 2, off) : 0);
+    if (off > 2) { to = open(Math.atan2(s.x, s.z)); const pace = back * clamp(1.4 * Math.cos(to - s.yaw) - 0.3, 0.05, 1); wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; } else { wx = (-s.x / off) * back; wz = (-s.z / off) * back; }
   }
   const ax = wx - s.vx, az = wz - s.vz, a = Math.hypot(ax, az), by = a > 1e-6 ? Math.min(1, (most * dt) / a, 1 - Math.exp(-7 * dt)) : 0;
   s.vx += ax * by; s.vz += az * by;
-  if (free(x + s.vx * dt, z + s.vz * dt)) { s.x += s.vx * dt; s.z += s.vz * dt; }
-  // Around what is in its way, on the side it leans to already.
-  else if (free(x + s.vz * dt, z - s.vx * dt)) { s.x += s.vz * dt; s.z -= s.vx * dt; } else if (free(x - s.vz * dt, z + s.vx * dt)) { s.x -= s.vz * dt; s.z += s.vx * dt; } else { s.vx *= 0.5; s.vz *= 0.5; }
-  // Its herd went on and took it where it cannot stand: nearer to them.
+  // Past what is in its way, along it, or it stands before it.
+  let past = false;
+  for (const r of ROUND) {
+    const c = Math.cos(r) * Math.cos(r * 0.6), n = Math.sin(r) * Math.cos(r * 0.6), vx = s.vx * c - s.vz * n, vz = s.vx * n + s.vz * c;
+    if (free(x + vx * dt, z + vz * dt)) { s.vx = vx; s.vz = vz; s.x += vx * dt; s.z += vz * dt; past = true; break; }
+  }
+  if (!past) s.vx = s.vz = 0;
+  // Should it ever be where it cannot stand: nearer to them.
   if (off > 0.5 && !free(x, z)) { const by = Math.min(1, (2.5 * dt) / off); s.x -= s.x * by; s.z -= s.z * by; }
-  const vx = -Math.sin(g.yaw) * g.speed + s.vx, vz = -Math.cos(g.yaw) * g.speed + s.vz, speed = Math.hypot(vx, vz);
+  const [vx, vz] = going(g, s), speed = Math.hypot(vx, vz);
   s.speed += (speed - s.speed) * (1 - Math.exp(-6 * dt));
   s.way += s.speed * dt;
   if (s.flees <= 0) {
@@ -136,4 +160,102 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
     else to = g.yaw;
   }
   s.yaw += clamp(spin(to - s.yaw) * (1 - Math.exp(-(s.flees > 0 ? 9 : 3) * dt)), -turn * dt, turn * dt);
+}
+
+/** One of them as its keeper tells it: where it is on the island and how fast it goes there; `mood`: seconds it still runs, or below 0 those since it ran. */
+export type Told = { x: number; z: number; vx: number; vz: number; yaw: number; alarm: number; mood: number };
+/** What the keeper of a band tells: when they took it and when this was, both by the Room's clock. Nobody in `ones`: it is at peace again. */
+export type Word = { band: number; at: number; t: number; ones: Told[] };
+const r2 = (v: number) => Math.round(v * 100) / 100 || 0;
+const tell = (g: Grazer, s: Shy): Told => { const [vx, vz] = going(g, s); return { x: g.x + s.x, z: g.z + s.z, vx, vz, yaw: s.yaw, alarm: s.alarm, mood: s.flees > 0 ? s.flees : -Math.min(99, s.since) }; };
+export const wordText = (w: Word): string => JSON.stringify(['h', w.band, Math.round(w.at), Math.round(w.t), w.ones.flatMap((o) => [r2(o.x), r2(o.z), r2(o.vx), r2(o.vz), r2(spin(o.yaw)), r2(o.alarm), r2(o.mood)])]);
+/** A keeper's word as a friend's app sent it, or null for anything off. */
+export function parseWord(text: unknown): Word | null {
+  if (typeof text !== 'string' || text.length > 800 || !text.startsWith('["h"')) return null;
+  let v: unknown;
+  try { v = JSON.parse(text); } catch { return null; }
+  if (!Array.isArray(v) || ![v[1], v[2], v[3]].every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+  const [band, at, t, list] = v.slice(1) as [number, number, number, unknown];
+  if (!Array.isArray(list) || list.length % 7 || !list.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  const ones: Told[] = [];
+  for (let i = 0; i < list.length; i += 7) {
+    const [x, z, vx, vz, yaw, alarm, mood] = list.slice(i, i + 7) as [number, number, number, number, number, number, number];
+    if (Math.abs(x) > 2 * LAND || Math.abs(z) > 2 * LAND || Math.abs(yaw) > 100) return null;
+    ones.push({ x, z, vx: clamp(vx, -12, 12), vz: clamp(vz, -12, 12), yaw, alarm: clamp(alarm, 0, 1), mood: clamp(mood, -99, 5) });
+  }
+  return { band, at, t, ones };
+}
+
+/** Moves one that another keeps to where it was told to be, `ago` seconds ago. */
+function follows(g: Grazer, s: Shy, o: Told, ago: number, comers: readonly Comer[], dt: number): void {
+  // On the way it had, and nearer to where it should be; nothing newer came for a while: it stands.
+  const on = Math.min(0.35, Math.max(0, ago)), goes = ago < 0.35 ? 1 : 0, f = 1 - Math.exp(-7 * dt);
+  let x = s.gx + s.x + o.vx * goes * dt, z = s.gz + s.z + o.vz * goes * dt;
+  const dx = o.x + o.vx * on - x, dz = o.z + o.vz * on - z, by = Math.hypot(dx, dz) > 25 ? 1 : f;
+  x += dx * by; z += dz * by;
+  s.x = x - g.x; s.z = z - g.z; s.gx = g.x; s.gz = g.z;
+  const k = g.speed * along(s);
+  s.vx = o.vx * goes + Math.sin(g.yaw) * k; s.vz = o.vz * goes + Math.cos(g.yaw) * k;
+  s.speed += (Math.hypot(o.vx, o.vz) * goes - s.speed) * (1 - Math.exp(-6 * dt));
+  s.way += s.speed * dt;
+  s.yaw += spin(o.yaw - s.yaw) * (1 - Math.exp(-10 * dt));
+  s.alarm += clamp(o.alarm - s.alarm, -4 * dt, 4 * dt);
+  s.waits = -1; s.flees = Math.max(0, o.mood - Math.max(0, ago)); s.since = o.mood > 0 ? Math.max(0, ago - o.mood) : ago - o.mood;
+  minded(s, x, z, comers);
+}
+
+/**
+ * Who keeps a band that is astir, '' for nobody; since when and when they last told of it, by the Room's clock; and what.
+ * `calls`: since when it would need a keeper and has none, 0 while it does not.
+ */
+export type Keep = { key: string; at: number; t: number; calls: number; ones: Told[] };
+export const unkept = (): Keep => ({ key: '', at: 0, t: 0, calls: 0, ones: [] });
+/** After so long without a word, ms, its keeper is gone; until then, and once a word is so late, each app guesses on. */
+const SILENT = 900, LATE = 350;
+/** How long one waits for whoever is nearer to take a band, ms: their app may be an older one that does not, or asleep. */
+const WAITS = 300;
+/** Whether what a friend tells holds from now on; the newer keeper does, and of two at once the one whose key comes first. */
+export function heeds(k: Keep, from: string, w: Word): boolean {
+  if (from === k.key ? w.at < k.at || w.t <= k.t : w.at < k.at || (w.at === k.at && !(k.key && from < k.key))) return false;
+  k.key = w.ones.length ? from : ''; k.at = w.at; k.t = w.t; k.ones = w.ones;
+  return true;
+}
+/**
+ * Whether a band is mine to keep: I have it, or I am the nearest to it and nobody has it, or I am a good deal nearer than
+ * who does. `fars`: how far from it everyone on the island is, me too.
+ */
+function mine(k: Keep, me: string, fars: ReadonlyMap<string, number>, now: number): boolean {
+  if (k.key === me) return true;
+  const own = fars.get(me)!;
+  for (const [key, far] of fars) if (far < own || (far === own && key < me)) return false;
+  return !(fars.has(k.key) && now - k.t < SILENT) || own < fars.get(k.key)! - 6;
+}
+/** How often the keeper of a band tells of it, ms. */
+const TELLS = 100;
+/** One's app, and what it knows: whoever else is on the island, where one may stand, who of all the harts runs just now. */
+export type Ground = { me: string; at: { x: number; z: number }; friends: ReadonlyMap<string, { x: number; z: number }>; comers: readonly Comer[]; free: (x: number, z: number) => boolean; runs: readonly { x: number; z: number }[] };
+const fars = new Map<string, number>();
+/**
+ * Moves a band on by `dt` seconds to `t` by the Room's clock: as its keeper, who `says` how they are to the others, or as
+ * its keeper told it. Whether this app may move them itself.
+ */
+export function minds(k: Keep, ones: readonly { g: Grazer; s: Shy }[], on: Ground, t: number, dt: number, says: (w: Omit<Word, 'band'>) => void): boolean {
+  let x = 0, z = 0;
+  for (const { g, s } of ones) { x += (g.x + s.x) / ones.length; z += (g.z + s.z) / ones.length; }
+  fars.clear(); fars.set(on.me, Math.hypot(on.at.x - x, on.at.z - z));
+  for (const [key, o] of on.friends) fars.set(key, Math.hypot(o.x - x, o.z - z));
+  // Told of places nowhere near: by an app that knows other herds.
+  if (k.key !== on.me && k.ones.some((o, i) => Math.hypot(o.x - ones[i]!.g.x, o.z - ones[i]!.g.z) > 130)) { k.key = ''; k.ones = []; }
+  const kept = k.key === on.me || (k.key !== '' && t - k.t < SILENT), needs = !kept && ones.some(({ g, s }) => { const q = minded(s, g.x + s.x, g.z + s.z, on.comers); return astir(s) || q.far < q.wary; });
+  k.calls = needs ? k.calls || t : 0;
+  const own = mine(k, on.me, fars, t) || (needs && t - k.calls > WAITS), told = !own && k.key !== '' && t - k.t < LATE, guesses = own || (k.key !== '' && !told);
+  ones.forEach(({ g, s }, i) => {
+    if (told) follows(g, s, k.ones[i]!, (t - k.t) / 1000, on.comers, dt); else shies(g, s, guesses ? on.comers : [], on.free, dt, guesses ? on.runs : NOBODY);
+  });
+  if (!own) return !k.key;
+  const wakes = ones.some(({ s }) => astir(s));
+  if (wakes && k.key !== on.me) { k.key = on.me; k.at = Math.max(t, k.at + 1); k.t = 0; }
+  if (k.key === on.me && (!wakes || t - k.t >= TELLS)) { k.t = t; says({ at: k.at, t, ones: wakes ? ones.map(({ g, s }) => tell(g, s)) : [] }); }
+  if (!wakes) k.key = '';
+  return true;
 }

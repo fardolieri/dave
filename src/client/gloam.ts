@@ -11,7 +11,7 @@ import {
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
 import { createFlocks } from '../core/gloamflock';
 import { createPace } from '../core/gloampace';
-import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
+import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
 import type { GameHandle } from './game';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
@@ -326,6 +326,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const stopListening = links.listen((from, data) => {
     const turn = parseTurn(data);
     if (turn) { turnTo(turn); return; }
+    const word = parseWord(data);
+    if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
     const f = parseFrame(data);
     if (!f) return;
     const now = performance.now(), o = others.get(from) ?? { frames: [], heard: now, ahead: Infinity, x: f.x, z: f.z };
@@ -393,7 +395,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
 
   // The harts are where the clock has them, but for what drove them off; the hares sit in the grass until someone comes.
-  const drove: { shy: Shy; x: number; z: number }[] = [], harts: Hart[] = [], hares: Hare[] = [];
+  const drove: { shy: Shy; x: number; z: number; led: boolean }[] = [], harts: Hart[] = [], hares: Hare[] = [];
   const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
   const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
   const flocks = createFlocks(land, free);
@@ -401,27 +403,41 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let starts: { x: number; z: number }[] = [], frights: { x: number; z: number }[] = [];
   /** How far off a spot is, and on which side of where I look. */
   const from = (x: number, z: number) => { const metres = Math.hypot(x - body.x, z - body.z); return { metres, pan: metres < 0.5 ? 0 : ((x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw)) / metres }; };
+  /** Every herd, and then every hare by itself: while it is astir the friend nearest to it keeps it and tells the others. */
+  const keeps: Keep[] = [...HERD_SIZES, ...burrows].map(unkept);
+  const minded = (band: number, ones: readonly { g: Grazer; s: Shy }[], comers: readonly Comer[], dt: number) =>
+    minds(keeps[band]!, ones, { me, at: body, friends: others, comers, free, runs: frights }, Math.round(roomNow()), dt, (w) => { if (others.size) links.broadcast(wordText({ band, ...w })); });
   const roam = (at: number, comers: readonly Comer[], dt: number) => {
-    harts.length = 0; hares.length = 0; starts.length = 0;
-    herdsAt(at).forEach((g, i) => {
+    harts.length = 0; hares.length = 0;
+    const all = herdsAt(at);
+    all.forEach((g, i) => {
       // Round the rocks and trunks in their way, which the clock knows nothing of.
       let bx = g.x, bz = g.z;
       for (const p of postsBy(g.x, g.z)) {
         const dx = bx - p.x, dz = bz - p.z, d = Math.max(1e-3, Math.hypot(dx, dz)), r = p.r + 0.6;
         if (d < 2 * r) { bx = p.x + (dx / d) * (r + d / 2); bz = p.z + (dz / d) * (r + d / 2); }
       }
-      const own = drove[i] ??= { shy: calm(g, hash(i, 1, 151)), x: bx - g.x, z: bz - g.z }, f = 1 - Math.exp(-2.5 * dt);
+      const own = drove[i] ??= { shy: calm(g, hash(i, 1, 151)), x: bx - g.x, z: bz - g.z, led: false }, f = 1 - Math.exp(-2.5 * dt);
       own.x += (bx - g.x - own.x) * f; own.z += (bz - g.z - own.z) * f;
       g.x += own.x; g.z += own.z;
-      const s = own.shy;
+    });
+    let first = 0;
+    HERD_SIZES.forEach((count, band) => {
+      const ones = all.slice(first, first + count).map((g, i) => ({ g, s: drove[first + i]!.shy })), was = ones.map(({ s }) => s.since);
       // Those nobody is near are only where the clock has them.
-      const calmed = s.since;
-      if (Math.hypot(g.x - body.x, g.z - body.z) < 210) shies(g, s, comers, free, dt, frights); else own.shy = calm(g, s.own);
-      const x = g.x + s.x, z = g.z + s.z;
-      // The first that starts warns the others.
-      if (s.flees > 0 && calmed > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
-      if (s.flees > 0.3) starts.push({ x, z });
-      harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
+      const near = ones.some(({ g, s }) => Math.hypot(g.x + s.x - body.x, g.z + s.z - body.z) < 210), led = near && !minded(band, ones, comers, dt);
+      if (!near) keeps[band]!.key = '';
+      ones.forEach(({ g, s }, i) => {
+        const own = drove[first + i]!;
+        own.led = led;
+        if (!near) { own.shy = s = calm(g, s.own); }
+        const x = g.x + s.x, z = g.z + s.z;
+        // The first that starts warns the others.
+        if (s.flees > 0 && was[i]! > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
+        if (s.flees > 0.3) starts.push({ x, z });
+        harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: s.speed, way: s.way, graze: g.graze * (1 - s.alarm), size: g.size, crown: g.crown, ...(s.alarm > 0.3 ? { looks: s.looks } : {}) });
+      });
+      first += count;
     });
     [frights, starts] = [starts, frights]; starts.length = 0;
     // Two that come to stand in each other step apart.
@@ -429,15 +445,15 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const dx = harts[a]!.x - harts[b]!.x, dz = harts[a]!.z - harts[b]!.z, d = Math.hypot(dx, dz);
       // At a run they keep farther apart, and sooner.
       const p = drove[a]!.shy, q = drove[b]!.shy, runs = Math.min(1, (p.speed + q.speed) / 8), apart = 1.5 + 0.8 * runs;
-      if (d > apart || d < 1e-3) continue;
+      if (d > apart || d < 1e-3 || drove[a]!.led || drove[b]!.led) continue;
       const by = ((apart - d) * (1 + 1.5 * runs) * dt) / d;
       p.x += dx * by; p.z += dz * by; q.x -= dx * by; q.z -= dz * by;
     }
-    for (const b of burrows) {
+    for (const [i, b] of burrows.entries()) {
       if (hares.length >= MOST_HARES) break;
       if (Math.hypot(b.at.x + b.shy.x - body.x, b.at.z + b.shy.z - body.z) > 58) continue;
       const calmed = b.shy.since;
-      shies(b.at, b.shy, comers, free, dt);
+      minded(HERD_SIZES.length + i, [{ g: b.at, s: b.shy }], comers, dt);
       const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z;
       if (b.shy.flees > 0 && calmed > 3) sound.thump(from(x, z));
       hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size });
