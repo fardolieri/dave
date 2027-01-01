@@ -350,7 +350,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (turn) { turnTo(turn); return; }
     const word = parseWord(data);
     if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
-    const hewn = axe.hears(data);
+    const hewn = axe.hears(data, others.get(from)?.swings.at(-1)?.kind);
     if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing, kind: hewn.kind ?? 0 }); if (o.swings.length > 4) o.swings.shift(); } return; }
     const f = parseFrame(data);
     if (!f) return;
@@ -679,7 +679,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     for (const f of steps) treads(f);
     for (const f of view.felled()) {
       const at = from(f.x, f.z);
-      if (f.what === 'chop') { sound.chop({ ...at, big: f.big }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
+      if (f.what === 'chop') { sound.chop({ ...at, big: f.big, kind: f.kind ?? 0 }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
     }
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);

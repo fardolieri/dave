@@ -100,7 +100,7 @@ function barkAt(model: Model, x: number, z: number): number {
 /** A tree on its way down: which, where the middle of its crown is, how tall it is, and the seconds until it lands, below 0 once it has. */
 export type Coming = { tree: number; x: number; y: number; z: number; tall: number; left: number };
 /** What is heard and felt of it: a blow, a trunk that begins to tip, one that comes down. */
-export type Felled = { what: 'chop' | 'creak' | 'crash'; x: number; y: number; z: number; /** How big, 0 to 1. */ big: number };
+export type Felled = { what: 'chop' | 'creak' | 'crash'; kind?: number; x: number; y: number; z: number; /** How big, 0 to 1. */ big: number };
 export type FellingOptions = {
   land: Land; trunks: readonly Trunk[];
   /** A tree as it stands: its model, where that is, and the way to change it: with a matrix of another, or none at all. */
@@ -151,7 +151,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
           // Chips fly from the cut, and something comes down out of the crown.
           for (let i = 0; i < 4; i++) puff('chip', x - dx * t.r, high, z - dz * t.r, 0.35 + 0.35 * i, time);
           for (let i = 0; i < 2; i++) { const a = Math.random() * 2 * PI, r = (0.06 + 0.08 * Math.random()) * t.tall; puff(leafOf(s.model), x + cos(a) * r, t.at.y + t.tall * (0.45 + 0.3 * Math.random()), z + sin(a) * r, 0.5, time); }
-          told.push({ what: 'chop', x, y: high, z, big: min(1, t.r / 0.5) });
+          told.push({ what: 'chop', kind: f.kind ?? 0, x, y: high, z, big: min(1, t.r / 0.5) });
           if (falls) told.push({ what: 'creak', x, y: high, z, big: min(1, t.tall / 20) });
         }
         k.at = f.at; k.falls = falls;

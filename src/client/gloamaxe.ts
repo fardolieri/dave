@@ -23,7 +23,7 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
   const at = (tree: number, b: Body) => { const t = trunks[tree]!; return { far: hypot(t.at.x - b.x, t.at.z - b.z) - t.r, high: t.at.y + CUT * t.at.size - b.y }; };
   const strike = (tree: number, b: Body) => {
     const t = trunks[tree]!, was = fells.get(tree), now = Math.round(roomNow()), old = was && !falls(was) && !gone(was, t.takes, now) ? was.hits : 0, way = atan2(b.x - t.at.x, b.z - t.at.z), hits = min(t.takes, old + 1);
-    const f: Fell = { tree, hits, at: now, way: hits < t.takes ? way : freest(t, way, (x, z, r) => others(x, z).reduce((n, p) => n + (p !== stems[tree] && hypot(p.x - x, p.z - z) < p.r + r ? 1 : 0), 0)) };
+    const f: Fell = { tree, hits, kind, at: now, way: hits < t.takes ? way : freest(t, way, (x, z, r) => others(x, z).reduce((n, p) => n + (p !== stems[tree] && hypot(p.x - x, p.z - z) < p.r + r ? 1 : 0), 0)) };
     fells.set(tree, f); logs.delete(tree);
     say(blowText({ fells: [f] }));
   };
@@ -36,11 +36,11 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
     /** What lies within so many metres of a spot and stops one. */
     lies(x: number, z: number, out: Post[]): void { for (const l of logs.values()) for (const p of l) if (Math.abs(p.x - x) < 12 && Math.abs(p.z - z) < 12) out.push(p); },
     /** Whether something a friend's app sent was of axes: then what it told is known, or when they began a swing, by their clock. */
-    hears(text: unknown): { swing?: number; kind?: number } | null {
+    hears(text: unknown, lastKind = 0): { swing?: number; kind?: number } | null {
       const b = parseBlow(text, trunks.length);
       if (!b) return null;
       if ('swing' in b) return b;
-      for (const f of b.fells) if (!gone(f, trunks[f.tree]!.takes, roomNow()) && f.at < roomNow() + 60_000) { if (ages(f) < 2) coming.push({ f, due: performance.now() + behind }); else learn(f); }
+      for (const f of b.fells) if (!gone(f, trunks[f.tree]!.takes, roomNow()) && f.at < roomNow() + 60_000) { if (ages(f) < 2) coming.push({ f: { ...f, kind: lastKind }, due: performance.now() + behind }); else learn(f); }
       return {};
     },
     /** Tells all there is, or only what happened in the last `within` seconds. */
