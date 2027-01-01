@@ -347,8 +347,17 @@ function hullAt(z: number, s: number, off = 0, left = false): V3 {
 // How far around the bilge the boat's inside is as high as `y`, and how wide it is there.
 const girthAt = (z: number, y: number, off = SKIN_IN) => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (hullAt(z, mid, off)[1] < y) lo = mid; else hi = mid; } return lo; };
 const insideAt = (z: number, y: number) => hullAt(z, girthAt(z, y), SKIN_IN)[0];
-/** How wide the boat is within, at the water's level: [z, half its width] from bow to stern. The sea is cut out there. */
-export const BOAT_INSIDE: readonly (readonly [z: number, half: number])[] = [-3.3, -3, -2.5, -2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2, 2.5, 3, 3.3, 3.6].map(z => [z, round(insideAt(z, 0) * 100) / 100] as const);
+/**
+ * The same lines for the sea's shader: half the boat's width on the outside at a spot in its own frame, at whatever
+ * height the water stands there as it heels and pitches; 0 under its keel.
+ */
+export const HULL_GLSL = /* glsl */`
+  float hullAt(vec3 p) {
+    bool fore = p.z < 0.0;
+    float r = min(abs(p.z) / (fore ? ${FORE.toFixed(2)} : ${AFT.toFixed(2)}), 1.0), keel = -0.55 + 0.7 * pow(r, 3.5), sheer = 0.64 + (fore ? 0.6 : 0.46) * pow(r, 2.6);
+    float up = 1.0 - ${(1 - cos(TURN)).toFixed(4)} * clamp((p.y - keel) / (sheer - keel), 0.0, 1.0);
+    return 1.25 * (1.0 - pow(r, fore ? 2.0 : 2.3)) * pow(max(1.0 - up * up, 0.0), 0.4);
+  }`;
 
 const STATIONS = Array.from({ length: 21 }, (_, i) => { const u = i / 20; return mix(-FORE, AFT, mix(u, .5 - .5 * cos(PI * u), .45)); });
 const STRAKES = [0, .17, .32, .46, .6, .74, .87, 1], WAVES = [32 / N, 52 / N] as const;

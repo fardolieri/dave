@@ -292,7 +292,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     // By the way it came, not by the clock: the wake of a boat that stops stays as it is.
     if (way > 3) bends = 0; else if (way > 1e-4) bends += (Math.max(-0.12, Math.min(0.12, round / way)) - bends) * (1 - Math.exp(-way / 4));
     Object.assign(sailed, { x: b.x, z: b.z, yaw: b.yaw });
-    lit.uShip.value.set(b.x, b.z, c, n); lit.uShipGoes.value.set(b.v, 1, bends);
+    lit.uHull.value.copy(ship.matrixWorld).invert(); lit.uShip.value.set(b.x, b.z, c, n); lit.uShipGoes.value.set(b.v, 1, bends);
     if (b.v > 1.8 && s.time - sprayed > 0.11) {
       sprayed = s.time;
       const side = Math.random() < 0.5 ? -0.55 : 0.55, x = b.x + side * c - 3.1 * n, z = b.z - side * n - 3.1 * c;

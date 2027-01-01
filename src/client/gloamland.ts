@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
 import { COMMON, FEET, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { HULL_GLSL } from './gloamharbour';
 import { SKIN, type Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
@@ -191,14 +192,19 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      ${COMMON} ${SKY} ${SHADOW}
+      ${COMMON} ${SKY} ${SHADOW} ${HULL_GLSL}
       varying vec3 vAt; varying float vOut;
-      uniform vec4 uShip; uniform vec3 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
+      uniform vec4 uShip; uniform mat4 uHull; uniform vec3 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
       void main() {
-        // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
+        // In the boat's own metres: right, and back from its middle.
         vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
-        float beam = 1.14 * max(1.0 - (by.y < 0.0 ? sq(by.y / 3.2) : pow(by.y / 3.35, 2.4)), 0.0), hull = abs(by.x) - beam - 0.1, aft = by.y - 2.6;
-        if (uShipGoes.y > 0.5 && abs(by.x) < beam) discard;
+        float hull = 99.0, aft = by.y - 2.6;
+        if (uShipGoes.y > 0.5 && dot(by, by) < 30.0) {
+          // No sea inside it, however it heels: up to the middle of its planks, which are 3.5 cm thick.
+          vec3 p = (uHull * vec4(vAt, 1.0)).xyz;
+          hull = abs(p.x) - hullAt(p);
+          if (hull < -0.02) discard;
+        }
         vec3 to = vAt - uEye; float far = length(to); vec3 d = to / far;
         float calm = 1.0 / (1.0 + far * 0.012);
         vec2 w1 = vAt.xz * 0.034 + uTime * vec2(0.011, 0.007), w2 = vAt.xz * 0.083 - uTime * vec2(0.013, -0.009), w3 = vAt.xz * 0.31 + uTime * vec2(0.03, 0.022);
@@ -239,7 +245,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         // The boat parts it: foam along its sides, a wake that opens behind it.
         float goes = clamp(abs(uShipGoes.x) / 5.0, 0.0, 1.0) * uShipGoes.y, churn = 0.0;
         if (uShipGoes.y > 0.5 && abs(by.x) < 26.0 && by.y > -6.0 && by.y < 60.0) {
-          if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull + 4.0 * max(-3.1 - by.y, 0.0)) * step(-0.2, hull) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
+          if (by.y < 4.5) churn += smoothstep(0.5, 0.0, hull + 4.0 * max(-3.1 - by.y, 0.0)) * (0.12 + goes * (0.6 + 0.5 * smoothstep(-1.0, -3.4, by.y)));
           // Its bow throws a wave to either side that runs out along the hull and far behind; between them, white water.
           // What is behind lies where the boat was: on the bend it came round.
           float fore = by.y + 3.1, past = clamp(by.y, 0.0, 30.0); by.x += 0.5 * uShipGoes.z * past * past;
