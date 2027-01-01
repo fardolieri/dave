@@ -485,22 +485,24 @@ export function block(row: number, half: V3, cuts: number, soft: number, lean = 
 }
 // A boulder: what wind and frost leave of a block, which is no box any more. `faces` flats look every way but down, each
 // as far out as a ball squeezed into the box would reach there, or deeper, so it is round as a whole and no two of its
-// sides are alike. `square` is how much of the box it keeps: a bed of a crag keeps some, a stone in a meadow none. Its
-// edges are not bevelled: with so many sides the normals round it (`crease`), at half a block's triangles.
+// sides are alike. `square` is how much of the box it keeps: a bed of a crag keeps some, a stone in a meadow none, and a
+// slab nearly all of it, its top level and its sides upright. Its edges are not bevelled: with so many sides the
+// normals round it (`crease`), at half a block's triangles.
 export function boulder(row: number, half: V3, faces: number, square = 0): Part {
   const roll = dice(row), flats: Flat[] = [];
   const reach = (n: V3) => mix(sqrt((n[0] * half[0]) ** 2 + (n[1] * half[1]) ** 2 + (n[2] * half[2]) ** 2), abs(n[0]) * half[0] + abs(n[1]) * half[1] + abs(n[2]) * half[2], square);
   // The box it fits in comes first, as a block's does: the fourth flat is the one underneath.
   for (let axis = 0; axis < 3; axis++) for (const sign of [1, -1]) {
-    const n = unit([0, 0, 0].map((_, k) => k === axis ? sign : (roll() - .5) * (axis === 1 ? (sign < 0 ? .1 : .24) : .5)) as unknown as V3);
+    const n = unit([0, 0, 0].map((_, k) => k === axis ? sign : (roll() - .5) * (axis === 1 ? (sign < 0 ? .1 : mix(.12, .06, square)) : mix(.5, .2, square))) as unknown as V3);
     flats.push([n, half[axis]! * abs(n[axis]!)]);
   }
   for (let i = 0; i < faces; i++) {
-    // None of them looks straight up: the box's own top stays, a small flat, or every boulder would end in a point.
-    const y = .8 - (i + .5) / faces * 1.2, r = sqrt(max(0, 1 - y * y)), a = i * 2.39996 + roll() * .8;
-    const n = unit([r * cos(a) + (roll() - .5) * .35, y + (roll() - .5) * .35, r * sin(a) + (roll() - .5) * .35]);
-    // Most of them only just touch it; a few go deep, and leave it a broad side.
-    flats.push([n, reach(n) * (1.03 - .36 * roll() ** 2)]);
+    // None of them looks far up, and those that lean up only take the corners of the top: the box's own top stays, a
+    // flat one could stand on. Two that went deep met under it, and the boulder ended in a ridge, like a tent.
+    const y = .6 - (i + .5) / faces, r = sqrt(max(0, 1 - y * y)), a = i * 2.39996 + roll() * .8;
+    const n = unit([r * cos(a) + (roll() - .5) * .35, y + (roll() - .5) * .3, r * sin(a) + (roll() - .5) * .35]);
+    // Most of the others only just touch it; a few go deep, and leave it a broad side. A slab's take its corners and no more.
+    flats.push([n, reach(n) * (1.03 - (n[1] > .25 ? .1 : mix(.36, .2, square)) * roll() ** 2)]);
   }
   return hewn(flats, 0);
 }
@@ -555,9 +557,9 @@ export const rocky = (grown: number, foot = 0, skin: Skin = 'rock', size = COARS
 });
 // One boulder of a heap: where its middle is, half its width, height and depth, how it is tipped, and how many more
 // sides it has than the eight a small stone does with. Its top is small, so the sides that lean up wear moss too.
-type Lump = { row: number; at: V3; half: V3; tip?: V3; cuts?: number };
+type Lump = { row: number; at: V3; half: V3; tip?: V3; cuts?: number; /** A bed that broke off square: its top is flat, its sides stand. */ slab?: boolean };
 function heap(m: Maker, lumps: Lump[], look: Look, dip: V3 = [0, 0, 0], square = 0) {
-  for (const { row, at, half, tip = [0, 0, 0], cuts = 3 } of lumps) m.add(place(boulder(row, half, 8 + cuts, square), put(...at, tip[0] + dip[0], tip[1] + dip[1], tip[2] + dip[2])), { ...look, crease: 1.5, moss: .52 });
+  for (const { row, at, half, tip = [0, 0, 0], cuts = 3, slab } of lumps) m.add(place(boulder(row, half, 8 + cuts, slab ? .85 : square), put(...at, tip[0] + dip[0], tip[1] + dip[1], tip[2] + dip[2])), { ...look, crease: 1.5, moss: .52 });
 }
 
 // Three rocks: a boulder with a smaller one against it, one that frost has split, and a low slab one can stand on.
@@ -566,7 +568,7 @@ function rock(kind: number): Model {
   heap(m, ([
     [{ row: 500, at: [0, .5, 0], half: [1.1, 1.15, .9], tip: [.1, .3, -.1], cuts: 7 }, { row: 501, at: [1.05, .14, -.55], half: [.6, .5, .5], tip: [-.3, 1, .25], cuts: 4 }, { row: 502, at: [-.95, 0, .7], half: [.38, .28, .34], tip: [.2, 2, .1], cuts: 3 }],
     [{ row: 510, at: [-.5, .3, 0], half: [.6, .85, 1], tip: [.05, .2, .14], cuts: 5 }, { row: 511, at: [.6, .2, .05], half: [.52, .68, .88], tip: [-.06, .16, -.2], cuts: 5 }],
-    [{ row: 520, at: [0, .08, 0], half: [1.4, .4, 1.05], tip: [.04, .1, .06], cuts: 5 }, { row: 521, at: [.3, .5, .2], half: [.9, .26, .7], tip: [.1, .9, .02], cuts: 4 }, { row: 522, at: [-1.2, 0, -.8], half: [.45, .26, .4], tip: [-.2, .4, .3], cuts: 3 }],
+    [{ slab: true, row: 520, at: [0, .08, 0], half: [1.4, .4, 1.05], tip: [.04, .1, .06], cuts: 5 }, { slab: true, row: 521, at: [.3, .5, .2], half: [.9, .26, .7], tip: [.1, .9, .02], cuts: 4 }, { row: 522, at: [-1.2, 0, -.8], half: [.45, .26, .4], tip: [-.2, .4, .3], cuts: 3 }],
   ] as Lump[][])[kind]!, rocky(.7, -.1));
   return m.finish();
 }
@@ -580,11 +582,11 @@ function crag(kind: number): Model {
     // Broad and layered: a long lowest bed in two blocks, two more beds over it, a cap, and a block that fell out.
     { row: 530, at: [-1.95, -1.35, -.6], half: [1.75, 1.75, 2], cuts: 4 },
     { row: 531, at: [1.7, -1.5, -.4], half: [1.9, 1.75, 1.9], tip: [0, .12, 0], cuts: 4 },
-    { row: 532, at: [-1.1, 1.2, .5], half: [2.3, .85, 1.5], tip: [0, -.08, 0], cuts: 4 },
+    { slab: true, row: 532, at: [-1.1, 1.2, .5], half: [2.3, .85, 1.5], tip: [0, -.08, 0], cuts: 4 },
     { row: 533, at: [2.2, 1, .75], half: [1.2, .8, 1.3], tip: [0, .2, 0], cuts: 3 },
-    { row: 534, at: [.3, 2.75, 1.25], half: [2, .8, 1.2], tip: [0, .1, 0], cuts: 4 },
+    { slab: true, row: 534, at: [.3, 2.75, 1.25], half: [2, .8, 1.2], tip: [0, .1, 0], cuts: 4 },
     { row: 535, at: [-.6, 3.9, 1.7], half: [1, .5, .8], tip: [.05, .5, -.05], cuts: 3 },
-    { row: 536, at: [3, -2.3, -2.7], half: [.8, .55, .7], tip: [-.5, .7, .2], cuts: 3 },
+    { row: 536, at: [3, -2.3, -2.7], half: [.8, .55, .7], tip: [-.2, .7, .1], cuts: 3 },
   ], rocky(.7, -2.6, 'rock', COARSE, .35), [.03, 0, .07], .3);
   else if (kind === 1) heap(m, [
     // Tall and split: two towers leaning apart over a cleft, a stone caught in it, a flake standing off one side, and
@@ -592,23 +594,23 @@ function crag(kind: number): Model {
     { row: 540, at: [-1.85, -.4, .25], half: [1.2, 2.65, 1.45], tip: [0, .25, .06], cuts: 4 },
     { row: 541, at: [-2.2, 3.4, .55], half: [.95, 1.6, 1.1], tip: [0, .8, .1], cuts: 5 },
     { row: 542, at: [-2.45, 5.1, .75], half: [.6, .45, .7], tip: [.1, .3, .2], cuts: 2 },
-    { row: 543, at: [1.5, -.9, .35], half: [1.45, 2.15, 1.5], tip: [0, -.25, -.05], cuts: 4 },
+    { slab: true, row: 543, at: [1.5, -.9, .35], half: [1.45, 2.15, 1.5], tip: [0, -.25, -.05], cuts: 4 },
     { row: 544, at: [1.8, 2.3, .65], half: [1.1, 1.4, 1.15], tip: [0, .45, -.1], cuts: 5 },
     { row: 545, at: [-.25, 2, .4], half: [.55, .45, .6], tip: [.3, .5, .5], cuts: 4 },
-    { row: 546, at: [3.15, -.5, -.4], half: [.42, 1.8, .95], tip: [0, .25, -.22], cuts: 3 },
+    { slab: true, row: 546, at: [3.15, -.5, -.4], half: [.42, 1.8, .95], tip: [0, .25, -.22], cuts: 3 },
     { row: 547, at: [-1.3, -1.9, -1.75], half: [1.1, .8, .75], tip: [-.2, .5, .1], cuts: 3 },
-    { row: 548, at: [.9, -2.2, -2], half: [.75, .55, .6], tip: [-.35, -.4, -.15], cuts: 2 },
+    { row: 548, at: [.9, -2.2, -2], half: [.75, .55, .6], tip: [-.16, -.4, -.1], cuts: 2 },
   ], rocky(.7, -2.6, 'rock', COARSE, .35), [.02, 0, -.03], .3);
   else heap(m, [
     // Low and long: two hard beds stand out as shelves over softer rock that has weathered back under them.
     { row: 550, at: [0, -1.7, .3], half: [3.6, 1.5, 1.6], cuts: 3 },
     { row: 551, at: [-1.9, .25, -.5], half: [1.95, .52, 1.9], tip: [0, .08, 0], cuts: 3 },
     { row: 552, at: [1.85, .1, -.35], half: [1.8, .5, 1.75], tip: [0, -.1, -.03], cuts: 3 },
-    { row: 553, at: [.2, .95, .75], half: [2.9, .5, 1.1], cuts: 2 },
-    { row: 554, at: [-.55, 1.78, .3], half: [2.8, .46, 1.6], tip: [0, -.06, 0], cuts: 4 },
+    { slab: true, row: 553, at: [.2, .95, .75], half: [2.9, .5, 1.1], cuts: 2 },
+    { slab: true, row: 554, at: [-.55, 1.78, .3], half: [2.8, .46, 1.6], tip: [0, -.06, 0], cuts: 4 },
     { row: 555, at: [2.85, 1.45, .55], half: [.95, .4, 1.2], tip: [0, .3, -.22], cuts: 3 },
     { row: 556, at: [-1.2, 2.5, 1.35], half: [1.4, .45, .8], tip: [0, .5, 0], cuts: 4 },
-    { row: 557, at: [2.3, -2.1, -2.6], half: [1, .32, .7], tip: [-.45, .3, .1], cuts: 3 },
+    { row: 557, at: [2.3, -2.1, -2.6], half: [1, .32, .7], tip: [-.18, .3, .1], cuts: 3 },
   ], rocky(.7, -2.6, 'rock', COARSE, .35), [.03, 0, -.05], .3);
   return m.finish();
 }
