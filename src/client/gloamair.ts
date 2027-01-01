@@ -42,8 +42,9 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     ${COMMON} ${SKY} ${SHADOW} ${PLACE}
     varying vec2 vUv;
     uniform float uWood;
-    float thick(vec3 p) {
-      float high = uHaze.x * exp(-max(p.y, 0.0) / 85.0);
+    /* How thick the air is at a spot; clear: how much of the haze there is so near the eye. */
+    float thick(vec3 p, float clear) {
+      float high = uHaze.x * exp(-max(p.y, 0.0) / 85.0) * clear;
       vec2 q = p.xz * 0.009 + uTime * uWind.xy * 0.006;
       float n = texture2D(uNoise, q).r * 0.62 + texture2D(uNoise, q * 3.1 - p.y * 0.02).g * 0.38;
       float low = 1.0 - smoothstep(uHaze.z - uHaze.w, uHaze.z + uHaze.w, p.y + (n - 0.5) * uHaze.w * 1.6);
@@ -58,7 +59,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     vec2 oldAir(vec3 p, float at) {
       float up = overAt(p);
       float n = texture2D(uNoise, p.xz * 0.021 + uTime * uWind.xy * 0.005).r;
-      float low = exp(-max(up, 0.0) / 1.9) * smoothstep(0.28, 0.7, n) * smoothstep(3.0, 16.0, at), high = smoothstep(30.0, 9.0, up) * smoothstep(2.0, 30.0, at);
+      float low = exp(-max(up, 0.0) / 1.9) * smoothstep(0.28, 0.7, n) * smoothstep(3.0, 16.0, at), high = smoothstep(30.0, 9.0, up) * smoothstep(12.0, 76.0, at);
       return vec2(0.034 * low + 0.016 * high, smoothstep(0.5, 6.5, up));
     }
     void main() {
@@ -90,7 +91,10 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         float step1 = next - was; was = next;
         vec3 p = uEye + d * at;
         // In the hall hangs its fire's smoke, and no sky lights it but what the door lets in.
-        float home = housed(p), t = home > 0.0 ? mix(thick(p), smoke(p), home) : thick(p);
+        // A fair day's haze is the far's: what stands a stone's throw off keeps its darks, and the air is between the eye
+        // and the hills. A fog is as thick before the eye as anywhere.
+        float clear = mix(mix(0.12, 1.15, smoothstep(0.0, 120.0, at)), 1.0, smoothstep(0.006, 0.014, uHaze.x));
+        float home = housed(p), t = home > 0.0 ? mix(thick(p, clear), smoke(p), home) : thick(p, clear);
         vec2 old = uWood > 0.002 ? oldAir(p, at) * uWood * (1.0 - home) : vec2(0.0);
         t += old.x;
         float gone = 1.0 - exp(-t * step1);
