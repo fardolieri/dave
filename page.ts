@@ -67,8 +67,8 @@ let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
 const bodies = new Map<string, { body: any; step: number }>();
 /** `does` of a walker: [from, to, what], "sit" beside any other. */
 const doing = (w: any, t: number) => { const d = (w.does ?? []).filter(([a, b]: any) => t >= a && t < b).map((q: any) => q[2]), act = d.find((q: string) => q !== 'sit'); return { ...(act ? { does: act } : {}), ...(d.includes('sit') ? { rests: true } : {}), ...((w.sneaks ?? []).some(([a, b]: any) => t >= a && t < b) ? { sneaks: true } : {}) }; };
-const played = (w: any, k: number, i: number, fps: number) => {
-  const key = 'w' + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
+const played = (w: any, k: number, i: number, fps: number, scene: string) => {
+  const key = scene + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
   if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
   for (; b.step < steps; b.step++) { const t = b.step / 60, now = w.keys.filter((q: number[]) => q[0]! <= t).at(-1) ?? [0, 0, 0, 0, 0], fresh = w.keys.some((q: number[]) => q[4] && Math.abs(q[0]! - t) < 1 / 121), l = Math.hypot(now[1], now[2]) || 1; walk(land, b.body, { x: now[1] / Math.max(1, l), z: now[2] / Math.max(1, l), run: !!now[3], jump: fresh }, [], 1 / 60); }
   const o = b.body;
@@ -91,10 +91,10 @@ let flocks: ReturnType<typeof createFlocks> | null = null;
 const pace = (s: any, i: number) => {
   const dt = 1 / s.fps, t = i * dt;
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
-    if (w.keys) return played(w, k, i, s.fps);
-    if (w.axe) return { look: w.look, key: 'w' + k, lamp: w.lamp ?? false, air: false, swims: false, ...hews(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
+    if (w.keys) return played(w, k, i, s.fps, s.name);
+    if (w.axe) return { look: w.look, key: s.name + k, lamp: w.lamp ?? false, air: false, swims: false, ...hews(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
     const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
-    return { look: w.look, key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
+    return { look: w.look, key: s.name + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL(w.hue ?? [0.08, 0.55, 0.95, 0.33][k % 4]!, 0.7, 0.62, THREE.SRGBColorSpace) };
   });
   const me = walkers[0];
   if (me && !s.eye) {
@@ -137,3 +137,4 @@ const pace = (s: any, i: number) => {
   one(i); done = i;
   return canvas.toDataURL('image/jpeg', 0.94);
 };
+(window as any).costs = () => { const g = (view as any).gauge(), t = performance.now(); let n = 0, c: any; do { c = g.next(); n++; } while (!c && performance.now() - t < 12000); return { c, n, ms: performance.now() - t, seen: document.querySelector('canvas')!.toDataURL('image/png').length }; };
