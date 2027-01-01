@@ -100,13 +100,15 @@ export const paintFace: Painter = (px) => {
 };
 
 // Hair is laid in locks: a flat tube along a path, its strands along it, that comes to a point.
-const HAIRY: Trait = [0, .1, 0, .25];
+// Its end is free (`trait.x`): it stays with the chest as the head turns, and swings.
+const hairy = (from: number, to: number, most = 1) => (_u: number, _v: number, p: V3): Trait => [most * smooth(from, to, p[1]), .1, 0, .25];
+const HAIR_FREE = hairy(.06, -.1), BEARD_FREE = hairy(.02, -.2), PLAIT_FREE = hairy(.1, -.06);
 const combed = (part: Part, from = 0): Part => {
   const long = max(...part.uv!.map(([, v]) => v)), most = (SKIN - HAIR - 2) * TEXEL, k = min(1, most / long);
   part.uv = part.uv!.map(([u, v]) => [(from + u / TEXEL * .8) / SKIN, (HAIR + 1 + v * k / TEXEL) / SKIN]);
   return part;
 };
-const lock = (path: V3[], wide: number[], flat = .45, from = 0, sides = 5) => combed(tube(path, wide, sides, WHITE, HAIRY, flat), from);
+const lock = (path: V3[], wide: number[], flat = .45, from = 0, sides = 5, free = HAIR_FREE) => combed(tube(path, wide, sides, WHITE, free, flat), from);
 const both = (path: readonly V3[]): V3[][] => [path.slice(), path.map(([x, y, z]): V3 => [-x, y, z])];
 
 type Person = {
@@ -132,15 +134,15 @@ export const PEOPLE: readonly Person[] = [
 ];
 
 // A braid along a path: one bead of hair after another, each leaning the other way, thinner toward the ring that ends it.
-function braid(m: Maker, look: Look, path: readonly V3[], beads: number, thick: number) {
+function braid(m: Maker, look: Look, path: readonly V3[], beads: number, thick: number, free: typeof HAIR_FREE) {
   const along = (k: number): V3 => { const q = clamp(k) * (path.length - 1), i = min(path.length - 2, floor(q)); return between(path[i]!, path[i + 1]!, q - i); };
   for (let n = 0; n < beads; n++) {
     const r = thick * (1 - .4 * n / beads), lean = n % 2 ? 1 : -1, c = along((n + .5) / (beads + 2)), step = less(along((n + 1.5) / (beads + 2)), c), far = 1.35 * max(r, .5 * Math.hypot(...step));
-    m.add(combed(ball([c[0] + lean * r * .25, c[1], c[2]], [r, far, r * .9], 4, 6, WHITE, HAIRY, q => [q[0] + lean * .5 * q[1], q[1], q[2] + q[1] * step[2] / step[1] * far / r]), 9 * n), look);
+    m.add(combed(ball([c[0] + lean * r * .25, c[1], c[2]], [r, far, r * .9], 4, 6, WHITE, free, q => [q[0] + lean * .5 * q[1], q[1], q[2] + q[1] * step[2] / step[1] * far / r]), 9 * n), look);
   }
   const at = along((beads + .2) / (beads + 2)), end = along(1), r = thick * .6;
-  m.add(tube([plus(at, [0, .007, 0]), plus(at, [0, -.007, 0])], [r, r], 6, WHITE, CLOTH), metal(BRASS));
-  m.add(lock([at, between(at, end, .5), plus(end, [0, -.012, 0])], [r * .8, r * 1.15, .001], .2), look);
+  m.add(tube([plus(at, [0, .007, 0]), plus(at, [0, -.007, 0])], [r, r], 6, WHITE, free), metal(BRASS));
+  m.add(lock([at, between(at, end, .5), plus(end, [0, -.012, 0])], [r * .8, r * 1.15, .001], .2, 0, 5, free), look);
 }
 
 export function growHead(kind: number): Model {
@@ -171,17 +173,17 @@ export function growHead(kind: number): Model {
     const { long, wide = 1, braid: beads } = who.beard, end = beads ? .03 : .012;
     // Rings from the cheeks down past the chin: how high, half as wide, how far forward and back.
     const rings = [[.098, .07, -.05, .03], [.075, .0765, -.088, .03], [.048, .0735, -.112, .02], [.018, .066 * wide, -.124, .012], [-.3 * long, .058 * wide, -.128, -.02], [-.62 * long, mix(.05, end, .35) * wide, -.136, -.06], [-.88 * long, mix(.05, end, .75), -.146, -.1], [-long, end * .8, -.148, -.122]] as const;
-    const part = lathe(rings.map(([y]) => [1, y] as const), 14, WHITE, HAIRY, (p, u, v) => {
+    const part = lathe(rings.map(([y]) => [1, y] as const), 14, WHITE, BEARD_FREE, (p, u, v) => {
       const row = round(u * (rings.length - 1)), [y, w, fore, aft] = rings[row]!, c = cos(2 * PI * v), s = -sin(2 * PI * v), free = smooth(1, 5, row), ridge = 1 + (.07 * free + .02) * (floor(v * 14 + .5) % 2 ? 1 : -1);
       // Higher at the sides, where it meets the hair before the ears, and ragged at its foot.
       return [w * c * ridge, y + .035 * c * c * (1 - free) - .016 * free * hash(round(v * 14) % 14, row, 873 + kind), mix((fore + aft) / 2, s > 0 ? fore : aft, abs(s)) * (s > 0 ? mix(1, ridge, .6) : 1)];
     });
     head.add(combed(part), { ...worn, from: [0, .02, -.06] });
-    if (beads) braid(head, worn, [[0, -long + .01, -.15], [0, -.14, -.183], [0, -.23, -.212]], beads, .022);
+    if (beads) braid(head, worn, [[0, -long + .01, -.15], [0, -.14, -.183], [0, -.23, -.212]], beads, .022, BEARD_FREE);
   }
   if (who.lip) for (const path of both([[.002, .077, -.113], [.018, .071, -.116], [.036, .054, -.108], [.045, .03, -.1], [.046, .004, -.098]]))
     head.add(lock(path.map(([x, y, z]): V3 => [x, mix(.077, y, mix(.7, 1, who.lip! - .2)), z - .004]), [.008, .0125, .0125, .009, .001].map(w => w * mix(.8, 1, who.lip!)), .15, 30), worn);
-  if (who.plaits) for (const side of [1, -1]) braid(head, worn, [[.084 * side, .09, .014], [.094 * side, .025, -.012], [.1 * side, -.03, -.092], [.104 * side, -.075, -.136], [.1 * side, -.135, -.165], [.096 * side, -.2, -.184]], who.plaits, .021);
+  if (who.plaits) for (const side of [1, -1]) braid(head, worn, [[.084 * side, .09, .014], [.094 * side, .025, -.012], [.1 * side, -.03, -.092], [.104 * side, -.075, -.136], [.1 * side, -.135, -.165], [.096 * side, -.2, -.184]], who.plaits, .021, PLAIT_FREE);
 
   wearHat(head);
   // A little larger than life, as heads in a game are that is played from behind.
@@ -196,9 +198,9 @@ function wearHat(head: Maker) {
   const droop = (v: number) => .5 + .5 * sin(2 * PI * v), slump = (y: number): V3 => { const k = smooth(.2, .42, y); return [.04 * k, 0, .07 * k * k]; };
   head.add(lathe([[.098, .19], [.106, .245], [.1, .3], [.076, .355], [.04, .392], [0, .4]], 10, WHITE, [0, 0, 0, .2],
     (p, u, v) => plus([p[0] * (1 + .06 * sin(2 * PI * v * 2 + 2) * u), p[1] - .014 * sin(2 * PI * v * 3) * smooth(.5, 1, u), p[2] * 1.12], slump(p[1]))), { skin: 'felt', size: FINE * .8, tint: () => HAT });
-  head.add(lathe([[.1, .198], [.185, .192], [.285, .158], [.278, .145], [.178, .172], [.092, .176]], 14, WHITE, u => [u > .2 && u < .8 ? .08 : 0, 0, 0, .2],
+  head.add(lathe([[.1, .198], [.185, .192], [.285, .158], [.278, .145], [.178, .172], [.092, .176]], 14, WHITE, [0, 0, 0, .2],
     (p, u, v) => { const edge = sin(PI * u) ** .7, far = 1 + edge * (.16 * droop(v) - .1 * (1 - droop(v))); return [p[0] * far, p[1] + edge * (.022 * sin(2 * PI * v * 3 + .5) - .075 * droop(v) + .05 * (1 - droop(v)) ** 2), p[2] * far * 1.06]; }), { skin: 'felt', size: FINE * .8, tint: p => dim(HAT, p[1] < .17 - .06 * smooth(0, .3, p[2]) ? .55 : 1) });
   head.add(lathe([[.104, .2], [.108, .238]], 10, WHITE, CLOTH, p => [p[0], p[1], p[2] * 1.12]), { skin: 'leather', fit: [0, 0, 1.5, .125], tint: () => STRAP });
   // A leaf of a lantern tree in the band.
-  head.add({ p: [[.11, .22, -.02], [.17, .3, -.05], [.15, .33, .02], [.2, .4, -.01]], c: [dim(COPPER, .6), COPPER, COPPER, COPPER], t: [CLOTH, [.2, .7, 0, .4], [.2, .7, 0, .4], [.4, .7, 0, .4]], f: [[0, 1, 2], [1, 3, 2]] }, { how: 'round', out: () => [1, .4, -.2] });
+  head.add({ p: [[.11, .22, -.02], [.17, .3, -.05], [.15, .33, .02], [.2, .4, -.01]], c: [dim(COPPER, .6), COPPER, COPPER, COPPER], t: [CLOTH, [0, .7, 0, .4], [0, .7, 0, .4], [0, .7, 0, .4]], f: [[0, 1, 2], [1, 3, 2]] }, { how: 'round', out: () => [1, .4, -.2] });
 }

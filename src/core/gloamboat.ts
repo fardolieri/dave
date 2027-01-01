@@ -9,6 +9,8 @@ export const WIND = { x: 0.8, z: 0.6 } as const;
 export type Ship = { x: number; z: number; yaw: number; v: number; turn: number; gear: number; set: number; rudder: number };
 export const atBerth = (): Ship => ({ x: JETTY.berth.x, z: JETTY.berth.z, yaw: Math.PI / 2, v: 0, turn: 0, gear: 0, set: 0, rudder: 0 });
 export const SEATS = 4;
+/** Which way who sits there faces, against the boat: the helm ahead, the next one back at them, two across. */
+export const SEAT_TURNS = [0, Math.PI, -0.7, 0.7] as const;
 /** Who keeps the boat: since when, and whether they sit at its helm, heard of and awake. */
 export type Helm = { key: string; at: number; steers: boolean };
 /**

@@ -567,6 +567,8 @@ type LookOptions = {
   glow?: { value: number };
   /** A limb that hangs down (-y) and bends around x in two places: how high its knee or elbow is and how far that bends, and the same of its ankle or wrist. */
   bends?: { value: THREE.Vector4 };
+  /** Hair, free at its ends (`trait.x` 1 there): how those are turned against the rest, and where they swing. */
+  hangs?: { value: THREE.Matrix4 };
   /** Cloth tied at its edges (`trait.x` 1 in its middle): how far it bellies toward -z, and how much it flutters. */
   bellies?: { value: THREE.Vector2 };
   /** Wet up to this height in the world, and how much. */
@@ -592,11 +594,12 @@ type LookOptions = {
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uFree: opts.hangs ?? { value: new THREE.Matrix4() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
     uniform vec4 uBend;
+    uniform mat4 uFree;
     uniform vec3 uAged, uGilt;
     uniform float uEven;
     uniform vec2 uBelly;
@@ -611,7 +614,10 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         m = m * instanceMatrix;
       #endif
       vec3 at = position, up = normal;
-      ${opts.sways ? '' : `float near = uBend.y * (1.0 - smoothstep(uBend.x - 0.06, uBend.x + 0.06, at.y)), end = uBend.w * (1.0 - smoothstep(uBend.z - 0.03, uBend.z + 0.03, at.y));
+      ${opts.sways ? '' : `// Free ends swing away from the neck, never into it: a beard not backward, the hair behind not forward.
+      vec3 swings = uFree[3].xyz; swings.z = mix(min(swings.z, 0.01), max(swings.z, -0.01), smoothstep(-0.06, 0.06, at.z));
+      at = mix(at, mat3(uFree) * at + swings, trait.x); up = mix(up, mat3(uFree) * up, trait.x);
+      float near = uBend.y * (1.0 - smoothstep(uBend.x - 0.06, uBend.x + 0.06, at.y)), end = uBend.w * (1.0 - smoothstep(uBend.z - 0.03, uBend.z + 0.03, at.y));
       at.y -= uBend.z; at = folded(at, end); at.y += uBend.z - uBend.x; at = folded(at, near); at.y += uBend.x;
       up = folded(up, near + end);
       at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));`}
