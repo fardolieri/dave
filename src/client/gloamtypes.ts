@@ -21,7 +21,7 @@ export const SKINS = [
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).
-  'weed', 'barnacle', 'reeds',
+  'weed', 'barnacle', 'reeds', 'lily',
   // The old places (client/gloamplaces.ts).
   'ashlar', 'ivy',
 ] as const;
@@ -184,6 +184,8 @@ export type Shore = {
   bits: Model[];
   /** Reeds that stand in shallow water, 1.6 to 2.4 m over y = 0 and 0.6 m under it, some with brown heads; they sway. */
   reeds: Model[];
+  /** Lilies: a dozen pads that lie on the water, y = 0, over some 2.5 m; among some of them a flower is open. */
+  pads: Model[];
   /** Rock that the sea left standing, 7 to 14 m over y = 0 and 5 m under it, some 4 to 6 m wide: worn thin over the water, weed and barnacles up to 1 m, grass on top. */
   stacks: Model[];
   /** The ribs of a boat of the same kind as ours (client/gloamharbour.ts), lying along x, half in the sand, 9 m. */

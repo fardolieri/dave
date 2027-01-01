@@ -1,5 +1,5 @@
 // GLOAM's shore (gloamtypes.ts, `Shore`): what the sea left on the sand, what grows and stands in the water, and what
-// marks the way up the mountain, with the three skins only they wear. Driftwood, the wreck and the cairns are built as
+// marks the way up the mountain, with the four skins only they wear. Driftwood, the wreck and the cairns are built as
 // what grows is (gloamflora.ts): limbs and cards. The stacks are beds of rock as the crags are (gloammodels.ts), and
 // wear their cards as parts of the same model.
 import { hash, mix, smooth } from '../core/gloam';
@@ -74,10 +74,10 @@ export const SHORE_SKINS: Partial<Record<Skin, Painter>> = {
       }
     }
   }, true),
-  // Reeds, two clumps side by side, each from under the water (the lowest quarter) to its tips: green below, gold
+  // Reeds, two clumps side by side, each from under the water (the lowest quarter) to its tips: green below, paler
   // above, long leaves that leave the stalks and hang. The right one bears brown heads.
   reeds: cut(33, (px, roll) => {
-    const pots = [ink(0x1d2618), ink(0x34502a), ink(0x4f7032), ink(0x7d9440), ink(0xb5a548), ink(0xdcc06a), ink(0xf0dc9a)], head = [ink(0x33200f), ink(0x57361c), ink(0x7c5330)];
+    const pots = [ink(0x1b2316), ink(0x2e4424), ink(0x435c2a), ink(0x5f7636), ink(0x7d8840), ink(0x9a9650), ink(0xbbae72)], head = [ink(0x33200f), ink(0x57361c), ink(0x7c5330)];
     const tone = (y: number, lit = 0) => pots[max(0, min(6, floor((y - 2) / 24 + lit * (y > 70 ? 1 : 0.5))))]!;
     for (let n = 0; n < 2; n++) {
       const x0 = n * 64, stalks = 9;
@@ -111,6 +111,27 @@ export const SHORE_SKINS: Partial<Record<Skin, Painter>> = {
         }
       }
     }
+  }),
+  // Lilies. In the lowest quarter four pads from above, each slit to its middle from the right: green, its veins paler,
+  // its rim red; the last one old and yellow. Over them two petals, white, blushing toward the foot, and the flower's heart.
+  lily: cut(34, (px, roll) => {
+    const greens = [[ink(0x2f4a1c), ink(0x46682a), ink(0x5f8436), ink(0x86a24e)], [ink(0x2a4420), ink(0x3f602e), ink(0x567a3c), ink(0x7c9a55)], [ink(0x35501e), ink(0x4f702a), ink(0x6b8c38), ink(0x93a853)], [ink(0x4d4a1c), ink(0x736a26), ink(0x948634), ink(0xb5a550)]], rim = ink(0x6d3a24), rot = ink(0x40301a);
+    for (let n = 0; n < 4; n++) {
+      const x0 = n * 32 + 15.5, y0 = 15.5, pots = greens[n]!, turn = roll() * 2;
+      for (let y = 1; y < 31; y++) for (let x = -14; x <= 15; x++) {
+        const dx = x - 0.5, dy = y - y0, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        if (r > 14 + 0.7 * sin(a * 3 + turn) || (abs(a) < 0.3 && r > 2)) continue;
+        const vein = abs(((a + turn) * 11 / (2 * PI)) % 1 - 0.5) * r < 0.55 && r > 2.5;
+        const c = r > 13 ? (hash(x, y, n + 341) > 0.35 ? rim : pots[1]!) : vein ? pots[3]! : pots[grain(x + n * 32, y, 19, 342) > 0.55 ? 2 : grain(x + n * 32, y, 31, 343) > 0.7 ? 0 : 1]!;
+        dot(px, x0 + x, y, hash(floor(x / 2), floor(y / 2), n + 344) < (n === 3 ? 0.12 : 0.025) ? rot : c, (0.86 + 0.02 * r) * (0.94 + 0.12 * hash(x, y, 345)));
+      }
+    }
+    const petal = [ink(0xf3e9e2), ink(0xe9d2d2), ink(0xd59fae), ink(0xb5758e)];
+    for (let n = 0; n < 2; n++) for (let y = 40; y < 88; y++) {
+      const v = (y - 40) / 48, half = 11 * sin(PI * min(1, 0.12 + 0.88 * v) ** 0.8) ** 0.7;
+      for (let x = -12; x <= 12; x++) if (abs(x) <= half) dot(px, 16 + n * 32 + x, y, petal[min(3, floor((1 - v) * 3.2 + 0.9 * grain(x + n * 40, y, 27, 346) - 0.3 + (n ? 0.4 : 0)))] ?? petal[0]!, abs(x) < 1 ? 0.9 : 1);
+    }
+    for (let y = 40; y < 64; y++) for (let x = 66; x < 94; x++) dot(px, x, y, hash(x, y, 347) > 0.5 ? ink(0xe8b02c) : ink(0xb97a18));
   }),
 };
 
@@ -282,7 +303,36 @@ function reed(kind: number): Model {
     const a = i * PI / cards + (roll() - 0.5) * 0.4, r = 0.34 * roll() ** 0.7, at = roll() * 2 * PI, high = tall * (0.8 + 0.2 * roll()), half = high * 62 / 126 / 2;
     const foot: V3 = [cos(at) * r, -0.6, sin(at) * r], side: V3 = [cos(a) * half, 0, sin(a) * half], out: V3 = [cos(at) * 0.22 + (roll() - 0.5) * 0.2, 0, sin(at) * 0.22 + (roll() - 0.5) * 0.2];
     const rows = [0, 0.3, 0.65, 1].map((v) => { const mid = plus(foot, [out[0] * v * v, high * v, out[2] * v * v]); return [less(mid, side), plus(mid, side)]; });
-    sheet(m, rows, 'reeds', CLUMP(kind === 0 ? (i % 4 ? 1 : 0) : kind === 1 ? 0 : i % 3 ? 0 : 1), (_, __, v) => ({ n: [out[0] * 2 + side[2] * 0.3, 1, out[2] * 2 - side[0] * 0.3], c: times([1, 1, 1], 0.72 + 0.34 * v), t: [v ** 1.5, 0.65, 0, 0.4] }));
+    sheet(m, rows, 'reeds', CLUMP(kind === 0 ? (i % 4 ? 1 : 0) : kind === 1 ? 0 : i % 3 ? 0 : 1), (_, __, v) => ({ n: [out[0] * 2 + side[2] * 0.3, 1, out[2] * 2 - side[0] * 0.3], c: times([1, 1, 1], 0.72 + 0.34 * v), t: [v ** 1.5, 0.42, 0, 0.4] }));
+  }
+  return m.finish();
+}
+
+// Lilies: pads that lie on the water, big and small, none over another by more than its rim, each a little tilted; in two
+// of the three patches flowers stand open among them. Their stalks are under water, where nobody looks.
+function pads(kind: number): Model {
+  const m = maker(), roll = dice(345 + kind), lie: [number, number, number][] = [];
+  for (let n = 0; n < 60 && lie.length < [13, 10, 15][kind]!; n++) {
+    const r = 0.16 + 0.2 * roll(), far = 1.35 * roll() ** 0.6, at = roll() * 2 * PI, x = cos(at) * far, z = sin(at) * far;
+    if (lie.every(([a, b, q]) => Math.hypot(a - x, b - z) > (q + r) * 0.93)) lie.push([x, z, r]);
+  }
+  lie.forEach(([x, z, r], i) => {
+    const turn = roll() * 2 * PI, tx = (roll() - 0.5) * 0.05, tz = (roll() - 0.5) * 0.05, y = 0.028 + 0.004 * (i % 3), old = i % 7 === 6 ? 3 : i % 3, tone = 0.85 + 0.3 * roll();
+    const corner = (q: number, a: number): number => {
+      const dx = cos(a + turn) * q * r, dz = sin(a + turn) * q * r;
+      return m.corner([x + dx, y + dx * tx + dz * tz + (q > 0.9 ? 0.014 : 0), z + dz], [0.25 * cos(a + turn) * q, 1, 0.25 * sin(a + turn) * q], times([1, 1, 1], tone), (old * 32 + 16 + cos(a) * q * 15) / N, (16 + sin(a) * q * 15) / N, 'lily', [0.02, 0.3, 0, 1]);
+    };
+    const mid = corner(0, 0), rim = Array.from({ length: 9 }, (_, k) => corner(1.05, k * PI / 4));
+    for (let k = 0; k < 8; k++) m.face(mid, rim[k + 1]!, rim[k]!);
+  });
+  for (let i = 0; i < [2, 0, 1][kind]!; i++) {
+    const [x, z, r] = lie[2 + i * 3]!, a0 = roll() * 2 * PI, c: V3 = [x + cos(a0) * (r + 0.07), 0.03, z + sin(a0) * (r + 0.07)];
+    for (const [count, far, high, n] of [[7, 0.125, 0.05, 1], [6, 0.085, 0.1, 0]] as const) for (let k = 0; k < count; k++) {
+      const a = a0 + (k + n * 0.5) * 2 * PI / count, o: V3 = [cos(a), 0, sin(a)], s: V3 = [-sin(a) * 0.036, 0, cos(a) * 0.036];
+      const rows = [0, 0.55, 1].map((v) => { const p = plus(c, [o[0] * far * v, high * v ** 0.7, o[2] * far * v]); return [less(p, s), plus(p, s)]; });
+      sheet(m, rows, 'lily', [(n * 32 + 4) / N, 41 / N, (n * 32 + 28) / N, 87 / N], () => ({ n: [o[0] * 0.5, 1, o[2] * 0.5], c: [1, 1, 1], t: [0.02, 0.5, 0, 0.3] }));
+    }
+    fan(m, plus(c, [0, 0.055, 0]), hoop(plus(c, [0, 0.02, 0]), 0.032, 5), 'lily', [67 / N, 41 / N, 92 / N, 62 / N], () => ({ n: UP, c: [1, 1, 1], t: [0.02, 0.4, 0, 0.2] }));
   }
   return m.finish();
 }
@@ -481,5 +531,5 @@ function cairn(kind: number): Model {
 
 export function growShore(): Shore {
   const three = <T>(make: (kind: number) => T): T[] => [0, 1, 2].map(make);
-  return { drift: three(drift), weed: [0, 1].map(weed), bits: three(bits), reeds: three(reed), stacks: three(stack), wreck: wreck(), cairns: three(cairn) };
+  return { drift: three(drift), weed: [0, 1].map(weed), bits: three(bits), reeds: three(reed), pads: three(pads), stacks: three(stack), wreck: wreck(), cairns: three(cairn) };
 }

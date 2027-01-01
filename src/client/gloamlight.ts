@@ -45,7 +45,7 @@ export function landTexture(land: Land): THREE.DataTexture {
 }
 
 /** The lowest ground the map below knows, and how much higher its highest is. */
-const LOWEST = -16, RISE = 128;
+export const LOWEST = -16, RISE = 128;
 /** Paths are known this far to each side, in metres. */
 const TROD = 4;
 /**

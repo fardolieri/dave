@@ -95,7 +95,7 @@ export const WAVES = ([[62, 0, 0.06, 1.7], [34, 0.55, 0.07, 0.75], [19, -0.7, 0.
   return { long, x: (WIND.x * c - WIND.z * s) * k, z: (WIND.x * s + WIND.z * c) * k, runs: (Math.round((Math.sqrt(9.81 * k) * 3600) / (Math.PI * 2)) * Math.PI * 2) / 3600, calm, storm };
 });
 /** How much of the waves is left by the shore, and on the tarn; and between how far out from the island's middle, east or north, the sea is deep whatever the ground is, which nobody made beyond its square. */
-export const SHOAL = 0.2, POND = 0.12, OUT = [LAND / 2 - 16, LAND / 2 + 70] as const;
+export const SHOAL = 0.2, POND = 0.045, OUT = [LAND / 2 - 16, LAND / 2 + 70] as const;
 /**
  * How high the sea is at a spot, as it is drawn (client/gloamland.ts, `seaMesh`: the same sum), near the eye. `ground`: how
  * high the ground is there. A wave's crest is narrow and its trough wide.

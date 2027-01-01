@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FEET, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FEET, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import { SKIN, type Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
@@ -15,7 +15,7 @@ float grassy(vec2 xz, float y, float up) {
   float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
   float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
   float shade = 1.0 - 0.75 * smoothstep(0.35, 0.8, texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r + 0.5 * (m - 0.5));
-  return smoothstep(1.5, 2.9, y + 1.7 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
+  return smoothstep(1.5, 2.9, y + 2.25 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
 }
 /* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
@@ -67,7 +67,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         vec2 ua = turned(px.xz, pick), ub = turned(py.xz, pick);
 
         float grass = grassy(q, vAt.y, vUp.y), trod = trodAt(q), cover = texture2D(uShelter, q / ${LAND.toFixed(1)} + 0.5).r;
-        float shore = smoothstep(2.7, 1.5, vAt.y + 1.7 * tarnBy(q) + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
+        float shore = smoothstep(2.7, 1.5, vAt.y + 2.25 * tarnBy(q) + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
         // From what lies lowest to what grows on it.
         float skin = shore > 0.5 ? SKIN_sand : leafy > 0.5 && trod < 0.75 ? SKIN_litter : SKIN_soil;
         vec3 paint = skinAt(skin, uv).rgb, c = paint;
@@ -195,6 +195,9 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         float rough = pow(uWind.z, 1.6), crest = 0.0, tall = 0.0;
         ${swell((w) => `rides += vec2(${n(w.x)}, ${n(w.z)}) * a * 1.9 * cos(p) * e * (1.0 - smoothstep(${n(w.long * 12)}, ${n(w.long * 40)}, far)); crest += a * e; tall += a;`)}
         slope += rides * vOut; crest /= tall;
+        // The tarn lies still: what the wind does to it comes and goes in patches.
+        float pond = tarnBy(xz), cat = smoothstep(0.42, 0.66, texture2D(uNoise, xz * 0.011 + uTime * 0.006 * uWind.xy).g);
+        slope *= mix(1.0, 0.16 + 0.34 * cat + 0.5 * uWind.z, pond);
         // Rings run out from every step and stroke of whoever wades or swims, wider and fainter, and from every drop of rain.
         float stirred = 0.0, frays = 0.0;
         #ifndef BARE
@@ -250,12 +253,28 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         float deep = mix(vAt.y - landAt(vAt.xz), 14.0, smoothstep(${n(OUT[0])}, ${n(LAND / 2 - 1)}, max(abs(vAt.x), abs(vAt.z))));
         float sun = sunOn(vAt, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), ign(gl_FragCoord.xy)) * cloudShade(vAt);
         vec3 lit = uKey * max(uDir.y, 0.0) * sun * 0.5 + uShade * 0.9 + uUp * 0.3;
-        vec3 water = mix(vec3(0.05, 0.2, 0.19), vec3(0.008, 0.05, 0.075), smoothstep(0.5, 9.0, deep)) * lit;
+        // In the sea it is blue over the deep; the tarn is brown with what fell into it.
+        vec3 water = mix(mix(vec3(0.05, 0.2, 0.19), vec3(0.008, 0.05, 0.075), smoothstep(0.5, 9.0, deep)), mix(vec3(0.1, 0.13, 0.045), vec3(0.03, 0.062, 0.026), smoothstep(0.2, 2.8, deep)), pond) * lit;
         // Low sun shines through the swell.
         water += vec3(0.02, 0.14, 0.1) * uKey * sun * pow(max(dot(d, uDir), 0.0), 4.0) * 0.12;
         // A crest is thin: light comes through it, green, from the sky and from the sun behind it.
         water += vec3(0.05, 0.3, 0.26) * smoothstep(0.5, 0.95, crest) * smoothstep(0.02, 0.5, rough * vOut) * (uShade * 0.8 + uUp * 0.5 + uKey * sun * (0.1 + 0.4 * pow(max(dot(d, uDir), 0.0), 3.0)));
-        vec3 c = mix(water, skyIn(r, 0.0), mirror);
+        vec3 sky = skyIn(r, 0.0);
+        mirror *= 1.0 - 0.25 * pond;
+        #ifndef BARE
+        // And the wood and the slopes around the tarn stand in it, upside down: along the way the light came, what reaches over it.
+        if (pond > 0.01 && mirror > 0.04) {
+          float open2 = 1.0, went = 5.0; vec3 stands = vec3(0.0);
+          for (int i = 0; i < 6 && open2 > 0.02; i++) {
+            vec3 q = vAt + r * went, there = texture2D(uShelter, q.xz / ${LAND.toFixed(1)} + 0.5).rgb;
+            float ground = there.b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}, top = ground + 11.0 * smoothstep(0.1, 0.7, there.r), hit = open2 * smoothstep(-0.8, 1.6, top - q.y);
+            stands += hit * mix(mix(vec3(0.05, 0.11, 0.03), vec3(0.13, 0.13, 0.12), smoothstep(5.0, 12.0, ground)), vec3(0.02, 0.055, 0.02), smoothstep(0.0, 2.0, q.y - ground)) * (uShade * 1.5 + uUp * 0.6 + uKey * max(uDir.y, 0.1) * 0.7) * exp(-went * 0.012);
+            stands += hit * skyIn(normalize(vec3(r.x, 0.03, r.z)), 0.0) * (1.0 - exp(-went * 0.012)); open2 -= hit; went *= 1.55;
+          }
+          sky = mix(sky, sky * open2 + stands, pond);
+        }
+        #endif
+        vec3 c = mix(water, sky, mirror);
         vec3 h = normalize(uDir - d);
         c += uKey * sun * (pow(max(dot(n, h), 0.0), 420.0) * 16.0 + pow(max(dot(n, h), 0.0), 60.0) * 0.55 + pow(max(dot(n, h), 0.0), 18.0) * 0.16 * (1.0 - smoothstep(0.1, 0.6, uSun.y))) * (0.3 + 0.7 * mirror + 0.2);
         // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
@@ -267,12 +286,12 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         // So is what somebody in the water leaves: white at first, then a net that frays.
         foam += smoothstep(0.014 + 0.2 * sq(min(frays, 1.0)), 0.0, net) * smoothstep(0.03, 0.4, frays) * 0.85 + smoothstep(0.75, 1.5, frays) * 0.5;
         // None of it on the tarn.
-        float open = 1.0 - tarnBy(xz);
+        float open = 1.0 - pond;
         for (int i = 0; i < 2; i++) {
           float t = fract(uTime * 0.075 + slow * 1.6 + float(i) * 0.5), at2 = 1.5 * (1.0 - t) * (1.0 - t) - 0.02, off = deep - at2 - (lace - 0.5) * 0.35;
           foam += (smoothstep(0.1, 0.0, abs(off)) + 0.6 * step(0.0, off) * smoothstep(0.5, 0.0, off) * smoothstep(0.008 + 0.075 * sq(max(1.0 - off * 2.2, 0.0)), 0.0, net) * smoothstep(0.36, 0.56, lace)) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.75, t) * open;
         }
-        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.25 + 0.75 * open);
+        foam += smoothstep(0.1, 0.02, deep + (lace - 0.5) * 0.12) * 0.7 * smoothstep(0.35, 0.55, lace) * (0.06 + 0.94 * open);
         foam += smoothstep(0.62, 0.74, texture2D(uNoise, vAt.xz * vec2(0.021, 0.034) + uTime * uWind.xy * 0.004).g * 0.6 + lace * 0.4) * 0.5 * smoothstep(2.5, 7.0, deep) * smoothstep(0.1, 0.8, uWind.z) * calm;
         // In a strong wind the crests break, and what they leave is drawn out along it in streaks.
         float blows = smoothstep(0.4, 0.95, uWind.z) * vOut;
