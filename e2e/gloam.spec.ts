@@ -23,7 +23,10 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.keyboard.down('w');
   await expect.poll(async () => { const at = (await ask(alice, (g) => g.me()))!; return Math.hypot(at.x - from.x, at.z - from.z); }, { timeout: 60_000 }).toBeGreaterThan(1);
   await alice.page.keyboard.up('w');
+  // The sky is turned from the menu, which Esc opens and shuts.
+  await alice.page.keyboard.press('Escape');
   await alice.page.locator('.gloam').getByRole('button', { name: 'Weather' }).click();
+  await alice.page.keyboard.press('Escape');
   await expect.poll(() => ask(bob, (g) => g.turned().sky), { timeout: 60_000 }).toBe('fog');
 
   // Alice is somebody else from now on, and Bob sees whom.
@@ -55,18 +58,46 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await expect.poll(() => ask(bob, (g) => g.ship().mine), { timeout: 60_000, message: 'Bob keeps the boat' }).toBe(true);
 });
 
-test('GLOAM in fullscreen: its buttons are clear of the bar over the picture', async ({ crowd, browserName }) => {
+test('GLOAM in fullscreen is the picture alone: its menu keeps the sound, and is the way out', async ({ crowd, browserName }) => {
   test.skip(browserName !== 'chromium', 'headless Firefox does not grant fullscreen');
   test.setTimeout(240_000);
   const alice = await crowd.open('Alice');
   alice.expectWarning(/Failed to create WebGL context/);
   alice.expectWarning(/GPU stall due to ReadPixels/);
+  // Turned down on an earlier day.
+  await alice.page.evaluate(() => localStorage.setItem('dave.gloamSound', '0.3'));
   await alice.join();
   await alice.startGame('GLOAM');
-  const tile = alice.page.locator('.shares .game');
+  const page = alice.page, tile = page.locator('.shares .game'), menu = tile.getByRole('dialog', { name: 'Menu' });
+  const kept = () => page.evaluate(() => localStorage.getItem('dave.gloamSound'));
+
+  // Esc at the game opens the menu; the arrows go through it and move a slider, which is kept; Esc again shuts it.
+  await page.locator('.game .bonk').focus();
+  await page.keyboard.press('Escape');
+  const sound = menu.getByRole('slider', { name: 'Sound' });
+  await expect(sound).toHaveValue('0.3');
+  await page.keyboard.press('ArrowDown');
+  await expect(sound).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(sound).toHaveValue('0.4');
+  expect(await kept()).toBe('0.4');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // In fullscreen nothing of dave's lies over the picture.
   await tile.getByRole('button', { name: 'Fullscreen' }).click();
-  await expect.poll(() => alice.page.evaluate(() => document.fullscreenElement?.matches('.game') ?? false)).toBe(true);
-  // A click that the bar over it would take never arrives.
-  await tile.getByRole('button', { name: 'Lamp' }).click({ trial: true, timeout: 60_000 });
-  await tile.getByRole('button', { name: 'Leave game' }).click({ trial: true, timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.matches('.game') ?? false)).toBe(true);
+  await expect(tile.locator('.share-head')).toBeHidden();
+  await expect(tile.locator('.share-bar')).toBeHidden();
+
+  await tile.getByRole('button', { name: 'Menu' }).click();
+  await expect(menu).toBeVisible();
+
+  // Out of fullscreen from the menu, and out of the game.
+  await menu.getByRole('button', { name: 'Leave fullscreen' }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expect(tile.locator('.share-head')).toBeVisible();
+  await menu.getByRole('button', { name: 'Leave game' }).click();
+  await expect(page.locator('.gloam')).toHaveCount(0);
 });
