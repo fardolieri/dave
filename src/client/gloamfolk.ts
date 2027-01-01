@@ -65,7 +65,7 @@ const NOTHING = createGait(() => 0).pose;
 /** Small habits of whoever stands about: the hand to the hat's brim, or over the eyes to look far; with a lamp they look round by that. How long each takes, and where on the head the hand goes. */
 const HABITS = [{ long: 2.3, at: [0.235, 0.2, -0.2] }, { long: 4.6, at: [0.13, 0.115, -0.19] }] as const;
 /** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
-const CLOAK = { firm: [0, 80, 38, 20, 9, 5.5, 3.6, 2.6], light: 0.1 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
+const CLOAK = { firm: [0, 80, 38, 16, 6, 3, 1.8, 1.2], light: 0.26 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
 
 export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, seats, afloat, tiller, rest }: FolkOptions) {
   const J = folk.joints, puppets = new Map<string, Puppet>(), steps: Step[] = [];
@@ -150,10 +150,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   };
 
   const a = V(), b = V(), n = V(), dressed = V();
-  const dress = (p: Puppet, d: Drape, dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number | ((x: number, z: number) => number)) => {
+  const dress = (p: Puppet, d: Drape, rods: readonly Rod[], dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number | ((x: number, z: number) => number)) => {
     const { sheet, cloth } = d, { rows, cols, rest, of, side } = sheet, m = d.on.matrixWorld, held = cloth.held, now = cloth.now, at = d.at.array as Float32Array, facing = d.facing.array as Float32Array;
     for (let i = 0; i < rest.length; i += 3) { a.fromArray(rest, i).applyMatrix4(m); held[i] = a.x; held[i + 1] = a.y; held[i + 2] = a.z; }
-    cloth.go(dt, time, wind, p.rods, floor);
+    cloth.go(dt, time, wind, rods, floor);
     // Kept near the wayfarer in numbers too, so that none are lost far out on the island.
     const o = p.root.position;
     d.mesh.position.copy(o);
@@ -169,8 +169,6 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   };
   const rod = (r: Rod, from: THREE.Vector3, till: THREE.Vector3, thick: number) => { r.ax = from.x; r.ay = from.y; r.az = from.z; r.bx = till.x; r.by = till.y; r.bz = till.z; r.r = thick; };
 
-  /** The way out from the trunk to the middle of an arm's part. */
-  const outward = (r: Rod, trunk: Rod) => { const x = (r.ax + r.bx - trunk.ax - trunk.bx) / 2, z = (r.az + r.bz - trunk.az - trunk.bz) / 2, d = hypot(x, z) || 1; r.ox = x / d; r.oz = z / d; };
 
   /** On the boat one goes with it: the first stands with a hand on the tiller, the others sit on its benches, their feet on its floor. */
   const seated = (p: Puppet, w: Walker, seat: number, time: number): Pose => {
@@ -380,7 +378,6 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       on(l, q, 0, -LEG.thigh - LEG.shin, 0, b); rod(p.rods[2 + k * 4]!, knee, b, 0.085);
       on(r, s, 0.012, -0.17, 0, a); on(r, s, 0.013, s.x, 0, dressed); rod(p.rods[3 + k * 4]!, a, dressed, 0.09);
       on(r, s, 0.012, -0.66, -0.035, b); rod(p.rods[4 + k * 4]!, dressed, b, 0.095);
-      outward(p.rods[3 + k * 4]!, p.rods[0]!); outward(p.rods[4 + k * 4]!, p.rods[0]!);
     }
     // On the way to another place the ground is where they are, not where they will be.
     const over = sat && w.seat ? 0.72 : 0.04, floor = w.swims ? -99 : p.was ? p.root.position.y + over * smooth(0.5, 1, (time - p.was.since) / p.was.long) : sat ? p.root.position.y + over : w.y + 0.03;
@@ -391,7 +388,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       const g = groundAt(land, x, z);
       return max(g, y - g < 0.01 ? y : w.y + max(0, 0.45 - 1.5 * (up - 0.45))) + 0.03;
     } : floor;
-    for (const d of p.drapes) dress(p, d, dt, time, wind, lies);
+    // The cloak falls behind the arms, and the skirt knows nothing of them.
+    hang.set(0, 0, 1).transformDirection(p.chest.matrixWorld);
+    for (const k of [3, 4, 7, 8]) { p.rods[k]!.ox = hang.x; p.rods[k]!.oz = hang.z; }
+    p.drapes.forEach((d, i) => dress(p, d, i ? p.rods.filter((r) => r.ox === 0 && r.oz === 0) : p.rods, dt, time, wind, lies));
     p.glow.value = w.lamp ? 1 + 0.08 * sin(time * 9 + w.x) : 0.02;
     p.at = time;
   };

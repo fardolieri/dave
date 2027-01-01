@@ -158,10 +158,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       sinking += (-sinks * 190 - 2 * 0.72 * 13.8 * sinking) * dt; sinks = clamp(sinks + sinking * dt, -0.34, 0.12);
       const beat = cos(4 * PI * (round - down / 2)), breath = sin(time * 1.7 + own * 9), about = sin(time * 0.37 + own * 5) + 0.5 * sin(time * 0.23 + own * 11);
       const stands = 1 - go;
-      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.016, 0.034, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks;
-      const sway = free ? 0 : 0.032 * clamp(about, -1, 1) * stands + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * mix(0.028, 0.012, jog) * go;
+      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.018, 0.042, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks;
+      const sway = free ? 0 : 0.032 * clamp(about, -1, 1) * stands + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * mix(0.03, 0.034, jog) * go;
       const h = pose.hips;
-      h.x += (sway - h.x) * soon(8);
+      h.x += (sway - h.x) * soon(8 + 6 * jog);
       h.z = 0;
       // As low as the lower foot needs them.
       if (!free) for (const f of feet) if (!f.up) { const ox = f.at.x - w.x - c * h.x, oz = f.at.z - w.z + n * h.x, flat = hypot(ox, oz) - (ox * dx + oz * dz > 0 ? 0.02 : 0.15 + 0.17 * jog); up = min(up, max(up - 0.2, f.at.y + LEG.ankle - pose.y + sqrt(max(0.2, REACH * REACH - max(0, flat) ** 2)))); }
@@ -194,7 +194,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         h.pitch = to(h.pitch, -(0.03 * go + 0.05 * jog + 0.09 * run) - 0.5 * hurry + 0.9 * min(0, sinks) + (w.air ? 0.04 : 0));
         h.yaw = -split * mix(0.1, 0.17, jog); h.roll = to(h.roll, 0.55 * bank + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * 0.045 * go + 0.02 * clamp(about, -1, 1) * stands);
         chest.pitch = to(chest.pitch, -(0.02 + 0.03 * jog + 0.1 * run) - 0.6 * hurry + 0.7 * min(0, sinks) + 0.014 * breath * stands + (w.air ? -0.05 : 0));
-        chest.yaw = split * mix(0.2, 0.36, jog) + clamp(spun * 0.03, -0.18, 0.18) + 0.03 * clamp(about, -1, 1) * stands; chest.roll = to(chest.roll, 0.45 * bank - 0.6 * h.roll * (1 - jog));
+        chest.yaw = split * mix(0.24, 0.5, jog) + clamp(spun * 0.03, -0.18, 0.18) + 0.03 * clamp(about, -1, 1) * stands; chest.roll = to(chest.roll, 0.45 * bank - 0.6 * h.roll * (1 - jog) + 0.09 * split * jog, 22);
         // The head keeps level, and looks where they look; left alone, about.
         const seeks = looks ? clamp(abs(spin(looks.yaw)) > 2.4 ? 0 : spin(looks.yaw), -1.15, 1.15) : clamp(spun * 0.12, -0.5, 0.5) + 0.35 * clamp(sin(time * 0.31 + own * 7) * 2.2 + sin(time * 0.17 + own * 3), -1, 1) * stands;
         head.yaw = to(head.yaw, seeks * 0.75 - (chest.yaw + h.yaw) * 0.8, 7); head.pitch = to(head.pitch, -(h.pitch + chest.pitch) * 0.85 + clamp(looks?.pitch ?? 0, -0.5, 0.5) * 0.6, 9); head.roll = to(head.roll, -(h.roll + chest.roll) * 0.6);
@@ -202,8 +202,8 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         for (const [k, a] of arms.entries()) {
           const ahead2 = (k ? -1 : 1) * split, far = mix(0.42, 0.62, jog) + 0.2 * run;
           a.swing = w.air ? to(a.swing, mix(k ? 0.75 : 0.2, 0.5, falls2), 9) : to(a.swing, ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.1 * jog - 0.15 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks), 30);
-          a.out = to(a.out, 0.09 + 0.05 * jog + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks), 12);
-          a.turn = to(a.turn, 0.12 + 0.3 * jog + 0.12 * run, 12);
+          a.out = to(a.out, 0.13 + 0.17 * jog + 0.1 * run + 0.12 * jog * max(0, -ahead2) + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks), 12);
+          a.turn = to(a.turn, 0.08 + 0.1 * jog + 0.08 * run, 12);
           a.bend = to(a.bend, w.air ? 0.75 : 0.2 + 0.72 * jog + 0.45 * run + (0.16 + 0.3 * jog) * ahead2 * go - 0.8 * min(0, sinks), 24);
         }
         if (w.air) {
