@@ -141,6 +141,8 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uRings: u(Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0))), uRinged: u(new THREE.Vector3()),
     /** Which way the wind goes, and how hard. */
     uWind: u(new THREE.Vector3(0.8, 0.6, 0.3)),
+    /** How far the wind has carried what drifts in it, east and south, in metres at a strength of 1; and the same by day only. Summed up as it blows: a strength that changes, times all the time there was, throws everything about. */
+    uBlown: u(new THREE.Vector4()),
     uDir: u(new THREE.Vector3(0, 1, 0)), uSun: u(new THREE.Vector3(0, 1, 0)), uMoon: u(new THREE.Vector3(0, 1, 0)),
     uKey: u(new THREE.Color()), uUp: u(new THREE.Color()), uRim: u(new THREE.Color()), uGlow: u(new THREE.Color()), uShade: u(new THREE.Color()),
     uNight: u(0), uCloud: u(0), uWet: u(0), uFlash: u(0), uLights: u(0),
@@ -188,6 +190,7 @@ ${SKINS.map((name, i) => `#define SKIN_${name} ${i}.0`).join('\n')}
 uniform sampler2DArray uSkins;
 uniform sampler2D uNoise, uLand, uShelter, uOld;
 uniform float uTime, uNight, uCloud, uWet, uFlash, uLights, uShadows;
+uniform vec4 uBlown;
 uniform vec3 uEye, uWho, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
 uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide its edge
 uniform sampler2DShadow uNear, uFar, uFireSees;
@@ -232,6 +235,11 @@ float gustAt(vec2 xz) {
   float crest = sin(q.x * ${wave.spacing} - uTime * ${wave.speed} + wide.g * 10.0 + q.y * 0.05);
   return smoothstep(0.2, 0.95, crest) * smoothstep(0.4 - 0.2 * uWind.z, 0.56 - 0.2 * uWind.z, wide.r);
 }
+/* The clock starts again every hour. What goes round by it goes a whole number of rounds in that time, or it would jump then: a pace in radians, and one in metres through a box so high. */
+float turns(float pace) { return floor(pace * 572.958 + 0.5) / 572.958; }
+float laps(float pace, float high) { return floor(pace * 3600.0 / high + 0.5) * high / 3600.0; }
+/* Whether it snows at a height, 0 to 1. */
+float coldAt(float y) { return smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW + 4).toFixed(1)}, y); }
 /* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */
 float housed(vec3 p) {
   vec2 a = abs(p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)}));

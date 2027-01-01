@@ -2,12 +2,12 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, plainAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, SNOW, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, plainAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { perchesOf, type Perch } from '../core/gloamseats';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { createGauge, type Gauge, type Part } from './gloamcost';
-import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
+import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, snowMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
@@ -126,8 +126,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
   for (const s of ground.squares) casts(s, ground, true);
-  const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
-  scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
+  const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), snow = snowMesh(Math.round(spend.motes * 5), lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
+  scene.add(...ground.squares, sea, rain, snow, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
   // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
   // ferns, in patches.
@@ -424,6 +424,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     return all.sort((a, b) => off(a) - off(b));
   };
 
+  let blown = Infinity;
   let fallen: readonly Felled[] = [];
   /** How far the grass has lain down around each who sits: some of it around who ducks and waits. */
   const beds = new Map<string, number>();
@@ -515,6 +516,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const who = s.walkers.find((w) => w.key === s.follows);
       if (who) lit.uWho.value.set(who.x, who.y + 1, who.z); else lit.uWho.value.copy(camera.position);
       lit.uWind.value.set(WIND.x, WIND.z, s.weather.wind);
+      const blows = s.weather.wind * Math.min(0.2, Math.max(0, s.time - blown)), b = lit.uBlown.value;
+      b.set(b.x + WIND.x * blows, b.y + WIND.z * blows, b.z + WIND.x * blows * (1 - light.night), b.w + WIND.z * blows * (1 - light.night)); blown = s.time;
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
@@ -545,7 +548,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       forgets(s.walkers);
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
-      const m = (motes.material as THREE.ShaderMaterial).uniforms;
+      snow.visible = camera.position.y > SNOW - 26;
+      const m = (motes.material as THREE.ShaderMaterial).uniforms, f = (snow.material as THREE.ShaderMaterial).uniforms;
+      f['uSnow']!.value = 0.5 + 0.56 * Math.min(1, s.weather.rain * 1.4); f['uTall']!.value = Math.min(wide, tall);
       m['uRain']!.value = s.weather.rain; m['uTall']!.value = Math.min(wide, tall);
 
       camera.getWorldDirection(ahead);

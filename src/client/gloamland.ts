@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FEET, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FIRES, FEET, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import { HULL_GLSL } from './gloamharbour';
 import { SKIN, type Model } from './gloamtypes';
 
@@ -499,10 +499,10 @@ export function rainMesh(count: number, lit: Lit): THREE.Mesh {
       void main() {
         vec3 box = vec3(26.0, 18.0, 26.0);
         vec3 fall = vec3(uWind.x * uWind.z * 5.0, -17.0 - 5.0 * seat.w, uWind.y * uWind.z * 5.0);
-        vec3 p = uEye + mod(seat.xyz * box + fall * uTime - uEye + box * 0.5, box) - box * 0.5;
+        vec3 p = uEye + mod(seat.xyz * box + vec3(uBlown.x * 5.0, -uTime * laps(-fall.y, box.y), uBlown.y * 5.0) - uEye + box * 0.5, box) - box * 0.5;
         vec3 along = normalize(fall), side = normalize(cross(along, p - uEye));
         float far = length(p - uEye);
-        vA = step(seat.w, uRain) * smoothstep(0.6, 2.2, far) * smoothstep(13.0, 7.0, far) * step(landAt(p.xz), p.y) * step(housed(p), 0.5);
+        vA = step(seat.w, uRain) * smoothstep(0.6, 2.2, far) * smoothstep(13.0, 7.0, far) * step(landAt(p.xz), p.y) * step(housed(p), 0.5) * (1.0 - coldAt(p.y));
         p += side * position.x * 0.007 * (0.6 + far * 0.13) - along * position.y * (0.5 + 0.4 * seat.w);
         gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -511,6 +511,42 @@ export function rainMesh(count: number, lit: Lit): THREE.Mesh {
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   return mesh;
+}
+
+/** Snow, where it lies: flakes that hang in the world and come down each at its own pace, swaying, and aslant in a wind. In foul weather there are more of them. */
+export function snowMesh(count: number, lit: Lit): THREE.Points {
+  const g = new THREE.BufferGeometry(), seat = new Float32Array(count * 3), more = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) { for (let c = 0; c < 3; c++) seat[i * 3 + c] = hash(i, c, 64); for (let c = 0; c < 2; c++) more[i * 2 + c] = hash(i, 5 + c, 64); }
+  g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
+  g.setAttribute('more', new THREE.BufferAttribute(more, 2));
+  const points = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { ...lit, uTall: { value: 600 }, uSnow: { value: 0.4 } }, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`
+      ${COMMON} ${SHADOW}
+      uniform float uTall, uSnow; attribute vec2 more; varying vec4 vC; varying float vSoft;
+      void main() {
+        vec3 box = vec3(20.0, 11.0, 20.0);
+        vec2 sway = 0.3 * vec2(sin(uTime * turns(0.6 + more.y) + more.x * 40.0), cos(uTime * turns(0.5 + 0.9 * more.x) + more.y * 50.0));
+        vec3 way = vec3(uBlown.x * 3.4 + sway.x, -uTime * laps(0.8 + 0.7 * more.x, box.y), uBlown.y * 3.4 + sway.y);
+        vec3 p = uEye + mod(position * box + way - uEye + box * 0.5, box) - box * 0.5;
+        float far = length(p - uEye), lies = p.y - landAt(p.xz);
+        float a = coldAt(p.y) * smoothstep(uSnow, uSnow - 0.06, more.y) * smoothstep(0.5, 1.3, far) * smoothstep(10.0, 7.0, far) * smoothstep(0.02, 0.3, lies) * step(housed(p), 0.5);
+        // Close before the eye a flake is softer and paler, not a ball.
+        vSoft = smoothstep(3.5, 1.0, far);
+        float sharp = uTall * (0.03 + 0.034 * more.x * more.x) / max(far, 0.3);
+        gl_PointSize = clamp(sharp * (1.0 + 0.4 * vSoft), 2.0, uTall * 0.034);
+        // Pale against the sky and against the rock, and gold where a lamp or a fire is near.
+        vec3 lights = uShade * 2.6 + uRim * 0.9 + uKey * 0.3 * sunThrough(p);
+        for (int i = 0; i < ${FIRES}; i++) { float off = length(uFire[i].xyz - p); if (off < uFire[i].w) lights += uFireCol[i] * 0.3 * (1.0 - off / uFire[i].w) / (0.6 + off * off); }
+        vC = vec4(lights, a * mix(0.92, 0.45, vSoft) * clamp(sharp / 2.0, 0.4, 1.0));
+        gl_Position = a <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `precision highp float; varying vec4 vC; varying float vSoft;
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(1.0, mix(0.45, 0.0, vSoft), r)); }`,
+  }));
+  points.frustumCulled = false;
+  points.renderOrder = 4;
+  return points;
 }
 
 /** What drifts in the air: dust and seeds that catch the sun by day, small lights over the grass by night. */
@@ -527,20 +563,19 @@ export function moteMesh(count: number, lit: Lit): THREE.Points {
       void main() {
         // Half of them keep close, where the lens makes discs of them.
         vec3 box = more < 0.5 ? vec3(12.0, 5.0, 12.0) : vec3(30.0, 8.0, 30.0), drift = vec3(sin(uTime * 0.31 + more * 40.0), 0.5 * sin(uTime * 0.43 + more * 90.0), cos(uTime * 0.27 + more * 70.0)) * 0.8;
-        vec2 xz = uEye.xz + mod(position.xz * box.xz + drift.xz + uTime * uWind.xy * uWind.z * 0.8 * (1.0 - uNight) - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
-        // Up on the mountain they are flakes, and fall.
-        float cold = smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW + 4).toFixed(1)}, uEye.y);
-        float ground = max(landAt(xz), 0.0), fly = step(0.8, more) * uNight * step(cold, 0.01);
-        vec3 p = vec3(xz.x, ground + 0.25 + mod(position.y * box.y - uTime * cold * (0.7 + 0.6 * more), box.y) * mix(1.0, 1.7 / box.y, uNight * (1.0 - cold)) + drift.y * 0.4, xz.y);
+        vec2 xz = uEye.xz + mod(position.xz * box.xz + drift.xz + uBlown.zw * 0.8 - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
+        // Up on the mountain there are none: there it snows.
+        float ground = max(landAt(xz), 0.0), cold = coldAt(ground), fly = step(0.8, more) * uNight * step(cold, 0.01);
+        vec3 p = vec3(xz.x, ground + 0.25 + position.y * box.y * mix(1.0, 1.7 / box.y, uNight) + drift.y * 0.4, xz.y);
         float far = length(p - uEye), s = max(dot(normalize(p - uEye), uDir), 0.0);
         float blink = smoothstep(0.1, 0.9, sin(uTime * (0.7 + more) + more * 400.0)), glint = pow(0.5 + 0.5 * sin(uTime * (1.3 + 2.0 * more) + more * 300.0), 6.0);
         vec3 dust = (uKey * (0.07 + 0.5 * pow(s, 9.0)) * (0.5 + 1.6 * glint) * sunThrough(p) + uRim * 0.24 * shelterAt(p).y) * (1.0 - uNight);
         vec3 fire = vec3(1.6, 2.3, 0.55) * 2.6 * blink * fly * step(1.2, ground) * step(housed(p), 0.5);
-        dust = mix(dust, (uShade * 1.7 + uRim * 0.4 + uKey * 0.1 * sunThrough(p)) * 1.6, cold);
+        dust *= 1.0 - cold;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         // Close before the eye a speck is a wide pale disc, as in any lens.
         vSoft = smoothstep(6.0, 1.6, far) * (1.0 - fly);
-        float sharp = uTall * mix(mix(0.013, 0.034, cold), 0.05, fly) / far, wide = sharp + uTall * 0.085 * (0.45 + more) * vSoft / max(far, 0.5);
+        float sharp = uTall * mix(0.013, 0.05, fly) / far, wide = sharp + uTall * 0.085 * (0.45 + more) * vSoft / max(far, 0.5);
         gl_PointSize = clamp(wide, 1.5, uTall * 0.06);
         vC = vec4((dust + fire) * mix(1.6, 0.36, vSoft), smoothstep(0.35, 0.9, far) * smoothstep(15.0, 9.0, far) * (1.0 - uRain) * (1.0 - smoothstep(0.3, 0.8, uWind.z) * uNight));
       }`,
@@ -603,9 +638,9 @@ export function fallMesh(count: number, lit: Lit): THREE.Mesh {
       void main() {
         vec3 box = vec3(34.0, 9.0, 34.0);
         float own = seat.w * 40.0;
-        vec2 blow = uWind.xy * uWind.z * uTime * 1.6 + vec2(sin(uTime * 0.9 + own), cos(uTime * 0.7 + own * 1.3)) * 0.7;
+        vec2 blow = uBlown.xy * 1.6 + vec2(sin(uTime * turns(0.9) + own), cos(uTime * turns(0.7) + own * 1.3)) * 0.7;
         vec2 xz = uEye.xz + mod(seat.xz * box.xz + blow - uEye.xz + box.xz * 0.5, box.xz) - box.xz * 0.5;
-        float ground = landAt(xz), high = mod(seat.y * box.y - uTime * (0.45 + 0.3 * seat.w), box.y);
+        float ground = landAt(xz), high = mod(seat.y * box.y - uTime * laps(0.45 + 0.3 * seat.w, box.y), box.y);
         vec3 at = vec3(xz.x, ground + high, xz.y);
         float over = texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r;
         float size = (0.035 + 0.03 * seat.w) * step(seat.w * 0.8, over * 1.4 + 0.5 * smoothstep(0.4, 0.9, uWind.z)) * smoothstep(0.0, 0.3, high) * step(1.0, ground) * smoothstep(1.0, 2.0, length(at - uEye)) * step(housed(at), 0.5);
