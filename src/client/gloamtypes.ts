@@ -336,7 +336,7 @@ export type Sound = {
   thunder(metres: number): void;
   /** 0 to 1. */
   volume(v: number): void;
-  /** How loud everybody's footsteps are beside the rest, 0 to 1. */
+  /** How loud everybody's footsteps are beside the rest: 0.5 as they are meant, 0 not at all, 1 four times as strong. */
   steps(v: number): void;
   stop(): void;
 };

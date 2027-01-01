@@ -1409,7 +1409,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       glass = undefined;
     }, 420);
   }
-  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, steps(v: number) { soles = v; }, stop };
+  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, steps(v: number) { soles = 4 * v * v; }, stop };
 }
 
 export function createSound(): Sound {
@@ -1428,7 +1428,7 @@ export function createSound(): Sound {
       if (!stopped) steps = cuts(buffer);
     } catch { /* The made steps still work offline or if the game closed during the fetch. */ }
   }
-  let volume = 1, treads = 1, wait = 0, stopped = false;
+  let volume = 1, treads = .5, wait = 0, stopped = false;
   function quiet() { world?.stop(); world = undefined; }
   return {
     hear(h) {
