@@ -505,7 +505,11 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
 #ifdef BARE
   float gold = 0.0;
 #else
-  float gold = plainAt(p.xz).x;
+  vec3 lies = texture2D(uOld, p.xz / ${LAND.toFixed(1)} + 0.5).rgb;
+  float gold = lies.g;
+  // By day the old wood's floor is dim, not black: what the needles and the ferns all round throw about comes down to
+  // it, and that light is green. At night nothing does.
+  c += albedo * vec3(0.72, 1.0, 0.45) * dot(uShade * 1.18 + uUp * 0.24, vec3(0.3, 0.55, 0.15)) * 4.0 * smoothstep(0.25, 0.5, lies.r) * cover.x * up * (1.0 - uNight);
 #endif
   c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
   // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
