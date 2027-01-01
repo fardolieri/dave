@@ -41,7 +41,7 @@ const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), UP2 = new 
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
   root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
-  lamp: THREE.Group; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number;
+  lamp: THREE.Group; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
   /** The lamp's own weight: where it hangs now and hung before. */
@@ -100,7 +100,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -318,6 +318,15 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       pose = p.shown;
       if (p.habit === 0) pose.head.pitch -= 0.2 * holds * sin(PI * clamp((q - 0.65) / 0.9, 0, 1));
       else { const round = 0.34 * sin((q - 0.5) * 1.6) * holds; pose.chest.yaw += round; pose.head.yaw += 0.6 * round; pose.chest.pitch -= 0.07 * holds; pose.head.pitch += 0.06 * holds; if (p.by) more.lamp = 0.7 * holds; }
+    }
+    // In the rain they keep their heads down, and they lean against a storm.
+    const outside = w.swims || housed(w.x, w.y + 1, w.z) ? 0 : 1, gale = lit.uWind.value;
+    p.soaks += (outside * lit.uWet.value - p.soaks) * (1 - Math.exp(-1.6 * dt)); p.braves += (outside * smooth(0.45, 1, gale.z) - p.braves) * (1 - Math.exp(-1.6 * dt));
+    if (p.soaks > 0.01 || p.braves > 0.01) {
+      const yaw = atan2(2 * (p.root.quaternion.w * p.root.quaternion.y), 1 - 2 * p.root.quaternion.y ** 2), into = gale.x * sin(yaw) + gale.y * cos(yaw), aside = -gale.x * cos(yaw) + gale.y * sin(yaw), gusts = p.braves * (0.75 + 0.25 * sin(time * 1.9 + 9 * p.own)), much = sat ? 0.5 : 1;
+      pose = p.shown;
+      pose.chest.pitch -= much * (0.07 * p.soaks + gusts * (0.06 + 0.13 * into)); pose.hips.pitch -= much * 0.05 * gusts * into; pose.chest.roll -= much * 0.1 * gusts * aside;
+      pose.head.pitch -= 0.13 * p.soaks + 0.07 * gusts * max(0, into) - 0.5 * much * gusts * 0.13 * into; pose.head.roll += 0.05 * gusts * aside;
     }
     p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
     for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
