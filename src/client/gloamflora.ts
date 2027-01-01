@@ -316,12 +316,13 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
       }
     }
   }, true),
-  // Grass: broad blades one can count, each of one plain colour that goes from dark and cool at its foot to pale and warm
-  // at its tip. The green is the ground's under it. It repeats to the sides.
+  // Grass: narrow blades one can count, each of one plain colour that goes from dark and cool at its foot to a light
+  // green at its tip, and between them one looks into the dark of the tuft. The green is the ground's under it. It
+  // repeats to the sides.
   blade: cut(12, (px, roll) => {
-    const foot: Ink = [0.5, 0.86, 0.78], tip: Ink = [1.12, 1.06, 0.56], cool: Ink = [0.86, 1.05, 0.7];
-    for (let i = 0; i < 34; i++) {
-      const front = i / 33, low = i % 3 === 0, x0 = (i * 0.618034 % 1) * N, tall = low ? 34 + 34 * roll() : 74 + 46 * roll(), lean = (roll() - 0.5) * 26, bend = (roll() - 0.5) * 52 * (tall / 122), w = low ? 6 + 2 * roll() : 7.5 + 3.5 * roll();
+    const foot: Ink = [0.5, 0.86, 0.78], tip: Ink = [0.98, 1.06, 0.72], cool: Ink = [0.8, 1.05, 0.8];
+    for (let i = 0; i < 46; i++) {
+      const front = i / 45, low = i % 3 === 0, x0 = (i * 0.618034 % 1) * N, tall = low ? 30 + 40 * roll() : 70 + 50 * roll(), lean = (roll() - 0.5) * 30, bend = (roll() - 0.5) * 56 * (tall / 122), w = low ? 3 + 1.5 * roll() : 3.6 + 1.9 * roll();
       const end = blend(tip, cool, roll() * 0.8), tone = mix(0.62, 1, front) * (0.9 + 0.2 * roll());
       for (let y = 0; y < tall; y++) {
         const q = y / tall, x = x0 + lean * q + bend * q * q, wide = max(1, round(w * (1 - q ** 2.4))), c = blend(foot, end, smooth(0.1, 0.85, q)), light = tone * mix(0.2, 1.1, smooth(0, 0.8, y / 122 * 0.55 + q * 0.45));
