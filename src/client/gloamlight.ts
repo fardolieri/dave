@@ -10,6 +10,10 @@ import { SKIN, SKINS } from './gloamtypes';
 export const FIRES = 4;
 /** Wayfarers the grass bends for at once. */
 export const FEET = 4;
+/** Rings on the water at once. */
+export const RINGS = 20;
+/** How long one is seen, in seconds. */
+export const RING_S = 2.6;
 
 /** Soft noise that repeats, in four sizes of grain, one per channel: 256 texels across. */
 export function noiseTexture(): THREE.DataTexture {
@@ -109,6 +113,8 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     /** The boat: where, and the cosine and the sine of its yaw; how fast it goes, and 1 where there is one. */
     uShip: u(new THREE.Vector4(0, 0, 1, 0)), uShipGoes: u(new THREE.Vector2(0, 0)),
     uFeet: u(Array.from({ length: FEET }, () => new THREE.Vector4(0, -999, 0, 0))),
+    /** Rings on the water that whoever moves in it leaves: where (x, z), since when, how strong; and around where they all are, how far out, 0 for none. */
+    uRings: u(Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -99, 0))), uRinged: u(new THREE.Vector3()),
     /** Which way the wind goes, and how hard. */
     uWind: u(new THREE.Vector3(0.8, 0.6, 0.3)),
     uDir: u(new THREE.Vector3(0, 1, 0)), uSun: u(new THREE.Vector3(0, 1, 0)), uMoon: u(new THREE.Vector3(0, 1, 0)),

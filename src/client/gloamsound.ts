@@ -957,6 +957,7 @@ export function createSound(): Sound {
     chirp(f) { world?.twitter(f); },
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
+    splash() {},
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {

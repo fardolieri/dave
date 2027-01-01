@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FEET, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FEET, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import type { Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
@@ -173,7 +173,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
     fragmentShader: /* glsl */`
       ${COMMON} ${SKY} ${SHADOW}
       varying vec3 vAt; varying float vOut;
-      uniform vec4 uShip; uniform vec2 uShipGoes;
+      uniform vec4 uShip; uniform vec2 uShipGoes; uniform vec4 uRings[${RINGS}]; uniform vec3 uRinged;
       void main() {
         // In the boat's own metres: right, and back from its middle. No sea inside its hull (client/gloamharbour.ts, BOAT_INSIDE).
         vec2 by = vAt.xz - uShip.xy; by = vec2(by.x * uShip.z - by.y * uShip.w, by.x * uShip.w + by.y * uShip.z);
@@ -190,14 +190,28 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         float rough = pow(uWind.z, 1.6), crest = 0.0, tall = 0.0;
         ${swell((w) => `rides += vec2(${n(w.x)}, ${n(w.z)}) * a * 1.9 * cos(p) * e * (1.0 - smoothstep(${n(w.long * 12)}, ${n(w.long * 40)}, far)); crest += a * e; tall += a;`)}
         slope += rides * vOut; crest /= tall;
-        // Rings run out from whoever wades or swims, and from every drop of rain.
-        float stirred = 0.0;
+        // Rings run out from every step and stroke of whoever wades or swims, wider and fainter, and from every drop of rain.
+        float stirred = 0.0, frays = 0.0;
+        #ifndef BARE
+        if (uRinged.z > 0.0 && distance(xz, uRinged.xy) < uRinged.z) for (int i = 0; i < ${RINGS}; i++) {
+          float age = uTime - uRings[i].z;
+          if (age < 0.0 || age > ${RING_S.toFixed(1)}) continue;
+          vec2 off = xz - uRings[i].xy; float l = length(off), out2 = 0.18 + 1.9 * (1.0 - exp(-0.62 * age)), wide = 0.1 + 0.09 * age, q = (l - out2 + (s3.x + s3.y) * 1.6) / wide;
+          float left = uRings[i].w * sq(1.0 - age / ${RING_S.toFixed(1)}), ring = exp(-q * q) * left;
+          slope -= off / max(l, 0.05) * q * ring * 0.85;
+          frays += smoothstep(0.16, 0.6, ring) * 0.55 + exp(-age * 1.1) * smoothstep(out2 + 0.25, out2 - 0.6, l + (s3.x - s3.y) * 5.0) * sq(uRings[i].w) * 0.5;
+        }
+        #endif
         for (int i = 0; i < ${FEET}; i++) {
           vec2 off = vAt.xz - uFeet[i].xz; float l = length(off), wades = uFeet[i].w * step(uFeet[i].y, 0.3) * step(-3.0, uFeet[i].y);
           if (wades <= 0.0 || l > 6.0) continue;
+          #ifdef BARE
           float ring = sin(l * 6.0 - uTime * 6.5 + (s3.x + s3.y) * 20.0) * exp(-l * 0.75) * smoothstep(0.1, 0.5, l) * wades;
           slope += off / max(l, 0.05) * ring * 0.42;
           stirred += smoothstep(0.3, 0.75, ring) + 0.5 * smoothstep(0.75, 0.3, l) * wades;
+          #else
+          stirred += 0.45 * smoothstep(0.7, 0.3, l) * wades;
+          #endif
         }
         // The boat parts it: foam along its sides, a wake that opens behind it.
         float goes = clamp(abs(uShipGoes.x) / 5.0, 0.0, 1.0) * uShipGoes.y, churn = 0.0;
@@ -240,6 +254,8 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         float slow = texture2D(uNoise, vAt.xz * 0.012).r, foam = 0.55 * stirred * smoothstep(0.35, 0.6, lace);
         // What a wave leaves is a net of thin lines, torn wider the older it is.
         float net = min(abs(texture2D(uNoise, vAt.xz * 0.19 + vec2(uTime * 0.006, slow)).a - 0.5), abs(texture2D(uNoise, vAt.xz * 0.27 - vec2(slow, uTime * 0.005)).b - 0.5));
+        // So is what somebody in the water leaves: white at first, then a net that frays.
+        foam += smoothstep(0.014 + 0.2 * sq(min(frays, 1.0)), 0.0, net) * smoothstep(0.03, 0.4, frays) * 0.85 + smoothstep(0.75, 1.5, frays) * 0.5;
         // None of it on the tarn.
         float open = 1.0 - tarnBy(xz);
         for (int i = 0; i < 2; i++) {
@@ -614,9 +630,9 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
   return { mesh: group, burn };
 }
 
-/** What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. */
-export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow';
-const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4 };
+/** What a foot throws up as it comes down: dust on a path, sand, bits of grass, drops of water. And what a body does that falls into the sea: a crown of white water, then a jet where the sea closes over it. */
+export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow' | 'splash' | 'jet';
+const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4, splash: 5, jet: 5.5 };
 export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number): void } {
   const each = 8, most = 36 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
   for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
@@ -631,22 +647,35 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
     uniforms: lit, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
-      attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC;
+      attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC; varying float vTorn;
       void main() {
-        bool snow = kind.x > 3.5, wet = kind.x > 2.5 && !snow, bits = kind.x > 1.5 && kind.x < 2.5;
-        float life = (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
+        bool burst = kind.x > 4.5, sheet = burst && fract(seat.x * 17.0) < 0.4, snow = kind.x > 3.5 && !burst, wet = burst || (kind.x > 2.5 && !snow), bits = kind.x > 1.5 && kind.x < 2.5;
+        float jet = step(5.25, kind.x), rises = (1.3 + 2.1 * seat.y) * (0.3 + kind.y) * (1.0 + 0.35 * jet) * (sheet ? 0.6 : 1.0);
+        // What goes up comes down: it lasts until it is back in the sea.
+        float life = burst ? 0.06 + rises / 4.9 : (wet ? 0.55 : bits ? 0.7 : 1.1) * (0.7 + 0.6 * seat.y), t = (uTime - born.w) / life, s = t * life, a = seat.x * 6.2832;
         vec3 out2 = vec3(cos(a), 0.0, sin(a)) * (0.35 + 0.9 * seat.z) * (0.5 + kind.y), p = born.xyz;
-        if (wet) p += out2 * s * 1.3 + vec3(0.0, (1.7 + 1.6 * seat.y) * (0.4 + kind.y) * s - 4.9 * s * s, 0.0);
+        vec3 goes = vec3(out2.x, 0.0, out2.z) * mix(0.8, 0.18, jet) + vec3(0.0, rises, 0.0);
+        if (burst) { p += out2 * mix(0.14, 0.05, jet) + goes * s; p.y -= 4.9 * s * s; goes.y -= 9.8 * s; }
+        else if (wet) p += out2 * s * 1.3 + vec3(0.0, (1.7 + 1.6 * seat.y) * (0.4 + kind.y) * s - 4.9 * s * s, 0.0);
         else if (bits) p += out2 * s + vec3(0.0, (1.3 + seat.y) * (0.4 + kind.y) * s - 3.4 * s * s, 0.0);
         else p += out2 * 0.55 * (1.0 - exp(-3.0 * s)) + vec3(0.0, 0.05 + 0.3 * seat.y * s, 0.0) + vec3(uWind.x, 0.0, uWind.y) * uWind.z * s * 0.8;
-        float size = wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
+        float size = sheet ? (0.07 + 0.1 * seat.z) * (0.7 + 0.9 * t) : burst ? 0.014 + 0.03 * seat.z * seat.z : wet ? 0.016 + 0.02 * seat.z : bits ? 0.014 + 0.012 * seat.z : (0.07 + 0.22 * sqrt(max(t, 0.0))) * (0.6 + 0.6 * kind.y);
         vec3 to = normalize(uEye - p), side = normalize(cross(vec3(0.0, 1.0, 0.0), to)), up = cross(to, side);
+        // Thrown water is drawn out along its way.
+        if (burst) { vec3 way = goes - to * dot(goes, to); float v = length(way); if (v > 0.2) { up = way / v; side = cross(up, to); } up *= 1.0 + v * (sheet ? 0.16 : 0.018 / size); }
+        vTorn = sheet ? seat.x * 7.0 : -1.0;
         vec3 paint = snow ? vec3(0.86, 0.93, 1.0) : wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
-        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
+        if (burst) paint = vec3(0.86, 0.94, 0.95);
+        vC = vec4(paint * (uShade * 1.2 + uUp * 0.2 + uKey * 0.28 * sunThrough(p)), burst ? (sheet ? 0.85 * (1.0 - t * t) : 0.9 * smoothstep(1.0, 0.8, t)) : (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
         vUv2 = position.xy;
         gl_Position = t < 0.0 || t > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + (side * position.x + up * position.y) * size, 1.0);
       }`,
-    fragmentShader: 'precision highp float; varying vec2 vUv2; varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(1.0, 0.35, length(vUv2))); }',
+    fragmentShader: /* glsl */`
+      precision highp float; uniform sampler2D uNoise; varying vec2 vUv2; varying vec4 vC; varying float vTorn;
+      void main() {
+        float l = length(vUv2), torn = texture2D(uNoise, vUv2 * 0.05 + vTorn).a;
+        gl_FragColor = vec4(vC.rgb, vC.a * (vTorn < 0.0 ? smoothstep(1.0, 0.35, l) : smoothstep(0.1, 0.3, torn - 0.2 - 0.45 * l * l)));
+      }`,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
