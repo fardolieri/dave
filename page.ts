@@ -122,7 +122,7 @@ const pace = (s: any, i: number) => {
       c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
-    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, fells, now: CLOCK + t * 1000, follows: me?.key, ship: boat, harts, hares, finches, ...(s.mere ? { mere: lake(s, t, c.position, walkers) } : {}) });
+    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, fells, now: CLOCK + t * 1000, follows: s.back ? me?.key : undefined, ship: boat, harts, hares, finches, ...(s.mere ? { mere: lake(s, t, c.position, walkers) } : {}) });
   };
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
