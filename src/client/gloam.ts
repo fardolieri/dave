@@ -124,17 +124,19 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
   let isle: Isle | null = null, share = createPace();
   // How smoothly it runs on a friend's own machine, which nobody else can see: told once for each picture built, after half a minute of it.
-  let gaps: number[] = [], played = 0, card = '';
+  let gaps: number[] = [], worked: number[] = [], played = 0, card = '';
+  /** How long the page itself works at a picture, in the middle: where that is most of it, fewer pixels are no help. */
+  const works = () => (worked.length ? Math.round(worked.sort((a, b) => a - b)[worked.length >> 1]! * 10) / 10 : undefined);
   const measure = (gap: number) => {
     if (gap > 1000 || played >= 30_000) return;
     gaps.push(gap); played += gap;
     if (played < 30_000) return;
     const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
-    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), hitches: gaps.filter((g) => g > 100).length });
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length });
     gaps = [];
   };
   // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.
-  let gauge: Gauge | null = null, gauged = false, stood = 0, weighing = false, turns = 0, faced = 0, worked: number[] = [];
+  let gauge: Gauge | null = null, gauged = false, stood = 0, weighing = false, turns = 0, faced = 0;
   const weigh = (now: number, still: boolean) => {
     if (gauged) return;
     if (played < 30_000) { worked.push(performance.now() - now); return; }
@@ -144,7 +146,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const costs = (gauge ??= view!.gauge()).next(), world = view!.renderer.domElement;
     if (!costs) return;
     gauged = true; weighing = false; gauge = null;
-    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: Math.round(worked.sort((a, b) => a - b)[worked.length >> 1]! * 10) / 10, ...costs });
+    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), ...costs });
     worked = [];
   };
   const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
