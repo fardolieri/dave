@@ -136,6 +136,19 @@ it('GLOAM: a day never runs backwards', () => {
   for (let t = 1000; t < DAY_MS; t += 1000) { const h = hourAt(t); expect(h).toBeGreaterThan(was); was = h; }
 });
 
+it.each([[0.7, 5], [0.9, 6], [1.1, 6.5], [-0.6, 5]])('GLOAM: who runs over a slope of %s at %s m/s stays on it, both boots under their hips', (falls, v) => {
+  const g = createGait((_x, z) => falls * z, 0.3);
+  let most = -9, off = 0;
+  for (let t = 0, z = 0; t < 4; t += 1 / 60) {
+    z -= Math.min(1, t) * v / 60;
+    const pose = g.go({ x: 0, y: falls * z, z, yaw: 0, air: false, swims: false }, 1 / 60, t + 2);
+    for (const f of pose.feet) most = Math.max(most, f.y - pose.hips.high);
+    off = Math.max(off, Math.abs(pose.y - falls * z));
+  }
+  expect(off, 'over the ground, or in it').toBeLessThan(0.1);
+  expect(most, 'a boot over the hips').toBeLessThan(-0.22);
+});
+
 it('GLOAM: a wayfarer stops at a trunk, stays on the ground, and swims in the sea', () => {
   const post: Post = { x: CAMP.x - 8, z: CAMP.z + 6, r: 0.4 }, b = bodyAt(land, CAMP.x - 4, CAMP.z + 6);
   for (let i = 0; i < 300; i++) walk(land, b, { x: -1, z: 0, run: true, jump: false }, [post], 1 / 60);
