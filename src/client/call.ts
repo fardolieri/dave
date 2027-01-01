@@ -237,17 +237,31 @@ function persisted<K extends 'shareSetup' | 'volumes' | 'shareVolumes' | 'viewer
 }
 
 /**
+ * A setting with one copy per browser that every room's call shares. With a copy per call, read at its start and written
+ * back whole, one picked in a room was another in the next, which put its own back with any change there. Once no call
+ * is alive (a tab that stepped back), it is read from storage again, as another tab may have changed it since.
+ */
+function sharedByCalls<T extends object>(make: () => T): () => T {
+  let store: T | null = null;
+  let users = 0;
+  return () => {
+    users++;
+    onCleanup(() => { if (--users === 0) store = null; });
+    return (store ??= make());
+  };
+}
+
+/** My share settings: until they are changed once, from the key before `shareSetup` (core/settings.ts, `shareSetupFrom`). */
+const sharedShareSettings = sharedByCalls(() => persisted('shareSetup', local.has('shareSetup') ? local.read('shareSetup') : shareSetupFrom(local.read('shareSettings'))));
+
+/**
  * The audio settings, a setting signal that persists under two keys (ticket 104, core/settings.ts `noiseRemovalFrom`):
  * the `audioSettings` blob, whose noise removal stays the on or off the app before ticket 104 reads and changes only
  * with a pick in the panel, and the pick of three under `noiseRemovalChoice`, stored on the first read (the one-time switch
- * to the 8-bit Light) and with every pick. One copy per browser that every room's call shares, as the volumes are: a call's own
- * copy, written back whole, would put back an on or off picked in another room, which reads as a rollback's change.
+ * to the 8-bit Light) and with every pick. A call's own copy, written back whole, would put back an on or off picked in
+ * another room, which reads as a rollback's change.
  */
-let audioStore: [() => AudioSettings, (next: AudioSettings) => void] | null = null;
-/** The calls alive that share it: once none is (a tab that stepped back), it is read from storage again, as another tab may have changed it since. */
-let audioUsers = 0;
-const sharedAudio = () => { audioUsers++; return (audioStore ??= persistedAudio()); };
-const leaveSharedAudio = () => { if (--audioUsers === 0) audioStore = null; };
+const sharedAudio = sharedByCalls(persistedAudio);
 function persistedAudio(): [() => AudioSettings, (next: AudioSettings) => void] {
   const stored = local.read('audioSettings');
   let oldOn = stored.noiseRemoval;
@@ -332,13 +346,12 @@ export function createCall(room: ReturnType<typeof createRoom>, identity: LocalI
   const [audioBlocked, setAudioBlocked] = createSignal(false);
 
   // ---- settings (spec §6.1, §6.3), remembered per browser
-  const [shareSettings, storeShareSettings] = persisted('shareSetup', local.has('shareSetup') ? local.read('shareSetup') : shareSetupFrom(local.read('shareSettings')));
+  const [shareSettings, storeShareSettings] = sharedShareSettings();
   /** Local volume per participant public key, remembered per browser. */
   const [volumes, storeVolumes] = sharedVolumes('volumes');
   /** Local volume of a participant's share sound, set from the share tile, so it never quiets their voice. */
   const [shareVolumes, storeShareVolumes] = sharedVolumes('shareVolumes');
   const [audioSettings, storeAudioSettings] = sharedAudio();
-  onCleanup(leaveSharedAudio);
   const [viewerSettings, storeViewerSettings] = persisted('viewerSettings');
   /**
    * Plain mirror of the low bandwidth voice setting (ticket 27), read while descriptions go out and come in. Like the one

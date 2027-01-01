@@ -1,4 +1,4 @@
-import { expect, needHooks, test, type Friend } from './fixtures';
+import { expect, needHooks, newSecret, test, type Friend } from './fixtures';
 import { monthSoFar } from '../src/core/relayusage';
 
 // Screen shares. The sharer is always Chromium (its fake screen capture needs no picker); viewers run in the project's engine,
@@ -435,6 +435,25 @@ test('every friend starts over at the default upload budget once, and one picked
   await alice.page.reload();
   await expect.poll(settings).toMatchObject({ budgetBps: 20_000_000 });
   expect((await stored()).old, 'left as it was, for a rollback').toBe(old);
+});
+
+test('regression: an upload budget picked in one room\'s call is the budget in the next room too', async ({ crowd }) => {
+  // Each room's call had a copy of its own, read as the page loaded: the next room shared at the old budget, and any
+  // change there put it back for every room.
+  const other = { secret: newSecret(), name: 'Other' };
+  const alice = await crowd.open('Alice', { engine: 'chromium', rooms: [crowd.room, other] });
+  const budget = alice.page.locator('.panel label', { hasText: /^Upload budget/ }).locator('input');
+  await alice.join();
+  await alice.desktopCall.getByTitle('Share settings').click();
+  await budget.fill('20');
+  await budget.press('Tab');
+  await alice.leave();
+  await alice.selectRoom('Other');
+  await alice.join();
+  await alice.desktopCall.getByTitle('Share settings').click();
+  await expect(budget).toHaveValue('20');
+  await alice.page.locator('.panel label', { hasText: /^Frame rate/ }).locator('select').selectOption('30');
+  await expect.poll(() => alice.page.evaluate(() => JSON.parse(localStorage.getItem('dave.shareSetup') ?? 'null'))).toMatchObject({ frameRate: 30, budgetBps: 20_000_000 });
 });
 
 test('past 80 % of the relay this month a share keeps off it, voice does not, and it goes again once that is over', async ({ crowd }) => {
