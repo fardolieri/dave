@@ -56,7 +56,7 @@ const TROD = 4;
  */
 export function shelterMap(land: Land, wood: Wood) {
   const n = 512, cell = LAND / n, data = new Uint8Array(n * n * 4), open = new Float32Array(n * n).fill(1), w = land.n + 1, by = land.n / n;
-  for (const [things, wide, much] of [[wood.spires, 4.4, 0.62], [wood.pines, 7.8, 0.6], [wood.broads, 5.6, 0.7], [wood.lanterns, 4.6, 0.5]] as const) for (const t of things) {
+  for (const [things, wide, much] of [[wood.spires, 4.4, 0.62], [wood.pines, 7.8, 0.6], [wood.broads, 7.6, 0.78], [wood.lanterns, 4.6, 0.5]] as const) for (const t of things) {
     const u = (t.x + LAND / 2) / cell - 0.5, v = (t.z + LAND / 2) / cell - 0.5, r = (wide * t.size) / cell, far = Math.ceil(r * 1.6);
     for (let j = Math.max(0, Math.floor(v) - far); j <= Math.min(n - 1, Math.floor(v) + far); j++) for (let i = Math.max(0, Math.floor(u) - far); i <= Math.min(n - 1, Math.floor(u) + far); i++) {
       open[j * n + i]! *= 1 - much * Math.exp(-((i - u) ** 2 + (j - v) ** 2) / (r * r));
@@ -677,7 +677,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         ${opts.soft ? '' : 'if (melt <= ign(gl_FragCoord.xy + 7.3)) discard;'}
         float skin = floor(vTile.z + 0.5);
         vec4 paint = skinAt(skin, vTile.xy);
-        float there = cutAt(vTile.xy, paint.a)${opts.soft ? ' * melt' : ''};
+        // A face that is closed says so by a quarter more than its skin's number.
+        float there = max(cutAt(vTile.xy, paint.a), step(0.125, vTile.z - skin))${opts.soft ? ' * melt' : ''};
         if (there < ${opts.soft ? '0.02' : '0.5'}) discard;
         vec3 n = normalize(vNormal2);
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
@@ -716,7 +717,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
   });
   const cast = new THREE.ShaderMaterial({
     uniforms, vertexShader: vertex, side: THREE.DoubleSide, colorWrite: false,
-    fragmentShader: `${COMMON} varying vec3 vTile; void main() { if (texture(uSkins, vec3(vTile.xy, floor(vTile.z + 0.5))).a < 0.5) discard; gl_FragColor = vec4(1.0); }`,
+    fragmentShader: `${COMMON} varying vec3 vTile; void main() { float skin = floor(vTile.z + 0.5); if (texture(uSkins, vec3(vTile.xy, skin)).a < 0.5 && vTile.z - skin < 0.125) discard; gl_FragColor = vec4(1.0); }`,
   });
   return { seen, cast };
 }

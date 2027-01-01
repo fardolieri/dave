@@ -27,7 +27,7 @@ export const inRow = (last: { at: number; kind: number } | undefined, at: number
 export function trunksOf(wood: Wood): Trunk[] {
   const of = (all: readonly Thing[], r: readonly number[], tall: readonly number[], takes: number) => all.map((at): Trunk => { const k = at.kind % 3; return { at, r: r[k]! * at.size, tall: tall[k]! * at.size, takes: takes + (r[k]! * at.size > 0.55 ? 2 : 0) }; });
   // As client/gloamflora.ts has them.
-  return [...of(wood.spires, [0.3, 0.27, 0.16], [13.8, 12.5, 9.9], 4), ...of(wood.pines, [0.43, 0.37, 0.51], [21.9, 18.5, 19.5], 6), ...of(wood.broads, [0.2, 0.5, 0.4], [11.1, 10.2, 6.9], 4), ...of(wood.lanterns, [0.38, 0.4, 0.4], [7.5, 6.4, 8.1], 5)];
+  return [...of(wood.spires, [0.3, 0.27, 0.16], [13.8, 12.5, 9.9], 4), ...of(wood.pines, [0.43, 0.37, 0.51], [21.9, 18.5, 19.5], 6), ...of(wood.broads, [0.27, 0.55, 0.46], [16.6, 16.7, 11], 4), ...of(wood.lanterns, [0.38, 0.4, 0.4], [7.5, 6.4, 8.1], 5)];
 }
 
 /** What two apps know of one tree, made one, whoever tells whom: the one that fell first lies as it fell, until it has grown again; else the one struck more often, or later. */

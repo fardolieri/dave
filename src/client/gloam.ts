@@ -73,7 +73,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const part = (x: number, z: number, r: number) => post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size, true);
     if (t.kind) { post(t.x, t.z, 0.6 * t.size); part(1.4, 1.04, 0.28); part(2.3, 0.72, 0.28); part(3.2, 0.27, 0.25); } else for (let k = 0; k <= 10; k++) part(k * 0.98 - 4.9, 0, k ? 0.55 : 1.1);
   }
-  for (const t of wood.broads) stems.push(post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size));
+  for (const t of wood.broads) stems.push(post(t.x, t.z, [0.34, 0.69, 0.42][t.kind % 3]! * t.size));
   for (const t of wood.lanterns) stems.push(post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size));
   const fins = [0, 1].map((k) => fin(k).toNonIndexed().getAttribute('position').array);
   for (const t of wood.crags) if (t.kind < 3) post(t.x, t.z, 2.6 * t.size); else for (const p of postsOf(fins[t.kind - 3]!, t, SUNK, (x, z) => groundAt(land, x, z))) post(p.x, p.z, p.r);
