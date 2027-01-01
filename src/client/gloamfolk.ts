@@ -2,7 +2,7 @@
 // core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
 // lamp swinging from its hand, and where they sit in the boat.
 import * as THREE from 'three';
-import { CAMP, HALL, floorAt, groundAt, hash, housed, mix, plainAt, slipAt, smooth, woodAt, type Does, type Land } from '../core/gloam';
+import { CAMP, HALL, JETTY, floorAt, groundAt, hash, housed, mix, plainAt, slipAt, smooth, woodAt, type Does, type Land } from '../core/gloam';
 import { HAFT, act, swing } from '../core/gloamacts';
 import { beatOf } from '../core/gloamfell';
 import type { Coming } from './gloamfell';
@@ -44,7 +44,7 @@ export type FolkOptions = {
 /** `own`: where they stood, because they wanted to sit. */
 export type Rest = { x: number; y: number; z: number; yaw: number; high: number; own?: true };
 
-const { PI, acos, atan2, min, max, sin, cos, hypot } = Math;
+const { PI, acos, atan2, min, max, sin, cos, hypot, abs } = Math;
 const clamp = (v: number, a: number, b: number) => min(b, max(a, v));
 const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), UP2 = new THREE.Vector3(0, 0.03, 0);
 /** Something one turns the head to. */
@@ -60,7 +60,7 @@ type Puppet = {
   /** Since when they stand still, where they sat down, and where they stood then. */
   still: number; rest: Rest | null; sank: { x: number; z: number }; idle: Pose; own: number;
   /** Where on the tiller the hand is, how nearly the lamp is over the knee, how far the arm has raised it, and how nearly it stands on the ground beside them. */
-  grip: number; lap: number; /** How much either hand lies on its knee. */ knees: [number, number]; /** How much the left hand holds the lamp on its way from the belt to the ground. */ fetches: number; lit: number; puts: number; /** Whether it was a log they sat on last. */ logs: boolean;
+  grip: number; lap: number; /** How much either hand lies on its knee. */ knees: [number, number]; /** How much they climb the ladder, and how far off its rails they are kept. */ rungs: number; clings: number; /** How much the left hand holds the lamp on its way from the belt to the ground. */ fetches: number; lit: number; puts: number; /** Whether it was a log they sat on last. */ logs: boolean;
   /** What they do, since when, how much of it is seen, and the last beat a dancer's foot came down on. */
   does: Does | null; began: number; much: number; beat: number; swung: number;
   /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
@@ -73,6 +73,8 @@ const copied = (p: Pose): Pose => ({ y: p.y, hips: { ...p.hips }, chest: { ...p.
 
 const onto = (out: Pose, p: Pose): void => { out.y = p.y; Object.assign(out.hips, p.hips); Object.assign(out.chest, p.chest); Object.assign(out.head, p.head); for (const k of [0, 1] as const) { Object.assign(out.feet[k], p.feet[k]); Object.assign(out.arms[k], p.arms[k]); } };
 const NOTHING = createGait(() => 0).pose;
+/** The jetty's ladder (client/gloamharbour.ts): where its rails stand, its lowest rung, and how far apart they are. */
+const LADDER = { x: JETTY.x - JETTY.ladder, z: JETTY.z - JETTY.broad - 0.2, low: -0.72, rung: 0.29 } as const;
 /** Where the lamp hangs from the belt while it is out, from the hips. */
 const HOOK = [-0.235, 0.07, 0.12] as const;
 /** Small habits of whoever stands about: the hand to the hat's brim, or over the eyes to look far; with a lamp they look round by that. How long each takes, and where on the head the hand goes. */
@@ -116,7 +118,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], rungs: 0, clings: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -250,6 +252,27 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     return pose;
   };
   /** Sat down by a fire: on a log with the feet before it, or on the ground with the knees drawn up. Now and then they hold their hands out to it. */
+  /** Up the ladder a hand and the other side's foot go at a time, each to the next rung but one, and stay there as the body rises. */
+  const climbing = (p: Puppet, w: Walker, now: Pose, dt: number): Pose => {
+    const aside = LADDER.x - w.x, by = !p.rest && abs(aside) < 0.7 && abs(w.z - LADDER.z + 0.1) < 0.36 && w.y < JETTY.top - 0.1, climbs = by && w.air && p.dropping > 0.2;
+    p.rungs += ((climbs ? 1 : 0) - p.rungs) * (1 - Math.exp(-(climbs ? 14 : 9) * dt));
+    p.clings += ((by && (w.air || w.swims) ? min(0, LADDER.z - 0.4 - w.z) : 0) - p.clings) * (1 - Math.exp(-10 * dt));
+    if (Math.abs(p.clings) > 0.001) p.root.position.z += p.clings;
+    if (p.rungs < 0.01) return now;
+    const pose = p.idle, r = p.rungs, up = (w.y - LADDER.low) / LADDER.rung, sways = sin(PI * up);
+    onto(pose, now);
+    p.root.position.x += aside * r;
+    p.root.quaternion.setFromAxisAngle(UP, w.yaw + atan2(sin(PI - w.yaw), cos(PI - w.yaw)) * r);
+    const h = pose.hips, c = pose.chest, to2 = (a: number, b: number) => mix(a, b, r);
+    h.x = to2(h.x, 0.03 * sways); h.high = to2(h.high, 0.84); h.z = to2(h.z, 0); h.pitch = to2(h.pitch, -0.1); h.yaw = to2(h.yaw, -0.08 * sways); h.roll = to2(h.roll, 0.07 * sways);
+    c.pitch = to2(c.pitch, -0.06); c.yaw = to2(c.yaw, 0.17 * sways); c.roll = to2(c.roll, -0.05 * sways);
+    pose.head.pitch = to2(pose.head.pitch, 0.32); pose.head.yaw = to2(pose.head.yaw, 0); pose.head.roll = to2(pose.head.roll, 0);
+    pose.feet.forEach((f, k) => {
+      const q = (up - k) / 2, i = Math.floor(q), moves = smooth(0.55, 1, q - i);
+      f.x = to2(f.x, k ? -0.11 : 0.11); f.y = to2(f.y, LADDER.low + LADDER.rung * clamp(2 * i + k + 1 + 2 * moves, 0, 6) + 0.03 + LEG.ankle - w.y); f.z = to2(f.z, -0.28 + 0.12 * sin(PI * moves)); f.pitch = to2(f.pitch, 0.1 - 0.4 * sin(PI * moves)); f.yaw = to2(f.yaw, 0);
+    });
+    return pose;
+  };
   const resting = (p: Puppet, w: Walker, r: Rest, time: number, own: number): Pose => {
     const pose = p.idle, low = r.high < 0.2, breath = sin(time * 1.6 + own * 9), warm = r.own ? 0 : max(0, min(1, (sin(time * 0.23 + own * 17) - 0.35) * 4)), about = clamp(sin(time * 0.29 + own * 7) * 2.2 + sin(time * 0.13 + own * 3), -1, 1);
     p.root.position.set(r.x, r.y, r.z); p.root.quaternion.setFromAxisAngle(UP, r.yaw);
@@ -368,6 +391,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       p.root.quaternion.setFromAxisAngle(UP, w.yaw);
       p.leans += ((w.lamp ? 0 : 1) - p.leans) * (1 - Math.exp(-5 * dt));
       if (p.rest) pose = resting(p, w, p.rest, time, p.own);
+      pose = climbing(p, w, pose, dt);
     }
     if (dt > 0) p.dropping = (w.y - p.stood.y) / dt;
     p.stood.x = w.x; p.stood.y = w.y; p.stood.z = w.z; p.stood.yaw = w.yaw;
@@ -456,7 +480,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       const a = pose.arms[turns < 0 ? 0 : 1]; a.swing += (0.95 - a.swing) * 0.8 * waits; a.bend += (1.2 - a.bend) * 0.8 * waits; a.swing += (1.75 - a.swing) * ducks; a.bend += (1.35 - a.bend) * ducks; a.turn += (0.75 - a.turn) * ducks; a.out += (0.3 - a.out) * ducks;
     }
     // One that starts over them drives them a step back.
-    p.backs = clamp(p.backs + (stares && !sat && !p.rest && (p.backs > 0 || near < 0.75 * sees!.tall) ? dt / 0.36 : -dt / 0.3), 0, 1);
+    p.backs = clamp(p.backs + (stares && w.speed < 0.3 && !sat && !p.rest && (p.backs > 0 || near < 0.75 * sees!.tall) ? dt / 0.36 : -dt / 0.3), 0, 1);
     if (p.backs > 0) {
       const f = (pose = p.shown).feet[0], e = smooth(0, 1, p.backs), ground = (z: number) => floorAt(land, w.x + cos(w.yaw) * f.x + sin(w.yaw) * z, w.z - sin(w.yaw) * f.x + cos(w.yaw) * z), till = f.z + 0.34 * e;
       f.y += clamp(ground(till) - ground(f.z), -0.25, 0.25) + 0.09 * sin(PI * p.backs); f.z = till; f.yaw -= 0.25 * e;
@@ -501,6 +525,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const k of [0, 1] as const) {
       const rests = !p.rest ? 0 : (p.was ? smooth(0.62, 1, (time - p.was.since) / p.was.long) : 1) * (1 - smooth(0.05, 0.35, p.warm)) * (k ? 1 - smooth(0, 0.5, p.lit) : 1) * (holds > 0 && k === 0 ? 0 : 1), on2 = p.knees[k] += (rests - p.knees[k]) * (1 - Math.exp(-14 * dt));
       if (on2 > 0.01) reach(p, on(p.legs[k], p.bends.legs[k], 0, -LEG.thigh * 0.9, -0.115, spot), on2, [0.7, -0.5, 0.35], k);
+    }
+    if (p.rungs > 0.01) for (const k of [0, 1] as const) {
+      const q = ((w.y - LADDER.low) / LADDER.rung - 1 + k) / 2, i = Math.floor(q), moves = smooth(0.55, 1, q - i), high = min(1.62, LADDER.low + LADDER.rung * (2 * i + 7 - k + 2 * moves));
+      reach(p, spot.set(LADDER.x + (k ? 0.27 : -0.27), high, LADDER.z + 0.12 * smooth(1.2, 1.72, high) - 0.07 * sin(PI * moves)), smooth(0, 1, p.rungs), [0.6, -0.75, 0.25], k);
     }
     p.clutch += ((w.air && !sat && p.dropping < -7 ? 1 : 0) - p.clutch) * (1 - Math.exp(-(w.air ? 9 : 5) * dt));
     if (p.clutch > 0.01 && !hold) reach(p, p.head.localToWorld(spot.set(0.2, 0.235, -0.03)), smooth(0, 1, p.clutch));

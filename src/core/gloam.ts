@@ -518,6 +518,8 @@ export type Body = { x: number; y: number; z: number; vx: number; vy: number; vz
 export type Wish = { x: number; z: number; run: boolean; jump: boolean };
 export const WALK = 3.4, RUN = 7.2, SWIM = 2.4;
 const GRAVITY = 19, JUMP = 7.2;
+/** How fast they get up onto a step, in metres a second. */
+const STEPS = 3.2;
 /** No slope steeper than this, in metres up for one along, is walked up. */
 export const STEEPEST = 1.25;
 /** How deep a wayfarer stands in water before they swim. */
@@ -556,6 +558,7 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     if (wish.jump) { b.vx -= 3 * slip * ux; b.vz -= 3 * slip * uz; }
     if (!wish.x && !wish.z) turns = around(Math.atan2(ux, uz) - b.yaw) * smooth(0.2, 0.7, slip) * 0.5;
   }
+  const wasX = b.x, wasZ = b.z;
   let x = b.x + b.vx * dt, z = b.z + b.vz * dt;
   // Too steep to climb: along the slope instead, as far as that goes.
   const climbs = (nx: number, nz: number) => {
@@ -565,7 +568,7 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
   if (climbs(x, z)) { if (!climbs(x, b.z)) z = b.z; else if (!climbs(b.x, z)) x = b.x; else { x = b.x; z = b.z; } }
   // Up onto the jetty only by its ramp or its ladder, not out of the water at its side.
   if (floorAt(land, x, z) - Math.max(b.y, floorAt(land, b.x, b.z)) > 0.7) {
-    if (Math.abs(JETTY.x - x - JETTY.ladder) < 0.6 && z < JETTY.z) { b.y += 1.9 * dt; b.vy = 0; b.ground = b.swims = false; if (b.y < JETTY.top - 0.65) return; }
+    if (Math.abs(JETTY.x - x - JETTY.ladder) < 0.6 && z < JETTY.z) { b.y += 1.5 * dt; b.vy = 0; b.ground = b.swims = false; if (b.y < JETTY.top - 0.65) return; }
     else if (floorAt(land, x, b.z) - Math.max(b.y, floorAt(land, b.x, b.z)) <= 0.7) z = b.z; else if (floorAt(land, b.x, z) - Math.max(b.y, floorAt(land, b.x, b.z)) <= 0.7) x = b.x; else { x = b.x; z = b.z; }
   }
   for (const p of posts) {
@@ -590,7 +593,12 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     // Down a slope the feet stay on it, unless in a jump.
     // Over the edge of a wall at a run they fly.
     const flies = slip > 0.4 && (b.y - b.vy * dt - floor) / dt > SLIDES + 3.5;
-    if (b.y <= floor || (b.ground && !flies && b.y - floor < 0.5)) { b.y = floor; b.vy = 0; b.ground = true; } else b.ground = false;
+    const moved = Math.hypot(b.x - wasX, b.z - wasZ), under = b.y <= floor;
+    // Up onto the edge of the boards they step, which takes a moment, where a slope takes none; off it they drop.
+    if (under) b.y = Math.min(floor, b.y + Math.max(STEEPEST * moved, STEPS * dt) + Math.max(0, -b.vy * dt));
+    // (A jump in the middle of that step is a jump.)
+    if (under && !(b.vy > 0 && b.vy * dt > floor - floorAt(land, wasX, wasZ))) { b.vy = 0; b.ground = true; }
+    else if (!under && b.ground && !flies && b.y - floor < Math.min(0.5, 0.12 + 0.04 * moved / dt)) { b.y = floor; b.vy = 0; } else b.ground = false;
   }
   // Round they come at a pace of their own, or a body of some weight would spin like a top.
   if (turns) b.yaw += Math.max(-SPINS * dt, Math.min(SPINS * dt, turns * (1 - Math.exp(-11 * dt))));
