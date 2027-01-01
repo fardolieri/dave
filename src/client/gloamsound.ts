@@ -9,7 +9,7 @@ type Foot = Parameters<Sound['foot']>[0];
 // For the feet of others, make each floor once. A low thud and the sound of what it
 // hits. Playing it down for a hoof gives it more weight and takes the edge off the scuff.
 function tread(c: BaseAudioContext, floor: Heard['floor']) {
-  const b = c.createBuffer(1, 4800, 24000), data = b.getChannelData(0);
+  const b = c.createBuffer(1, floor === 'water' ? 7680 : 4800, 24000), data = b.getChannelData(0);
   const [pitch, grain, decay] = ({
     grass: [142, .29, 22], needles: [103, .14, 28], sand: [125, .17, 15], rock: [246, .52, 48],
     boards: [182, .23, 35], water: [112, .36, 14], snow: [116, .33, 18], stone: [381, .69, 57],
@@ -25,6 +25,7 @@ function tread(c: BaseAudioContext, floor: Heard['floor']) {
     const squeak = press ? press * .082 * Math.sin(2 * Math.PI * t * (636 + 735 * t)) : 0;
     data[i] = smooth(0, .012, t) * (1 - smooth(.15, .2, t))
       * ((low + knock) * Math.exp(-25 * t) + (scuff * (1 + press) + squeak) * Math.exp(-decay * t));
+    if (floor === 'water') data[i]! += .17 * (high - low) * smooth(.14, .18, t) * (1 - smooth(.18, .32, t));
   }
   return b;
 }
@@ -195,9 +196,13 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     start(source, at);
   }
 
-  function other({ floor, hoof, metres, pan, hard }: Foot) {
+  function other({ floor, hoof, metres, pan, hard, wet = 0 }: Foot) {
     if (metres >= 32) return;
     let gain = (hoof ? .080 : .064) * (.4 + .6 * hard) * (1 - smooth(15, 32, metres)) / (1 + metres / 5);
+    if (wet > .05) {
+      floor = 'water';
+      gain *= .8 + 1.4 * smooth(.05, .95, wet);
+    }
     if (floor === 'needles' || floor === 'snow') gain *= .68;
     nearby(metres, pan, gain, floor === 'boards' && indoors ? mix : outside, () => {
       if (!floors.has(floor)) floors.set(floor, tread(c, floor));
@@ -412,7 +417,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   }
 
   let plain = 0, foot = .12, lastStep = -1, indoors = false;
-  function step(floor: Heard['floor'], hard: number) {
+  function step(floor: Heard['floor'], hard: number, wet = 0) {
     // A change of pace can move the stride counter several times in a tenth of a second.
     const at = c.currentTime;
     if (at - lastStep < .16) return;
@@ -420,6 +425,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     const strength = (.32 + .8 * hard) * between(.85, 1.09), pitch = between(.83, 1.19);
     const toe = at + between(.055, .105) * (1.25 - .45 * hard);
     foot = -foot;
+    if (wet > .05) floor = 'water';
     // The heel takes the weight first. What gives way under the toes comes a little later.
     if (floor !== 'water' && floor !== 'needles' && floor !== 'snow') rush(at, (184 - 58 * hard) * pitch, .29, .22 * strength, .022, foot);
     switch (floor) {
@@ -469,14 +475,12 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
         if (Math.random() < .38) bend(toe, between(360, 680), between(.17, .39), .102 * strength, foot, mix);
         break;
       case 'water':
-        // The foot pushes a low bow wave ahead of it. The splash folds back in behind the heel.
-        rush(at, 208 * pitch, .44, .184 * strength, .051, foot);
-        rush(toe, 1320 * pitch, .47, (.041 + .054 * hard) * strength, .073, foot);
-        rush(toe + .095, 460 * pitch, .46, .10 * strength, .1, -foot);
-        for (let i = 0; i < 2; i++) {
-          const hz = between(210, 510) + i * 120;
-          ring(toe + .1 * i + between(.02, .07), hz, hz * 1.82, .13, .011 * strength, foot + between(-.2, .2), .01);
-        }
+        // A deeper step pushes more water. A thin stream runs off the other boot as it lifts.
+        const depth = smooth(.05, .95, wet), push = (.55 + depth) * strength;
+        rush(at, (278 - 118 * depth) * pitch, .27, .23 * push, .041, foot);
+        rush(at + .023, 810 * pitch, .22, .074 * push, .044, foot);
+        rush(toe + .065, 1750 * pitch, .17, .044 * strength, .027, -foot);
+        ring(toe + .11, 510 * pitch, 970 * pitch, .074, .008 * strength, -foot, .006);
     }
   }
 
@@ -1278,7 +1282,7 @@ export function createSound(): Sound {
       world.slide(h);
       world.hear(h);
     },
-    step(hard) { world?.step(floor, hard); },
+    step(hard, wet) { world?.step(floor, hard, wet); },
     foot(f) { world?.other(f); },
     chirp(f) { world?.twitter(f); },
     sniff(s) { world?.sniff(s); },
