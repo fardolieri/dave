@@ -2,7 +2,7 @@
 // core/gloamcloth.ts; here the parts are hung on that: legs and arms bent so that they reach, the cloth laid over it, the
 // lamp swinging from its hand, and where they sit in the boat.
 import * as THREE from 'three';
-import { CAMP, HALL, floorAt, groundAt, hash, housed, mix, slipAt, smooth, type Does, type Land } from '../core/gloam';
+import { CAMP, HALL, floorAt, groundAt, hash, housed, mix, plainAt, slipAt, smooth, woodAt, type Does, type Land } from '../core/gloam';
 import { HAFT, act, swing } from '../core/gloamacts';
 import { beatOf } from '../core/gloamfell';
 import type { Coming } from './gloamfell';
@@ -50,7 +50,7 @@ type Sight = { x: number; z: number };
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
   root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
-  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
+  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** How much they look at the trunk they strike. */ aims: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
   /** The lamp's own weight: where it hangs now and hung before; where what it hangs from was, and how fast that goes. */
@@ -64,7 +64,7 @@ type Puppet = {
   /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
   stands: number; habit: number; took: number; had: number; /** When something cut it short, else Infinity. */ cut: number; /** Whether it was taken up by lamplight. */ by: boolean;
   /** How they are drawn now. Out of one way of being into another (standing, sitting, on the boat) they go from how they were `was`, in `long` seconds since `since`; `aboard`, that is told from the boat, which goes on meanwhile. */
-  shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean } | null;
+  shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean; /** How much higher their hips come to be, as it was when they began. */ climbs?: number } | null;
 };
 const CHEST = ['pitch', 'yaw', 'roll'] as const, FOOT = ['x', 'y', 'z', 'pitch', 'yaw'] as const, HIPS = ['x', 'high', 'z', 'pitch', 'yaw', 'roll'] as const, ARM = ['swing', 'out', 'turn', 'bend'] as const;
 const copied = (p: Pose): Pose => ({ y: p.y, hips: { ...p.hips }, chest: { ...p.chest }, head: { ...p.head }, feet: [{ ...p.feet[0] }, { ...p.feet[1] }], arms: [{ ...p.arms[0] }, { ...p.arms[1] }] });
@@ -114,7 +114,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, drench, dropping: 0, plunges: 0, awe: 0, sees: null, leans: 1, warm: 0, gust: 0, reels: 0, reeling: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, drench, aims: 0, dropping: 0, plunges: 0, awe: 0, sees: null, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -132,7 +132,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // Nearly straight it gives, or the knee would snap.
     const full = a + b - 0.028, far = to.length(), l = max(0.24, far < full ? far : full + 0.026 * (1 - Math.exp((full - far) / 0.026))), yaw = 0.6 * f.yaw + 0.4 * pose.hips.yaw;
     to.normalize();
-    pole.set(-sin(yaw), 0.45, -cos(yaw)); pole.addScaledVector(to, -pole.dot(to)).normalize();
+    // The knee goes where the front of the hips does: ahead, and down when they lie in the water.
+    const on = cos(pose.hips.pitch) - 0.45 * sin(pose.hips.pitch);
+    pole.set(-sin(yaw) * on, sin(pose.hips.pitch) + 0.45 * cos(pose.hips.pitch), -cos(yaw) * on); pole.addScaledVector(to, -pole.dot(to)).normalize();
     const lean = (a * a + l * l - b * b) / (2 * a * l);
     thigh.copy(to).multiplyScalar(lean).addScaledVector(pole, Math.sqrt(max(0, 1 - lean * lean)));
     hinge.crossVectors(to, pole).normalize();
@@ -283,14 +285,14 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     const now = heading(p.root.quaternion);
     // Up from a seat the boots come in under them first, the trunk folds over them, and only then the hips rise, the
     // palms on the thighs; the back is straight last. Sitting down goes the same way back.
-    const climbs = was.aboard ? 0 : pose.hips.high - was.pose.hips.high, rises = smooth(0.12, 0.3, climbs), sinks = smooth(-0.12, -0.3, climbs), folds = (rises * 0.5 + sinks * 0.3) * smooth(0, 0.34, u) * (1 - smooth(0.45, 1, u)), up = rises > 0 ? mix(e, smooth(0.26, 0.95, u), rises) : e;
+    const climbs = was.aboard ? 0 : was.climbs ??= pose.hips.high - was.pose.hips.high, rises = smooth(0.12, 0.3, climbs), sinks = smooth(-0.12, -0.3, climbs), folds = (rises * 0.5 + sinks * 0.3) * smooth(0, 0.34, u) * (1 - smooth(0.45, 1, u)), up = rises > 0 ? mix(e, smooth(0.26, 0.95, u), rises) : e;
     for (const k of HIPS) out.hips[k] = mix(was.pose.hips[k], pose.hips[k], up);
     for (const part of ['chest', 'head'] as const) for (const k of CHEST) out[part][k] = mix(was.pose[part][k], pose[part][k], e);
     out.chest.pitch -= folds; out.head.pitch += 0.55 * folds; out.hips.z -= 0.16 * folds;
     for (const i of [0, 1] as const) {
       for (const k of ARM) out.arms[i][k] = mix(was.pose.arms[i][k], pose.arms[i][k], e);
       for (const [k, till2] of [['swing', 0.72], ['bend', 0.62], ['turn', 0.3]] as const) out.arms[i][k] += (till2 - out.arms[i][k]) * min(1, 2 * folds);
-      const q = smooth(0, 1, clamp(rises > 0.5 ? u * 2.6 - i * 0.5 : u * 1.6 - i * 0.6, 0, 1)), f = out.feet[i], a2 = was.pose.feet[i], b2 = pose.feet[i];
+      const q = smooth(0, 1, clamp(mix(u * 1.6 - i * 0.6, u * 2.6 - i * 0.5, rises), 0, 1)), f = out.feet[i], a2 = was.pose.feet[i], b2 = pose.feet[i];
       for (const k of FOOT) f[k] = mix(a2[k], b2[k], q);
       left.copy(was.feet[i]); if (was.aboard) left.applyMatrix4(ship.matrixWorld);
       spot.lerpVectors(left, at[i]!, q).y += 0.09 * 4 * q * (1 - q) + was.hop * 4 * u * (1 - u);
@@ -392,10 +394,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     }
     // An animal that comes into sight draws a glance: the head goes there, the shoulders a little after it.
     const spots = p.eyes ? sights[p.eyes.at] : undefined, toward = (q: Sight) => { const to2 = atan2(w.x - q.x, w.z - q.z) - w.yaw; return atan2(sin(to2), cos(to2)); };
-    if (p.eyes && (!spots || time > p.eyes.till || hypot(spots.x - w.x, spots.z - w.z) > 24)) { p.eyes = null; p.noticed = time; }
+    if (p.eyes && (!spots || time > p.eyes.till || hypot(spots.x - w.x, spots.z - w.z) > 24 || Math.abs(toward(spots)) > 2)) { p.eyes = null; p.noticed = time; }
     if (!p.eyes && time - p.noticed > 9 + 14 * p.own && !sat && !p.rest && !hews && !w.air && !w.swims) for (let i = 0; i < sights.length; i++) { const q = sights[i]!, off2 = hypot(q.x - w.x, q.z - w.z); if (off2 > 3 && off2 < 17 && Math.abs(toward(q)) < 1.9) { p.eyes = { at: i, till: time + 0.9 + 1.1 * p.own }; break; } }
     p.glance += ((p.eyes && spots && !hews && !w.air ? 1 : 0) - p.glance) * (1 - Math.exp(-(p.eyes ? 9 : 4) * dt)); p.follows += (p.glance - p.follows) * (1 - Math.exp(-6 * dt));
-    if (spots) p.side = clamp(toward(spots), -1.25, 1.25);
+    if (p.eyes && spots) p.side = clamp(toward(spots), -1.25, 1.25);
     if (p.glance > 0.01 && p.awe < 0.3) { pose = p.shown; pose.head.yaw += (0.8 * p.side - pose.chest.yaw - pose.head.yaw) * p.glance; pose.head.pitch -= 0.06 * p.glance; pose.chest.yaw += 0.16 * p.side * p.follows; }
     // What was in the sea is dark and drips, and dries from the top down, by a fire four times as fast.
     const deep = sat ? -1 : w.swims ? 2.2 : groundAt(land, w.x, w.z) < 0.4 ? afloat(w.x, w.z, time) - w.y + 0.06 : -1;
@@ -409,11 +411,12 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // In the rain they keep their heads down, and they lean against a storm.
     const outside = w.swims || housed(w.x, w.y + 1, w.z) ? 0 : 1, gale = lit.uWind.value;
     p.soaks += (outside * lit.uWet.value - p.soaks) * (1 - Math.exp(-1.6 * dt)); p.braves += (outside * smooth(0.45, 1, gale.z) - p.braves) * (1 - Math.exp(-1.6 * dt));
-    // A gust that one sees come through the grass takes them by the shoulders, and they catch themselves.
-    const crest = outside ? gustAt(lit.uNoise.value as THREE.DataTexture, w.x, w.z, lit.uTime.value, gale.z) * smooth(0.12, 0.8, gale.z) : 0, struck = clamp(crest - p.gust, 0, 1) * (sat || p.rest ? 0.5 : 1);
+    // A gust that one sees come through the grass takes them by the shoulders, and they catch themselves: most on the plains, half as much on other open land.
+    const crest = outside ? gustAt(lit.uNoise.value as THREE.DataTexture, w.x, w.z, lit.uTime.value, gale.z) * smooth(0.12, 0.8, gale.z) * mix(0.5 * (1 - woodAt(w.x, w.z)), 1, plainAt(w.x, w.z)) : 0, struck = p.gust < 0 ? 0 : clamp(crest - p.gust, 0, 1) * (sat || p.rest ? 0.5 : 1);
     for (let left = dt; left > 1e-4; left -= 1 / 60) { const h = min(left, 1 / 60); p.reeling += ((struck - p.reels) * 64 - 7.5 * p.reeling) * h; p.reels += p.reeling * h; }
     const hit = p.reels;
-    p.gust += (crest - p.gust) * (1 - Math.exp(-2.6 * dt));
+    // One that blew already when they came out into it does not take them by surprise.
+    p.gust = !outside ? -1 : p.gust < 0 ? crest : p.gust + (crest - p.gust) * (1 - Math.exp(-2.6 * dt));
     if (p.soaks > 0.01 || p.braves > 0.01 || Math.abs(hit) > 0.005) {
       const yaw = atan2(2 * (p.root.quaternion.w * p.root.quaternion.y), 1 - 2 * p.root.quaternion.y ** 2), into = gale.x * sin(yaw) + gale.y * cos(yaw), aside = -gale.x * cos(yaw) + gale.y * sin(yaw), gusts = p.braves * (0.75 + 0.25 * sin(time * 1.9 + 9 * p.own)), much = sat ? 0.5 : 1;
       pose = p.shown;
@@ -444,7 +447,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // The axe comes off the back for a swing, stays in the hand for a while, and goes back.
     const puts = !hews && (time - p.hewed > 5 || sat || w.swims || !!p.rest);
     p.draws = clamp(p.draws + (puts ? -dt / 0.5 : dt / 0.13) * (p.hewed > 0 ? 1 : 0), 0, 1); p.wields = clamp(p.wields + (hews ? dt / 0.1 : -dt / 0.3), 0, 1);
-    const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : 9, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest) : null;
+    p.aims += ((hews?.off ? 1 : 0) - p.aims) * (1 - Math.exp(-9 * dt));
+    const wields = smooth(0, 1, p.wields), hold = p.wields > 0 ? swing(pose = p.shown, hews ? hews.since : 9, hews?.off ?? null, p.blow = hews?.kind ?? p.blow, wields, !p.rest, p.aims) : null;
     // For it the left foot goes a step ahead, and stays there for the next one.
     p.steps = clamp(p.steps + (hews && !p.rest ? (hews.since > 0.08 || p.steps > 0 ? dt / 0.2 : 0) : -dt / 0.28), 0, 1);
     if (p.steps > 0) {

@@ -100,7 +100,7 @@ const held: Hold = structuredClone(READY), PARTS = Object.keys(READY) as (keyof 
  * A swing of the axe, `since` seconds old and the `kind`th of a row, laid over how they carry themself. `off`: how far before them, and how high over
  * their feet, it meets a trunk; null where it meets nothing. Tells where the right hand is to be and how the axe lies in it.
  */
-export function swing(p: Pose, since: number, off: { far: number; high: number } | null, kind: number, much: number, legs: boolean): Readonly<Hold> {
+export function swing(p: Pose, since: number, off: { far: number; high: number } | null, kind: number, much: number, legs: boolean, /** How much they look at the trunk, 0 to 1. */ aims = off ? 1 : 0): Readonly<Hold> {
   const { blow, miss, strikes } = ROW[kind % 3]!, { hits, over } = beatOf(kind), heavy = kind % 3 === 2, keys = off ? blow : miss;
   let i = 1;
   while (i < keys.length - 1 && keys[i]![0] < since) i++;
@@ -122,7 +122,7 @@ export function swing(p: Pose, since: number, off: { far: number; high: number }
   p.hips.yaw = mix(p.hips.yaw, held.hips[1], much);
   if (legs) { p.hips.pitch += much * 0.5 * held.hips[0]; p.hips.x += much * held.hips[2]; p.hips.z += much * held.hips[4]; p.hips.high += much * held.hips[3]; }
   // They look at what they do.
-  p.head.yaw = mix(p.head.yaw, -0.85 * (held.chest[1] + held.hips[1]) - (off ? 0.8 * ASIDE : 0), much); p.head.pitch = mix(p.head.pitch, -0.55 * held.chest[0] - (off ? 0.3 * max(0, 1.2 - off.high) : 0), much);
+  p.head.yaw = mix(p.head.yaw, -0.85 * (held.chest[1] + held.hips[1]) - 0.8 * ASIDE * aims, much); p.head.pitch = mix(p.head.pitch, -0.55 * held.chest[0] - (off ? 0.3 * aims * max(0, 1.2 - off.high) : 0), much);
   arm(p.arms[1], much, held.left[0], held.left[1], held.left[2], held.left[3]);
   return held;
 }

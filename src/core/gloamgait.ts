@@ -30,6 +30,7 @@ export type Pose = {
 /** A foot that came down: where, and how hard, 0 to 1. */
 export type Fall = { x: number; y: number; z: number; right: boolean; hard: number };
 
+const FEET = ['x', 'y', 'z', 'pitch', 'yaw'] as const;
 type Foot = Ankle & {
   /** On its way: from where, since when in its round, and how much of the way is behind it. */
   up: boolean; from: Ankle; since: number; last: number; gone: number;
@@ -60,6 +61,9 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
   let stood = 0, leans = 0, eases = 0, until = 0;
   /** Where the feet are from the body while they slide. */
   const skates = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+  /** How far the feet are still behind when they come out of the water. */
+  const trails = [ankle(), ankle()];
+  let swam = false, trail = 0;
 
   /** The ground under a foot; where it breaks off or stands up steeper than one can walk, the more nearly as high as the body is. */
   const under = (x: number, z: number, w: Goer) => { const d = floor(x, z) - w.y, most = 0.4 + 1.25 * hypot(x - w.x, z - w.z); return w.y + d * clamp((1.6 * most - abs(d)) / (0.6 * most), 0, 1); };
@@ -94,7 +98,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     go(w: Goer, dt: number, time: number, looks: { yaw: number; pitch: number } | null = null): Pose {
       falls.length = 0;
       if (!known || hypot(w.x - px, w.z - pz) > 2.5 || abs(w.y - py) > 4) {
-        known = true; px = w.x; py = pose.y = w.y; pz = w.z; pyaw = w.yaw; vx = vz = vy = push = spun = ax = az = digs = winded = hauls2 = sinks = sinking = split = fell = slides = stood = leans = eases = pace = checks = checking = 0; flew = slid = false;
+        known = true; px = w.x; py = pose.y = w.y; pz = w.z; pyaw = w.yaw; vx = vz = vy = push = spun = ax = az = digs = winded = hauls2 = sinks = sinking = split = fell = slides = stood = leans = eases = pace = checks = checking = 0; flew = slid = swam = false; trail = 0;
         stand(w);
       }
       dt = max(dt, 1e-4);
@@ -113,6 +117,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       const rolls = max(v, 0.8 * pace);
       const free = w.air || w.swims;
       // Out of the water they haul themselves onto the first foot that finds the ground, bent over, and find their stride again in short steps.
+      if (swam && !w.swims) pose.feet.forEach((f, k) => Object.assign(trails[k]!, f));
+      const comes = swam && !w.swims;
+      swam = w.swims;
+      trail = comes ? 1 : free ? 0 : trail * (1 - soon(9));
       hauls2 = w.swims ? 1 : max(0, hauls2 - dt / 1.1);
       const wades = w.swims ? 0 : smooth(0, 0.85, hauls2);
       low += ((w.sneaks && !free ? 1 : 0) - low) * soon(8);
@@ -242,7 +250,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         for (const [k, a] of arms.entries()) {
           a.swing = to(a.swing, mix(0.75 + 0.12 * tread, 2.75 - 1.5 * under2, far)); a.out = to(a.out, mix(0.75 + 0.35 * tread, 0.1 + 1.15 * pull * (1 - 0.7 * under2), far)); a.turn = to(a.turn, mix(0.5, 0.2 + 0.6 * under2, far)); a.bend = to(a.bend, mix(0.7 - 0.2 * tread, 0.12 + 1.7 * under2, far));
           // From the hips back along the body when they swim, down when they tread water.
-          const f = pose.feet[k]!, side = k ? -1 : 1, circle = time * 4.4 + k * PI, p = h.pitch, deep = mix(0.62 + 0.07 * sin(circle), 0.76 - 0.36 * kick, far), out = mix(0.17 + 0.08 * cos(circle), 0.1 + 0.2 * kick, far), fore = mix(0.14, 0.02 + 0.12 * kick, far);
+          const f = pose.feet[k]!, side = k ? -1 : 1, circle = time * 4.4 + k * PI, p = h.pitch, deep = mix(0.62 + 0.07 * sin(circle), 0.82 - 0.42 * kick, far), out = mix(0.17 + 0.08 * cos(circle), 0.1 + 0.2 * kick, far), fore = mix(0.14, 0.02 + 0.12 * kick, far);
           f.x = to(f.x, side * out, 11); f.y = to(f.y, high - cos(p) * deep + sin(p) * -fore, 11); f.z = to(f.z, -sin(p) * deep - cos(p) * fore, 11); f.pitch = to(f.pitch, p - mix(0.5, 1, far), 8); f.yaw = to(f.yaw, -side * 0.25, 8);
         }
       } else {
@@ -266,7 +274,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         const on2 = slides > 0.01 ? faces / slides : 0, falls2 = w.air ? smooth(0.5, -5.5, vy) : 0, rises = w.air ? 1 - falls2 : 0;
         for (const [k, a] of arms.entries()) {
           const ahead2 = (k ? -1 : 1) * split, far = mix(0.42, 0.95, jog) + 0.12 * run;
-          a.swing = w.air ? to(a.swing, mix(k === leads ? 0.55 : 1.25, k === leads ? -0.4 : 0.55, falls2), 11) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.3 * jog - 0.1 * run + 0.03 + (0.02 * breath - 0.03 * gasps + 0.1 * winded) * stands - 1.2 * min(0, sinks) + (k ? 0.5 : -0.75) * checks + ((k ? 0.5 : 0.2) + 0.5 * ahead2) * low - 0.55 * wades, (k ? -0.35 : 0.55) + (1.1 + 1.45 * hauls * holds(k) - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(30, 16, slides));
+          a.swing = w.air ? to(a.swing, mix(k === leads ? 0.55 : 1.25, k === leads ? -0.4 : 0.55, falls2), 11) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.3 * jog - 0.1 * run + 0.03 + (0.02 * breath - 0.03 * gasps + 0.1 * winded) * stands - 1.2 * min(0, sinks) + (k ? 0.5 : -0.75) * checks + ((k ? 0.5 : 0.2) + 0.5 * ahead2) * low - 0.55 * wades, (k ? -0.35 : 0.55) + (1.1 + 1.45 * hauls * holds(k) - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(mix(30, 7, smooth(0.6, 0.9, hauls2)), 16, slides));
           a.out = to(a.out, mix(k ? 0.95 : 0.7, 0.35, on2) * slides + 0.1 * shakes + (1 - slides) * (0.13 + 0.45 * wades + 0.07 * gasps * stands + 0.17 * jog + 0.1 * run + 0.2 * jog * max(0, -ahead2) + 0.42 * rises + (k === leads ? 0.34 : 0.72) * falls2 - 1.1 * min(0, sinks) + (k ? 0.3 : 0.45) * max(0, checks) + (k ? 0.16 : 0.34) * low), 12);
           a.turn = to(a.turn, 0.08 + 0.14 * jog + 0.08 * run + 0.5 * jog * ahead2, 20);
           a.bend = to(a.bend, w.air ? mix(1.15, 0.55, falls2) : max(0.08, 0.2 + 1.3 * jog + 0.16 * run + (0.16 + 0.44 * jog) * ahead2 * go - 0.95 * hauls * holds(k) - 0.8 * min(0, sinks) + (k ? 0.45 : -0.7) * max(0, checks) + (k ? 0.75 : 0.65) * low), 24);
@@ -310,6 +318,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         }
         const ox = f.x - w.x, oz = f.z - w.z;
         p.x = c * ox - n * oz; p.z = n * ox + c * oz; p.y = f.y - pose.y; p.pitch = f.pitch; p.yaw = spin(f.yaw - w.yaw);
+        // The legs that trailed behind them in the water come in under them, not there at once, and low: a foot that came by the hip would fling its knee about.
+        const t = trails[k]!;
+        if (comes) for (const i of FEET) t[i] -= p[i];
+        if (trail > 0.01) { const floor2 = min(p.y, p.y + t.y); for (const i of FEET) p[i] += t[i] * trail; p.y = max(floor2, p.y - 1.5 * trail * (1 - trail)); }
       });
       return pose;
     },
