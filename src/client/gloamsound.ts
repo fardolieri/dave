@@ -498,18 +498,20 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
 
   // A whole scattering of chips or a long tear in the grain in one voice. Each
   // fibre has a little note of its own under the snap.
-  function splinters(at: number, seconds: number, count: number, pitch: number, gain: number, to: AudioNode, tearing = false) {
+  function splinters(at: number, seconds: number, count: number, pitch: number, gain: number, to: AudioNode, kind: 'snap' | 'tear' | 'chips' = 'snap') {
+    const tearing = kind === 'tear', chips = kind === 'chips';
     const source = c.createBufferSource(), rate = 24000;
     source.buffer = c.createBuffer(1, Math.ceil((seconds + .09) * rate), rate);
     const data = source.buffer.getChannelData(0);
     for (let i = 0; i < count; i++) {
-      const along = i / count, part = tearing ? 1 - (1 - along) ** 2 : along ** 2;
+      const along = i / count, part = chips ? (i + Math.random()) / count : tearing ? 1 - (1 - along) ** 2 : along ** 2;
       const first = Math.floor(rate * (seconds * part + between(0, .009)));
-      const hz = pitch * between(.56, 1.8), decay = between(83, 190);
-      const loud = gain * between(.35, 1) * (tearing ? .42 + part : 1 - .78 * part);
+      const large = chips && i === 1 && Math.random() < .25;
+      const hz = pitch * between(.56, 1.8) * (large ? .52 : 1), decay = between(83, 190);
+      const loud = gain * (large ? 1.65 : between(.35, 1)) * (tearing ? .42 + part : 1 - .78 * part);
       for (let j = 0; j < .08 * rate; j++) {
         const t = j / rate, tail = Math.exp(-decay * t);
-        data[first + j]! += loud * tail * (.46 * Math.sin(2 * Math.PI * hz * t) + tail * between(-1, 1));
+        data[first + j]! += loud * smooth(0, chips ? .002 : .0003, t) * tail * (.46 * Math.sin(2 * Math.PI * hz * t) + (chips ? .25 : 1) * tail * between(-1, 1));
       }
     }
     source.connect(to);
@@ -525,6 +527,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     ring(at, hz * 2.63, hz * 2.51, .082, .021 * blow, 0, .001, to);
     rush(at, hz * 7, .069, .104 * blow, .001, 0, to);
     splinters(at + .009, .13, heavy ? 14 : 8, f.kind === 1 ? 1820 : 1560, heavy ? .046 : .034, to);
+    if (f.metres < 12) splinters(at + .25, .34, 5, f.needles ? 960 : 1320, .075 * blow, to, 'chips');
     const back = at + between(.116, .183);
     rush(back, hz * 2, .21, .044 * blow, .008, 0, to);
     ring(back, hz, hz * .92, .134, .007 * blow, 0, .008, to);
@@ -541,7 +544,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     for (let tick = .54 - f.since; tick < goes; tick += between(.23, .49)) {
       if (tick >= 0) splinters(at + tick, 0, 1, hz * 6, .031 * load, to);
     }
-    splinters(at + goes, (left - goes) * .38, 21, hz * 5, .033 * load, to, true);
+    splinters(at + goes, (left - goes) * .38, 21, hz * 5, .033 * load, to, 'tear');
     for (const ratio of [1, 2.37]) {
       const voice = filter('bandpass', hz * ratio, 14);
       voice.frequency.setValueAtTime(hz * ratio, at);
