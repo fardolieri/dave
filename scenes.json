@@ -1,5 +1,5 @@
 [
- {"name": "80wood", "long": 5, "hour": 0.4, "sky": "hazy", "walkers": [{"at": [-6, 54], "yaw": 3.14, "lamp": false, "keys": [[0, 0, 1, 1, 0]]}]},
- {"name": "81storm", "long": 4, "hour": 0.45, "sky": "storm", "walkers": [{"at": [-112, 36], "yaw": 1.2, "lamp": false, "keys": [[0, -1, -0.4, 0, 0]]}]},
- {"name": "82under", "long": 4, "hour": 0.42, "sky": "clear", "eye": [[-3, 60, 1.7], [-8, 68, 1.7]], "to": [[-8, 76, 11], [-12, 80, 11]], "walkers": []}
+ {"name": "90chop", "long": 4, "hour": 0.42, "sky": "clear", "eye": [[-17.6, 110.6, 1.5]], "to": [[-20.9, 111.9, 1.0]], "walkers": [{"axe": {"near": [-21.2, 111.9], "from": 1.2, "had": 1, "starts": 0.3}}]},
+ {"name": "91fall", "long": 7, "hour": 0.42, "sky": "clear", "eye": [[-27, 128, 3.2]], "to": [[-28, 112, 5]], "walkers": [{"axe": {"near": [-21.2, 111.9], "from": 1.2, "had": 5, "starts": 0.2}}]},
+ {"name": "92back", "long": 6, "hour": 0.34, "sky": "clear", "back": 4.6, "walkers": [{"axe": {"near": [-110.1, -117.5], "from": 0.6, "had": 4, "starts": 0.3}}]}
 ]

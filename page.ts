@@ -5,6 +5,7 @@ import { calm, herdsAt, shies } from 'app/core/gloamherd';
 import { createFlocks } from 'app/core/gloamflock';
 import { swellAt } from 'app/core/gloamboat';
 import { createView, growIsle } from 'app/client/gloamview';
+import { CUT, SWING, freest, trunksOf } from 'app/core/gloamfell';
 
 const land = growLand(), wood = growWood(land), wave = swellAt as any;
 type P = number[];
@@ -51,11 +52,21 @@ const played = (w: any, k: number, i: number, fps: number) => {
   const o = b.body;
   return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, ...doing(w, i / fps), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
 };
+/** Someone fells a tree: `axe` of a walker is { near: [x, z], from: the way they come from, starts, had: blows it had before, blows }. */
+const trunks = trunksOf(wood), stand = (x: number, z: number, r: number) => trunks.reduce((n, t) => n + (Math.hypot(t.at.x - x, t.at.z - z) < t.r + r ? 1 : 0), 0);
+const CLOCK = 1.9e12, fells = new Map<number, any>();
+const hews = (w: any, t: number) => {
+  const a = w.axe, k = a.tree ??= trunks.reduce((best, q, i) => (Math.hypot(q.at.x - a.near[0], q.at.z - a.near[1]) < Math.hypot(trunks[best]!.at.x - a.near[0], trunks[best]!.at.z - a.near[1]) ? i : best), 0), q = trunks[k]!, far = q.r + 0.95;
+  const x = q.at.x + Math.sin(a.from) * far, z = q.at.z + Math.cos(a.from) * far, y = groundAt(land, x, z), since = t - (a.starts ?? 0.5), left = q.takes - (a.had ?? 0), n = Math.min(left, a.blows ?? 99, Math.max(0, Math.floor(since / SWING.over) + 1)), now = since - (n - 1) * SWING.over, hits = (a.had ?? 0) + n - (now < SWING.hits ? 1 : 0), old = now < SWING.hits ? n - 2 : n - 1;
+  if (hits > 0) fells.set(k, { tree: k, hits, at: CLOCK + 1000 * ((a.starts ?? 0.5) + old * SWING.over + SWING.hits), way: hits < q.takes ? a.from : a.way ??= freest(q, a.from, (x, z, r) => stand(x, z, r)) });
+  return { x, z, y, yaw: a.from, speed: 0, way: 0, ...(since >= 0 && now < SWING.over ? { swing: { since: now, off: { far: 0.95, high: q.at.y + CUT * q.at.size - y } } } : {}) };
+};
 let flocks: ReturnType<typeof createFlocks> | null = null;
 const pace = (s: any, i: number) => {
   const dt = 1 / s.fps, t = i * dt;
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
     if (w.keys) return played(w, k, i, s.fps);
+    if (w.axe) return { key: 'w' + k, lamp: w.lamp ?? false, air: false, swims: false, ...hews(w, t), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
     const at = along(w.path, (w.speed ?? 0) * t), y = floorAt(land, at.x, at.z);
     return { key: 'w' + k, x: at.x, z: at.z, y, yaw: w.yaw ?? at.yaw, speed: w.speed ?? 0, way: (w.speed ?? 0) * t, lamp: w.lamp ?? false, air: false, swims: false, ...(w.seat === undefined || t < (w.boards ?? 0) ? {} : { seat: w.seat }), ...doing(w, t), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
   });
@@ -68,7 +79,7 @@ const pace = (s: any, i: number) => {
   return { t, walkers, me, finches: s.flocks ? flocks!.go(1.9e12 + 95000 * (s.visit ?? 0), 100 + t, me ?? { x: s.to[0][0], z: s.to[0][1] }, walkers, true).birds : [], ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
 };
 (window as any).frame = async (s: any, i: number) => {
-  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); flocks = null; }
+  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); fells.clear(); flocks = null; }
   const canvas = document.querySelector('canvas')!;
   isle ??= await growIsle(land, wood);
   view ??= createView(canvas, isle, s.quality);
@@ -89,7 +100,7 @@ const pace = (s: any, i: number) => {
       c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
-    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts, hares, finches });
+    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, fells, now: CLOCK + t * 1000, follows: me?.key, ship: boat, harts, hares, finches });
   };
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
