@@ -324,14 +324,22 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         #ifndef BARE
         // A path of glitter toward a low sun, and toward the moon: the water is all small facets, and wherever one would
         // have to be tilted only a little to throw the light at the eye, some are. Many of them along the way to the
-        // light, so the path is white there; few to its sides, where single ones flash and go out.
+        // light; few to its sides, where single ones flash and go out.
         vec2 tilt = -h.xz / max(h.y, 0.05) - slope; float ruffled = 0.13 + 0.1 * uWind.z;
         float path = exp(-dot(tilt, tilt) / (2.0 * ruffled * ruffled)) * (1.0 - smoothstep(0.3, 0.75, uDir.y)) * (1.0 - pond);
         if (path > 0.004) {
-          float flash = texture2D(uNoise, vAt.xz * 1.3 + uTime * vec2(0.11, 0.07)).a * texture2D(uNoise, vAt.xz * 1.9 - uTime * vec2(0.09, 0.13)).a;
-          // Afar, where a pixel holds many facets, what they add up to.
-          float glints = mix(smoothstep(0.44 - 0.18 * path, 0.48 - 0.18 * path, flash), 0.6 * path, smoothstep(50.0, 170.0, far));
-          c += uKey * sun * glints * sqrt(path) * mix(14.0, 16.0, uNight);
+          // A glint is a small flat patch of the water, longer along the way to the light than across it. Twice as far
+          // off they are twice as large, so they stay glints up to the horizon, where they lie ever flatter, and do
+          // not melt into a sheet.
+          vec2 way = normalize(uDir.xz + 1e-4);
+          float size = 0.16 * exp2(floor(log2(max(far, 6.0) / 6.0)));
+          vec2 cell = vec2(dot(vAt.xz, way) / (size * (1.0 + far / 12.0)), dot(vAt.xz, vec2(-way.y, way.x)) / (size * 1.7)), f = abs(fract(cell) - 0.5);
+          float own = fract(sin(dot(floor(cell), vec2(12.9898, 78.233)) + size) * 43758.5453);
+          // Each flashes in its own time, and the nearer the middle of the path, the more of them are alight at once.
+          float alight = step(fract(own * 7.0 + uTime * (0.5 + own)), 0.85 * pow(path, 0.7) * mix(1.0, 0.4, uNight)) * step(max(f.x, f.y), 0.2 + 0.25 * fract(own * 13.0));
+          // It is the sun itself that they show: the haze, which veils all that is far, does not put them out.
+          float through = exp(min(uHaze.x * far, 2.4));
+          c += uKey * sun * (alight + 0.2 * path) * sqrt(path) * through * mix(12.0, 1.8, uNight);
         }
         #endif
         // The surf runs up the sand in thin torn lines, one after the other, and leaves lace behind; out on the swell a few
