@@ -792,7 +792,10 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
         vec3 paint = snow ? vec3(0.86, 0.93, 1.0) : wet ? vec3(0.75, 0.85, 0.88) : bits ? vec3(0.2, 0.3, 0.07) : kind.x > 0.5 ? vec3(0.62, 0.52, 0.36) : vec3(0.36, 0.26, 0.17);
         if (burst) paint = vec3(0.86, 0.94, 0.95);
         if (chip) paint = mix(vec3(0.58, 0.38, 0.18), vec3(0.84, 0.62, 0.34), seat.z);
-        if (leaf) paint = (kind.x < 7.5 ? vec3(0.05, 0.13, 0.05) : kind.x < 8.5 ? vec3(0.14, 0.27, 0.05) : vec3(0.42, 0.17, 0.05)) * (0.7 + 0.8 * seat.z);
+        // On the plains the grass and the leaves have turned.
+        float gold = bits || leaf ? plainAt(born.xz).x : 0.0;
+        if (bits) paint = mix(paint, vec3(0.5, 0.34, 0.1), gold);
+        if (leaf) paint = (kind.x < 7.5 ? vec3(0.05, 0.13, 0.05) : kind.x < 8.5 ? mix(vec3(0.14, 0.27, 0.05), vec3(0.42, 0.28, 0.06), gold) : vec3(0.42, 0.17, 0.05)) * (0.7 + 0.8 * seat.z);
         vC = vec4(paint * (uShade * 1.2 + uUp * (chip ? 0.36 : 0.2) + uKey * 0.28 * sunThrough(p)), chip || leaf ? smoothstep(1.0, 0.85, t) : burst ? (sheet ? 0.85 * (1.0 - t * t) : 0.9 * smoothstep(1.0, 0.8, t)) : (wet ? 0.75 : bits ? 1.0 : snow ? 0.5 : 0.3 * (1.0 - uWet)) * (1.0 - t) * smoothstep(0.0, 0.06, t));
         vUv2 = position.xy;
         gl_Position = t < 0.0 || t > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + (side * position.x + up * position.y) * size, 1.0);
