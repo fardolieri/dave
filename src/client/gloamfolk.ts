@@ -60,7 +60,7 @@ type Puppet = {
   /** Since when they stand still, where they sat down, and where they stood then. */
   still: number; rest: Rest | null; sank: { x: number; z: number }; idle: Pose; own: number;
   /** Where on the tiller the hand is, how nearly the lamp is over the knee, how far the arm has raised it, and how nearly it stands on the ground beside them. */
-  grip: number; lap: number; lit: number; puts: number; /** Whether it was a log they sat on last. */ logs: boolean;
+  grip: number; lap: number; /** How much the left hand holds the lamp on its way from the belt to the ground. */ fetches: number; lit: number; puts: number; /** Whether it was a log they sat on last. */ logs: boolean;
   /** What they do, since when, how much of it is seen, and the last beat a dancer's foot came down on. */
   does: Does | null; began: number; much: number; beat: number; swung: number;
   /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
@@ -116,7 +116,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -525,10 +525,13 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     if (p.lit < 1) {
       p.hips.localToWorld(spot.set(...HOOK));
       // Who sits down has set it on the ground beside them, or before a log they sit on, and keeps it in the hand aboard.
+      if (p.puts <= 0.01 || sat) p.fetches = 0;
       if (p.puts > 0.01 && sat) spot.lerp(hand, smooth(0, 1, p.puts));
       else if (p.puts > 0.01) { if (p.rest) p.logs = p.rest.high > 0.2; p.root.localToWorld(p.logs ? hang.set(-0.38, 0, -0.44) : hang.set(-0.4, 0, 0.02)); hang.y += clamp(floorAt(land, hang.x, hang.z) - hang.y, -0.5, 0.3) + 0.335; spot.lerp(hang, smooth(0, 1, p.puts));
         // The left hand carries it there and back.
-        if (p.was && p.lit < 0.3) reach(p, hang.copy(spot).add(UP2), smooth(0, 0.28, p.puts) * (p.rest ? smooth(0.99, 0.8, p.puts) : smooth(0.02, 0.28, moves)) * (1 - p.lit / 0.3), [0.7, -0.3, 0.6], 1);
+        const fetches = (p.was ? (p.rest ? smooth(0.05, 0.3, p.puts) * smooth(0.95, 0.75, p.puts) : smooth(0.15, 0.4, p.puts)) : 0) * max(0, 1 - p.lit / 0.3);
+        p.fetches += (fetches - p.fetches) * (1 - Math.exp(-13 * dt));
+        if (p.fetches > 0.01) reach(p, hang.copy(spot).add(UP2), p.fetches, [0.7, -0.3, 0.6], 1);
       }
       hand.lerpVectors(spot, hang.copy(hand), smooth(0.1, 0.75, p.lit));
     }
