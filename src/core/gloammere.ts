@@ -113,7 +113,7 @@ export function createMere() {
     } else if (b.does === 'preens') {
       // The bill goes back along its wing and nibbles there; by night it stays there, asleep.
       const nibbles = night ? 0 : sin(time * 21 + b.own) * (sin(time * 2.1 + b.own * 3) > -0.2 ? 1 : 0);
-      neck = (0.5 + 0.06 * nibbles) * in2; turn = mix(turn, b.way * (2.45 + 0.12 * nibbles), in2); over = -0.35 * b.way * in2; roll += 0.06 * b.way * in2; quick = 5;
+      neck = (0.66 + 0.06 * nibbles) * in2; turn = mix(turn, b.way * (2.72 + 0.08 * nibbles), in2); over = -0.08 * b.way * in2; roll += 0.06 * b.way * in2; quick = 5;
     } else if (b.does === 'rises') {
       // It rears up on the water and beats its wings a few times.
       const high = smooth(0, 0.35, t) * smooth(0, 0.35, left);

@@ -260,7 +260,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   function sniff({ metres, pan, kind, long }: Parameters<Sound['sniff']>[0]) {
     if (metres >= 10 || c.state !== 'running') return;
     const set = long ? sighs : snuffs;
-    const gain = (long ? .077 : .041) * (1 - smooth(5, 10, metres)) / (1 + metres / 3);
+    const gain = (long ? .16 : .1) * (1 - smooth(5, 10, metres)) / (1 + metres / 3);
     nearby(metres, pan, gain, outside, () => {
       const i = set.next;
       set.next = (i + 1 + Math.floor(Math.random() * (set.counts.length - 1))) % set.counts.length;
