@@ -114,6 +114,8 @@ const both = (path: readonly V3[]): V3[][] => [path.slice(), path.map(([x, y, z]
 type Person = {
   /** From the shape of a soft face to that of a hard one, and what the skin and the hair are tinted. */
   hard: number; skin: V3; hair: V3;
+  /** What sheep their tunic is from: nobody dyed it. */
+  wool: V3;
   /** How far down the hair hangs behind, in metres under the hat. */
   hangs: number;
   /** A beard: how long under the chin, how wide, and a braid at its end so many beads long. */
@@ -123,14 +125,14 @@ type Person = {
   plaits?: number;
 };
 export const PEOPLE: readonly Person[] = [
-  { hard: 1, skin: [1, .95, .92], hair: ink(0xa5522c), hangs: .27, beard: { long: .1, braid: 5 }, lip: 1 },
-  { hard: .1, skin: [1.08, 1, .96], hair: ink(0xd9ab62), hangs: .31, plaits: 9 },
-  { hard: .9, skin: [.62, .5, .44], hair: ink(0x3a2c28), hangs: .12, beard: { long: .05 }, lip: .8 },
-  { hard: .8, skin: [1, .93, .9], hair: ink(0xb9b4ac), hangs: .32, beard: { long: .2, wide: 1.1 }, lip: 1.2 },
-  { hard: .2, skin: [.8, .7, .62], hair: ink(0x3d2a24), hangs: .35 },
-  { hard: .8, skin: [1.04, .97, .93], hair: ink(0xc79350), hangs: .22, beard: { long: .07, wide: 1.05 }, lip: 1 },
-  { hard: 0, skin: [1.05, .95, .9], hair: ink(0x8f3f22), hangs: .26, plaits: 7 },
-  { hard: 1, skin: [.9, .8, .74], hair: ink(0x5a3f2e), hangs: .15, lip: 1.5 },
+  { wool: ink(0xb8a488), hard: 1, skin: [1, .95, .92], hair: ink(0xa5522c), hangs: .27, beard: { long: .1, braid: 5 }, lip: 1 },
+  { wool: ink(0xd6cbb2), hard: .1, skin: [1.08, 1, .96], hair: ink(0xd9ab62), hangs: .31, plaits: 9 },
+  { wool: ink(0x8d7a64), hard: .9, skin: [.62, .5, .44], hair: ink(0x3a2c28), hangs: .12, beard: { long: .05 }, lip: .8 },
+  { wool: ink(0x7d8288), hard: .8, skin: [1, .93, .9], hair: ink(0xb9b4ac), hangs: .32, beard: { long: .2, wide: 1.1 }, lip: 1.2 },
+  { wool: ink(0x9a7a58), hard: .2, skin: [.8, .7, .62], hair: ink(0x3d2a24), hangs: .35 },
+  { wool: ink(0xa9a294), hard: .8, skin: [1.04, .97, .93], hair: ink(0xc79350), hangs: .22, beard: { long: .07, wide: 1.05 }, lip: 1 },
+  { wool: ink(0xc4ad86), hard: 0, skin: [1.05, .95, .9], hair: ink(0x8f3f22), hangs: .26, plaits: 7 },
+  { wool: ink(0x6f6259), hard: 1, skin: [.9, .8, .74], hair: ink(0x5a3f2e), hangs: .15, lip: 1.5 },
 ];
 
 // A braid along a path: one bead of hair after another, each leaning the other way, thinner toward the ring that ends it.

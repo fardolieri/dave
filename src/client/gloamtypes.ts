@@ -52,6 +52,8 @@ export type Folk = {
   hips: Model;
   /** Tunic, mantle and what they carry on the back, from the waist. */
   chest: Model;
+  /** What lies over the shoulders, in their own colour. */
+  mantle: Model;
   /** What hangs from the hips and from the shoulders, each in the metres of the part it hangs on. */
   skirt: Sheet;
   cloak: Sheet;

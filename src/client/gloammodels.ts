@@ -850,10 +850,10 @@ function shelter(): Model {
 // arm's joint in that arm's own mirrored metres.
 const HIP = LEG.high, WAIST = 1.02, NECK: V3 = [0, 1.47, 0], ARM: V3 = [.205, 1.4, 0], ELBOW = -.28, WRIST = -.6;
 export const HAND: readonly [number, number, number] = [.012, -.67, -.035];
-// Cloth has finer texels than wood. Cloak, mantle, tunic and sleeves are nearly white and take the wayfarer's own colour
-// from the view; the tunic and the cloak's lining are the same cloth in shade.
+// Cloth has finer texels than wood, and is nearly white: cloak and mantle take the wayfarer's own colour from the view,
+// tunic and sleeves that of the wool they are of. The tunic and the cloak's lining are the same cloth in shade.
 export const WOVEN = SKIN * .02, HAT = ink(0x6f5646), TROUSER = ink(0x59606f), BOOT = ink(0x9a8470), STRAP = ink(0x8a7462), GLOVE = ink(0x9d9283), BEDROLL = ink(0xb9a88c), COPPER = ink(0xc98845);
-const leather = (tint: V3, laps = 1): Look => ({ skin: 'leather', fit: [0, 0, laps, .125], tint: () => tint });
+const SHADED: V3 = [.74, .74, .76], leather = (tint: V3, laps = 1): Look => ({ skin: 'leather', fit: [0, 0, laps, .125], tint: () => tint });
 
 function folk(): Folk {
   // Rings around the body from below upward, each [how high, half as wide, half as deep], `folds` of them at the hem.
@@ -875,9 +875,9 @@ function folk(): Folk {
   };
   // The tunic to the middle of the thigh, its skirt a sheet of its own, and the belt over it with a pouch.
   const under = robe(HIP, [[.55, .25, .215], [.69, .22, .19], [.84, .19, .155], [.99, .165, .125]], 12, 5, .07), skirt = model();
-  skirt.add(under, { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
-  const hips = model(), body = model();
-  body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, .3], tint: () => [.36, .36, .38] });
+  skirt.add(under, { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => SHADED });
+  const hips = model(), body = model(), shoulders = model();
+  body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, .3], tint: () => SHADED });
   hips.add(robe(HIP, [[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
   hips.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
   hips.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
@@ -899,7 +899,7 @@ function folk(): Folk {
   // The mantle over the shoulders, its own hem trimmed, a stand of collar, a clasp where it closes.
   const mantle = robe(WAIST, [[1.2, .292, .224], [1.3, .288, .195], [1.385, .271, .162], [1.44, .198, .13], [1.475, .102, .095], [1.515, .096, .098]], 16, 6, .06, .07);
   mantle.p = mantle.p.map(([x, y, z]) => [x, y - .045 * smooth(1.44 - WAIST, 1.515 - WAIST, y) * smooth(.02, -.09, z), z]);
-  body.add(mantle, { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
+  shoulders.add(mantle, { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
   body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - WAIST, -.158, -PI / 2 + .2)), metal(BRASS));
   // What they carry: a rolled blanket across the back in two straps, and the strap that holds it, over the right
   // shoulder and under the left arm.
@@ -916,7 +916,7 @@ function folk(): Folk {
   const limb = (open: number) => {
     const arm = model(), glove: Look = { how: 'smooth', crease: 1, skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => GLOVE }, [x0, , z0] = HAND;
     const bent = (shut: readonly (readonly [number, number])[], loose: readonly (readonly [number, number])[]) => shut.map(([x, y], i) => [mix(x, loose[i]![0], open), mix(y, loose[i]![1], open), i / (shut.length - 1)] as const);
-    arm.add(tube([[.012, -.585, -.03], [.012, -.48, -.022], [.013, -.35, -.01], [.014, ELBOW, -.006], [.012, -.21, -.004], [-.002, -.03, 0], [-.04, .008, 0]], [.064, .058, .053, .056, .057, .055, .026], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.58, .56, .55] });
+    arm.add(tube([[.012, -.585, -.03], [.012, -.48, -.022], [.013, -.35, -.01], [.014, ELBOW, -.006], [.012, -.21, -.004], [-.008, -.045, 0], [-.045, -.012, 0]], [.064, .058, .053, .056, .057, .05, .022], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22] });
     arm.add(tube([[x0, -.575, z0 + .002], [x0, -.6, z0 + .002], [x0, -.612, z0]], [.05, .046, .036], 7, WHITE, CLOTH), glove);
     arm.add(skin((u, v) => { const a = 2 * PI * v, k = [.85, 1, 1.05, .8][round(u * 3)]!, e = (n: number) => Math.sign(n) * abs(n) ** .7; return [x0 + .002 + .004 * u + .0215 * k * e(cos(a)), -.6 - .066 * u, z0 + .046 * (.72 + .28 * u) * k ** .3 * e(sin(a))]; }, 3, 8, WHITE, CLOTH), glove);
     const finger = bent([[.012, -.008], [.023, .012], [.017, .037], [-.006, .048], [-.023, .036], [-.022, .024]], [[.008, -.008], [.014, .016], [.013, .036], [.008, .055], [-.001, .071], [-.007, .079]]);
@@ -961,7 +961,7 @@ function folk(): Folk {
   axe.add(head2, { how: 'smooth', crease: .7, skin: 'metal', wrap: 'box', size: FINE * .5, tint: p => p[1] < -.09 ? [1.5, 1.5, 1.6] : dim(IRON, 1.9) });
 
   return {
-    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), heads: [], skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), arm: limb(0), loose: limb(1), leg: leg.finish(), lamp: lamp.finish(),
+    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), mantle: shoulders.finish(), heads: [], skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), arm: limb(0), loose: limb(1), leg: leg.finish(), lamp: lamp.finish(),
     joints: { waist: WAIST, neck: [...NECK], arm: [...ARM] }, bends: { arm: [ELBOW, WRIST], leg: [-LEG.thigh, -LEG.thigh - LEG.shin] },
   };
 }
