@@ -53,7 +53,7 @@ const groundUniforms = (p: Palette) => ({
 });
 
 /** The ground, in squares, so that only those in sight are drawn, by the eye and by every light. */
-export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide the grass stands around the eye. */ reach: number): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
+export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so many metres of the eye every tuft of grass stands (grassMesh). */ near: number): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
   const w = land.n + 1, cell = LAND / land.n;
   const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3);
   const h = (i: number, j: number) => land.heights[Math.min(land.n, Math.max(0, j)) * w + Math.min(land.n, Math.max(0, i))]!;
@@ -74,7 +74,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
       vec2 spread(vec2 xz, float pick) { return turned(xz, pick) + 0.37 * pick; }
       void main() {
         vec3 n = normalize(vUp);
-        float far = length(uEye - vAt);
+        // Where the tufts of grass thin out (grassMesh) the ground comes to look like the meadow that stands on it.
+        float far = length(uEye - vAt), afar = smoothstep(${near.toFixed(1)}, ${(near * 2.2).toFixed(1)}, far);
         // What lies where is decided texel by texel, as if painted by hand; afar, where they melt, evenly.
         float melt = smoothstep(-0.5, 1.5, melts(vAt.xz * 0.25));
         vec2 q = mix((floor(vAt.xz * 32.0) + 0.5) / 32.0, vAt.xz, melt);
@@ -107,6 +108,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         // On the plains the earth is ochre and dry, and the way's stones have bleached.
         vec2 plain = plainAt(q);
         float gold = golden(q, plain.x);
+        // (At their rim the gold stands hip-high among the green and hides it: from afar the rim is gold sooner.)
+        gold = mix(gold, smoothstep(0.12, 0.62, gold), afar);
         if (skin == SKIN_soil) c = mix(c, vec3(paleness(c)) * mix(vec3(0.8, 0.6, 0.34), vec3(1.0, 0.9, 0.7), smoothstep(0.3, 0.8, trod)), 0.85 * gold);
         float green = step(0.42 + 0.35 * (f.a - 0.5), grass);
         green = mix(green, smoothstep(0.25, 0.6, grass), melt);
@@ -174,17 +177,26 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
 
         c *= 0.86 + 0.28 * a.b;
         // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
-        float blades = green * (1.0 - bare) * smoothstep(${(reach * 0.32).toFixed(1)}, ${(reach * 0.48).toFixed(1)}, far);
+        float blades = green * (1.0 - bare) * afar;
         c *= 1.0 - mix(0.6, 0.45, uNight) * (green * (1.0 - bare) - blades);
-        // (The plains' with less blue: what is far is seen through the air, which adds its own.)
-        c = mix(c, c * mix(mix(vec3(0.98, 1.12, 1.04), vec3(1.3, 1.22, 1.1), uNight), vec3(1.34, 1.2, 0.78), gold), blades);
+        // Afar the ground is the meadow that stands on it, as the eye would see that: along level land its tips, pale
+        // and lit, and on a slope before the eye, or from above, what is between them, dark and blue. Measured against
+        // tufts standing on the same spot, in the same light.
+        float slant = dot(normalize(vUp), normalize(uEye - vAt)), into = smoothstep(0.1, 0.4, slant);
+        // (Under a low sun its tips are warm, and less blue.)
+        vec3 tips = mix(vec3(1.0, 1.1, 2.1) * vec3(1.0, 1.0, mix(0.75, 1.0, smoothstep(0.15, 0.6, uDir.y))), vec3(1.59, 1.49, 1.34), uNight);
+        vec3 stands = mix(tips * mix(vec3(1.0), mix(vec3(0.66, 0.66, 0.76), vec3(0.75, 0.75, 0.95), uNight), into), vec3(1.34, 1.22, 1.12) * mix(vec3(1.18, 1.18, 1.3), vec3(1.0), smoothstep(0.1, 0.2, slant)), gold);
+        // (The old wood's moss is its own colour already.)
+        c = mix(c, c * mix(stands, mix(vec3(0.98, 1.12, 1.04), vec3(1.3, 1.22, 1.1), uNight), moss), blades);
         // The wind's waves are seen in them as far as the land goes: bright where a gust lays them over.
         c *= 1.0 + blades * gustAt(vAt.xz) * mix(0.22 * uWind.z, 0.4 + 0.5 * uWind.z, gold);
         float wet = max(uWet, smoothstep(0.7, 0.1, vAt.y));
         c *= 1.0 - 0.28 * uWet;
         // Grass is lit as what stands, as its tufts are (grassMesh), also where it is only this ground's colour.
         n = normalize(n + blades * mix(0.5 * smoothstep(0.75, 0.35, uDir.y) * (1.0 - uNight), 0.5, gold) * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2));
-        vec3 o = shadeAll(vAt, n, c, 0.42 * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
+        // (The plains' tall grass lets more of a sun behind it through than a meadow does.)
+        // And the sun is looked for where its tips are: a low one passes over the ground and still lights what stands.
+        vec3 o = shadeAll(vAt + vec3(0.0, mix(0.4, 1.1, gold) * blades, 0.0), n, c, mix(0.42, 0.85, gold) * blades, (1.0 - green * 0.75) * wet, ign(gl_FragCoord.xy));
         // Snow in the sun was blown out to one flat cream. It takes strong light back, and leaves the shade, the dusk
         // and the night as bright as they were.
         o /= 1.0 + 0.28 * lain * dot(o, vec3(0.3, 0.55, 0.15));
@@ -216,6 +228,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
   }
   return { squares, seen, cast };
 }
+
+/** Where the grass thins out to none: over the last of its reach, from this share of it on. */
+const THINS = 0.7;
 
 export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ coarse: boolean): THREE.Mesh {
   // Rings around the eye, close where one stands on the shore, wide enough to reach the horizon.
@@ -446,19 +461,27 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
   return mesh;
 }
 
-/** `count` tufts of one kind in a square `reach` metres wide around the eye. `dry`: it grows where the land is dry. */
 /**
- * Grass: tufts around the eye, as many as `count`. In the old wood a tuft is another plant, by `wood`: which skin it
- * wears there, whether a card shows the `whole` of it or any stretch of one that repeats, how much wider and higher it
- * is than in the meadow, and how much of the floor its `patch`es leave free, 0 to 1.
+ * Grass: tufts around the eye, as many as `count`. Within `near` metres of the eye all of them stand, and beyond it fewer
+ * and fewer, out to `far`: each has a distance of its own at which it is gone, so the meadow thins out over a long way
+ * and has no edge that travels with whoever walks through it. `dry`: it grows where the land is dry. In the old wood a
+ * tuft is another plant, by `wood`: which skin it wears there, whether a card shows the `whole` of it or any stretch of
+ * one that repeats, how much wider and higher it is than in the meadow, and how much of the floor its `patch`es leave
+ * free, 0 to 1.
  */
-export function grassMesh(tuft: Model, count: number, reach: number, seed: number, dry: boolean, wood: { skin: number; whole: boolean; wide: number; high: number; patch: number }, /** On the plains: how much wider and higher it is, and how many of them stand, 0 to 1. */ plain: readonly [number, number, number], soft: boolean, lit: Lit, palette: Palette): THREE.Mesh {
+export function grassMesh(tuft: Model, count: number, near: number, far: number, seed: number, dry: boolean, wood: { skin: number; whole: boolean; wide: number; high: number; patch: number }, /** On the plains: how much wider and higher it is, and how many of them stand, 0 to 1. */ plain: readonly [number, number, number], soft: boolean, lit: Lit, palette: Palette): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry();
   g.index = tuft.index;
   for (const k of ['position', 'normal', 'color', 'trait', 'tile']) g.setAttribute(k, tuft.getAttribute(k));
   const seat = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) seat[i * 4 + c] = hash(i, c, seed);
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
+  // How far each is seen. A tuft seen twice as far has a square four times as large to itself (see the shader), so with
+  // as many of them at every distance, in even steps of its logarithm, a quarter as many stand twice as far out. The
+  // last stretch has a few more, spread evenly: there they thin out to none.
+  const goes = new Float32Array(count), thins = THINS * far, even = 2 * Math.log(thins / near), most = even / (even + far / thins);
+  for (let i = 0; i < count; i++) { const u = hash(i, 4, seed); goes[i] = u < most ? near * (thins / near) ** (u / most) : thins + (far - thins) * (u - most) / (1 - most); }
+  g.setAttribute('goes', new THREE.InstancedBufferAttribute(goes, 1));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...lit, ...groundUniforms(palette), uSeeds: { value: dry ? 1 : 0 }, uWood: { value: new THREE.Vector4(wood.skin, wood.whole ? 1 : 0, wood.wide, wood.high) }, uPatch: { value: wood.patch }, uPlain: { value: new THREE.Vector3(...plain) } }, side: THREE.DoubleSide, alphaToCoverage: soft,
@@ -467,17 +490,28 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
       uniform float uSeeds, uPatch;
       uniform vec4 uWood; // in the old wood: its skin, whether a card shows all of it, how much wider and higher it is
       uniform vec3 uPlain; // on the plains: how much wider and higher, and how many of them stand
-      attribute vec4 seat, trait; attribute vec3 color, tile;
+      attribute vec4 seat, trait; attribute vec3 color, tile; attribute float goes;
       varying vec3 vAt, vUp, vTint, vTile; varying float vTip, vSide, vWood;
       void main() {
-        vec2 xz = uEye.xz + mod(seat.xy * ${reach.toFixed(1)} - uEye.xz + ${(reach / 2).toFixed(1)}, ${reach.toFixed(1)}) - ${(reach / 2).toFixed(1)};
-        float y = landAt(xz), e = 1.5;
+        // Each tuft has its place in a square of its own that repeats, twice as wide as the tuft is seen far (goes).
+        // So no two go together, and one that is seen far stands in few places.
+        vec2 xz = uEye.xz + mod(seat.xy * 2.0 * goes - uEye.xz + goes, 2.0 * goes) - goes, from = xz - uEye.xz;
+        // How far out it is, measured so that a square is nearly filled to its corners: a tuft changes its place at its
+        // square's edge, which it must not be seen doing.
+        float out4 = sqrt(length(from * from));
+        if (out4 >= goes) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        // Farther out, where fewer stand, each is wider by as much, and the meadow stays closed.
+        float y = landAt(xz), e = 1.5, widen = clamp(out4 / ${near.toFixed(1)}, 1.0, ${(THINS * far / near).toFixed(2)});
+        // Most of them are behind the eye or beside what it sees: those are done with here.
+        vec4 seen = projectionMatrix * viewMatrix * vec4(xz.x, y, xz.y, 1.0);
+        float room = 1.0 + 1.6 * widen;
+        if (seen.w < -room || any(greaterThan(abs(seen.xy), seen.w + room * (1.0 + vec2(projectionMatrix[0][0], projectionMatrix[1][1]))))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec3 up = normalize(vec3(landAt(xz - vec2(e, 0.0)) - landAt(xz + vec2(e, 0.0)), 2.0 * e, landAt(xz - vec2(0.0, e)) - landAt(xz + vec2(0.0, e))));
         float grows = grassy(xz, y, up.y), tall = texture2D(uNoise, xz * 0.03 + 0.2).g;
         if (uSeeds > 0.5 && plainAt(xz).x < 0.5) grows *= smoothstep(0.42, 0.66, texture2D(uNoise, xz * 0.0052).r * 0.7 + texture2D(uNoise, xz * 0.021 + 0.4).g * 0.3 + 0.08);
         // Each has its own mind about where it is too dry, sandy or trodden, and is small where it only just grows.
         float thrives = grows - 0.1 - seat.z * 0.6;
-        float far = length(xz - uEye.xz), size = step(0.0, thrives) * mix(0.42, 1.0, smoothstep(0.0, 0.28, thrives)) * (0.7 + 0.5 * seat.w) * (0.62 + 0.95 * smoothstep(0.38, 0.72, tall)) * (0.4 + 0.6 * grows);
+        float size = step(0.0, thrives) * mix(0.42, 1.0, smoothstep(0.0, 0.28, thrives)) * (0.7 + 0.5 * seat.w) * (0.62 + 0.95 * smoothstep(0.38, 0.72, tall)) * (0.4 + 0.6 * grows);
         // Under the tall pines it is the wood's own plant, one or the other, never half of each: it does not mind the
         // shade, and stands in patches of its own.
         // Toward the meadow fewer and fewer of them are, over some steps.
@@ -498,12 +532,12 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
           // graphics card no more pixels than a meadow does.
           size *= step(fract(seat.x * 91.7 + seat.y * 47.3), uPlain.z);
         }
-        // Farther out fewer of them stand, each a little bigger, so the meadow keeps its thickness; the last ones sink.
-        size *= 1.0 - smoothstep(${(reach * 0.38).toFixed(1)}, ${(reach * 0.5).toFixed(1)}, far);
+        // Over the last fifth of its way out it sinks, among others that stay.
+        size *= 1.0 - smoothstep(0.8 * goes, goes, out4);
         // A blade right before the eye would hide the island behind it.
         size *= smoothstep(0.6, 1.9, length(vec3(xz.x, y + 0.3, xz.y) - uEye));
         float a = seat.z * 40.0, s = sin(a), c = cos(a);
-        vec3 q = position * mix(mix(vec3(1.25, 1.0, 1.25), uPlain.xyx, inPlain), uWood.zwz, inWood) * size;
+        vec3 q = position * mix(mix(vec3(1.25, 1.0, 1.25), uPlain.xyx, inPlain), uWood.zwz, inWood) * size * vec3(widen, 1.0, widen);
         vec3 p = vec3(xz.x + q.x * c - q.z * s, y + q.y - 0.04, xz.y + q.x * s + q.z * c);
         // On a slope its foot follows the ground.
         p.y -= dot(up.xz, p.xz - xz) / max(up.y, 0.4);
@@ -522,6 +556,8 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
           p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z; vWood = inWood - inPlain;
+        // A wider card shows more blades, not broader ones, and those in its middle stay where they are.
+        vTile.x += 0.5 * trait.z * (widen - 1.0);
         // Grass stands: a low sun falls on its side, and lights it long after the ground it stands on has gone dim. The
         // plains' tall grass at any hour, a meadow's and the wood's plants the more the lower the sun is.
         vUp += mix(0.5 * smoothstep(0.75, 0.35, uDir.y) * (1.0 - uNight), 0.5, inPlain) * vec3(uDir.x, 0.0, uDir.z) / max(length(uDir.xz), 0.2);
@@ -529,7 +565,7 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         // Thinner blades, and more of them to a tuft.
         if (inPlain > 0.5) { vTile.x *= 1.6; vTint = color * straw(xz, y, plain.y) * (0.74 + 0.46 * seat.w) * (1.0 + (0.4 + 0.5 * uWind.z) * gust); }
         // How far out on its card a spot is, is its glow (client/gloamflora.ts).
-        if (inWood > 0.5) { vTile = vec3(uWood.y > 0.5 ? trait.z * 0.5 + 0.5 : tile.x, tile.y, uWood.x); vTint = color * (0.8 + 0.4 * seat.w) * (uWood.y > 0.5 ? vec3(0.4, 1.0, 0.8) : vec3(0.8, 1.0, 1.12)); }
+        if (inWood > 0.5) { vTile = vec3(uWood.y > 0.5 ? 0.5 * trait.z * widen + 0.5 : vTile.x, tile.y, uWood.x); vTint = color * (0.8 + 0.4 * seat.w) * (uWood.y > 0.5 ? vec3(0.4, 1.0, 0.8) : vec3(0.8, 1.0, 1.12)); }
         gl_Position = size <= 0.03 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`

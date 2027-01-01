@@ -28,13 +28,13 @@ import { daylight, lightAt } from './gloamsky';
 import { SKINS, type Model, type Tree } from './gloamtypes';
 
 export type Quality = 'high' | 'medium' | 'low' | 'bare';
-/** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, and how wide. */
-const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
-  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [52_000, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
-  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [28_000, 60], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
-  low: { pixels: 560_000, ratio: 1.6, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [9_000, 40], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
+/** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, within how many metres of the eye all of them stand, and how far the last. */
+const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
+  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [46_000, 19.5, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
+  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [25_000, 15.5, 56], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
+  low: { pixels: 560_000, ratio: 1.6, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [6_900, 11.5, 26], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
-  bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [700, 30], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
+  bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [600, 9, 18], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
 };
 const NEAR_REACH = 32, FAR_REACH = 150;
 /** The fire whose shadows are thrown lights no farther than this. */
@@ -132,7 +132,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
   // ferns, in patches.
   const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
-  const grass = flora.grass.map((tuft, i) => grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE));
+  const grass = flora.grass.map((tuft, i) => grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], spend.grass[2], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE));
   scene.add(...grass);
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
