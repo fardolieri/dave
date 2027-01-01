@@ -23,6 +23,7 @@ import { createAxe, type Swing } from './gloamaxe';
 import { SUNK, fin } from './gloammodels';
 import { beatOf } from '../core/gloamfell';
 import { gustAt } from './gloamlight';
+import { cueContext } from './sound';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
@@ -127,12 +128,17 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let gaps: number[] = [], worked: number[] = [], played = 0, card = '';
   /** How long the page itself works at a picture, in the middle: where that is most of it, fewer pixels are no help. */
   const works = () => (worked.length ? Math.round(worked.sort((a, b) => a - b)[worked.length >> 1]! * 10) / 10 : undefined);
+  /** And how often the sound came too late for the ear, where the browser tells (Chrome does): in how many seconds of it, how many gaps, how long together. */
+  const stutters = () => {
+    const c = cueContext() as (AudioContext & { playbackStats?: { underrunEvents: number; underrunDuration: number; totalDuration: number } }) | null, s = c?.playbackStats;
+    return c ? { sound_buffer: Math.round(c.baseLatency * 1000), sound_s: s && Math.round(s.totalDuration), sound_gaps: s?.underrunEvents, sound_lost: s && Math.round(s.underrunDuration * 1000) } : {};
+  };
   const measure = (gap: number) => {
     if (gap > 1000 || played >= 30_000) return;
     gaps.push(gap); played += gap;
     if (played < 30_000) return;
     const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
-    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length });
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters() });
     gaps = [];
   };
   // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.

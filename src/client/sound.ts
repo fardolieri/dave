@@ -81,7 +81,9 @@ const stopUnlocking = () => { window.removeEventListener('click', unlock); windo
 const startUnlocking = () => { window.addEventListener('click', unlock); window.addEventListener('keydown', unlock); };
 function unlock(): void {
   if (!ctx) {
-    const c = (ctx = new AudioContext());
+    // By default the browser asks for the smallest buffer the device has, 4 ms on many phones: whenever the thread is
+    // late by that much the sound stutters, and while a phone draws a game it often is. Nobody hears a cue 30 ms later.
+    const c = (ctx = new AudioContext(matchMedia('(pointer: coarse)').matches ? { latencyHint: 0.03 } : undefined));
     // Given up after the audio device failed again and again: the next gesture starts it, as it did the first time.
     restart = restartOnFailure(c, 'cues', () => { if (ctx === c) startUnlocking(); });
     c.addEventListener('statechange', () => {

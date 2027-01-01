@@ -55,8 +55,9 @@ function white(c: BaseAudioContext) {
 }
 
 // The first reflections come back after 30 ms. The two ears hear different ones, losing their top end as they go.
+// What would come after .85 s is 35 dB down, and would cost the audio thread as much again.
 function reflections(c: BaseAudioContext) {
-  const b = c.createBuffer(2, Math.ceil(1.7 * c.sampleRate), c.sampleRate);
+  const b = c.createBuffer(2, Math.ceil(.85 * c.sampleRate), c.sampleRate);
   for (let side = 0; side < 2; side++) {
     const data = b.getChannelData(side);
     let low = 0;
@@ -80,6 +81,8 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     f.type = type;
     f.frequency.value = hz;
     f.Q.value = q;
+    // A new setting for each block of 3 ms is enough. One for each sample costs a phone more than the filter itself.
+    f.frequency.automationRate = f.Q.automationRate = f.detune.automationRate = f.gain.automationRate = 'k-rate';
     return f;
   }
   function start(source: AudioScheduledSourceNode, at: number, seconds?: number, offset = 0) {
@@ -141,9 +144,17 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     const source = air(), colour = keep(filter(type, 300, q)), level = keep(c.createGain());
     source.playbackRate.value = rate;
     level.gain.value = 0;
-    source.connect(colour).connect(level).connect(to);
+    source.connect(colour).connect(level);
     start(source, c.currentTime);
+    // Rain that doesn't fall and a fire out of earshot are unplugged, or they are worked out all the same.
+    let on = false, last = 0;
     return (at: number, hz: number, gain: number, focus?: number, fade = .19) => {
+      if (gain > 1e-5) {
+        last = at;
+        if (!on) level.connect(to);
+        on = true;
+      } else if (on && at > last + 2) { level.disconnect(); on = false; }
+      if (!on) return;
       // Drift through the noise so even the steady parts of the wind don't repeat.
       source.playbackRate.setTargetAtTime(rate * (.9 + .2 * noise(at * .43, rate * 10)), at, .3);
       colour.frequency.setTargetAtTime(hz, at, .24);
