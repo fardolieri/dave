@@ -48,12 +48,12 @@ type Puppet = {
   bob: THREE.Vector3; bobbed: THREE.Vector3;
   /** Since when they stand still, where they sat down, and where they stood then. */
   still: number; rest: Rest | null; sank: { x: number; z: number }; idle: Pose; own: number;
-  /** Where on the tiller the hand is, and how nearly the lamp is over the knee. */
-  grip: number; lap: number;
+  /** Where on the tiller the hand is, how nearly the lamp is over the knee, and how far the arm has raised it. */
+  grip: number; lap: number; lit: number;
   /** What they do, since when, how much of it is seen, and the last beat a dancer's foot came down on. */
   does: Does | null; began: number; much: number; beat: number; swung: number;
   /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
-  stands: number; habit: number; took: number; had: number; /** When a step or a gesture cut it short; else Infinity. */ cut: number;
+  stands: number; habit: number; took: number; had: number; /** When something cut it short, else Infinity. */ cut: number; /** Whether it was taken up by lamplight. */ by: boolean;
   /** How they are drawn now. Out of one way of being into another (standing, sitting, on the boat) they go from how they were `was`, in `long` seconds since `since`; `aboard`, that is told from the boat, which goes on meanwhile. */
   shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean } | null;
 };
@@ -100,7 +100,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 10 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -270,7 +270,16 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     else {
       if (w.looks) { looking.yaw = w.looks.yaw - w.yaw; looking.pitch = w.looks.pitch; }
       // Where pictures are few, by the steps they took between two of them, or a foot would come down far behind.
-      const gap = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.5), times = max(1, Math.ceil(gap / 0.1 - 1e-6)), { x, y, z, yaw } = p.stood;
+      const gap = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.5), times = max(1, Math.ceil(gap / 0.1 - 1e-6));
+      // Farther than anybody runs, a friend was put there: nothing of them trails behind.
+      const off = hypot(w.x - p.stood.x, w.z - p.stood.z), leap = off > 0.3 + 9 * gap ? 1 - min(1, w.speed * gap / off) : 0;
+      if (leap > 0) {
+        const dx = (w.x - p.stood.x) * leap, dy = (w.y - p.stood.y) * leap, dz = (w.z - p.stood.z) * leap;
+        p.gait.shift(dx, dy, dz); p.stood.x += dx; p.stood.y += dy; p.stood.z += dz;
+        // Who gets off the boat is brought over by `between`, and their cloak with them.
+        if (!p.was) { for (const d of p.drapes) d.cloth.shift(dx, dy, dz); for (const b of [p.bob, p.bobbed]) b.add(hang.set(dx, dy, dz)); }
+      }
+      const { x, y, z, yaw } = p.stood;
       pose = p.gait.pose;
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
@@ -301,31 +310,33 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     // Who stands about has small habits, now and then.
     p.stands = p.still === 0 || p.rest || does ? 0 : p.stands + dt;
     const now = Math.floor(time / 8 + p.own * 8);
-    if (p.habit < 0 && now !== p.had) { p.had = now; if (p.stands > 3 && hash(now, Math.round(p.own * 997), 141) < 0.45) { p.habit = hash(now, Math.round(p.own * 997), 142) < 0.5 ? 0 : 1; p.took = time; p.cut = Infinity; } }
-    // Any step or gesture ends it.
-    if (p.habit >= 0 && p.stands === 0) p.cut = min(p.cut, time);
+    if (p.habit < 0 && now !== p.had) { p.had = now; if (p.stands > 3 && hash(now, Math.round(p.own * 997), 141) < 0.45) { p.habit = hash(now, Math.round(p.own * 997), 142) < 0.5 ? 0 : 1; p.took = time; p.cut = Infinity; p.by = w.lamp; } }
+    // Any step or gesture ends it, and the lamp when it goes on or out.
+    if (p.habit >= 0 && (p.stands === 0 || p.by !== w.lamp)) p.cut = min(p.cut, time);
     if (p.habit >= 0 && (time - p.took > HABITS[p.habit]!.long || time - p.cut > 0.3)) p.habit = -1;
     const habit = p.habit < 0 ? null : HABITS[p.habit]!, q = time - p.took, holds = habit ? smooth(0, 0.7, q) * (1 - smooth(habit.long - 0.65, habit.long, q)) * (1 - smooth(0, 0.3, time - p.cut)) : 0;
     if (habit) {
       pose = p.shown;
       if (p.habit === 0) pose.head.pitch -= 0.2 * holds * sin(PI * clamp((q - 0.65) / 0.9, 0, 1));
-      else { const round = 0.34 * sin((q - 0.5) * 1.6) * holds; pose.chest.yaw += round; pose.head.yaw += 0.6 * round; pose.chest.pitch -= 0.07 * holds; pose.head.pitch += 0.06 * holds; if (w.lamp) more.lamp = 0.7 * holds; }
+      else { const round = 0.34 * sin((q - 0.5) * 1.6) * holds; pose.chest.yaw += round; pose.head.yaw += 0.6 * round; pose.chest.pitch -= 0.07 * holds; pose.head.pitch += 0.06 * holds; if (p.by) more.lamp = 0.7 * holds; }
     }
     p.hips.position.set(pose.hips.x, pose.hips.high, pose.hips.z);
     for (const [g, t] of [[p.hips, pose.hips], [p.chest, pose.chest], [p.head, pose.head]] as const) g.quaternion.setFromEuler(how.set(t.pitch, t.yaw, t.roll, 'YXZ'));
-    if (w.lamp && !w.swims) {
+    p.lit = clamp(p.lit + (w.lamp && !w.swims ? dt : -dt) / 0.35, 0, 1);
+    if (p.lit > 0) {
       // The left hand holds the lamp out, and steadier than the other goes.
       // Sat down they hold it over the knee.
       const l = pose.arms[1], calm = l.swing * 0.22;
       p.lap += ((p.rest ? 1 : 0) - p.lap) * (1 - Math.exp(-4 * dt));
       // Higher where the ground before them rises.
       const rises = p.rest?.own ? clamp(floorAt(land, p.rest.x - 0.45 * sin(p.rest.yaw) - 0.25 * cos(p.rest.yaw), p.rest.z - 0.45 * cos(p.rest.yaw) + 0.25 * sin(p.rest.yaw)) - p.rest.y, 0, 0.25) : 0;
-      arm(p, { swing: mix(0.5 + calm, 0.95 + 2.2 * rises, p.lap) + 1.5 * more.lamp, out: mix(0.16 + 0.3 * l.out, 0.3, p.lap), turn: 0.12, bend: mix(0.8 + 0.1 * (l.bend - 0.9), 0.75, p.lap) }, 1);
+      const up = smooth(0, 1, p.lit);
+      arm(p, { swing: mix(l.swing, mix(0.5 + calm, 0.95 + 2.2 * rises, p.lap) + 1.5 * more.lamp, up), out: mix(l.out, mix(0.16 + 0.3 * l.out, 0.3, p.lap), up), turn: mix(l.turn, 0.12, up), bend: mix(l.bend, mix(0.8 + 0.1 * (l.bend - 0.9), 0.75, p.lap), up) }, 1);
     } else arm(p, pose.arms[1], 1);
     arm(p, pose.arms[0], 0);
     leg(p, pose, 0); leg(p, pose, 1);
     p.root.updateMatrixWorld(true);
-    if (habit && holds > 0 && !(w.lamp && p.habit === 1)) {
+    if (habit && holds > 0 && !(p.by && p.habit === 1)) {
       // The hand comes up before them, not round the side.
       on(p.arms[0], p.bends.arms[0], HAND[0], HAND[1], HAND[2], spot).lerp(p.head.localToWorld(hand.set(habit.at[0], habit.at[1], habit.at[2])), holds);
       const before = 0.2 * sin(PI * holds);

@@ -83,6 +83,8 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     falls,
     /** They are somewhere else next: nothing is carried over. */
     drop(): void { known = false; },
+    /** All of them was put this much farther at once, feet and all: a friend whose news came late. */
+    shift(x: number, y: number, z: number): void { px += x; py += y; pz += z; pose.y += y; for (const f of feet) for (const p of [f, f.at, f.from]) { p.x += x; p.y += y; p.z += z; } },
     /** On to where they are now. `looks`: which way they look, from the way they stand, and how far up. */
     go(w: Goer, dt: number, time: number, looks: { yaw: number; pitch: number } | null = null): Pose {
       falls.length = 0;
