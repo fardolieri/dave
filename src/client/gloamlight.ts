@@ -538,6 +538,8 @@ export type Look = {
 type LookOptions = {
   /** Rooted, so the wind moves it. */
   sways?: boolean;
+  /** Each that falls says by `lags` which way its branches stay behind, and how far, in rad. */
+  lags?: boolean;
   /** A colour laid over it. */
   own?: THREE.Color;
   glow?: { value: number };
@@ -576,7 +578,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
     uniform vec2 uBelly;
     vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
     attribute vec4 trait;
-    attribute vec3 color, tile;
+    attribute vec3 color, tile${opts.lags ? ', lags' : ''};
     varying vec3 vAt, vNormal2, vColor2, vTile;
     varying vec4 vTrait, vOwn; varying float vOff;
     void main() {
@@ -591,6 +593,10 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));`}
       vec4 p = m * vec4(at, 1.0);
       ${opts.sways ? 'p.xyz = sway(p.xyz, m[3].xyz, trait.x, 1.0);' : ''}
+      ${opts.lags ? `// The farther out on a branch, the more; one that points the way it falls cannot bend that way. The top bends too.
+      vec3 limb = mat3(m) * vec3(at.x, 0.0, at.z), out2 = limb / max(length(limb), 1e-3);
+      float tall = length(m[1].xyz) * at.y;
+      p.xyz += (lags - 0.7 * out2 * dot(out2, lags)) * length(limb) + lags * tall * tall * 0.014;` : ''}
       vAt = p.xyz; vOff = length(m[3].xz - uEye.xz);
       vNormal2 = normalize(mat3(m) * up);
       float vary = fract(sin(dot(floor(m[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
