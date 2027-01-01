@@ -483,7 +483,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
 
   // The cut, the hinge giving way and the crown hitting the ground each travel from one
   // place. At a distance the little sharp sounds are the first to go.
-  type Tree = Parameters<Sound['chop']>[0];
+  type Tree = Parameters<Sound['crash']>[0];
   function tree({ metres, pan }: Tree, reach: number) {
     const far = filter('lowpass', 7200 / (1 + metres / 7), -3);
     const level = c.createGain(), side = c.createStereoPanner();
@@ -513,14 +513,15 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     start(source, at);
   }
 
-  function chop(f: Tree) {
+  function chop(f: Parameters<Sound['chop']>[0]) {
     if (f.metres >= 90) return;
-    const { at, to } = tree(f, 9), hz = between(315, 368) / (.74 + f.big);
-    const blow = between(.91, 1.09), length = .126 + .104 * f.big;
+    const { at, to } = tree(f, 9), heavy = f.kind === 2;
+    const hz = between(315, 368) * (heavy ? .74 : f.kind === 1 ? 1.09 : 1) / (.74 + f.big);
+    const blow = between(.91, 1.09) * (heavy ? 1.23 : 1), length = (heavy ? .19 : .126) + .104 * f.big;
     ring(at, hz, hz * .92, length, .044 * blow, 0, .002, to);
     ring(at, hz * 2.63, hz * 2.51, .082, .021 * blow, 0, .001, to);
     rush(at, hz * 7, .069, .104 * blow, .001, 0, to);
-    splinters(at + .009, .13, 8, 1560, .034, to);
+    splinters(at + .009, .13, heavy ? 14 : 8, f.kind === 1 ? 1820 : 1560, heavy ? .046 : .034, to);
     const back = at + between(.116, .183);
     rush(back, hz * 2, .21, .044 * blow, .008, 0, to);
     ring(back, hz, hz * .92, .134, .007 * blow, 0, .008, to);

@@ -5,7 +5,7 @@ import { smooth, type Thing, type Wood } from './gloam';
 
 const { PI, abs, acosh, atan2, cos, cosh, exp, hypot, max, min, sin, sinh } = Math;
 /** A tree somebody took an axe to. `hits`: the blows so far; `at`: the last one, by the Room's clock; `way`: where it drove the tree, as a body's `yaw`. */
-export type Fell = { tree: number; hits: number; at: number; way: number };
+export type Fell = { /** Heard locally from the swing, never sent with the tree. */ kind?: number; tree: number; hits: number; at: number; way: number };
 /** A tree as an axe meets it: how thick at the cut, how tall, and how many blows it takes. */
 export type Trunk = { at: Thing; r: number; tall: number; takes: number };
 

@@ -317,7 +317,7 @@ export type Sound = {
    * An axe strikes a trunk, mine or a friend's (`big`: how thick it is, 0 to 1); the last blow was struck and the tree
    * begins to tip, slowly for a second and then ever faster (`big`: how tall it is), for 2.5 to 4 s; it comes down.
    */
-  chop(s: { metres: number; pan: number; big: number }): void;
+  chop(s: { kind: number; metres: number; pan: number; big: number }): void;
   creak(s: { metres: number; pan: number; big: number }): void;
   crash(s: { metres: number; pan: number; big: number }): void;
   /** One bird in the grass, kind 0 to 1. */
