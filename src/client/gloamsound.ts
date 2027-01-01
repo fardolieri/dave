@@ -1,4 +1,5 @@
 import { noise, smooth } from '../core/gloam';
+import { fallsFor } from '../core/gloamfell';
 import { passage, type StringNote } from '../core/gloamscore';
 import type { Heard, Sound } from './gloamtypes';
 import { cueAudio } from './sound';
@@ -437,6 +438,81 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
           const hz = between(210, 510) + i * 120;
           ring(toe + .1 * i + between(.02, .07), hz, hz * 1.82, .13, .011 * strength, foot + between(-.2, .2), .01);
         }
+    }
+  }
+
+  // The cut, the hinge giving way and the crown hitting the ground each travel from one
+  // place. At a distance the little sharp sounds are the first to go.
+  type Tree = Parameters<Sound['chop']>[0];
+  function tree({ metres, pan }: Tree, reach: number) {
+    const far = filter('lowpass', 7200 / (1 + metres / 7), -3);
+    const level = c.createGain(), side = c.createStereoPanner();
+    level.gain.value = (1 - smooth(6 * reach, 10 * reach, metres)) / (1 + metres / reach);
+    side.pan.value = pan;
+    far.connect(level).connect(side).connect(outside);
+    return { at: c.currentTime + metres / 340, to: far };
+  }
+
+  // A whole scattering of chips or a long tear in the grain in one voice. Each
+  // fibre has a little note of its own under the snap.
+  function splinters(at: number, seconds: number, count: number, pitch: number, gain: number, to: AudioNode, tearing = false) {
+    const source = c.createBufferSource(), rate = 24000;
+    source.buffer = c.createBuffer(1, Math.ceil((seconds + .09) * rate), rate);
+    const data = source.buffer.getChannelData(0);
+    for (let i = 0; i < count; i++) {
+      const along = i / count, part = tearing ? 1 - (1 - along) ** 2 : along ** 2;
+      const first = Math.floor(rate * (seconds * part + between(0, .009)));
+      const hz = pitch * between(.56, 1.8), decay = between(83, 190);
+      const loud = gain * between(.35, 1) * (tearing ? .42 + part : 1 - .78 * part);
+      for (let j = 0; j < .08 * rate; j++) {
+        const t = j / rate, tail = Math.exp(-decay * t);
+        data[first + j]! += loud * tail * (.46 * Math.sin(2 * Math.PI * hz * t) + tail * between(-1, 1));
+      }
+    }
+    source.connect(to);
+    start(source, at);
+  }
+
+  function chop(f: Tree) {
+    if (f.metres >= 90) return;
+    const { at, to } = tree(f, 9), hz = between(315, 368) / (.74 + f.big);
+    const blow = between(.91, 1.09), length = .126 + .104 * f.big;
+    ring(at, hz, hz * .92, length, .044 * blow, 0, .002, to);
+    ring(at, hz * 2.63, hz * 2.51, .082, .021 * blow, 0, .001, to);
+    rush(at, hz * 7, .069, .104 * blow, .001, 0, to);
+    splinters(at + .009, .13, 8, 1560, .034, to);
+    const back = at + between(.116, .183);
+    rush(back, hz * 2, .21, .044 * blow, .008, 0, to);
+    ring(back, hz, hz * .92, .134, .007 * blow, 0, .008, to);
+  }
+
+  function strain(f: Tree) {
+    if (f.metres >= 110) return;
+    const { at, to } = tree(f, 11), load = .45 + .55 * f.big;
+    // We know the height but not the slope under the crown. Aim for level ground.
+    const length = fallsFor(20 * f.big, Math.PI / 2), hz = between(112, 149) / load;
+    splinters(at + .06, length * .92, Math.ceil(13 * length), hz * 5, .033 * load, to, true);
+    for (const ratio of [1, 2.37]) {
+      const voice = filter('bandpass', hz * ratio, 14);
+      voice.frequency.setValueAtTime(hz * ratio, at);
+      voice.frequency.exponentialRampToValueAtTime(hz * ratio * 2.25, at + length);
+      play(air(), at, length, .32 * load / ratio, length * .72, 0, voice, to);
+    }
+    rush(at + length * .42, 1140, length * .63, .115 * load, length * .55, 0, to);
+  }
+
+  function crash(f: Tree) {
+    if (f.metres >= 260) return;
+    const { at, to } = tree(f, 26), weight = .28 + .72 * f.big;
+    const hit = at + .042, hz = between(83, 99) / Math.sqrt(weight);
+    splinters(at, .32, 19, 460, .063 * weight, to);
+    rush(hit, hz * 1.65, 1.32, .29 * weight, .023, 0, to);
+    ring(hit, hz, hz * .53, .68, .067 * weight, 0, .016, to);
+    rush(at + .085, 1840, 1.46, .14 * weight, .112, 0, to);
+    splinters(at + .18, 1.04, 36, 1240, .041 * weight, to);
+    if (f.big > .55) {
+      const back = at + between(.54, .76);
+      rush(back, 172, 2.32, .27 * (f.big - .55), .12, 0, to);
     }
   }
 
@@ -997,7 +1073,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, slide, splash, step, other, twitter, flush, snort, thump, thunder, volume, stop };
+  return { c, hear, slide, splash, step, other, twitter, flush, snort, thump, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1031,7 +1107,9 @@ export function createSound(): Sound {
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
     splash(s) { world?.splash(s); },
-    chop() { /* to come */ }, creak() { /* to come */ }, crash() { /* to come */ },
+    chop(f) { world?.chop(f); },
+    creak(f) { world?.strain(f); },
+    crash(f) { world?.crash(f); },
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {
