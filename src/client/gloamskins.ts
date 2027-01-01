@@ -74,13 +74,25 @@ const GROUND_SKINS: Partial<Record<Skin, Painter>> = {
     for (let n = 0; n < 30; n++) dot(px, at(n, 0, 44) * N, at(n, 1, 44) * N, at(n, 2, 44) > 0.5 ? ink(0xeee4cc) : ink(0x7d705a));
   },
   cliff(px) {
-    // Beds of rock, worn by water: broad light and dark first, then ledges with a lit lip and a dark foot, then cracks.
+    // Rock in a wall: broad light and dark first, strokes across it as of a wide brush, patches that are each a shade
+    // of their own. Then ledges, every one short: a lit lip and a dark foot over it for a hand or two, then it steps
+    // aside or ends. Then cracks. Beds ruled across the whole skin were stripes across a whole wall.
     const pots = [ink(0x44474b), ink(0x5b5c5c), ink(0x716f6a), ink(0x88847a), ink(0x9f998b)];
     fill(px, (x, y) => {
-      const bend = grains(x, y, 3, 51, 3) * 26, bed = ((y + bend) / N) * 7, f = bed - Math.floor(bed), own = hash(((Math.floor(bed) % 7) + 7) % 7, 1, 52);
-      const lip = f > 0.86 ? 0.2 : f < 0.12 ? -0.3 : 0;
-      return [steps(pots, 0.16 + 0.3 * own + 0.55 * grains(x, y, 9, 53, 3) + lip - 0.1), 0.95 + 0.1 * hash(x, y, 54)];
+      const cx = Math.floor((((x + 16 * (grain(x, y, 2, 62, 3) - 0.5)) % N) + N) % N / 32), cy = Math.floor((((y + 12 * (grain(x, y, 2, 63, 3) - 0.5)) % N) + N) % N / 16);
+      return [steps(pots, 0.04 + 0.5 * grains(x, y, 9, 53, 3) + 0.2 * grain(x + 3 * y, 3 * x - y, 2, 61, 9) + 0.22 * hash(cx, cy, 52)), 0.95 + 0.1 * hash(x, y, 54)];
     });
+    for (let n = 0; n < 26; n++) {
+      let y = Math.floor(at(n, 1, 57) * N);
+      const x0 = Math.floor(at(n, 0, 57) * N), long = 9 + Math.floor(at(n, 2, 57) ** 2 * 34), lip = pots[at(n, 3, 57) > 0.5 ? 4 : 3]!, deep = at(n, 4, 57) > 0.7;
+      for (let i = 0; i < long; i++) {
+        const end = i < 2 || i > long - 3;
+        dot(px, x0 + i, y, pots[deep && !end ? 0 : 1]!, deep ? 0.86 : 0.96);
+        if (!end) dot(px, x0 + i, y - 1, lip);
+        if (i > 3 && i < long - 6 && at(n, i, 58) > 0.6) dot(px, x0 + i, y - 2, lip, 0.94);
+        if (at(n, i + 50, 58) > 0.86) y += at(n, i + 90, 58) > 0.5 ? 1 : -1;
+      }
+    }
     // They run straight for a few texels, then break aside: one that wavers at every texel looks sewn.
     for (let n = 0; n < 7; n++) {
       let x = Math.floor(at(n, 0, 55) * N), y = Math.floor(at(n, 1, 55) * N);
