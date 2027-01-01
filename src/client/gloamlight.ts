@@ -255,7 +255,7 @@ float overAt(vec3 p) { return p.y - (texture2D(uShelter, p.xz / ${LAND.toFixed(1
 vec2 shelterAt(vec3 p) {
   vec3 t = texture2D(uShelter, p.xz / ${LAND.toFixed(1)} + 0.5).rgb;
   float over = p.y - (t.b * ${RISE.toFixed(1)} + ${LOWEST.toFixed(1)}), crowns = t.r * (1.0 - smoothstep(3.0, 14.0, over));
-  return vec2(crowns, mix(t.g, 1.0, clamp(over / 24.0, 0.0, 1.0)) * (1.0 - 0.52 * crowns));
+  return vec2(crowns, mix(t.g, 1.0, clamp(over / 24.0, 0.0, 1.0)) * (1.0 - 0.4 * crowns));
 }
 /* How much of a thing that stands in the eye's way is still there: gone right before the eye and around the line to whom it follows. */
 float stays(vec3 p, float wide) {
@@ -492,7 +492,9 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   float home = housed(p + n * 0.16);
   if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
   sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
-  c += albedo * sky * (1.0 + uFlash * 9.0);
+  // What lies in the shade takes the sky's blue more than it keeps its own colour: gold there is not olive, nor brown
+  // black. In the sun a thing is its own colour.
+  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
 #ifndef BARE
   // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
   c += albedo * uKey * vec3(0.135, 0.095, 0.045) * (1.25 - 0.55 * up) * clouds * cover.y * plainAt(p.xz).x;
