@@ -96,7 +96,8 @@ describe('a web push', () => {
     expect(first.topic, 'RFC 8030: 32 characters at most').toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(first.made % (24 * 3600_000), 'the day it was made, not the minute').toBe(0);
     expect(await openPass(others.pass, a, now)).toBeNull();
-    expect(await openPass(keys.pass, `${a.slice(0, -2)}AA`, now)).toBeNull();
+    // One character changed for another: a fixed one in its place could be the one it has, 1 time in 256 at the end.
+    expect(await openPass(keys.pass, `${a.slice(0, 200)}${a[200] === 'A' ? 'B' : 'A'}${a.slice(201)}`, now)).toBeNull();
     expect(await openPass(keys.pass, 'x', now)).toBeNull();
     expect(await openPass(keys.pass, a, now + PASS_KEEP_MS + 1)).toBeNull();
   });
