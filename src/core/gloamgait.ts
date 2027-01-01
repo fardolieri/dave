@@ -29,6 +29,31 @@ export function kneeOf(tx: number, ty: number, tz: number, yaw: number): Knee {
   return { x: ux * along + (hy * uz - hz * uy) * out, y: uy * along + (hz * ux - hx * uz) * out, z: uz * along + (hx * uy - hy * ux) * out, hinge: { x: hx, y: hy, z: hz }, folds: PI - Math.acos(clamp((a * a + b * b - l * l) / (2 * a * b), -1, 1)) };
 }
 
+/**
+ * A stroke, by where in it they are: the arm's `swing`, `out`, `turn` and `bend`; the foot, how far back along the body from
+ * the hips, how far out, how far to the front, and how far the toes point; how much the chest heaves out of the water, and
+ * how far all of them falls behind (or shoots ahead). The arms go out wide and come in under the chin as the chest rises,
+ * the heels are drawn up, and the legs kick out and together while the hands are thrown ahead. Then they glide.
+ */
+const STROKE: readonly (readonly number[])[] = [
+  [0, 3.02, -0.16, 0, 0.08, 0.8, 0.06, 0, 1.15, 0, -0.06],
+  [0.2, 3.02, -0.16, 0, 0.08, 0.8, 0.05, 0, 1.15, 0, -0.03],
+  [0.34, 2.86, 0.42, -0.2, 0.12, 0.8, 0.05, 0, 1.15, 0.03, 0],
+  [0.48, 2.4, 1.1, 0, 0.25, 0.79, 0.06, 0, 1.1, 0.3, 0.02],
+  [0.58, 1.6, 0.95, 0.7, 1.1, 0.7, 0.08, 0, 0.9, 0.85, 0.03],
+  [0.67, 0.95, 0.3, 0.75, 1.95, 0.5, 0.12, 0.02, 0.35, 1, 0.05],
+  [0.76, 1.6, 0, 0.4, 1.4, 0.36, 0.22, 0.05, -0.1, 0.6, 0.07],
+  [0.83, 2.45, -0.12, 0.15, 0.62, 0.52, 0.42, 0.04, -0.1, 0.25, 0.03],
+  [0.91, 2.95, -0.16, 0, 0.15, 0.77, 0.2, 0.01, 0.8, 0.03, -0.05],
+];
+/** One of them at a moment of it, in one even curve from each row to the next. */
+const strokes = (t: number, i: number): number => {
+  const n = STROKE.length, k = STROKE.findLastIndex((r) => r[0]! <= t), row = (j: number) => STROKE[(j + n) % n]!, when = (j: number) => row(j)[0]! + Math.floor(j / n);
+  const a = row(k)[i]!, b = row(k + 1)[i]!, long = when(k + 1) - when(k), x = (t - when(k)) / long;
+  const ma = ((b - row(k - 1)[i]!) / (when(k + 1) - when(k - 1))) * long, mb = ((row(k + 2)[i]! - a) / (when(k + 2) - when(k))) * long;
+  return a + x * (ma + x * (3 * (b - a) - 2 * ma - mb + x * (2 * (a - b) + ma + mb)));
+};
+
 /** `slips`: 0 to 1, how little the ground holds them where they are. `braces`: they stand with the feet wide apart, the left one ahead. `sneaks`: they go ducked and softly. `wet`: metres of water over their feet. */
 export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean; slips?: number; braces?: boolean; sneaks?: boolean; wet?: number };
 /** An ankle: where it is, how far the toes are up, and which way they point. */
@@ -79,7 +104,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     feet: [ankle(), ankle()], arms: [{ swing: 0, out: 0, turn: 0, bend: 0 }, { swing: 0, out: 0, turn: 0, bend: 0 }],
   };
   const falls: Fall[] = [];
-  let known = false, px = 0, py = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, vy = 0, push = 0, spun = 0, ax = 0, az = 0, digs = 0, slows = 0, hastes = 0, shoves = 0, pushes = 0.1, hangs = 0, hauls3 = 0, rose = 0, base = 0, hops = 0, lands = 0, leads = 0, grips = 0, grip = 1, slants = 0, winded = 0, hauls2 = 0, deep = 0;
+  let known = false, px = 0, py = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, vy = 0, push = 0, spun = 0, ax = 0, az = 0, digs = 0, slows = 0, hastes = 0, shoves = 0, pushes = 0.1, hangs = 0, hauls3 = 0, rose = 0, base = 0, hops = 0, lands = 0, leads = 0, grips = 0, grip = 1, slants = 0, surges = 0, winded = 0, hauls2 = 0, deep = 0;
   let round = 0, goes = false, flew = false, fell = 0, sinks = 0, sinking = 0, split = 0, high: number = LEG.high, stroke = 0, slides = 0, slid = false, scrapes = 0, heads = 1, low = 0, pace = 0, checks = 0, checking = 0;
   /** Who stands about has their weight on one leg, the other put out: for how long they stood, on which (1 the right, 0 both), how nearly, and until when. */
   let stood = 0, leans = 0, eases = 0, until = 0;
@@ -128,7 +153,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     go(w: Goer, dt: number, time: number, looks: { yaw: number; pitch: number } | null = null): Pose {
       falls.length = 0;
       if (!known || hypot(w.x - px, w.z - pz) > 2.5 || abs(w.y - py) > 4) {
-        known = true; px = w.x; py = pose.y = w.y; pz = w.z; pyaw = w.yaw; vx = vz = vy = push = spun = ax = az = digs = slows = hastes = shoves = hangs = hauls3 = lands = winded = hauls2 = deep = slants = sinks = sinking = split = fell = slides = stood = leans = eases = pace = checks = checking = 0; flew = slid = swam = false; trail = 0;
+        known = true; px = w.x; py = pose.y = w.y; pz = w.z; pyaw = w.yaw; vx = vz = vy = push = spun = ax = az = digs = slows = hastes = shoves = hangs = hauls3 = lands = winded = hauls2 = deep = slants = surges = sinks = sinking = split = fell = slides = stood = leans = eases = pace = checks = checking = 0; flew = slid = swam = false; trail = 0;
         stand(w); for (const f of shown) f.x = NaN;
       }
       dt = max(dt, 1e-4);
@@ -330,10 +355,12 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       const into = free ? 0 : clamp(aside * 0.011, -0.15, 0.15) * jog * (1 - hastes);
       h.x += (sway + into - (skids && heads < -0.2 ? 0.07 * slides * (holds(0) - holds(1)) : 0) - h.x) * soon(8 + 6 * jog);
       // Who creeps holds their weight over one foot, and then moves it to the next at once.
-      h.z = (0.07 + 0.05 * go * sin(4 * PI * (round - down / 2))) * low + 0.13 * checks;
+      if (!w.swims) surges = abs(surges) < 0.001 ? 0 : surges * (1 - soon(12));
+      h.z = (0.07 + 0.05 * go * sin(4 * PI * (round - down / 2))) * low + 0.13 * checks + surges;
       // As low as the lower foot needs them.
       if (!free) for (const f of feet) if (!f.up) { const ox = f.at.x - w.x - c * h.x - n * h.z, oz = f.at.z - w.z + n * h.x - c * h.z, flat = hypot(ox, oz) - (ox * dx + oz * dz > 0 ? 0.02 : 0.15 + 0.17 * jog); up = min(up, max(up - 0.2, f.at.y + LEG.ankle - pose.y + sqrt(max(0.2, REACH * REACH - max(0, flat) ** 2)))); }
-      high += (up - high) * soon(free ? 14 : up < high ? 45 : 24);
+      // (Out of the water they come down onto their legs, they do not drop onto them.)
+      high += (up - high) * soon(free ? 14 : mix(up < high ? 45 : 24, 7, w.swims ? 0 : smooth(0.55, 0.95, hauls2)));
       h.high = high - hangs;
 
       const target = clamp(((feet[1].x - feet[0].x) * dx + (feet[1].z - feet[0].z) * dz) / (0.4 * long + 0.1), -1, 1) * go;
@@ -342,21 +369,25 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       const to = (now: number, want: number, rate = 14) => now + (want - now) * soon(rate);
       const { chest, head } = pose, arms = pose.arms;
       if (w.swims) {
-        // With the arms ahead, out and back under the chest, and the legs after them; where they do not go, upright and treading.
+        // Ahead with the breast to the water (`STROKE`); where they do not go, upright and treading.
         const far = smooth(0.3, 1.6, v);
+        // (From there they set out with the hands on their way in, where they nearly are.)
+        if (far < 0.02) stroke = 0.56;
         const past = stroke;
-        stroke += dt * mix(0.55, 0.82, far);
+        stroke += dt * mix(0.55, 0.78, far);
         if (far > 0.3 && Math.floor(stroke + 0.35) !== Math.floor(past + 0.35)) falls.push({ x: w.x + dx * 0.5, y: w.y, z: w.z + dz * 0.5, right: true, hard: 0.6 });
-        const t = stroke % 1, pull = smooth(0.12, 0.5, t) * (1 - smooth(0.62, 0.95, t)), under2 = smooth(0.34, 0.58, t) * (1 - smooth(0.66, 0.92, t)), kick = smooth(0.42, 0.66, t) * (1 - smooth(0.66, 0.86, t));
-        h.pitch = to(h.pitch, mix(-0.22, -1.22 + 0.2 * under2, far), 5); h.yaw = to(h.yaw, 0); h.roll = to(h.roll, bank); h.high = high = to(high, 0.86);
-        chest.pitch = to(chest.pitch, 0.14 * far + 0.2 * under2 * far); chest.yaw = to(chest.yaw, 0); chest.roll = to(chest.roll, 0);
-        head.pitch = to(head.pitch, mix(0.12, 0.86, far)); head.yaw = to(head.yaw, clamp(looks?.yaw ?? 0, -0.9, 0.9), 6); head.roll = 0;
-        const tread = sin(time * 4.2 + own);
+        const at = (i: number) => strokes(stroke % 1, i), heaves = at(9), tread = sin(time * 3.6 + own * 9), by = mix(8, 22, far);
+        h.pitch = to(h.pitch, mix(-0.16, -1.5 + 0.2 * heaves, far), mix(5, 9, far)); h.yaw = to(h.yaw, 0); h.roll = to(h.roll, bank); h.high = high = to(high, mix(0.71 + 0.02 * sin(time * 3.6 + own * 9 - 1), 1.07 - 0.04 * heaves, far));
+        chest.pitch = to(chest.pitch, (0.07 + 0.5 * heaves) * far, 12); chest.yaw = to(chest.yaw, 0); chest.roll = to(chest.roll, 0);
+        // They look where they go all the while.
+        head.pitch = to(head.pitch, mix(0.12, -0.86 * (h.pitch + chest.pitch), far)); head.yaw = to(head.yaw, clamp(looks?.yaw ?? 0, -0.9, 0.9), 6); head.roll = 0;
+        surges = to(surges, at(10) * far, 12);
         for (const [k, a] of arms.entries()) {
-          a.swing = to(a.swing, mix(0.75 + 0.12 * tread, 2.75 - 1.5 * under2, far)); a.out = to(a.out, mix(0.75 + 0.35 * tread, 0.1 + 1.15 * pull * (1 - 0.7 * under2), far)); a.turn = to(a.turn, mix(0.5, 0.2 + 0.6 * under2, far)); a.bend = to(a.bend, mix(0.7 - 0.2 * tread, 0.12 + 1.7 * under2, far));
+          // (Treading it the forearms go out and in under the surface, flat, and hold them up.)
+          a.swing = to(a.swing, mix(0.24 - 0.05 * tread, at(1), far), by); a.out = to(a.out, mix(0.5 + 0.14 * tread, at(2), far), by); a.turn = to(a.turn, mix(0.1 - 0.75 * tread, at(3), far), by); a.bend = to(a.bend, mix(1.18 - 0.1 * tread, at(4), far), by);
           // From the hips back along the body when they swim, down when they tread water.
-          const f = pose.feet[k]!, side = k ? -1 : 1, circle = time * 4.4 + k * PI, p = h.pitch, deep = mix(0.62 + 0.07 * sin(circle), 0.82 - 0.42 * kick, far), out = mix(0.17 + 0.08 * cos(circle), 0.1 + 0.2 * kick, far), fore = mix(0.14, 0.02 + 0.12 * kick, far);
-          f.x = to(f.x, side * out, 11); f.y = to(f.y, high - cos(p) * deep + sin(p) * -fore, 11); f.z = to(f.z, -sin(p) * deep - cos(p) * fore, 11); f.pitch = to(f.pitch, p - mix(0.5, 1, far), 8); f.yaw = to(f.yaw, -side * 0.25, 8);
+          const f = pose.feet[k]!, side = k ? -1 : 1, circle = time * 4.4 + k * PI, p = h.pitch, deep = mix(0.6 + 0.1 * sin(circle), at(5), far), out = mix(0.2 + 0.11 * cos(circle), at(6), far), fore = mix(0.14, at(7), far);
+          f.x = to(f.x, side * out, by); f.y = to(f.y, high - cos(p) * deep + sin(p) * -fore, by); f.z = to(f.z, -sin(p) * deep - cos(p) * fore, by); f.pitch = to(f.pitch, p - mix(0.5, at(8), far), by); f.yaw = to(f.yaw, -side * mix(0.55, 0.15 + 2.2 * max(0, at(6) - 0.1), far), 12);
         }
       } else {
         // Down a wall they go side on, leaning back to it with their arms out; or facing it, their hands on it.
