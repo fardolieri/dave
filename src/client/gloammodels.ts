@@ -294,17 +294,16 @@ export function rosette(px: Float32Array, cx: number, cy: number, r: number, rim
 
 export const THING_SKINS: Partial<Record<Skin, Painter>> = {
   rock(px) {
-    // Broad light and dark first; then strokes across it as of a wide brush, a few big flats, each a shade of its own
-    // with a lit lip, short cracks, lichen. No beds run through it: around a boulder they would be stripes.
-    const pots = [pot(0x3d4046), pot(0x4b4e52), pot(0x5d5e5f), pot(0x706f6b), pot(0x84817a), pot(0x98938a), pot(0xaaa496)];
+    // Broad and soft, as the cliffs are (gloamskins.ts): light against dark in long bent swirls, small contrast inside
+    // them, no flats and no cracks. A boulder's facets and the light on them are its form. No beds run through it:
+    // around a boulder they would be stripes. And lichen.
+    const pots = [pot(0x45484d), pot(0x515459), pot(0x5e6064), pot(0x6c6d6f), pot(0x7a7a7a), pot(0x888784), pot(0x96948e), pot(0xa3a098)];
     const h = field((x, y) => {
-      const [, , id] = cell(x, y, 3, 301, 4);
-      return .06 + .5 * grains(x, y, 3, 303, 3) + .24 * grain(x + y, x - y, 2, 302, 9) + .14 * hash(id, 1, 304);
+      const u = x + 38 * (grain(x, y, 2, 301) - .5) + 10 * (grain(x, y, 5, 305) - .5), v = y + 38 * (grain(x, y, 2, 302) - .5) + 10 * (grain(x, y, 5, 306) - .5);
+      return .5 + 1.1 * (.45 * grain(u, v, 2, 303) + .4 * grain(u, v, 5, 304, 3) + .15 * grain(v, u, 9, 310, 6) - .5);
     });
-    scratch(h, 306, 5, { long: [10, 26], dx: .3, dy: -1, stray: 1.6, by: -.22 });
-    scratch(h, 305, 3, { long: [10, 22], dx: 1, dy: .25, stray: 1.4, by: -.2 });
-    lay(px, h, pots, { lip: .8, seed: 307 });
-    for (let n = 0; n < 7; n++) rosette(px, hash(n, 0, 308) * N, hash(n, 1, 308) * N, 2 + floor(hash(n, 2, 308) * 3), pot(0xa3a78c), n % 3 ? pot(0x8b917a) : pot(0xa48f4c), 309 + n);
+    lay(px, h, pots, { lip: .12, rough: .03, seed: 307 });
+    for (let n = 0; n < 5; n++) rosette(px, hash(n, 0, 308) * N, hash(n, 1, 308) * N, 2 + floor(hash(n, 2, 308) * 3), pot(0xa3a78c), n % 3 ? pot(0x8b917a) : pot(0xa48f4c), 309 + n);
   },
   moss(px) {
     // Cushions big and small, each lit on its upper side, deep and cool between them, with a pale sprig here and there.

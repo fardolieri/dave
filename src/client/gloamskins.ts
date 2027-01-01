@@ -74,36 +74,16 @@ const GROUND_SKINS: Partial<Record<Skin, Painter>> = {
     for (let n = 0; n < 30; n++) dot(px, at(n, 0, 44) * N, at(n, 1, 44) * N, at(n, 2, 44) > 0.5 ? ink(0xeee4cc) : ink(0x7d705a));
   },
   cliff(px) {
-    // Rock in a wall: broad light and dark first, strokes across it as of a wide brush, patches that are each a shade
-    // of their own. Then ledges, every one short: a lit lip and a dark foot over it for a hand or two, then it steps
-    // aside or ends. Then cracks. Beds ruled across the whole skin were stripes across a whole wall.
-    const pots = [ink(0x44474b), ink(0x5b5c5c), ink(0x716f6a), ink(0x88847a), ink(0x9f998b)];
+    // Rock in a wall, broad and soft: long streaks that run down it and bend as they go, light warm grey beside dark,
+    // and little contrast inside either. Nothing is drawn on it, no ledge and no crack: those were runes on every
+    // wall. The wall's own facets and the light make its form.
+    const pots = [ink(0x54565b), ink(0x616367), ink(0x6e7073), ink(0x7c7d7f), ink(0x8a8a8a), ink(0x989794), ink(0xa4a29d)];
     fill(px, (x, y) => {
-      const cx = Math.floor((((x + 16 * (grain(x, y, 2, 62, 3) - 0.5)) % N) + N) % N / 32), cy = Math.floor((((y + 12 * (grain(x, y, 2, 63, 3) - 0.5)) % N) + N) % N / 16);
-      return [steps(pots, 0.04 + 0.5 * grains(x, y, 9, 53, 3) + 0.2 * grain(x + 3 * y, 3 * x - y, 2, 61, 9) + 0.22 * hash(cx, cy, 52)), 0.95 + 0.1 * hash(x, y, 54)];
+      const bent = x + 26 * (grain(x, y, 2, 62, 2) - 0.5) + 8 * (grain(x, y, 4, 63, 5) - 0.5);
+      const broad = grain(bent, y, 2, 52, 1), streak = 0.45 * grain(bent, y, 9, 53, 2) + 0.35 * grain(bent, y, 17, 54, 2) + 0.2 * grain(bent, y, 31, 55, 4);
+      // A texel here and there belongs to the next tone already: the tones meet in a frayed line, not a cut one.
+      return [steps(pots, 0.5 + 1.3 * (0.36 * broad + 0.64 * streak - 0.5) + 0.03 * (hash(x, y, 57) - 0.5)), 0.975 + 0.05 * hash(x, y, 56)];
     });
-    for (let n = 0; n < 26; n++) {
-      let y = Math.floor(at(n, 1, 57) * N);
-      const x0 = Math.floor(at(n, 0, 57) * N), long = 9 + Math.floor(at(n, 2, 57) ** 2 * 34), lip = pots[at(n, 3, 57) > 0.5 ? 4 : 3]!, deep = at(n, 4, 57) > 0.7;
-      for (let i = 0; i < long; i++) {
-        const end = i < 2 || i > long - 3;
-        dot(px, x0 + i, y, pots[deep && !end ? 0 : 1]!, deep ? 0.86 : 0.96);
-        if (!end) dot(px, x0 + i, y - 1, lip);
-        if (i > 3 && i < long - 6 && at(n, i, 58) > 0.6) dot(px, x0 + i, y - 2, lip, 0.94);
-        if (at(n, i + 50, 58) > 0.86) y += at(n, i + 90, 58) > 0.5 ? 1 : -1;
-      }
-    }
-    // They run straight for a few texels, then break aside: one that wavers at every texel looks sewn.
-    for (let n = 0; n < 7; n++) {
-      let x = Math.floor(at(n, 0, 55) * N), y = Math.floor(at(n, 1, 55) * N);
-      const long = 14 + Math.floor(at(n, 2, 55) * 20), way = at(n, 3, 55) > 0.5 ? 1 : -1;
-      for (let i = 0; i < long; i++) {
-        dot(px, x, y, pots[0]!, i > 2 && i < long - 4 ? 0.74 : 0.9);
-        if (i > 4 && i < long * 0.6) dot(px, x + 1, y, pots[0]!, 0.95);
-        if (at(n, i + 4, 56) > 0.72) x += at(n, i + 40, 56) > 0.25 ? way : -way;
-        y -= 1;
-      }
-    }
   },
   snow(px) {
     // Wind has laid it in low waves, crusted on top, blue where they turn away; a few grains catch the light.
