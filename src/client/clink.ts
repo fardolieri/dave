@@ -170,8 +170,11 @@ export function mountClink(host: HTMLElement, opts: { me: string; links: GameLin
     b.type = 'button';
     b.dataset['upgrade'] = u;
     b.addEventListener('click', (e) => { e.stopPropagation(); doBuy(u); });
+    // Kept, and only their words changed: a press whose button lost what was under it before it ended is no click.
+    const price = el('span', 'clink-price'), dots = el('span', 'clink-level');
+    b.append(el('span', 'clink-icon', SHOP[u].icon), price, dots);
     shop.append(b);
-    return { u, b };
+    return { u, b, price, dots };
   });
   const help = el('div', 'bonk-help clink-help', 'Space grabs · F double or nothing · 1 2 3 stake ¼ ½ all');
   panel.append(chipsLine, shares, act, shop);
@@ -621,14 +624,11 @@ export function mountClink(host: HTMLElement, opts: { me: string; links: GameLin
     act.disabled = !actOn;
     act.dataset['kind'] = actKind;
     act.hidden = !actText;
-    for (const { u, b } of shopButtons) {
+    for (const { u, b, price, dots } of shopButtons) {
       const cost = costOf(seat.levels, u);
       const lv = seat.levels[UPGRADES.indexOf(u)] ?? 0;
-      b.textContent = '';
-      const icon = el('span', 'clink-icon', SHOP[u].icon);
-      const price = el('span', 'clink-price', cost === null ? 'max' : chipsText(cost));
-      const dots = el('span', 'clink-level', '●'.repeat(lv) + '○'.repeat(SHOP[u].costs.length - lv));
-      b.append(icon, price, dots);
+      price.textContent = cost === null ? 'max' : chipsText(cost);
+      dots.textContent = '●'.repeat(lv) + '○'.repeat(SHOP[u].costs.length - lv);
       b.disabled = cost === null || seat.chips < cost;
       b.title = `${SHOP[u].name}: ${cost === null ? `${SHOP[u].what(lv)} (all bought)` : `${SHOP[u].what(lv + 1)}${lv ? ` (now ${SHOP[u].what(lv).toLowerCase()})` : ''}`}`;
       b.setAttribute('aria-label', `${SHOP[u].name}${cost === null ? '' : `, ${chipsText(cost)} chips`}`);

@@ -1,6 +1,6 @@
 # 93 · Flake: game tests read a moving game too late on a page drawing in software
 
-Status: resolved: Clink's causes found 2026-11-22 and fixed in the test; Skid's test went with Skid (ticket 04)
+Status: resolved: Clink's causes found 2026-11-22 and fixed in the test; Skid's test went with Skid (ticket 04); 2027-01-01 a third, the app's own: a press in the shop was lost
 Type: flake
 
 Seen 2026-11-22, the gate of #184 at 001e568 (run 45047144263, Chromium shard 6), first tries only; both passed on
@@ -55,3 +55,11 @@ the charm's button was shut to her no chips (in #184's trace, her stake was in 0
 
 Not fixed: on the dev box at that load even the first stakes can close before Alice's "All" lands (staked 541, not
 1000 or more). Not seen on a runner. Skid's reading (above) is not looked at.
+
+2027-01-01, Clink once more (the gate of #380, run 53148773233, Firefox shard 5, `levels[1]` 0 where 1 was waited for;
+green on its re-run), and this time **the app's own bug**. Alice had 2017 chips, her click on the charm (600) ended at
+87201 (trace ms) on the right button, and nothing was bought. `drawHud` made the button's icon, price and dots anew
+whenever the chips' count changed, some ten times a second. A press whose button lost the element under the pointer
+before it was let go sends no click. So friends lost presses in the shop too, the more the longer they pressed. The
+price and the dots now stay and only their words change. Test: `e2e/clink.spec.ts`, "a press in the shop buys, though
+the chips are counted anew before it ends", red before and green after, here in Chromium.
