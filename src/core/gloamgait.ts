@@ -237,13 +237,13 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         // The head keeps level, and looks where they look; left alone, about.
         const seeks = looks ? clamp(abs(spin(looks.yaw)) > 2.4 ? 0 : spin(looks.yaw), -1.15, 1.15) : clamp(spun * 0.12, -0.5, 0.5) + 0.35 * clamp(sin(time * 0.31 + own * 7) * 2.2 + sin(time * 0.17 + own * 3), -1, 1) * stands;
         head.yaw = to(head.yaw, seeks * 0.75 - (chest.yaw + h.yaw) * 0.8, 7); head.pitch = to(head.pitch, -(h.pitch + chest.pitch) * 0.85 + clamp(looks?.pitch ?? 0, -0.5, 0.5) * 0.6, 9); head.roll = to(head.roll, -(h.roll + chest.roll) * 0.6);
-        const on2 = slides > 0.01 ? faces / slides : 0, falls2 = w.air ? smooth(-2, -8, vy) : 0, rises = w.air ? 1 - falls2 : 0;
+        const on2 = slides > 0.01 ? faces / slides : 0, falls2 = w.air ? smooth(0.5, -5.5, vy) : 0, rises = w.air ? 1 - falls2 : 0;
         for (const [k, a] of arms.entries()) {
           const ahead2 = (k ? -1 : 1) * split, far = mix(0.42, 0.95, jog) + 0.12 * run;
-          a.swing = w.air ? to(a.swing, mix(k ? 0.75 : 0.2, 0.5, falls2), 9) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.3 * jog - 0.1 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks) + (k ? 0.75 : 0.45) * low, (k ? -0.35 : 0.55) + (1.5 - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(30, 12, slides));
-          a.out = to(a.out, mix(k ? 0.95 : 0.7, 0.35, on2) * slides + 0.1 * shakes + (1 - slides) * (0.13 + 0.17 * jog + 0.1 * run + 0.34 * jog * max(0, -ahead2) + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks) + 0.24 * low), 12);
+          a.swing = w.air ? to(a.swing, mix(k ? 1.25 : 0.55, k ? 0.2 : -0.15, falls2), 11) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.3 * jog - 0.1 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks) + (k ? 0.75 : 0.45) * low, (k ? -0.35 : 0.55) + (1.5 - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(30, 12, slides));
+          a.out = to(a.out, mix(k ? 0.95 : 0.7, 0.35, on2) * slides + 0.1 * shakes + (1 - slides) * (0.13 + 0.17 * jog + 0.1 * run + 0.34 * jog * max(0, -ahead2) + 0.42 * rises + 1.05 * falls2 - 1.1 * min(0, sinks) + 0.24 * low), 12);
           a.turn = to(a.turn, 0.08 + 0.14 * jog + 0.08 * run + 0.5 * jog * ahead2, 20);
-          a.bend = to(a.bend, w.air ? 0.75 : 0.2 + 1.3 * jog + 0.16 * run + (0.16 + 0.44 * jog) * ahead2 * go - 0.8 * min(0, sinks) + 0.6 * low, 24);
+          a.bend = to(a.bend, w.air ? mix(1.15, 0.55, falls2) : 0.2 + 1.3 * jog + 0.16 * run + (0.16 + 0.44 * jog) * ahead2 * go - 0.8 * min(0, sinks) + 0.6 * low, 24);
         }
         if (w.air) {
           // The legs go apart in a jump, the one that was last up before, and reach down for the ground.
