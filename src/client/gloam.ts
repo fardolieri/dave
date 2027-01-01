@@ -27,6 +27,7 @@ import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
 import type { Movement, Walker } from './gloamfolk';
+import type { Gauge } from './gloamcost';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View } from './gloamview';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
@@ -132,6 +133,20 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), hitches: gaps.filter((g) => g > 100).length });
     gaps = [];
   };
+  // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.
+  let gauge: Gauge | null = null, gauged = false, stood = 0, weighing = false, turns = 0, faced = 0, worked: number[] = [];
+  const weigh = (now: number, still: boolean) => {
+    if (gauged) return;
+    if (played < 30_000) { worked.push(performance.now() - now); return; }
+    if (!still || faced !== yaw + 10 * pitch) { faced = yaw + 10 * pitch; stood = now; }
+    weighing = now - stood > 3000;
+    if (!weighing || ++turns % 6) return;
+    const costs = (gauge ??= view!.gauge()).next(), world = view!.renderer.domElement;
+    if (!costs) return;
+    gauged = true; weighing = false; gauge = null;
+    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: Math.round(worked.sort((a, b) => a - b)[worked.length >> 1]! * 10) / 10, ...costs });
+    worked = [];
+  };
   const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
   const build = () => {
     tear();
@@ -150,6 +165,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const gl = made.renderer.getContext() as WebGL2RenderingContext;
     soft = isSoftware(gl);
     gaps = []; played = 0; card = cardOf(gl);
+    gauge = null; gauged = weighing = false; worked = [];
     // Asked before anything is drawn, so the first view costs little.
     if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; names4gear(); build(); return; }
     pace = soft ? pacer(gl) : null;
@@ -688,7 +704,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (now - lastTurn > 3000) { lastTurn = now; tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
     if (!pace) measure(gap);
-    const wants = pace ? null : share.took(gap);
+    const wants = pace || weighing ? null : share.took(gap);
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
     aim(dt);
@@ -710,6 +726,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';
     label(walkers);
+    if (!pace) weigh(now, speed < 0.01 && seated < 0 && !does);
   };
   const label = (walkers: readonly Walker[]) => {
     const seen = new Set<string>();

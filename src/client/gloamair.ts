@@ -3,6 +3,7 @@
 // colours. The scene is drawn into a target of its own first, brighter than a screen can show, with its depths.
 import * as THREE from 'three';
 import { HALL } from '../core/gloam';
+import type { Part } from './gloamcost';
 import { COMMON, SHADOW, SKY, bare, type Lit } from './gloamlight';
 
 const FULL = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -268,9 +269,23 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       gl_FragColor = vec4(c + grain * (0.012 + 0.016 * uNight), 1.0);
     }`, last);
 
+  const halo = () => {
+    if (!blooms.length) return;
+    let source = air;
+    blooms.forEach((b, i) => { from.value = source.texture; first.value = i === 0 ? 1 : 0; texel.value.set(1 / source.width, 1 / source.height); run(shrink, b.down); source = b.down; });
+    for (let i = blooms.length - 2; i >= 0; i--) {
+      from.value = source.texture; over.value = blooms[i]!.down.texture; texel.value.set(1 / source.width, 1 / source.height);
+      run(spread, blooms[i]!.up);
+      source = blooms[i]!.up;
+    }
+    last.uBloom.value = source.texture;
+  };
+  /** From the scene to the screen, one after the other. */
+  const steps: readonly Part[] = [...(folds ? [['folds', () => run(fold, folds)] as const] : []), ['haze', () => run(march, haze)], ['mix', () => run(mixing, air)], ['bloom', halo], ...(soft ? [['soft', () => run(gather, soft)] as const] : []), ['last', () => run(finish, null)]];
+
   let width = 0, height = 0;
   return {
-    scene,
+    scene, steps,
     size(w: number, h: number): void {
       if (w === width && h === height) return;
       width = w; height = h;
@@ -292,23 +307,9 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       seen.uInvProj.value.copy(camera.projectionMatrixInverse);
       seen.uCamera.value.copy(camera.matrixWorld);
       fold.uniforms['uTallest']!.value = haze.height * 0.5 * camera.projectionMatrix.elements[5]!;
-      if (folds) run(fold, folds);
-      run(march, haze);
-      run(mixing, air);
-      if (blooms.length) {
-        let source = air;
-        blooms.forEach((b, i) => { from.value = source.texture; first.value = i === 0 ? 1 : 0; texel.value.set(1 / source.width, 1 / source.height); run(shrink, b.down); source = b.down; });
-        for (let i = blooms.length - 2; i >= 0; i--) {
-          from.value = source.texture; over.value = blooms[i]!.down.texture; texel.value.set(1 / source.width, 1 / source.height);
-          run(spread, blooms[i]!.up);
-          source = blooms[i]!.up;
-        }
-        last.uBloom.value = source.texture;
-      }
-      if (soft) run(gather, soft);
       { const e = camera.projectionMatrix.elements; last.uClose.value = 0.5 + 0.5 * (e[14]! / 7 - e[10]!); }
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;
-      run(finish, null);
+      for (const [, go] of steps) go();
     },
     dispose(): void {
       for (const t of [scene, haze, air, ...(folds ? [folds] : []), ...(soft ? [soft] : []), ...blooms.flatMap((b) => [b.down, b.up])]) t.dispose();

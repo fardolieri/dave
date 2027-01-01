@@ -6,6 +6,7 @@ import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, ground
 import { perchesOf, type Perch } from '../core/gloamseats';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
+import { createGauge, type Gauge, type Part } from './gloamcost';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
@@ -131,7 +132,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
   // ferns, in patches.
   const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
-  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE)); });
+  const grass = flora.grass.map((tuft, i) => grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE));
+  scene.add(...grass);
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
   const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
@@ -441,7 +443,17 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** Of whoever left nothing is kept. */
   const forgets = (walkers: readonly Walker[]) => { if (tracks.size > walkers.length) for (const key of tracks.keys()) if (!walkers.some((w) => w.key === key)) { tracks.delete(key); beds.delete(key); } };
   let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0, deep = 0;
-  const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
+  const nearSpot = new THREE.Vector3(), farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
+  /** Whether the last picture had a fire that throws shadows, and where. */
+  let burnt = false;
+  const hearthAt = new THREE.Vector3();
+  const throwHearth = () => {
+    // Six times over: what has none of its kind by the fire is left out of it.
+    const cold = herds.filter((h) => !h.warm).flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh?.visible);
+    for (const mesh of cold) mesh.visible = false;
+    hearth?.see(renderer, scene, hearthAt);
+    for (const mesh of cold) mesh.visible = true;
+  };
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
     map.aim(spotAt, light.dir);
     renderer.setRenderTarget(map.target);
@@ -543,17 +555,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const throws = light.key.r + light.key.g > 0.004;
       lit.uShadows.value = throws ? 1 : 0;
       if (throws || thrown) for (const c of casters) c.mesh.material = c.look.cast;
-      if (thrown && hearth && fire) {
-        // Six times over: what has none of its kind by the fire is left out of it.
-        const cold = herds.filter((h) => !h.warm).flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh?.visible);
-        for (const mesh of cold) mesh.visible = false;
-        hearth.see(renderer, scene, spot.set(fire.x, fire.y, fire.z));
-        for (const mesh of cold) mesh.visible = true;
-      }
+      burnt = thrown && !!fire;
+      if (burnt) { hearthAt.set(fire!.x, fire!.y, fire!.z); throwHearth(); }
       if (throws) {
         spot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
         spot.y = Math.max(0, groundAt(land, spot.x, spot.z));
-        if (!plain) { throwShadows(near, spot); lit.uNearAt.value.copy(near.at); }
+        if (!plain) { throwShadows(near, spot); nearSpot.copy(spot); lit.uNearAt.value.copy(near.at); }
         spot.copy(camera.position).addScaledVector(ahead, FAR_REACH * 0.55);
         spot.y = 8;
         if (drawn % spend.farEvery === 0 || spot.distanceTo(farSpot) > 25 || farDir.dot(light.dir) < 0.9998) {
@@ -586,6 +593,15 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     above(w: Walker): { x: number; y: number; far: number } | null { return wayfarers.headOf(w.key, lampAt) ? this.project(lampAt.x, lampAt.y + 0.42, lampAt.z) : this.project(w.x, w.y + 2, w.z); },
     /** What was struck, began to tip or came down in the last picture. */
     felled: (): readonly Felled[] => fallen,
+    /** Times the parts of a picture on this card, one at a time: what the last picture had, and each right after another one. (The far shadows are not thrown anew for every picture, as the rest is.) */
+    gauge: (): Gauge => {
+      const into = () => { renderer.setRenderTarget(air.scene); renderer.clear(true, true, false); renderer.render(scene, camera); };
+      const cast = (go: () => void) => () => { for (const c of casters) c.mesh.material = c.look.cast; go(); for (const c of casters) c.mesh.material = c.look.seen; }, sunny = lit.uShadows.value > 0;
+      const shadows: Part[] = [...(sunny && !plain ? [['near', cast(() => throwShadows(near, nearSpot))] as const] : []), ...(sunny ? [['far', cast(() => throwShadows(far, farSpot))] as const] : []), ...(burnt ? [['fire', cast(throwHearth)] as const] : [])];
+      const trees = herds.flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh), kinds = { ground: ground.squares, grass, trees, sea: [sea], sky: [sky] }, known = new Set<THREE.Object3D>(Object.values(kinds).flat());
+      const only = (these: (o: THREE.Object3D) => boolean) => () => { const hid = scene.children.filter((o) => o.visible && !these(o)); for (const o of hid) o.visible = false; into(); for (const o of hid) o.visible = true; };
+      return createGauge(renderer, [['nothing', () => {}], ...shadows, ['scene', into], ...Object.entries(kinds).map(([name, meshes]): Part => { const these = new Set<THREE.Object3D>(meshes); return [name, only((o) => these.has(o))]; }), ['rest', only((o) => !known.has(o))], ...air.steps]);
+    },
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
