@@ -299,7 +299,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const feet = puffMesh(lit);
   const prints = printMesh(lit);
-  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, way: 2.4 });
+  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, moss, foot: true, way: 2.4 });
   const felling = createFelling({
     land, trunks, look: felled, wood: solid, puff: (...a) => { feet.puff(...a); },
     add: (mesh, look) => { scene.add(mesh); casts(mesh, look); },

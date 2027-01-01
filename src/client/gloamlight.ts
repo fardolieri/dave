@@ -550,7 +550,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
     attribute vec4 trait;
     attribute vec3 color, tile;
     varying vec3 vAt, vNormal2, vColor2, vTile;
-    varying vec4 vTrait; varying float vOff;
+    varying vec4 vTrait, vOwn; varying float vOff;
     void main() {
       mat4 m = modelMatrix;
       #ifdef USE_INSTANCING
@@ -581,6 +581,10 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
       #endif
       vTrait = trait;
+      // Where on the thing itself this is, in metres from where it grows, and how much it looked up as it stood: what
+      // grows on a trunk stays where it is when the axe lays it down. Each size has its own pattern.
+      float size = length(m[1].xyz);
+      vOwn = vec4(position * size + vec3(57.0, 0.0, 91.0) * fract(size * 13.7), normal.y);
       gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * p;
     }`;
   const seen = new THREE.ShaderMaterial({
@@ -595,7 +599,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       uniform vec3 uMoss;
       uniform vec2 uSpan; // drawn from so many metres off, and up to so many
       varying vec3 vAt, vNormal2, vColor2, vTile;
-      varying vec4 vTrait; varying float vOff;
+      varying vec4 vTrait, vOwn; varying float vOff;
       void main() {
         float grain = ign(gl_FragCoord.xy);
         if (1.0 - smoothstep(uSpan.y - 7.0, uSpan.y, vOff) <= grain || 1.0 - smoothstep(uSpan.x - 7.0, uSpan.x, vOff) > grain) discard;
@@ -612,10 +616,12 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
         vec3 albedo = vColor2 * uOwn * paint.rgb;
         // In the old wood moss has grown over what lies and stands there, but not over leaves.
-        float old = uMossy > 0.0 && vTrait.y == 0.0 ? oldAt(vAt.xz) : 0.0;
+        bool grows = uMossy > 1.5; // on a trunk that stands, or stood until just now: a fresh cut through it has none
+        float old = uMossy > 0.0 && vTrait.y == 0.0 && !(grows && skin == ${SKINS.indexOf('logEnd').toFixed(1)}) ? oldAt(vAt.xz) : 0.0;
         if (old > 0.25) {
-          float fleck = texture2D(uNoise, vAt.xz * 0.61 + vAt.y * 0.37).g, patch2 = texture2D(uNoise, vAt.xz * 0.13 + vAt.y * 0.09).a, high = vAt.y - landAt(vAt.xz);
-          float mossy = smoothstep(0.25, 0.55, old) * max(smoothstep(0.5, 0.78, vNormal2.y + 0.4 * (fleck - 0.5) + 0.4 * (patch2 - 0.5)), uMossy > 1.5 ? 1.0 - smoothstep(0.15, 1.5, high + 1.6 * (patch2 - 0.5) + 0.5 * (fleck - 0.5)) : 0.0);
+          vec3 on = grows ? vOwn.xyz : vAt;
+          float fleck = texture2D(uNoise, on.xz * 0.61 + on.y * 0.37).g, patch2 = texture2D(uNoise, on.xz * 0.13 + on.y * 0.09).a;
+          float mossy = smoothstep(0.25, 0.55, old) * max(smoothstep(0.5, 0.78, (grows ? vOwn.w : vNormal2.y) + 0.4 * (fleck - 0.5) + 0.4 * (patch2 - 0.5)), grows ? 1.0 - smoothstep(0.15, 1.5, vOwn.y - 0.15 + 1.6 * (patch2 - 0.5) + 0.5 * (fleck - 0.5)) : 0.0);
           albedo = mix(albedo, uMoss * mix(vec3(0.8, 1.0, 0.8), vec3(1.9, 1.6, 0.6), smoothstep(0.3, 0.7, fleck * 0.5 + patch2 * 0.5)) * (0.4 + 0.65 * paleness(paint.rgb)), step(0.5, mossy));
         }
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
