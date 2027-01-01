@@ -15,6 +15,7 @@
  */
 import { parseAtlas } from './haulatlas';
 import { parsePerson } from './gloam';
+import { parseSound, parseSteps } from './gloamloud';
 import { parseGraphics } from './haulgraphics';
 import { parseBuddy, parseChick, parseCups, parseOutfit, parseRun, parseSailor, parseSkipper, parseVolley, parseVoyage } from './haulsave';
 import { parseRecentEmoji } from './emoji';
@@ -117,6 +118,16 @@ export const LOCAL = {
     about: 'Which of GLOAM’s people I chose to be. Missing until then: one that follows from my key (client/gloam.ts).',
     parse: parsePerson,
     fixtures: { '2027-01-01, the first choice': '3' },
+  },
+  gloamSound: {
+    about: 'How loud GLOAM is, where its slider stands from 0 to 1. All the way up until it is moved (client/gloam.ts).',
+    parse: parseSound,
+    fixtures: { '2027-01-01, turned down': '0.65' },
+  },
+  gloamSteps: {
+    about: 'How loud GLOAM’s footsteps are beside the rest, where their slider stands from 0 to 1. In the middle until it is moved (client/gloam.ts).',
+    parse: parseSteps,
+    fixtures: { '2027-01-01, nearly off': '0.1' },
   },
   haulBuddy: {
     about: 'The creature travelling with the boat in haulVoyage. Left as it was when everyone started over; not read.',
