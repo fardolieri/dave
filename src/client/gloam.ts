@@ -370,19 +370,22 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let dips = 0, dipping = 0;
   /** How high the sea stands at a spot just now, as the view draws it. */
   const sea = (x: number, z: number) => swellAt(x, z, (performance.now() / 1000) % 3600, weather.wind, groundAt(land, x, z));
-  const aim = () => {
+  const aim = (dt: number) => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55 + dips;
     // Over the right shoulder, nearer where the land or a trunk would come between: up to the head itself, back to a wall.
     const beside = (d: number) => 0.45 * Math.min(1, d / 1.3);
     // The boat is seen from farther off.
     const wants = seated >= 0 ? back + 4.5 : back;
-    let room = wants;
+    let room = wants, slim = wants;
     for (let d = 0.12; d <= wants; d += 0.16) {
       const x = eyeAt.x + cy * beside(d) - fx * d, z = eyeAt.z - sy * beside(d) - fz * d, y = eyeAt.y + head - fy * d;
-      if (y < floorAt(land, x, z) + 0.3 || walled(x, y, z, 0.16) || (y < eyeAt.y + 3 && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28))) { room = Math.max(0.05, d - 0.3); break; }
+      if (y < floorAt(land, x, z) + 0.3 || walled(x, y, z, 0.16)) { room = Math.max(0.05, d - 0.3); break; }
+      if (slim === wants && y < eyeAt.y + 3 && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28)) slim = Math.max(0.05, d - 0.3);
     }
-    backNow = room < backNow ? room : mix(backNow, room, 0.08);
+    // Past a trunk it glides, as that is soon gone by; land and walls it keeps out of at once.
+    slim = Math.min(slim, room);
+    backNow = Math.min(room, mix(backNow, slim, 1 - Math.exp(-(slim < backNow ? 13 : 5) * dt)));
     const c = view!.camera;
     c.position.set(eyeAt.x + cy * beside(backNow) - fx * backNow, eyeAt.y + head - fy * backNow, eyeAt.z - sy * beside(backNow) - fz * backNow);
     c.position.y = Math.max(c.position.y, 0.45 + Math.max(0, sea(c.position.x, c.position.z)), floorAt(land, c.position.x, c.position.z) + 0.28);
@@ -581,7 +584,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const wants = pace ? null : share.took(gap);
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; names4gear(); build(); return; }
-    aim();
+    aim(dt);
     const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...doing(), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
