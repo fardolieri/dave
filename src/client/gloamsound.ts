@@ -234,6 +234,78 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     nearby(metres, pan, (1 - smooth(23, 45, metres)) / (1 + metres / 10), colour, () => breath, .84 + .32 * kind);
   }
 
+  // The weight goes under at once. The spray hangs in the air a little longer.
+  const falls = Array.from({ length: 3 }, () => {
+    const b = c.createBuffer(1, 21600, 24000), data = b.getChannelData(0);
+    let low = 0, middle = 0, high = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / b.sampleRate, sample = between(-1, 1);
+      low += .032 * (sample - low);
+      middle += .21 * (sample - middle);
+      high += .73 * (sample - high);
+      const weight = .031 * Math.sin(2 * Math.PI * (67 * t + 3 * (1 - Math.exp(-31 * t)))) + .24 * low;
+      data[i] = smooth(0, .005, t) * (1 - smooth(.4, .9, t)) * (weight * Math.exp(-18 * t)
+        + .14 * (middle - low) * Math.exp(-8 * t) + .062 * (high - middle) * Math.exp(-5 * t));
+    }
+    // Deep bubbles first, then little ones where the drops fall back. Each rises in pitch as it closes.
+    for (let j = 0; j < 108; j++) {
+      const deep = j < 9, at = deep ? between(.06, .36) : between(.13, .82);
+      const hz = deep ? between(135, 340) : between(620, 3400);
+      const gain = between(.4, 1) * (deep ? .013 : .009) * (1 - smooth(.35, .84, at));
+      const first = Math.floor(at * b.sampleRate), length = deep ? .12 : .041;
+      for (let i = 0; i < length * b.sampleRate; i++) {
+        const t = i / b.sampleRate, u = t / length;
+        data[first + i]! += gain * smooth(0, .002, t) * (1 - u) ** 4
+          * (Math.sin(2 * Math.PI * hz * t * (1 + .26 * u)) + between(-1, 1) * (deep ? .24 : 1.6));
+      }
+    }
+    return b;
+  });
+  let fall = 0;
+  function splash({ metres, pan, hard }: Parameters<Sound['splash']>[0]) {
+    if (metres >= 60 || c.state !== 'running') return;
+    const colour = filter('lowpass', 6800 / (1 + metres / 7), -3);
+    colour.connect(outside);
+    const gain = (.13 + .87 * hard) * (1 - smooth(30, 60, metres)) / (1 + metres / 10);
+    fall = (fall + (Math.random() < .5 ? 1 : 2)) % falls.length;
+    nearby(metres, pan, gain, colour, () => falls[fall]!, between(.96, 1.04) * (1.55 - .55 * hard));
+  }
+
+  // The sole catches and lets go in little runs. On bare rock stones go bouncing on ahead of it.
+  const drag = air(), grit = keep(filter('bandpass', 420, .78)), scrape = keep(c.createGain());
+  const stones = c.createBufferSource(), taps = keep(c.createGain());
+  stones.buffer = c.createBuffer(1, 117600, 24000);
+  stones.loop = true;
+  const chips = stones.buffer.getChannelData(0);
+  for (let at = .04; at < 4.5; at += between(.18, .64)) {
+    const hz = between(490, 1330), hop = between(.064, .14);
+    for (const [delay, gain] of [[0, 1], [hop, .62], [1.65 * hop, .34]] as const) {
+      const first = Math.floor((at + delay) * stones.buffer.sampleRate);
+      for (let i = 0; i < 1200; i++) {
+        const t = i / stones.buffer.sampleRate;
+        chips[first + i]! += gain * smooth(0, .001, t) * (1 - i / 1200) ** 5
+          * (.012 * Math.sin(2 * Math.PI * hz * t) + .035 * between(-1, 1));
+      }
+    }
+  }
+  taps.gain.value = scrape.gain.value = 0;
+  drag.connect(grit).connect(scrape).connect(mix);
+  stones.connect(taps).connect(mix);
+  start(drag, c.currentTime);
+  start(stones, c.currentTime);
+  let sliding = false;
+  function slide({ slides, floor }: Heard) {
+    if (!slides && !sliding) return;
+    sliding = slides > 0;
+    const at = c.currentTime, rock = floor === 'rock' || floor === 'stone';
+    const grain = noise(at * 32, 13);
+    drag.playbackRate.setTargetAtTime(.48 + .42 * slides, at, .033);
+    grit.frequency.setTargetAtTime(240 + slides * (rock ? 940 : 390) * (.6 + grain), at, .033);
+    scrape.gain.setTargetAtTime(slides * (rock ? .031 : .019) * (.44 + grain), at, .033);
+    taps.gain.setTargetAtTime(rock ? slides * slides : 0, at, .033);
+    stones.playbackRate.setTargetAtTime(.7 + .46 * slides, at, .033);
+  }
+
   function thump({ metres, pan }: Parameters<Sound['thump']>[0]) {
     if (metres >= 14 || c.state !== 'running') return;
     nearby(metres, pan, (1 - smooth(6, 14, metres)) / (1 + metres / 4), outside, () => turf, between(.91, 1.09));
@@ -925,7 +997,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, step, other, twitter, flush, snort, thump, thunder, volume, stop };
+  return { c, hear, slide, splash, step, other, twitter, flush, snort, thump, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -938,7 +1010,7 @@ export function createSound(): Sound {
       floor = h.floor;
       if (stopped || !volume) return;
       wait -= h.dt;
-      if (wait > 0) return;
+      if (wait > 0) { world?.slide(h); return; }
       wait = .095;
       // A mic test takes the context away. Ask again, even if it wasn't there last time.
       const c = cueAudio(.25);
@@ -950,6 +1022,7 @@ export function createSound(): Sound {
         world = island(c, hiss, impulse);
         world.volume(volume);
       }
+      world.slide(h);
       world.hear(h);
     },
     step(hard) { world?.step(floor, hard); },
@@ -957,7 +1030,7 @@ export function createSound(): Sound {
     chirp(f) { world?.twitter(f); },
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
-    splash() {},
+    splash(s) { world?.splash(s); },
     flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {
