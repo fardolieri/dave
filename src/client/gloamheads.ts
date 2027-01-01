@@ -1,10 +1,11 @@
 // The heads of GLOAM's wayfarers: a face cut in few planes, as from wood, with a brow that shades its eyes; hair, and a
-// beard for those who wear one; and the hat over it. There are a handful of them, and each friend's is always the same.
+// beard for those who wear one; and what they wear over it: each of them has an outline of their own, by which friends
+// know one another from afar. There are a handful of them, and each friend's is always the same.
 //
 // Everything is in metres around the neck's joint, the face toward -z, and in rows from the hat down to the throat.
 
 import { hash, mix, smooth } from '../core/gloam';
-import { BRASS, CLOTH, COPPER, FINE, HAT, STRAP, WHITE, ball, between, clamp, dim, field, high, ink, lathe, less, metal, model, plus, put, tube, type Look, type Maker, type Part, type Trait, type V2, type V3 } from './gloammodels';
+import { BRASS, CLOTH, COPPER, FINE, HAT, IRON, MADDER, METAL, STRAP, WHITE, ball, between, box, place, clamp, dim, field, high, ink, lathe, less, metal, model, plus, put, skin, times, tube, type Look, type Maker, type Part, type Trait, type V2, type V3 } from './gloammodels';
 import { blend, dot as spot, grain, grains, ink as pot, steps, type Ink } from './gloamskins';
 import { SKIN, type Model, type Painter } from './gloamtypes';
 
@@ -116,6 +117,8 @@ type Person = {
   hard: number; skin: V3; hair: V3;
   /** What sheep their tunic is from: nobody dyed it. */
   wool: V3;
+  /** A wide hat, a hood, a cap of wool or one edged with fur, a helmet; or bare, with a band around it or the hair in a knot. */
+  wears: 'hat' | 'hood' | 'cap' | 'furs' | 'helm' | 'band' | 'knot';
   /** How far down the hair hangs behind, in metres under the hat. */
   hangs: number;
   /** A beard: how long under the chin, how wide, and a braid at its end so many beads long. */
@@ -125,14 +128,14 @@ type Person = {
   plaits?: number;
 };
 export const PEOPLE: readonly Person[] = [
-  { wool: ink(0xb8a488), hard: 1, skin: [1, .95, .92], hair: ink(0xa5522c), hangs: .27, beard: { long: .1, braid: 5 }, lip: 1 },
-  { wool: ink(0xd6cbb2), hard: .1, skin: [1.08, 1, .96], hair: ink(0xd9ab62), hangs: .31, plaits: 9 },
-  { wool: ink(0x8d7a64), hard: .9, skin: [.62, .5, .44], hair: ink(0x3a2c28), hangs: .12, beard: { long: .05 }, lip: .8 },
-  { wool: ink(0x7d8288), hard: .8, skin: [1, .93, .9], hair: ink(0xb9b4ac), hangs: .32, beard: { long: .2, wide: 1.1 }, lip: 1.2 },
-  { wool: ink(0x9a7a58), hard: .2, skin: [.8, .7, .62], hair: ink(0x3d2a24), hangs: .35 },
-  { wool: ink(0xa9a294), hard: .8, skin: [1.04, .97, .93], hair: ink(0xc79350), hangs: .22, beard: { long: .07, wide: 1.05 }, lip: 1 },
-  { wool: ink(0xc4ad86), hard: 0, skin: [1.05, .95, .9], hair: ink(0x8f3f22), hangs: .26, plaits: 7 },
-  { wool: ink(0x6f6259), hard: 1, skin: [.9, .8, .74], hair: ink(0x5a3f2e), hangs: .15, lip: 1.5 },
+  { wears: 'knot', wool: ink(0xb8a488), hard: 1, skin: [1, .95, .92], hair: ink(0xa5522c), hangs: .27, beard: { long: .1, braid: 5 }, lip: 1 },
+  { wears: 'band', wool: ink(0xd6cbb2), hard: .1, skin: [1.08, 1, .96], hair: ink(0xd9ab62), hangs: .31, plaits: 9 },
+  { wears: 'cap', wool: ink(0x8d7a64), hard: .9, skin: [.62, .5, .44], hair: ink(0x3a2c28), hangs: .12, beard: { long: .05 }, lip: .8 },
+  { wears: 'hat', wool: ink(0x7d8288), hard: .8, skin: [1, .93, .9], hair: ink(0xb9b4ac), hangs: .32, beard: { long: .2, wide: 1.1 }, lip: 1.2 },
+  { wears: 'hood', wool: ink(0x9a7a58), hard: .2, skin: [.8, .7, .62], hair: ink(0x3d2a24), hangs: .35 },
+  { wears: 'helm', wool: ink(0xa9a294), hard: .8, skin: [1.04, .97, .93], hair: ink(0xc79350), hangs: .22, beard: { long: .07, wide: 1.05 }, lip: 1 },
+  { wears: 'furs', wool: ink(0xc4ad86), hard: 0, skin: [1.05, .95, .9], hair: ink(0x8f3f22), hangs: .26, plaits: 7 },
+  { wears: 'hat', wool: ink(0x6f6259), hard: 1, skin: [.9, .8, .74], hair: ink(0x5a3f2e), hangs: .15, lip: 1.5 },
 ];
 
 // A braid along a path: one bead of hair after another, each leaning the other way, thinner toward the ring that ends it.
@@ -160,7 +163,7 @@ export function growHead(kind: number): Model {
   for (const path of both([[.009, .15 + calm, -.109 + .8 * calm], [.022, .157 + calm, -.112 + .8 * calm], [.044, .161 + .6 * calm, -.105 + .8 * calm], [.066, .149, -.078]])) head.add(lock(path, [.005, .0085, .008, .002].map(w => w * bushy), .2, 20, 4), worn);
 
   // The hair, from under the hat around the back of the head: locks side by side, each its own length.
-  const locks = 11;
+  const locks = who.wears === 'hood' ? 0 : 11;
   for (let n = 0; n < locks; n++) {
     const a = mix(-1.95, 1.95, n / (locks - 1)), edge = abs(a) / 1.95, long = who.hangs * (1 - .3 * edge ** 2) * mix(.84, 1.08, hash(n, kind, 871)), strays = .12 * (hash(n, kind, 872) - .5);
     const path = [0, .25, .5, .75, .92, 1].map((k): V3 => {
@@ -170,6 +173,9 @@ export function growHead(kind: number): Model {
     });
     head.add(lock(path, [.02, .032, .032, .03, .021, .004], .5, 11 * n), worn);
   }
+
+  // Out of a hood it falls over the shoulders before one.
+  if (who.wears === 'hood') for (const path of both([[.07, .18, -.05], [.078, .1, -.066], [.083, .02, -.092], [.088, -.05, -.135], [.086, -.12, -.163], [.08, .17 - who.hangs, -.178]])) head.add(lock(path, [.016, .026, .027, .026, .018, .003], .45, 7, 5, PLAIT_FREE), worn);
 
   if (who.beard) {
     const { long, wide = 1, braid: beads } = who.beard, end = beads ? .03 : .012;
@@ -187,12 +193,67 @@ export function growHead(kind: number): Model {
     head.add(lock(path.map(([x, y, z]): V3 => [x, mix(.077, y, mix(.7, 1, who.lip! - .2)), z - .004]), [.008, .0125, .0125, .009, .001].map(w => w * mix(.8, 1, who.lip!)), .15, 30), worn);
   if (who.plaits) for (const side of [1, -1]) braid(head, worn, [[.084 * side, .09, .014], [.094 * side, .025, -.012], [.1 * side, -.03, -.092], [.104 * side, -.075, -.136], [.1 * side, -.135, -.165], [.096 * side, -.2, -.184]], who.plaits, .021, PLAIT_FREE);
 
-  wearHat(head);
+  wear(head, who, worn);
   // A little larger than life, as heads in a game are that is played from behind.
   const grown = head.finish();
   grown.applyMatrix4(put(0, .012, 0, 0, 0, 0, 1.12));
   grown.computeBoundingBox(); grown.computeBoundingSphere();
   return grown;
+}
+
+// Hair on a bare crown: from the brow to the back of the head, or from a parting down to both sides.
+function crown(head: Maker, worn: Look, parted: boolean) {
+  const cols = parted ? 11 : 14, ridge = (v: number) => 1 + .03 * (round(v * cols) % 2 ? 1 : -.4);
+  head.add(combed(skin((u, v): V3 => {
+    if (!parted) {
+      const around = mix(-1.25, 1.25, v), back = mix(-1.1, 1.95, u), c = cos(around), r = ridge(v) + .12 * smooth(0, .2, u) * smooth(.75, .2, u) * c;
+      return [.088 * sin(around) * mix(1, r, .5), .16 + .106 * c * cos(back) * r, .004 + .112 * c * sin(back) * r];
+    }
+    const along = mix(-1.2, 1.3, v), far = mix(1.1, 1.85, smooth(0, .35, v)), side = mix(-far, far, u), c = cos(along), r = ridge(v) * (1 - .045 * smooth(.25, 0, abs(side)));
+    return [.091 * c * sin(side) * r, .16 + .109 * c * cos(side) * r, .005 + .113 * sin(along)];
+  }, parted ? 12 : 8, cols, WHITE, [0, .1, 0, .25], false)), { ...worn, from: [0, .15, 0] });
+}
+
+function wear(head: Maker, who: Person, worn: Look) {
+  const bowlOf = (outline: (readonly [number, number])[], cols: number, warp: (p: V3, u: number, v: number) => V3 = p => p) => lathe(outline, cols, WHITE, [0, 0, 0, .2], (p, u, v) => { const q = warp(p, u, v); return [q[0], q[1], q[2] * 1.12 + .003]; });
+  const felt = (tint: V3): Look => ({ skin: 'felt', size: FINE * .8, tint: () => tint }), { wears } = who;
+  if (wears === 'hat') return wearHat(head);
+  if (wears === 'knot' || wears === 'band') crown(head, worn, wears === 'band');
+  if (wears === 'knot') {
+    head.add(combed(ball([0, .252, .098], [.034, .03, .036], 5, 8, WHITE, [0, .1, 0, .25], (p, _u, v) => times(p, 1 + .05 * (round(v * 8) % 2)))), worn);
+    head.add(tube([[0, .228, .07], [0, .238, .084]], [.027, .027], 8, WHITE, CLOTH), { skin: 'leather', fit: [0, 0, 1, .125], tint: () => STRAP });
+  }
+  if (wears === 'band') {
+    const ring = [[.0935, .176], [.0965, .18], [.0965, .194], [.0925, .198]] as const;
+    head.add(bowlOf([...ring], 14, ([x, y, z]) => { const back = smooth(-.02, .09, z); return [x * (1 + .1 * back), y - .05 * (z + .09), z * (1 + .13 * back)]; }), { skin: 'cloth', size: SKIN * .012, shift: [0, .1], tint: () => MADDER });
+  }
+  if (wears === 'cap') {
+    const wool = ink(0x8a4f38);
+    head.add(bowlOf([[.104, .2], [.101, .226], [.088, .256], [.062, .28], [.03, .291], [0, .293]], 12, ([x, y, z], u) => [x, y - .012 * (1 - u), z + .012 * u]), felt(wool));
+    head.add(bowlOf([[.097, .163], [.109, .165], [.113, .185], [.109, .206], [.099, .207]], 24, ([x, y, z], _u, v) => { const k = round(v * 24) % 2 ? 1.02 : .985; return [x * k, y, z * k]; }), felt(dim(wool, .82)));
+  }
+  if (wears === 'furs') {
+    head.add(bowlOf([[.104, .2], [.104, .235], [.088, .27], [.05, .297], [0, .312]], 8), felt(ink(0x6b4a58)));
+    const fur = bowlOf([[.094, .158], [.116, .154], [.127, .176], [.124, .2], [.108, .212], [.096, .205]], 18, ([x, y, z], u, v) => { const k = 1 + .09 * smooth(0, .3, u) * smooth(1, .7, u) * (hash(round(v * 18) % 18, round(u * 5), 881) - .3); return [x * k, y + .012 * (hash(round(v * 18) % 18, round(u * 5), 882) - .5), z * k]; });
+    head.add(combed(fur), { ...worn, crease: .5, tint: () => ink(0xa08a70) });
+  }
+  if (wears === 'helm') {
+    const iron: Look = { ...metal(dim(IRON, 2.1)), crease: .35 }, brass = metal(BRASS), bowl = [[.104, .176], [.108, .2], [.103, .234], [.084, .268], [.05, .294], [.014, .312], [0, .318]] as const;
+    head.add(bowlOf([...bowl], 8), iron);
+    head.add(bowlOf([[.1, .166], [.112, .167], [.1135, .193], [.106, .196]], 16), brass);
+    // Four ribs from the band to the top, and the guard before the nose.
+    for (let n = 0; n < 4; n++) { const a = n * PI / 2; head.add(tube(bowl.slice(1).map(([r, y]): V3 => [(r + .002) * cos(a), y, (r + .002) * sin(a) * 1.12 + .003]), [.013, .013, .012, .01, .008, .005], 4, WHITE, METAL, .5), brass); }
+    head.add(place(box(.024, .088, .007, WHITE, METAL), put(0, .139, -.1312, .1)), { how: 'flat', ...brass });
+  }
+  if (wears === 'hood') {
+    // Arches over the head, one behind the other, each [how far back, its middle's height, how wide, how high], and a lining.
+    const arches = [[-.126, .116, .088, .118], [-.098, .115, .101, .137], [-.045, .11, .11, .146], [.025, .106, .113, .15], [.085, .1, .103, .135], [.13, .085, .075, .094], [.152, .052, .004, .006]] as const, wool = dim(who.wool, .62);
+    const bag = (off: number) => skin((u, v): V3 => { const [z, y, w, h] = arches[round(u * 6)]!, a = mix(-1, 1, v) * mix(2.45, 2.8, u), fold = 1 + .02 * sin(a * 5 + u * 9); return [(w - off) * sin(a) * fold, y + (h - off) * cos(a) * fold + .012 * smooth(.35, 0, abs(a)) * (1 - u), z + (1 - cos(a)) * mix(.02, -.03, u) + off * (u > .9 ? -1 : 0)]; }, 6, 14, WHITE, hairy(.05, -.03), false);
+    const outer = bag(0), inner = bag(.006);
+    head.add(outer, { ...felt(wool), from: [0, .1, .02] });
+    head.add(inner, { ...felt(dim(wool, .4)), from: [0, .1, 3] });
+    head.add(tube(outer.p.slice(0, 15), Array.from({ length: 15 }, () => .0085), 5, WHITE, hairy(.05, -.03)), felt(dim(wool, 1.2)));
+  }
 }
 
 // The wide soft hat, its brim down at the back and up in front, its crown slumped.

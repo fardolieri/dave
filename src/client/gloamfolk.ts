@@ -96,6 +96,8 @@ const LADDER = { x: JETTY.x - JETTY.ladder, z: JETTY.z - JETTY.broad - 0.2, low:
 const HOOK = [-0.235, 0.07, 0.12] as const;
 /** Small habits of whoever stands about: the hand to the hat's brim, or over the eyes to look far; with a lamp they look round by that. How long each takes, and where on the head the hand goes. */
 const HABITS = [{ long: 2.3, at: [0.235, 0.2, -0.2] }, { long: 4.6, at: [0.13, 0.115, -0.19] }] as const;
+/** Where the first of them goes on a head without a brim. */
+const BRIMLESS = [0.145, 0.2, -0.11] as const;
 /** How much of the cape below its collar hangs by the way they go, not by the shoulders, and the air it streams in at a run, m/s. Of a back bent lower than `STOOPS` it lies on the back down to one row, and falls from there. */
 const FOLLOWS = 0.6, STREAMS = 6, STOOPS = -0.24, BACK = 3;
 /** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
@@ -534,7 +536,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     p.root.updateMatrixWorld(true);
     if (habit && holds > 0 && !(p.by && p.habit === 1)) {
       // The hand comes up before them, not round the side.
-      on(p.arms[0], p.bends.arms[0], HAND[0], HAND[1], HAND[2], spot).lerp(p.head.localToWorld(hand.set(habit.at[0], habit.at[1], habit.at[2])), holds);
+      on(p.arms[0], p.bends.arms[0], HAND[0], HAND[1], HAND[2], spot).lerp(p.head.localToWorld(hand.fromArray(p.habit === 0 && PEOPLE[(w.look ?? ownOf(w.key)) % PEOPLE.length]!.wears !== 'hat' ? BRIMLESS : habit.at)), holds);
       const before = 0.2 * sin(PI * holds);
       spot.x -= before * sin(w.yaw); spot.z -= before * cos(w.yaw);
       reach(p, spot, smooth(0, 0.3, holds));
