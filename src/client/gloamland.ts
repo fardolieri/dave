@@ -15,7 +15,7 @@ float grassy(vec2 xz, float y, float up) {
   float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
   float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
   float shade = 1.0 - 0.75 * smoothstep(0.35, 0.8, texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).r + 0.5 * (m - 0.5));
-  return smoothstep(1.5, 2.9, y + 1.7 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
+  return smoothstep(1.5, 2.9, y + 2.25 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * shade * smoothstep(0.16, 0.3, n + 0.12) * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
 }
 /* The green of a place: lush, with drier and mossier patches in it. */
 vec3 turf(vec2 xz, float y) {
@@ -67,7 +67,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         vec2 ua = turned(px.xz, pick), ub = turned(py.xz, pick);
 
         float grass = grassy(q, vAt.y, vUp.y), trod = trodAt(q), cover = texture2D(uShelter, q / ${LAND.toFixed(1)} + 0.5).r;
-        float shore = smoothstep(2.7, 1.5, vAt.y + 1.7 * tarnBy(q) + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
+        float shore = smoothstep(2.7, 1.5, vAt.y + 2.25 * tarnBy(q) + 1.4 * (a.r - 0.5)), leafy = smoothstep(0.3, 0.6, cover + 0.6 * (f.b - 0.5));
         // From what lies lowest to what grows on it.
         float skin = shore > 0.5 ? SKIN_sand : leafy > 0.5 && trod < 0.75 ? SKIN_litter : SKIN_soil;
         vec3 paint = skinAt(skin, uv).rgb, c = paint;
