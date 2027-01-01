@@ -458,6 +458,24 @@ export const playClock = (ms: number, fast: number | null): number => (fast === 
  * bonk, each from where it sees the other, and send it; the first one taken counts.
  */
 export const BONK_AGAIN_MS = 250;
+/**
+ * How long after my app worked out a bonk with another ball that ball's app may still send the same one, worked out on
+ * its side (`HitFrame`): a frame of each and a link later, and a frame of a page drawing in software, or of a busy phone,
+ * can be most of a second. The first bonk it sends in that time is that one, and is not taken (`hitTaken`).
+ */
+export const TWIN_MS = 2000;
+/** My ball's last bonk with another ball (`hitTaken`): when, and whether my app worked it out and its twin may still come. */
+export type Bonked = { at: number; owed: boolean };
+/**
+ * Whether a bonk another ball's app worked out for mine (`HitFrame`) is taken at `now`, after `last` with that ball, and
+ * what is kept of it then. Not within BONK_AGAIN_MS of the last; nor, once, within TWIN_MS of one my app worked out, as
+ * the other app may have worked out that one too: taken twice, it knocked my ball twice as far. A bonk only the other
+ * app sees in that time is lost then, which a ball knocked in the other app's sight and not in mine hardly ever is.
+ */
+export function hitTaken(last: Bonked | undefined, now: number): { take: boolean; last: Bonked } {
+  if (last && (now - last.at < BONK_AGAIN_MS || (last.owed && now - last.at < TWIN_MS))) return { take: false, last: { ...last, owed: false } };
+  return { take: true, last: { at: now, owed: false } };
+}
 
 /**
  * Where another player's ball is `ageMs` after this app last heard of it: on as it was going, for a quarter of a second
