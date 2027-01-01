@@ -211,7 +211,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
         }
         #endif
         for (int i = 0; i < ${FEET}; i++) {
-          vec2 off = vAt.xz - uFeet[i].xz; float l = length(off), wades = uFeet[i].w * step(uFeet[i].y, 0.3) * step(-3.0, uFeet[i].y);
+          vec2 off = vAt.xz - uFeet[i].xz; float l = length(off), wades = min(uFeet[i].w, 1.0) * step(uFeet[i].y, 0.3) * step(-3.0, uFeet[i].y);
           if (wades <= 0.0 || l > 6.0) continue;
           #ifdef BARE
           float ring = sin(l * 6.0 - uTime * 6.5 + (s3.x + s3.y) * 20.0) * exp(-l * 0.75) * smoothstep(0.1, 0.5, l) * wades;
@@ -351,10 +351,10 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         // A gust runs through it in waves.
         float gust = texture2D(uNoise, xz * 0.012 - uTime * uWind.xy * 0.06).g;
         p.xz += uWind.xy * uWind.z * trait.x * size * 0.55 * smoothstep(0.35, 0.8, gust);
-        // It parts for whoever wades through it.
+        // It parts for whoever wades through it, and lies down around who sits in it (w above 1).
         for (int i = 0; i < ${FEET}; i++) {
-          vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), press = uFeet[i].w * smoothstep(0.95, 0.15, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
-          p.xz += off / max(near2, 0.05) * press * 0.42; p.y -= press * q.y * 0.55;
+          vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
+          p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z;
         vTint = color * turf(xz, y) * (0.82 + 0.36 * seat.w) * (1.0 + 0.22 * smoothstep(0.45, 0.8, gust) * uWind.z);

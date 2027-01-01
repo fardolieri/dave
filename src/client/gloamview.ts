@@ -402,6 +402,13 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
 
   let fallen: readonly Felled[] = [];
+  /** How far the grass has lain down around each who sits: some of it around who ducks and waits. */
+  const beds = new Map<string, number>();
+  const lain = (w: Walker, dt: number) => {
+    const old = beds.get(w.key) ?? 0, bed = mix(w.rests ? 1 : w.sneaks && w.speed < 0.4 ? 0.5 : 0, old, Math.exp(-dt * 2.2));
+    beds.set(w.key, bed);
+    return bed;
+  };
   let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0, deep = 0;
   const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
@@ -487,7 +494,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       if (fire && fire.home !== spilled) { spilled = fire.home; lit.uSpill.value = 0; }
       lit.uSpill.value = mix(1, lit.uSpill.value, Math.exp(-gone * 1.4));
       const wading = [...s.walkers].sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
-      for (let i = 0; i < FEET; i++) { const w = wading[i]; if (w) lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1); else lit.uFeet.value[i]!.set(0, -999, 0, 0); }
+      for (let i = 0; i < FEET; i++) { const w = wading[i]; if (w) lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1 + lain(w, gone)); else lit.uFeet.value[i]!.set(0, -999, 0, 0); }
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       const m = (motes.material as THREE.ShaderMaterial).uniforms;

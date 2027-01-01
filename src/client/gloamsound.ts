@@ -228,6 +228,46 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }
   }
 
+  // One place in the pool for the whole breath, including the little catches between snuffs.
+  function nose(count: number) {
+    const long = count === 1, parts = [];
+    let end = 0;
+    for (let n = 0; n < count; n++) {
+      const start = end + (n ? between(.055, .14) : 0);
+      end = start + (long ? between(1.12, 1.55) : between(.13, .215));
+      parts.push({ start, end, strength: between(.75, 1), grain: between(.085, .135) });
+    }
+    const b = c.createBuffer(1, Math.ceil(end * 24000), 24000), data = b.getChannelData(0);
+    for (const part of parts) {
+      let low = 0, middle = 0, high = 0;
+      for (let i = Math.ceil(part.start * b.sampleRate); i < part.end * b.sampleRate; i++) {
+        const t = i / b.sampleRate - part.start, u = t / (part.end - part.start), sample = between(-1, 1);
+        // Draw the air in faster and brighter, then pinch it off. Let it out much more slowly.
+        low += .024 * (sample - low);
+        middle += part.grain * (long ? .82 - .36 * u : .7 + .68 * u) * (sample - middle);
+        high += .42 * (sample - high);
+        const flow = long ? smooth(0, .18, u) * smooth(1, .34, u) : smooth(0, .62, u) * smooth(1, .7, u);
+        const flutter = long ? .23 * smooth(.53, .76, u) * Math.sin(2 * Math.PI * t * (26 - 5 * t)) : 0;
+        const edge = long ? .045 : .095 + .17 * smooth(.59, .8, u);
+        data[i] = part.strength * flow * ((middle - low) * (1 + flutter) + (high - middle) * edge);
+      }
+    }
+    return b;
+  }
+
+  const snuffs = { counts: [2, 3, 2, 4, 3], next: 0, buffers: [] as AudioBuffer[] };
+  const sighs = { counts: [1, 1, 1], next: 0, buffers: [] as AudioBuffer[] };
+  function sniff({ metres, pan, kind, long }: Parameters<Sound['sniff']>[0]) {
+    if (metres >= 10 || c.state !== 'running') return;
+    const set = long ? sighs : snuffs;
+    const gain = (long ? .16 : .1) * (1 - smooth(5, 10, metres)) / (1 + metres / 3);
+    nearby(metres, pan, gain, outside, () => {
+      const i = set.next;
+      set.next = (i + 1 + Math.floor(Math.random() * (set.counts.length - 1))) % set.counts.length;
+      return set.buffers[i] ??= nose(set.counts[i]!);
+    }, (.84 + .32 * kind) * between(.95, 1.05));
+  }
+
   function snort({ metres, pan, kind }: Parameters<Sound['snort']>[0]) {
     if (metres >= 45 || c.state !== 'running') return;
     const colour = filter('lowpass', 6200 / (1 + metres / 7), -3);
@@ -1201,7 +1241,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, slide, splash, plop, quack, flap, step, other, twitter, flush, snort, thump, chop, strain, crash, thunder, volume, stop };
+  return { c, hear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1232,6 +1272,7 @@ export function createSound(): Sound {
     step(hard) { world?.step(floor, hard); },
     foot(f) { world?.other(f); },
     chirp(f) { world?.twitter(f); },
+    sniff(s) { world?.sniff(s); },
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
     plop(s) { world?.plop(s); },

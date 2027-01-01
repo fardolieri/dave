@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
-import { calm, heeds, HERD_SIZES, herdsAt, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
+import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
 
@@ -132,6 +132,28 @@ it('GLOAM: two friends see a frightened herd in the same places, also once the n
   const word = { band: 2, at: 5, t: 9, ones: [{ x: 1.25, z: -3, vx: 0.5, vz: 2, yaw: -1.5, alarm: 0.5, mood: -4 }] };
   expect(parseWord(wordText(word))).toEqual(word);
   for (const bad of ['["h",0,1,2,[1,2,3]]', '["h",-1,1,2,[]]', '["h",0,1,2,[9999,0,0,0,0,0,0]]', '["h",0,1,2,["1",0,0,0,0,0,0]]', '["h"', 7]) expect(parseWord(bad)).toBe(null);
+});
+
+it('GLOAM: the bolder harts come up to who sits still, both friends see them sniff, and they bolt when that one stands up', () => {
+  const start = 1_800_000_000_000, n = HERD_SIZES[0]!, first = herdsAt(start).slice(0, n), x = first.reduce((s, g) => s + g.x / n, 0) + 8, z = first.reduce((s, g) => s + g.z / n, 0);
+  const apps = ['a', 'b'].map((me) => ({ me, keep: unkept(), shy: first.map((g, i) => calm(g, i / n)) }));
+  let due: { at: number; from: string; text: string }[] = [], near = 99, both = 0, bolts = 0;
+  for (let t = 0; t < 75_000; t += 1000 / 30) {
+    const where = [{ x, z, speed: 0, rests: t < 60_000 }, { x: x + 60, z, speed: 0 }];
+    const sniffs = apps.map((app, i) => {
+      for (const m of due.filter((m) => m.at <= t && m.from !== app.me)) heeds(app.keep, m.from, parseWord(m.text)!);
+      due = due.filter((m) => m.at > t || m.from === app.me);
+      const ones = herdsAt(start + t).slice(0, n).map((g, j) => ({ g, s: app.shy[j]! }));
+      minds(app.keep, ones, { me: app.me, at: where[i]!, friends: new Map([[apps[1 - i]!.me, where[1 - i]!]]), comers: where, free: () => true, runs: [] }, Math.round(start + t), 1 / 30, (w) => due.push({ at: t + 60, from: app.me, text: wordText({ band: 0, ...w }) }));
+      if (t < 60_000) near = Math.min(near, ...ones.filter(({ s }) => curious(s)).map(({ g, s }) => Math.hypot(g.x + s.x - x, g.z + s.z - z))); else bolts = Math.max(bolts, ...ones.map(({ s }) => s.flees));
+      return ones.map(({ g, s }) => minding(g, s).sniffs === true);
+    });
+    if (sniffs[0]!.some((on, j) => on && sniffs[1]![j])) both++;
+  }
+  expect(near).toBeGreaterThan(1.6);
+  expect(near).toBeLessThan(2.4);
+  expect(both).toBeGreaterThan(60);
+  expect(bolts).toBeGreaterThan(1);
 });
 
 it('GLOAM: the boat sails out from its berth, not against the wind, never onto the sand, and what is told of it is read back', () => {
