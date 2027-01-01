@@ -11,8 +11,8 @@ const spin = (a: number) => a - Math.round(a / (2 * PI)) * 2 * PI;
 export const LEG = { high: 0.88, apart: 0.095, thigh: 0.42, shin: 0.38, ankle: 0.08, ball: 0.12 } as const;
 const REACH = LEG.thigh + LEG.shin - 0.004;
 
-/** `slips`: 0 to 1, how little the ground holds them where they are. `braces`: they stand with the feet wide apart, the left one ahead. */
-export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean; slips?: number; braces?: boolean };
+/** `slips`: 0 to 1, how little the ground holds them where they are. `braces`: they stand with the feet wide apart, the left one ahead. `sneaks`: they go ducked and softly. */
+export type Goer = { x: number; y: number; z: number; yaw: number; air: boolean; swims: boolean; slips?: number; braces?: boolean; sneaks?: boolean };
 /** An ankle: where it is, how far the toes are up, and which way they point. */
 export type Ankle = { x: number; y: number; z: number; pitch: number; yaw: number };
 /** `swing`: forward from hanging down, `out` from the body, `turn`: the elbow's hollow inward, `bend`: the elbow. */
@@ -55,7 +55,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
   };
   const falls: Fall[] = [];
   let known = false, px = 0, py = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, vy = 0, push = 0, spun = 0;
-  let round = 0, goes = false, flew = false, fell = 0, sinks = 0, sinking = 0, split = 0, high: number = LEG.high, stroke = 0, slides = 0, slid = false, scrapes = 0, heads = 1;
+  let round = 0, goes = false, flew = false, fell = 0, sinks = 0, sinking = 0, split = 0, high: number = LEG.high, stroke = 0, slides = 0, slid = false, scrapes = 0, heads = 1, low = 0;
   /** Who stands about has their weight on one leg, the other put out: for how long they stood, on which (1 the right, 0 both), how nearly, and until when. */
   let stood = 0, leans = 0, eases = 0, until = 0;
   /** Where the feet are from the body while they slide. */
@@ -64,7 +64,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
   /** The ground under a foot; where it breaks off or stands up steeper than one can walk, the more nearly as high as the body is. */
   const under = (x: number, z: number, w: Goer) => { const d = floor(x, z) - w.y, most = 0.4 + 1.25 * hypot(x - w.x, z - w.z); return w.y + d * clamp((1.6 * most - abs(d)) / (0.6 * most), 0, 1); };
   const rest = (k: number, w: Goer, out: { x: number; z: number }) => {
-    const bears = leans * (k ? -1 : 1), side = (k ? -1 : 1) * (w.braces ? 0.19 : bears ? (bears > 0 ? 0.075 : 0.205) : 0.115), ahead = w.braces ? (k ? 0.24 : -0.19) : bears ? (bears > 0 ? -0.03 : 0.1) : k ? 0.05 : -0.04;
+    const bears = leans * (k ? -1 : 1), side = (k ? -1 : 1) * (w.braces ? 0.19 : bears ? (bears > 0 ? 0.075 : 0.205) : 0.115), ahead = w.braces ? (k ? 0.24 : -0.19) : w.sneaks ? (k ? 0.17 : -0.15) : bears ? (bears > 0 ? -0.03 : 0.1) : k ? 0.05 : -0.04;
     out.x = w.x + cos(w.yaw) * side - sin(w.yaw) * ahead; out.z = w.z - sin(w.yaw) * side - cos(w.yaw) * ahead;
   };
   const plant = (f: Foot, k: number, w: Goer, hard: number) => {
@@ -72,7 +72,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
     f.at.x = f.x; f.at.z = f.z; f.at.y = y; f.up = false; f.gone = 1;
     const a = under(f.x - sin(f.yaw) * 0.12, f.z - cos(f.yaw) * 0.12, w), b = under(f.x + sin(f.yaw) * 0.08, f.z + cos(f.yaw) * 0.08, w);
     f.slope = clamp(atan2(a - b, 0.2), -0.6, 0.6);
-    if (hard > 0) falls.push({ x: f.x, y, z: f.z, right: k === 0, hard });
+    if (hard > 0) falls.push({ x: f.x, y, z: f.z, right: k === 0, hard: hard * (1 - 0.7 * low) });
   };
   const lift = (f: Foot, since: number) => { f.up = true; f.gone = f.short = 0; f.since = since; Object.assign(f.from, { x: f.x, y: f.y, z: f.z, pitch: f.pitch, yaw: f.yaw }); };
   const stand = (w: Goer) => { feet.forEach((f, k) => { rest(k, w, f); f.yaw = w.yaw; f.pitch = 0; plant(f, k, w, 0); f.y = f.at.y + LEG.ankle; }); goes = false; };
@@ -106,9 +106,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       spun += (clamp(turned / dt, -7, 7) - spun) * soon(9);
       px = w.x; py = w.y; pz = w.z; pyaw = w.yaw;
       const free = w.air || w.swims;
+      low += ((w.sneaks && !free ? 1 : 0) - low) * soon(8);
       // A step or a kerb is taken by the legs, not by the whole body at once.
       pose.y = free || abs(w.y - pose.y) > 1 ? w.y : pose.y + (w.y - pose.y) * soon(15);
-      const jog = smooth(1.3, 2.8, v), run = smooth(3.6, 7, v), go = smooth(0.25, 1.3, v), long = strideOf(v), down = downOf(v), ahead = down * long * mix(0.4, 0.28, jog);
+      const jog = smooth(1.3, 2.8, v), run = smooth(3.6, 7, v), go = smooth(0.25, 1.3, v), long = strideOf(v) * (1 - 0.1 * low), down = downOf(v), ahead = down * long * mix(0.4, 0.28, jog);
       const c = cos(w.yaw), n = sin(w.yaw), dx = v > 0.1 ? vx / v : -n, dz = v > 0.1 ? vz / v : -c;
 
       if (free) { fell = max(0, -vy); goes = false; }
@@ -138,7 +139,7 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       }
       slid = skids;
       // Now and then they change legs: the free one comes in, takes the weight, and the other goes out.
-      stood = free || skids || goes || w.braces || v > 0.04 || abs(spun) > 0.25 || w.swims ? 0 : stood + dt;
+      stood = free || skids || goes || w.braces || low > 0.1 || v > 0.04 || abs(spun) > 0.25 || w.swims ? 0 : stood + dt;
       if (stood === 0) leans = 0;
       else if (stood > 1.3 && (!leans || time > until || until > time + 20)) { leans = leans ? -leans : sin(own * 40) < 0 ? -1 : 1; until = time + 11 + 4 * sin(time * 1.3 + own * 30); }
       const bearer = feet[leans > 0 ? 0 : 1];
@@ -175,10 +176,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
           if (f.up) {
             f.gone = goes ? max(f.gone, clamp((q - f.since) / (1 - f.since), 0, 1)) : min(1, f.gone + dt / 0.27);
             // At a run it leaves the ground slowly and comes down still going forward, or it would reach out far too much on either side.
-            const g = f.gone, e = g * g * (3 - 2 * g) + (goes ? jog * (0.35 * g * (1 - g) ** 2 - 0.4 * g * g * (1 - g)) : 0), till = goes ? ((1 - q) * long) / max(v, 0.3) : 0, side = (k ? -1 : 1) * mix(0.1, 0.06, jog);
+            const g = f.gone, e = g * g * (3 - 2 * g) + (goes ? jog * (0.35 * g * (1 - g) ** 2 - 0.4 * g * g * (1 - g)) : 0), till = goes ? ((1 - q) * long) / max(v, 0.3) : 0, side = (k ? -1 : 1) * (mix(0.1, 0.06, jog) + 0.035 * low);
             if (goes) { near.x = w.x + clamp(vx * till, -2.5, 2.5) + dx * ahead - dz * side; near.z = w.z + clamp(vz * till, -2.5, 2.5) + dz * ahead + dx * side; } else rest(k, w, near);
             f.x = mix(f.from.x, near.x, e); f.z = mix(f.from.z, near.z, e);
-            const to = under(near.x, near.z, w) + LEG.ankle, high = goes ? mix(0.09, 0.27, jog) + 0.15 * run : 0.07;
+            const to = under(near.x, near.z, w) + LEG.ankle, high = goes ? mix(0.09, 0.27, jog) + 0.15 * run + 0.07 * low : 0.07;
             const y = max(mix(f.from.y, to, e) + high * hump(g), under(f.x, f.z, w) + LEG.ankle * 0.9);
             f.y += clamp(y - f.y, -11 * dt, 11 * dt);
             const drop = goes ? mix(0.45, 1.05, jog) + 0.25 * run : 0.25, lands = goes ? mix(0.32, 0.12, jog) : 0;
@@ -194,11 +195,11 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       const beat = cos(4 * PI * (round - down / 2)), breath = sin(time * 1.7 + own * 9), about = sin(time * 0.37 + own * 5) + 0.5 * sin(time * 0.23 + own * 11);
       // Coming to a stop they sit back against it.
       const stands = 1 - go, brakes = free ? 0 : clamp(-push / 14, 0, 1);
-      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.018, 0.042, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks - 0.06 * brakes - 0.13 * slides - 0.012 * abs(eases);
+      let up = 0.862 - 0.008 * jog - 0.022 * run - mix(-0.018, 0.042, jog) * beat * go + 0.004 * breath * stands + (free ? 0.02 : 0) + sinks - 0.06 * brakes - 0.13 * slides - 0.012 * abs(eases) - 0.25 * low;
       const sway = free ? 0 : 0.032 * clamp(about, -1, 1) * stands * (1 - 0.7 * abs(eases)) + 0.066 * eases * stands + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * mix(0.03, 0.034, jog) * go;
       const h = pose.hips;
       h.x += (sway - h.x) * soon(8 + 6 * jog);
-      h.z = 0;
+      h.z = 0.07 * low;
       // As low as the lower foot needs them.
       if (!free) for (const f of feet) if (!f.up) { const ox = f.at.x - w.x - c * h.x, oz = f.at.z - w.z + n * h.x, flat = hypot(ox, oz) - (ox * dx + oz * dz > 0 ? 0.02 : 0.15 + 0.17 * jog); up = min(up, max(up - 0.2, f.at.y + LEG.ankle - pose.y + sqrt(max(0.2, REACH * REACH - max(0, flat) ** 2)))); }
       high += (up - high) * soon(free ? 14 : up < high ? 45 : 24);
@@ -229,9 +230,9 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
       } else {
         // Down a wall they go side on, leaning back to it with their arms out; or facing it, their hands on it.
         const faces = slides * smooth(0.1, -0.6, heads), down2 = slides - faces, shakes = slides * sin(time * 11 + own * 7) * smooth(0.5, 2, v);
-        h.pitch = to(h.pitch, 0.24 * down2 - 0.1 * faces - (1 - slides) * (0.03 * go + 0.05 * jog + 0.09 * run) - 0.5 * hurry + 0.9 * min(0, sinks) + (w.air ? 0.04 : 0));
+        h.pitch = to(h.pitch, 0.24 * down2 - 0.1 * faces - (1 - slides) * (0.03 * go + 0.05 * jog + 0.09 * run) - 0.34 * low - 0.5 * hurry + 0.9 * min(0, sinks) + (w.air ? 0.04 : 0));
         h.yaw = -split * mix(0.1, 0.17, jog) - 0.5 * down2; h.roll = to(h.roll, 0.55 * bank + (feet[0].up === feet[1].up ? 0 : feet[0].up ? -1 : 1) * 0.045 * go + (0.02 * clamp(about, -1, 1) + 0.085 * eases) * stands);
-        chest.pitch = to(chest.pitch, -0.1 * down2 - 0.12 * faces - (1 - slides) * (0.02 + 0.03 * jog + 0.1 * run) - 0.6 * hurry + 0.7 * min(0, sinks) + 0.014 * breath * stands + (w.air ? -0.05 : 0));
+        chest.pitch = to(chest.pitch, -0.1 * down2 - 0.12 * faces - (1 - slides) * (0.02 + 0.03 * jog + 0.1 * run) - 0.36 * low - 0.6 * hurry + 0.7 * min(0, sinks) + 0.014 * breath * stands + (w.air ? -0.05 : 0));
         chest.yaw = split * mix(0.24, 0.5, jog) + clamp(spun * 0.03, -0.18, 0.18) + 0.03 * clamp(about, -1, 1) * stands + 0.1 * down2; chest.roll = to(chest.roll, 0.45 * bank - (0.6 + 0.65 * abs(eases) * stands) * h.roll * (1 - jog) + 0.09 * split * jog, 22);
         // The head keeps level, and looks where they look; left alone, about.
         const seeks = looks ? clamp(abs(spin(looks.yaw)) > 2.4 ? 0 : spin(looks.yaw), -1.15, 1.15) : clamp(spun * 0.12, -0.5, 0.5) + 0.35 * clamp(sin(time * 0.31 + own * 7) * 2.2 + sin(time * 0.17 + own * 3), -1, 1) * stands;
@@ -239,10 +240,10 @@ export function createGait(floor: (x: number, z: number) => number, own = 0) {
         const on2 = slides > 0.01 ? faces / slides : 0, falls2 = w.air ? smooth(-2, -8, vy) : 0, rises = w.air ? 1 - falls2 : 0;
         for (const [k, a] of arms.entries()) {
           const ahead2 = (k ? -1 : 1) * split, far = mix(0.42, 0.62, jog) + 0.2 * run;
-          a.swing = w.air ? to(a.swing, mix(k ? 0.75 : 0.2, 0.5, falls2), 9) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.1 * jog - 0.15 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks), (k ? -0.35 : 0.55) + (1.5 - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(30, 12, slides));
-          a.out = to(a.out, mix(k ? 0.95 : 0.7, 0.35, on2) * slides + 0.1 * shakes + (1 - slides) * (0.13 + 0.17 * jog + 0.1 * run + 0.12 * jog * max(0, -ahead2) + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks)), 12);
+          a.swing = w.air ? to(a.swing, mix(k ? 0.75 : 0.2, 0.5, falls2), 9) : to(a.swing, mix(ahead2 * far * (ahead2 < 0 ? 0.9 : 0.95) - 0.1 * jog - 0.15 * run + 0.03 + 0.02 * breath * stands - 1.2 * min(0, sinks) + (k ? 0.75 : 0.45) * low, (k ? -0.35 : 0.55) + (1.5 - (k ? -0.35 : 0.55)) * on2 + 0.12 * shakes * (k ? -1 : 1), slides), mix(30, 12, slides));
+          a.out = to(a.out, mix(k ? 0.95 : 0.7, 0.35, on2) * slides + 0.1 * shakes + (1 - slides) * (0.13 + 0.17 * jog + 0.1 * run + 0.12 * jog * max(0, -ahead2) + 0.35 * rises + 1.0 * falls2 - 1.1 * min(0, sinks) + 0.24 * low), 12);
           a.turn = to(a.turn, 0.08 + 0.1 * jog + 0.08 * run, 12);
-          a.bend = to(a.bend, w.air ? 0.75 : 0.2 + 0.72 * jog + 0.45 * run + (0.16 + 0.3 * jog) * ahead2 * go - 0.8 * min(0, sinks), 24);
+          a.bend = to(a.bend, w.air ? 0.75 : 0.2 + 0.72 * jog + 0.45 * run + (0.16 + 0.3 * jog) * ahead2 * go - 0.8 * min(0, sinks) + 0.6 * low, 24);
         }
         if (w.air) {
           // The legs go apart in a jump, the one that was last up before, and reach down for the ground.

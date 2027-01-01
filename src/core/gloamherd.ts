@@ -75,7 +75,7 @@ export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, 
 /** Whether it is out of its herd's ways, and somebody has to keep it. */
 const astir = (s: Shy) => s.flees > 0 || s.waits >= 0 || s.alarm > 0 || Math.hypot(s.x, s.z) > 1;
 /** Someone it may be shy of, and how fast they go. */
-export type Comer = { x: number; z: number; speed: number };
+export type Comer = { x: number; z: number; speed: number; /** Ducked and softly: they let one much nearer. */ sneaks?: boolean };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Ways round what stands before one that runs, nearest first. */
@@ -91,7 +91,7 @@ function minded(s: Shy, x: number, z: number, comers: readonly Comer[]): { who: 
   let who: Comer | null = null, far = 1e9, wary = 0;
   for (const c of comers) {
     // A hare sits tight, and trusts in not being seen.
-    const d = Math.hypot(x - c.x, z - c.z), w = (c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
+    const d = Math.hypot(x - c.x, z - c.z), w = (c.sneaks ? (c.speed > 0.4 ? 3.2 : 1.6) : c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
     if (d - w < far - wary) { who = c; far = d; wary = w; }
   }
   s.looks = who && far < 60 ? spin(Math.atan2(x - who.x, z - who.z) - s.yaw) : 0;

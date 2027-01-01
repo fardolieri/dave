@@ -19,7 +19,7 @@ export type Walker = {
   /** Where their eyes go, which way in the world and how far up. */
   looks?: { yaw: number; pitch: number };
   /** What they do, and whether they sat down where they are. */
-  does?: Does; rests?: boolean;
+  does?: Does; rests?: boolean; /** Ducked and softly. */ sneaks?: boolean;
   /** A swing of the axe: how long ago it began, and where it meets a trunk, if it does: how far before them and how high over their feet. */
   swing?: { since: number; off: { far: number; high: number } | null };
 };
@@ -310,7 +310,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       pose = p.gait.pose;
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
-        pose = p.gait.go({ ...then, slips, braces: hews !== undefined }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
+        pose = p.gait.go({ ...then, slips, braces: hews !== undefined, sneaks: w.sneaks === true && !sat }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
         for (const f of p.gait.falls) steps.push({ key: w.key, ...f, yaw: then.yaw });
       }
       p.rides += ((w.swims ? 1 : 0) - p.rides) * (1 - Math.exp(-7 * dt));

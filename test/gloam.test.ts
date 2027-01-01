@@ -86,6 +86,7 @@ it('GLOAM: what players send is read back, and anything off is not', () => {
   expect(parseFrame(frameText(f))).toEqual(f);
   // Where they look and what they do share a number: every one of them comes back, and without its own pair of eyes too.
   const looks = { yaw: (40 / 64) * Math.PI * 2, pitch: -0.3 };
+  for (const g of [{ ...f, sneaks: true }, { ...f, looks, sneaks: true }]) expect(parseFrame(frameText(g))).toEqual(g);
   for (const does of DOES) for (const g of [{ ...f, does }, { ...f, does, looks }, { ...f, looks }, { ...f, does, looks, rests: true }, { ...f, rests: true }]) expect(parseFrame(frameText(g))).toEqual(g);
   const t = { at: 5, shift: 1000, sky: 'fog' as const };
   expect(parseTurn(turnText(t))).toEqual(t);

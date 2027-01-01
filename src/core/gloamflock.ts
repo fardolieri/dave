@@ -171,7 +171,7 @@ export function createFlocks(land: Land, free: (x: number, z: number) => boolean
           f.away = !out;
           if (out) { f.visit = visit; all(plan, (b) => 1.5 * b.own, 9); } else { const to = trees(f.at, n, visit, near); f.at = to; leaves(f, () => to, (b) => time + 1.5 * b.own, 9); }
         } else if (!f.away && !busy) {
-          const scare = comers.find((c) => f.birds.some((b) => hypot(c.x - b.at.x, c.z - b.at.z) < (c.speed > 4.5 ? 8.5 : c.speed > 0.4 ? 5 : 2.6)));
+          const scare = comers.find((c) => f.birds.some((b) => hypot(c.x - b.at.x, c.z - b.at.z) < (c.sneaks ? 1.7 : c.speed > 4.5 ? 8.5 : c.speed > 0.4 ? 5 : 2.6)));
           if (scare) {
             // Away from whoever it is, to the nearest quiet place.
             let to = f.home[0]!, best = -1e9;
