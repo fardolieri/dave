@@ -6,8 +6,20 @@ import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
+import { createGait } from '../src/core/gloamgait';
 
 const land = growLand();
+
+it('GLOAM: both feet tell the sound when a jump ends', () => {
+  const gait = createGait(() => 0);
+  const walker = { x: 0, y: 0, z: 0, yaw: 0, air: false, swims: false };
+  gait.go(walker, .05, 0);
+  gait.go({ ...walker, air: true, y: .2 }, .05, .05);
+  gait.go(walker, .05, .1);
+  expect(gait.falls.map((f) => f.lands)).toEqual([true, true]);
+  gait.go(walker, .05, .15);
+  expect(gait.falls).toHaveLength(0);
+});
 
 it('GLOAM: from the fire the land falls to the sea in the west, where the sun sets', () => {
   let before = groundAt(land, CAMP.x - 10, CAMP.z);

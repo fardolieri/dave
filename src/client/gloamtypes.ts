@@ -300,13 +300,15 @@ export type Heard = {
   /** On the boat (0 to 1, else all of these are 0): how fast it goes in metres a second, how much of its sail is up, how full the wind has it (0: it flaps), and whether it is rowed. */
   aboard: number; goes: number; sail: number; full: number; oars: number;
 };
+export type Pace = 'sneak' | 'walk' | 'run' | 'land';
+
 export type Sound = {
   hear(h: Heard): void;
   gear(what: 'run' | 'cape' | 'lamp', metres: number, pan: number, own: boolean): void;
   /** One of my feet came down, 0 to 1 how hard. */
-  step(hard: number, wet?: number): void;
+  step(hard: number, wet: number, pace: Pace): void;
   /** Another's foot came down, a friend's or a hoof (`hoof`), on what, how far away and which way. Called up to some 20 times a second. */
-  foot(f: { floor: Heard['floor']; hoof: boolean; metres: number; pan: number; hard: number; wet?: number }): void;
+  foot(f: { floor: Heard['floor']; hoof: boolean; metres: number; pan: number; hard: number; wet?: number; pace?: Pace }): void;
   /** How many birds took wing, how far away and which way. */
   flush(f: { metres: number; pan: number; many: number }): void;
   /** The first hart of a herd that starts warns the rest, heard to some 45 m; `kind` 0 to 1 tells them apart. And a hare's hind foot on the turf as it darts off, to some 14 m. */
