@@ -318,7 +318,7 @@ export type Sound = {
    * begins to tip, slowly for a second and then ever faster (`big`: how tall it is), for 2.5 to 4 s; it comes down.
    */
   chop(s: { kind: number; metres: number; pan: number; big: number }): void;
-  creak(s: { metres: number; pan: number; big: number }): void;
+  creak(s: { metres: number; pan: number; big: number; lands: number; since: number }): void;
   crash(s: { metres: number; pan: number; big: number }): void;
   /** One bird in the grass, kind 0 to 1. */
   chirp(f: { metres: number; pan: number; kind: number }): void;
