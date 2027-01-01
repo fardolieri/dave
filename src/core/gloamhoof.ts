@@ -284,7 +284,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     const sniff = noses * 0.035 * sin(time * 17) * smooth(0, 0.6, sin(time * 2.9 + own));
     const alert = max(smooth(0.25, 0.6, wary), w.sniffs ? 0.8 : 0), press = feet[0]!.bears + feet[1]!.bears, tug = frac(time * 1.15 * tempo + own * 0.37), tugs = 0.08 * (smooth(0, 0.1, tug) - smooth(0.1, 0.55, tug));
     const carry = 0.13 * (1 - go) + 0.2 * alert - 0.1 * trots - 0.2 * flees;
-    const want = carry * (1 - grazes) * (1 - noses) - 0.62 * noses + sniff - 1.32 * grazes + tugs * grazes - 0.85 * tip - 0.07 * (press - 0.75) * (1 - trots) * go + 0.1 * flees * sin(2 * PI * (round - 0.2)) + 0.012 * sin(time * 1.6 + own) * (1 - go);
+    const want = carry * (1 - grazes) * (1 - noses) - 0.88 * noses + sniff - 1.32 * grazes + tugs * grazes - 0.85 * tip - 0.07 * (press - 0.75) * (1 - trots) * go + 0.1 * flees * sin(2 * PI * (round - 0.2)) + 0.012 * sin(time * 1.6 + own) * (1 - go);
     nodding += (130 * (want - nods) - 13 * nodding) * dt; nods += nodding * dt;
     // It looks at one thing and then at another, and not at all while it listens.
     const glance = floor(time / (2.4 * tempo + 1.5 * grazes) + own * 7), seeks = (hash(glance, own, 6154) - 0.5) * mix(1.15, 0.55, grazes) * (hash(glance, own, 6155) < 0.3 ? 0.2 : 1);
