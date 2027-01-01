@@ -6,7 +6,7 @@ import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
 import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
-import { createGait } from '../src/core/gloamgait';
+import { LEG, createGait, kneeOf } from '../src/core/gloamgait';
 
 const land = growLand();
 
@@ -82,6 +82,33 @@ it('GLOAM: whoever weaves as they run keeps their legs under them', () => {
     // (Running straight ahead they are 11 cm beside the middle.)
     expect(out, `${run ? 'run' : 'walk'} at ${fps}: out to the side`).toBeLessThan(0.24);
     expect(over, `${run ? 'run' : 'walk'} at ${fps}: across the other leg`).toBeLessThan(0.05);
+  }
+});
+
+it.each([20, 60, 144])('GLOAM: who runs off a ledge, or into a wall, does not duck or rise before it, at %s pictures a second', (fps) => {
+  for (const beyond of [0, 6]) {
+    const g = createGait((_x, z) => (z > -12 ? 3 : beyond), 0.3);
+    let off = 0;
+    for (let t = 0, z = 0, y = 3, vy = 0; t < 2.6; t += 1 / fps) {
+      const air = z <= -12;
+      if (air) { vy -= 20 / fps; y = Math.max(0, y + vy / fps); } else if (!beyond || z > -11.7) z -= 7 / fps;
+      const pose = g.go({ x: 0, y, z, yaw: 0, air: air && y > 0, swims: false }, 1 / fps, t + 2);
+      if (!air) off = Math.max(off, Math.abs(pose.y - y));
+    }
+    expect(off).toBeLessThan(0.02);
+  }
+});
+
+it('GLOAM: a knee goes evenly along with its foot, from far ahead to the heel up behind, and a little to a side', () => {
+  for (const aside of [-0.12, -0.01, 0.01, 0.12]) for (const long of [0.4, 0.55, 0.7]) {
+    let was: ReturnType<typeof kneeOf> | null = null;
+    // Round the hip: 0 is straight down, below zero behind it and then as high as the hip.
+    for (let a = 1; a > -1.75; a -= 0.02) {
+      const n = kneeOf(aside, -long * Math.cos(a), -long * Math.sin(a), 0.1);
+      expect(Math.hypot(n.x, n.y, n.z)).toBeCloseTo(LEG.thigh, 6);
+      if (was) expect(Math.hypot(n.x - was.x, n.y - was.y, n.z - was.z), `${aside} ${long} at ${a.toFixed(2)}`).toBeLessThan(0.02);
+      was = n;
+    }
   }
 });
 

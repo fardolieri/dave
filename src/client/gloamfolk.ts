@@ -9,7 +9,7 @@ import type { Coming } from './gloamfell';
 import { SEAT_TURNS } from '../core/gloamboat';
 import { createTrails } from './gloamtrail';
 import { createCloth, type Cloth, type Rod } from '../core/gloamcloth';
-import { LEG, createGait, type Arm, type Gait, type Pose } from '../core/gloamgait';
+import { LEG, createGait, kneeOf, type Arm, type Gait, type Pose } from '../core/gloamgait';
 import { modelLook, type Lit, type Look, gustAt } from './gloamlight';
 import { PEOPLE } from './gloamheads';
 import { HAND } from './gloammodels';
@@ -155,24 +155,15 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     puppets.delete(key);
   };
 
-  const hip = V(), to = V(), ahead = V(), pole = V(), hinge = V(), thigh = V(), back = V(), knee = V(), foot = V(), basis = new THREE.Matrix4();
-  /** A leg from its joint to where its ankle is, the knee toward where the toes point. */
+  const hip = V(), to = V(), ahead = V(), pole = V(), hinge = V(), back = V(), knee = V(), foot = V(), basis = new THREE.Matrix4();
+  /** A leg from its joint to where its ankle is. */
   const leg = (p: Puppet, pose: Pose, k: 0 | 1) => {
-    const side = k ? -1 : 1, f = pose.feet[k], g = p.legs[k], bend = p.bends.legs[k], a = LEG.thigh, b = LEG.shin;
+    const side = k ? -1 : 1, f = pose.feet[k], g = p.legs[k], bend = p.bends.legs[k];
     hip.set(side * LEG.apart, 0, 0).applyQuaternion(p.hips.quaternion).add(p.hips.position);
     to.set(f.x, f.y, f.z).sub(hip);
-    // Nearly straight it gives, or the knee would snap.
-    const full = a + b - 0.028, far = to.length(), l = max(0.24, far < full ? far : full + 0.026 * (1 - Math.exp((full - far) / 0.026))), yaw = 0.6 * f.yaw + 0.4 * pose.hips.yaw;
-    to.normalize();
-    // The knee goes where the front of the hips does: ahead, and down when they lie in the water.
-    const on = cos(pose.hips.pitch) - 0.45 * sin(pose.hips.pitch);
-    pole.set(-sin(yaw) * on, sin(pose.hips.pitch) + 0.45 * cos(pose.hips.pitch), -cos(yaw) * on); pole.addScaledVector(to, -pole.dot(to)).normalize();
-    const lean = (a * a + l * l - b * b) / (2 * a * l);
-    thigh.copy(to).multiplyScalar(lean).addScaledVector(pole, Math.sqrt(max(0, 1 - lean * lean)));
-    hinge.crossVectors(to, pole).normalize();
-    ahead.copy(thigh).negate(); back.crossVectors(hinge, ahead);
+    const { x, y, z, hinge: h, folds } = kneeOf(to.x, to.y, to.z, 0.6 * f.yaw + 0.4 * pose.hips.yaw);
+    hinge.set(h.x, h.y, h.z); ahead.set(-x, -y, -z).normalize(); back.crossVectors(hinge, ahead);
     g.position.copy(hip); g.quaternion.setFromRotationMatrix(basis.makeBasis(hinge, ahead, back));
-    const folds = PI - acos(clamp((a * a + b * b - l * l) / (2 * a * b), -1, 1));
     foot.set(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch));
     bend.y = -folds; bend.w = clamp(atan2(foot.dot(ahead), -foot.dot(back)) + folds, -1.2, 0.8);
   };
