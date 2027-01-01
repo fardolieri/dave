@@ -493,12 +493,15 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
   sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
   // What lies in the shade takes the sky's blue more than it keeps its own colour: gold there is not olive, nor brown
-  // black. In the sun a thing is its own colour.
-  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
-#ifndef BARE
-  // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
-  c += albedo * uKey * vec3(0.135, 0.095, 0.045) * (1.25 - 0.55 * up) * clouds * cover.y * plainAt(p.xz).x;
+  // black. In the sun a thing is its own colour, and out on the plains the grass all round keeps the shade golden.
+#ifdef BARE
+  float gold = 0.0;
+#else
+  float gold = plainAt(p.xz).x;
 #endif
+  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
+  // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
+  c += albedo * uKey * vec3(0.135, 0.095, 0.045) * (1.25 - 0.55 * up) * clouds * cover.y * gold;
   // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
