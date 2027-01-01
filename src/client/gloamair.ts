@@ -231,6 +231,8 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       c = mix(mix(a, min(b, vec3(1.0)), 0.4), vec3(1.0), smoothstep(5.0, 24.0, lum));
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uRich * (1.0 + 0.1 * l));
+      // An eye sees no colours in the dark: by night all but what a flame warms turns to blue.
+      c = mix(c, l * vec3(0.6, 0.98, 1.85), 0.62 * uNight * smoothstep(0.14, 0.02, l) * smoothstep(1.7, 1.0, c.r / max(c.b, 1e-4)));
       // Shadows lean to teal, light to amber.
       c += (vec3(-0.006, 0.004, 0.011) * (1.0 - l) + vec3(0.012, 0.003, -0.012) * l) * (1.0 - 0.6 * uNight);
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
