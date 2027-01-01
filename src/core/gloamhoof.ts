@@ -288,7 +288,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     nodding += (130 * (want - nods) - 13 * nodding) * dt; nods += nodding * dt;
     // It looks at one thing and then at another, and not at all while it listens.
     const glance = floor(time / (2.4 * tempo + 1.5 * grazes) + own * 7), seeks = (hash(glance, own, 6154) - 0.5) * mix(1.15, 0.55, grazes) * (hash(glance, own, 6155) < 0.3 ? 0.2 : 1);
-    if (w.looks !== undefined && flees < 0.5) looks += (clamp(w.looks, -1.25, 1.25) * mix(1, 0.5, go) - lead - looks) * soon(5);
+    if (w.looks !== undefined && flees < 0.5) looks += (clamp(w.looks, -1.25, 1.25) * mix(1, 0.5, go) - lead - looks) * soon(5 + 8 * alert);
     else looks += ((clamp(spun * 0.32, -0.5, 0.5) * go + seeks * (1 - go) * (1 - alert) - lead) - looks) * soon(alert > 0.5 ? 0.8 : mix(4.5, 2, grazes));
     pose.neck.pitch = nods; pose.neck.yaw = looks; pose.neck.roll = -0.4 * roll;
 

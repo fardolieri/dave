@@ -109,18 +109,21 @@ export function createMere() {
     // Who follows swims into the wake of the one before; the other old one beside the first.
     let tx = to.x, tz = to.z;
     if (b.after >= 0) {
-      const lead = f.birds[b.after]!.at, side = o.young ? 0.05 * sin(time * 1.3 + b.own * 9) : 0.7 * (b.own < 0.5 ? -1 : 1);
-      tx = lead.x + sin(lead.yaw) * b.apart + cos(lead.yaw) * side; tz = lead.z + cos(lead.yaw) * b.apart - sin(lead.yaw) * side;
+      // A chick never quite in line: it strays to one side and the other, and sees something there.
+      const lead = f.birds[b.after]!.at, side = o.young ? 0.13 * sin(time * (0.8 + 0.5 * b.own) + b.own * 9) + 0.08 * sin(time * 2.3 + b.own * 31) : 0.7 * (b.own < 0.5 ? -1 : 1), apart = b.apart * (o.young ? 1.15 + 0.3 * sin(time * 0.7 + b.own * 23) : 1);
+      tx = lead.x + sin(lead.yaw) * apart + cos(lead.yaw) * side; tz = lead.z + cos(lead.yaw) * apart - sin(lead.yaw) * side;
     }
     const dx = tx - o.x, dz = tz - o.z, far = hypot(dx, dz), busy = b.does === 'dabbles' || b.does === 'preens' || b.does === 'rises' || (b.does === 'looks' && !o.young);
     // As fast as it has to, to be there; left behind, a chick hurries after.
     // And whoever leads a row waits for its end.
     const last = f.birds.at(-1)!.at, waits = i || !last.young ? 1 : 1 - 0.8 * smooth(3.2, 6, hypot(last.x - o.x, last.z - o.z));
     const most = hurry ? (o.young ? 2.5 : 3.1 * waits) : (flees ? (o.young ? 1.7 + 0.8 * off : 1.15 + 0.85 * off) : o.young ? 1.3 : 0.5) * waits, wants = busy && !flees ? 0.03 : clamp((far - 0.12) * (o.young ? 1.9 : 0.8), 0, most);
-    b.v = ease(b.v, wants, (hurry ? 3.2 : wants < b.v ? 1.1 : 1.8) * dt);
+    // And now and then it forgets to paddle, and has to make up for it.
+    const span2 = 3.2 + 3 * b.own, dream = o.young && !flees && !hurry ? (time + b.own * 40) % span2 : 9, dreams = dream < 0.55, makesUp = !dreams && dream < 1.5;
+    b.v = ease(b.v, dreams ? 0.03 : makesUp ? min(most, wants * 1.7 + 0.06) : wants, (hurry ? 3.2 : dreams ? 1.5 : wants < b.v ? 1.1 : 1.8) * dt);
     if (far > 0.15 && (wants > 0.04 || b.v > 0.1)) { const by = spin(atan2(-dx, -dz) - o.yaw); o.yaw += clamp(by, -1, 1) * (1 - exp(-(o.young ? 6 : hurry ? 9 : flees ? 4 : 1.7) * dt)); }
     // Each stroke of a foot drives it on a little and turns it a little; at rest it drifts.
-    const pace = hurry ? 5.5 : 0.35 + 2.1 * min(1, b.v / (o.young ? 0.5 : 0.7)) * (o.young ? 1.6 : 1);
+    const pace = hurry ? 5.5 : dreams ? 0.1 : makesUp ? 4.6 : 0.35 + 2.1 * min(1, b.v / (o.young ? 0.5 : 0.7)) * (o.young ? 1.6 : 1);
     o.strokes += pace * dt;
     const kick = sin(o.strokes * 2 * PI), go = b.v * (1 + 0.3 * sin(o.strokes * 4 * PI));
     o.x -= sin(o.yaw) * go * dt; o.z -= cos(o.yaw) * go * dt;

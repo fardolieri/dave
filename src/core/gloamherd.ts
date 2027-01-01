@@ -2,7 +2,7 @@
 // alone, so every friend sees the same herd in the same place and nobody has to tell another. Once they take fright that no
 // longer does: then the friend nearest to them keeps them and tells the others, until they are back at peace. The hares are
 // kept the same way, each by itself.
-import { hash, LAND, noise, smooth } from './gloam';
+import { hash, LAND, mix, noise, smooth } from './gloam';
 
 /** An animal now: `speed` in metres a second, `way` metres walked, which moves the legs, `graze` 0 looking up to 1 with its nose in the grass. */
 export type Grazer = { x: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean };
@@ -68,11 +68,12 @@ export function herdsAt(now: number): Grazer[] {
  * how fast it goes there; which way it looks and what its legs do, eased here too. `alarm`: 0 at peace to 1 with its head
  * up, `flees`: seconds it still runs, `waits`: seconds until it starts (below 0: it does not), `since`: seconds since it
  * ran, `looks`: where whoever it minds is, from the way it stands, and `far` how far off.
+ * `seeks`: where it turns to while it runs, from the way it stands: its head is there first.
  * `still`: seconds that one has kept still and low, below 0 until it cares again; `met`: seconds it has stood before them.
  */
-export type Shy = { x: number; z: number; gx: number; gz: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; far: number; still: number; met: number; own: number; hare: boolean };
+export type Shy = { x: number; z: number; gx: number; gz: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; seeks: number; far: number; still: number; met: number; own: number; hare: boolean };
 /** `own`: from 0 to 1, the same in every app, so that no two start alike. */
-export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, gx: g.x, gz: g.z, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, far: 1e9, still: 0, met: 0, own, hare });
+export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, gx: g.x, gz: g.z, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, seeks: 0, far: 1e9, still: 0, met: 0, own, hare });
 /** Whether it is out of its herd's ways, and somebody has to keep it. */
 const astir = (s: Shy) => s.flees > 0 || s.waits >= 0 || s.alarm > 0 || curious(s) || Math.hypot(s.x, s.z) > 1;
 /** Someone it may be shy of, and how fast they go. */
@@ -118,6 +119,9 @@ function wonders(s: Shy, who: Comer | null, dt: number): void {
   if (s.met > 7 + 9 * s.own || s.still > 110) { s.still = -50 - 60 * s.own; s.met = 0; }
 }
 
+/** The way one runs from `who`, standing at a spot. */
+const bolts = (s: Shy, who: Comer, x: number, z: number): number => Math.atan2(who.x - x, who.z - z) + (s.own - 0.5) * mix(2, 0.8, smooth(3, 7, s.speed));
+
 /**
  * Moves one on by `dt` seconds. Whoever comes near it looks at with its head up; closer, and sooner if they run, it is
  * off for a few seconds, slows down and looks back, and it walks back to its herd when they are gone.
@@ -131,8 +135,8 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
   const x = g.x + s.x, z = g.z + s.z, off = Math.hypot(s.x, s.z), { who, far, wary } = minded(s, x, z, comers);
   const minds = who !== null && far < wary + (s.hare ? 5 : 11);
   if (s.flees <= 0 && s.waits < 0) {
-    if (who && far < wary) s.waits = s.since < 2 ? 0 : 0.25 * s.own;
-    else if (s.since > 3 && others.some((o) => Math.hypot(o.x - x, o.z - z) < 11)) s.waits = 0.1 + 0.4 * s.own;
+    if (who && far < wary) s.waits = s.since < 2 ? 0 : (s.hare ? 0 : 0.16) + 0.25 * s.own;
+    else if (s.since > 3 && others.some((o) => Math.hypot(o.x - x, o.z - z) < 11)) s.waits = 0.12 + 0.65 * s.own;
   }
   if (comers.length) wonders(s, who, dt);
   const nosy = curious(s) && who !== null;
@@ -148,13 +152,20 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
   if (s.flees > 0) {
     s.flees -= dt;
     // Away from them, each a little to its own side, and a hare this way and that; not so far that it could not find its herd again.
-    let a = who && far < 60 ? Math.atan2(who.x - x, who.z - z) + (s.own - 0.5) * 0.8 : s.yaw;
+    // And at first well to that side, so that they burst apart and do not leave as one.
+    let a = who && far < 60 ? bolts(s, who, x, z) : s.yaw;
     if (s.hare) a += (Math.floor(s.way / 2.8) % 2 ? 0.75 : -0.75);
     if (off > 45) a += spin(Math.atan2(s.x, s.z) - a) * smooth(45, 65, off);
     to = open(a);
     // It gets going as it comes round, and runs where it looks.
     const pace = (s.hare ? 7.6 : 8.6 - 1.1 * s.own) * clamp(1.25 * Math.cos(to - s.yaw), 0.12, 1);
-    wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; most = 13; turn = 6;
+    wx = -Math.sin(s.yaw) * pace; wz = -Math.cos(s.yaw) * pace; most = 13;
+    // Its head comes round before its shoulders do.
+    turn = s.hare ? 6 : mix(1.6, 6, smooth(0.1, 1.1, s.speed)); s.seeks = spin(to - s.yaw);
+  } else if (s.waits >= 0 && !s.hare && who && far < wary + 1) {
+    // Startled, it springs back a little before it turns.
+    const a = Math.atan2(who.x - x, who.z - z);
+    wx = -Math.sin(a) * 0.9; wz = -Math.cos(a) * 0.9; most = 8;
   } else if (nosy) {
     // A few steps, and a look; slower and with longer looks the nearer it is. And never quite straight to them.
     const a = Math.atan2(x - who.x, z - who.z), close = smooth(9, 3, far), beat = s.still / (4.6 + 2 * s.own), steps = beat - Math.floor(beat) < 0.62 - 0.22 * close;
@@ -197,6 +208,7 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
 /** What one's head does: in the grass, or up and turned to whoever it minds, or stretched out to sniff at them. */
 export const minding = (g: Grazer, s: Shy): { graze: number; looks?: number; sniffs?: boolean } => {
   const nosy = curious(s);
+  if (s.flees > 0) return { graze: 0, looks: s.seeks };
   return { graze: nosy ? 0 : g.graze * (1 - s.alarm), ...(nosy || s.alarm > 0.3 ? { looks: s.looks } : {}), ...(nosy && s.far < NOSE + 0.9 ? { sniffs: true } : {}) };
 };
 
@@ -239,7 +251,10 @@ function follows(g: Grazer, s: Shy, o: Told, ago: number, comers: readonly Comer
   s.yaw += spin(o.yaw - s.yaw) * (1 - Math.exp(-10 * dt));
   s.alarm += clamp(o.alarm - s.alarm, -4 * dt, 4 * dt);
   s.waits = -1; s.flees = Math.max(0, o.mood - Math.max(0, ago)); s.since = o.mood > 0 ? Math.max(0, ago - o.mood) : ago - o.mood;
-  wonders(s, minded(s, x, z, comers).who, dt);
+  const { who } = minded(s, x, z, comers);
+  // Nobody tells where it is about to run. Its head turns there first, so until it is under way that is worked out here.
+  s.seeks = s.flees > 0 && who ? spin(bolts(s, who, x, z) - s.yaw) * (1 - smooth(1, 4, s.speed)) : 0;
+  wonders(s, who, dt);
 }
 
 /**
