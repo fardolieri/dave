@@ -1,0 +1,121 @@
+// Draws the game's own figures on a chequered ground under a plain sun, a frame at a time: for lab.mjs, which makes
+// films and strips of it. None of the game's light: this is about how they move.
+import * as THREE from 'three';
+import { bodyAt, walk } from '@gloam/core/gloam';
+import { litUniforms, noiseTexture } from '@gloam/client/gloamlight';
+import { growModels, THING_SKINS } from '@gloam/client/gloammodels';
+import { PEOPLE, growHead, growLids, paintFace } from '@gloam/client/gloamheads';
+import { skinTexture } from '@gloam/client/gloamskins';
+import { createFolk, type Walker } from '@gloam/client/gloamfolk';
+import { BEAST_SKINS, growBeasts } from '@gloam/client/gloambeasts';
+import { CASES, wishOf } from './cases';
+import { landOf } from './measure';
+
+const canvas = document.querySelector('canvas')!, FLAT = 60;
+const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+r.setSize(canvas.clientWidth, canvas.clientHeight, false); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+const SUN = new THREE.Vector3(0.5, 0.75, 0.55).normalize(), skins = { value: null as THREE.Texture | null }, eye = { value: new THREE.Vector3() };
+/** The game's figures bend and swing in their own vertex shader; this is the same with a simple light. */
+const dress = (m: THREE.Mesh, look: { seen: THREE.ShaderMaterial }) => {
+  const u = look.seen.uniforms;
+  m.material = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, glslVersion: THREE.GLSL3, uniforms: { uSkins: skins, uSun: { value: SUN }, uEye: eye, uBend: u.uBend!, uFree: u.uFree!, uLeft: u.uLeft!, uOwn: u.uOwn! },
+    vertexShader: `in vec3 color, tile; in vec4 trait; uniform vec4 uBend; uniform mat4 uFree, uLeft; out vec3 vC, vN, vT, vP;
+      vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+      void main() {
+        vec3 at = position, up = normal; mat4 hangs = trait.x < 0. ? uLeft : uFree; vec3 swings = hangs[3].xyz;
+        if (hangs[3].w > .5) swings.z = mix(min(swings.z, .01), max(swings.z, -.01), smoothstep(-.06, .06, at.z));
+        at = mix(at, mat3(hangs) * at + swings, abs(trait.x)); up = mix(up, mat3(hangs) * up, abs(trait.x));
+        float near = uBend.y * (1. - smoothstep(uBend.x - .06, uBend.x + .06, at.y)), end = uBend.w * (1. - smoothstep(uBend.z - .03, uBend.z + .03, at.y));
+        at.y -= uBend.z; at = folded(at, end); at.y += uBend.z - uBend.x; at = folded(at, near); at.y += uBend.x; up = folded(up, near + end);
+        vec4 p = modelMatrix * vec4(at, 1.); vP = p.xyz; vN = mat3(modelMatrix) * up; vC = color; vT = tile; gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: `precision highp float; precision highp sampler2DArray; uniform sampler2DArray uSkins; uniform vec3 uSun, uEye, uOwn; in vec3 vC, vN, vT, vP; out vec4 o;
+      void main() {
+        vec4 t = texture(uSkins, vec3(vT.xy, floor(vT.z + .5))); if (t.a < .5) discard;
+        vec3 n = normalize(vN); if (dot(n, normalize(uEye - vP)) < 0.) n = -n;
+        vec3 a = t.rgb * vC * uOwn, c = a * vec3(3.2, 2.8, 2.2) * max(dot(n, uSun), 0.) + a * mix(vec3(.45, .46, .44), vec3(.75, .85, 1.), n.y * .5 + .5);
+        o = vec4(pow(c / (1. + c * .35), vec3(1. / 2.2)), 1.);
+      }`,
+  });
+};
+/** Squares of half a metre: what slides on them is seen at once. */
+const ground = new THREE.ShaderMaterial({
+  vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
+  fragmentShader: 'varying vec3 vP; uniform vec2 uAt; void main() { vec2 q = floor(vP.xz * 2.); float k = mod(q.x + q.y, 2.), far = smoothstep(5., 16., distance(vP.xz, cameraPosition.xz)), d = distance(vP.xz, uAt); gl_FragColor = vec4(mix(vec3(.44, .5, .36) + .07 * mix(k, .5, far), vec3(.16, .2, .14), .55 * smoothstep(.42, .1, d)), 1.); }',
+  uniforms: { uAt: { value: new THREE.Vector2() } },
+});
+const models = growModels(); models.folk.heads.push(...PEOPLE.map((_, k) => growHead(k))); models.folk.lids.push(...PEOPLE.map((_, k) => growLids(k)));
+type Job = { name: string; from: string; fps: number; label: string; person: number; bare: boolean };
+
+/** Where the eye is, from the body: right, up, back, and how far over the ground it looks. By `game` it is the player's. */
+const EYES: Record<string, { at: [number, number, number]; to: number; fov: number; turns: number }> = {
+  back: { at: [0, 1.1, 5.2], to: 0.85, fov: 26, turns: 1 }, side: { at: [5.2, 1, 0], to: 0.85, fov: 26, turns: 1 }, front: { at: [0.9, 1.1, -5.2], to: 0.85, fov: 26, turns: 1 },
+  low: { at: [0, 0.45, 3.6], to: 0.45, fov: 22, turns: 1 }, game: { at: [0, 2.3, 4.6], to: 1.3, fov: 55, turns: 0 }, top: { at: [0, 6, 0.01], to: 0.5, fov: 26, turns: 1 },
+};
+const began = async (job: Job) => {
+  skins.value ??= await skinTexture(async () => undefined, THING_SKINS, BEAST_SKINS, { face: paintFace });
+  const c = CASES[job.name]; if (!c) throw new Error(`no case "${job.name}": ${Object.keys(CASES).join(' ')}`);
+  const slope = c.slope ?? 0, land = landOf(slope, FLAT), scene = new THREE.Scene(), none = new THREE.Texture(), lit = litUniforms(noiseTexture(), none, none, none, none);
+  scene.background = new THREE.Color(0.62, 0.72, 0.8);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), ground); floor.position.y = FLAT; floor.rotation.x = -Math.atan(slope); scene.add(floor);
+  const ship = new THREE.Object3D(); ship.position.set(40, 0, 0); ship.updateMatrixWorld(true);
+  const folk = createFolk({ scene, lit, folk: models.folk, land, soft: false, casts: dress as never, forget: () => undefined, ship, seats: [[0, 0.6, 2]], afloat: () => 0, tiller: (_a, o) => o.set(0, 1, 2), drips: () => undefined, sprays: () => undefined, rest: () => null } as never);
+  const b = bodyAt(land, 0, 0, 0), cam = new THREE.PerspectiveCamera(26, canvas.width / canvas.height, 0.1, 400), v = new THREE.Vector3(), dt = 1 / 60, colour = new THREE.Color().setHSL(0.02, 0.5, 0.45);
+  let t = -1, turned = 0, high = 0;
+  const to = (till: number) => {
+    for (; t < till - 1e-6; t += dt) {
+      const wish = t < 0 ? { x: 0, z: 0, run: false, jump: false } : wishOf(c, t, dt);
+      walk(land, b, wish, [], dt);
+      const w: Walker = { key: 'one', look: job.person, x: b.x, y: b.y, z: b.z, yaw: b.yaw, speed: Math.hypot(b.vx, b.vz), lamp: false, air: !b.ground && !b.swims, swims: b.swims, colour };
+      folk.draw([w], 20 + t, 'nobody', v.set(0, FLAT + 50, 0), [], []);
+      turned += (b.yaw - turned) * (1 - Math.exp(-3 * dt)); high += (b.y - FLAT - slope * b.z - high) * 0.1;
+    }
+  };
+  const draw = () => {
+    // (The eye comes round after them, or nothing would be seen to turn.)
+    const e = EYES[job.from] ?? EYES.back!, yaw = e.turns ? turned : -(c.looks?.(t) ?? 0), [x, y, z] = e.at, low = FLAT + slope * b.z;
+    cam.fov = e.fov; cam.updateProjectionMatrix();
+    cam.position.set(b.x + Math.cos(yaw) * x + Math.sin(yaw) * z, 0, b.z - Math.sin(yaw) * x + Math.cos(yaw) * z); cam.position.y = Math.max(low, FLAT + slope * cam.position.z) + y; cam.lookAt(b.x, low + e.to, b.z);
+    cam.updateMatrixWorld(); eye.value.copy(cam.position); (ground.uniforms.uAt!.value as THREE.Vector2).set(b.x, b.z); ground.uniformsNeedUpdate = true;
+    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && models.folk.lids.includes(m.geometry as never)) m.material = (o.parent!.children[0] as THREE.Mesh).material; if (job.bare && m.isMesh && m.geometry.getAttribute('tile') === models.folk.cloak.model.getAttribute('tile')) m.visible = false; });
+    r.render(scene, cam);
+  };
+  return { lasts: c.lasts, to, draw, done: () => folk.dispose() };
+};
+/** What stands on the turntable: by name from the game's models, or the hart put together as it stands. */
+const shown = (name: string): THREE.Object3D => {
+  const [what, which = '0'] = name.split(':') as [string, string?], all = new THREE.Group(), own = { value: new THREE.Color(1, 1, 1) }, still = () => ({ seen: { uniforms: { uBend: { value: new THREE.Vector4(-9, 0, -9, 0) }, uFree: { value: new THREE.Matrix4() }, uLeft: { value: new THREE.Matrix4() }, uOwn: own } } }) as never;
+  const put = (model: THREE.BufferGeometry, into: THREE.Object3D, at: readonly number[] = [0, 0, 0], mirror = 1) => { const g = new THREE.Group(), m = new THREE.Mesh(model); g.position.set(at[0]! * mirror, at[1]!, at[2]!); dress(m, still()); g.add(m); into.add(g); return g; };
+  if (what === 'hart') {
+    const h = growBeasts().hart, j = h.joints; put(h.body, all, j.body); put(h.tail, all, j.tail); const neck = put(h.neck, all, j.neck); put(h.crown, neck);
+    for (const s of [1, -1]) { const side = new THREE.Group(); side.scale.x = s; all.add(side); put(h.fore[2], put(h.fore[1], put(h.fore[0], side, j.fore), j.knee), j.foreHoof); put(h.hind[2], put(h.hind[1], put(h.hind[0], side, j.hind), j.hock), j.hindHoof); const ear = new THREE.Group(); ear.scale.x = s; neck.add(ear); put(h.ear, ear, j.ear); }
+    return all;
+  }
+  const of = (models as unknown as Record<string, unknown>)[what], model = Array.isArray(of) ? of[Number(which)] : of;
+  if (!(model instanceof THREE.BufferGeometry)) throw new Error(`no model "${name}": hart ${Object.entries(models).filter(([, m]) => Array.isArray(m) || m instanceof THREE.BufferGeometry).map(([k, m]) => (Array.isArray(m) ? `${k}:0…${m.length - 1}` : k)).join(' ')}`);
+  put(model as THREE.BufferGeometry, all); return all;
+};
+const paper = document.createElement('canvas'), g = paper.getContext('2d')!;
+const write = (text: string, x: number, y: number) => { g.font = '13px sans-serif'; g.fillStyle = '#123'; g.fillText(text, x + 6, y + 15); };
+let film: { of: Awaited<ReturnType<typeof began>>; job: Job; i: number } | null = null;
+Object.assign(window, { lab: {
+  begin: async (job: Job) => { film?.of.done(); film = { of: await began(job), job, i: 0 }; paper.width = canvas.width; paper.height = canvas.height; return Math.round(film.of.lasts * job.fps); },
+  next: (n: number) => Array.from({ length: n }, () => { const { of, job } = film!; of.to(film!.i++ / job.fps); of.draw(); g.drawImage(canvas, 0, 0); write(`${job.label}  ${((film!.i - 1) / job.fps).toFixed(2)}`, 0, 0); return paper.toDataURL('image/jpeg', 0.92); }),
+  /** A model from all round, `n` times. */
+  turn: async (job: { name: string; n: number; cols: number; up?: number }) => {
+    skins.value ??= await skinTexture(async () => undefined, THING_SKINS, BEAST_SKINS, { face: paintFace });
+    const scene = new THREE.Scene(), it = shown(job.name), w = canvas.width, h = canvas.height; scene.background = new THREE.Color(0.62, 0.72, 0.8); scene.add(it, new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), ground));
+    const box = new THREE.Box3().setFromObject(it), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(26, w / h, 0.05, 400), far = (size.length() * 0.48) / Math.tan((13 * Math.PI) / 180) / Math.min(1, w / h);
+    let corners = 0; it.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) corners += (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3; });
+    paper.width = job.cols * w; paper.height = Math.ceil(job.n / job.cols) * h; (ground.uniforms.uAt!.value as THREE.Vector2).set(mid.x, mid.z); ground.uniformsNeedUpdate = true;
+    for (let i = 0; i < job.n; i++) { const a = (i / job.n) * 2 * Math.PI, x = (i % job.cols) * w, y = Math.floor(i / job.cols) * h; cam.position.set(mid.x + Math.sin(a) * far, mid.y + far * (job.up ?? 0.25), mid.z - Math.cos(a) * far); cam.lookAt(mid); cam.updateMatrixWorld(); eye.value.copy(cam.position); r.render(scene, cam); g.drawImage(canvas, x, y); write(`${job.name}  ${Math.round((a * 180) / Math.PI)}°`, x, y); }
+    return { picture: paper.toDataURL(), note: `${corners} triangles, ${size.toArray().map((v) => v.toFixed(2)).join(' × ')} m` };
+  },
+  strip: async (job: Job & { from2?: number; to2?: number; n: number; cols: number }) => {
+    const of = await began(job), a = job.from2 ?? 0, b = job.to2 ?? of.lasts, w = canvas.width, h = canvas.height;
+    paper.width = job.cols * w; paper.height = Math.ceil(job.n / job.cols) * h;
+    for (let i = 0; i < job.n; i++) { const t = a + ((b - a) * i) / job.n, x = (i % job.cols) * w, y = Math.floor(i / job.cols) * h; of.to(t); of.draw(); g.drawImage(canvas, x, y); write(`${job.label}  ${t.toFixed(2)}`, x, y); }
+    of.done(); return paper.toDataURL();
+  },
+} });
