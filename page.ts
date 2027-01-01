@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, walk } from 'app/core/gloam';
 import { calm, herdsAt, shies } from 'app/core/gloamherd';
+import { createFlocks } from 'app/core/gloamflock';
 import { swellAt } from 'app/core/gloamboat';
 import { createView, growIsle } from 'app/client/gloamview';
 
@@ -39,8 +40,8 @@ const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
 let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
 /** A walker who is played: `at` where they start, `keys` what is held from when on ([second, x, z, run, jump]). By the game's own rules. */
 const bodies = new Map<string, { body: any; step: number }>();
-/** `does` of a walker: [from, to, what]. */
-const doing = (w: any, t: number) => { const d = (w.does ?? []).find(([a, b]: any) => t >= a && t < b); return d ? { does: d[2] } : {}; };
+/** `does` of a walker: [from, to, what], "sit" beside any other. */
+const doing = (w: any, t: number) => { const d = (w.does ?? []).filter(([a, b]: any) => t >= a && t < b).map((q: any) => q[2]), act = d.find((q: string) => q !== 'sit'); return { ...(act ? { does: act } : {}), ...(d.includes('sit') ? { rests: true } : {}) }; };
 const played = (w: any, k: number, i: number, fps: number) => {
   const key = 'w' + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
   if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
@@ -48,6 +49,7 @@ const played = (w: any, k: number, i: number, fps: number) => {
   const o = b.body;
   return { key, x: o.x, z: o.z, y: o.y, yaw: o.yaw, speed: Math.hypot(o.vx, o.vz), lamp: w.lamp ?? false, air: !o.ground && !o.swims, swims: o.swims, ...doing(w, i / fps), colour: new THREE.Color().setHSL([0.08, 0.55, 0.95, 0.33][k % 4]!, 0.6, 0.55) };
 };
+let flocks: ReturnType<typeof createFlocks> | null = null;
 const pace = (s: any, i: number) => {
   const dt = 1 / s.fps, t = i * dt;
   const walkers = (s.walkers ?? []).map((w: any, k: number) => {
@@ -60,16 +62,17 @@ const pace = (s: any, i: number) => {
     if (!i) { yawNow = me.yaw; yNow = me.y; }
     yawNow += Math.atan2(Math.sin(me.yaw - yawNow), Math.cos(me.yaw - yawNow)) * (1 - Math.exp(-2.2 * dt)); yNow += (me.y - yNow) * (1 - Math.exp(-9 * dt));
   }
-  return { t, walkers, me, ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
+  if (s.flocks && !flocks) { flocks = createFlocks(land, free); flocks.go(1.9e12 + 95000 * (s.visit ?? 0), 99, { x: 0, z: 0 }, [], true); }
+  return { t, walkers, me, finches: s.flocks ? flocks!.go(1.9e12 + 95000 * (s.visit ?? 0), 100 + t, me ?? { x: s.to[0][0], z: s.to[0][1] }, walkers, true).birds : [], ...(s.shy ? roam(s, t, dt, walkers, me) : { harts: herdsAt((s.herd ?? 130000) + t * 1000).map((h) => ({ ...h, y: groundAt(land, h.x, h.z) })), hares: [] }) };
 };
 (window as any).frame = async (s: any, i: number) => {
-  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); }
+  i += Math.round((s.skip ?? 0) * s.fps); if (s.name !== was) { was = s.name; done = -1; bodies.clear(); flocks = null; }
   const canvas = document.querySelector('canvas')!;
   isle ??= await growIsle(land, wood);
   view ??= createView(canvas, isle, s.quality);
   const c = view.camera;
   const one = (n: number) => {
-    const { t, walkers, me, harts, hares } = pace(s, n), q = n / (s.long * s.fps);
+    const { t, walkers, me, harts, hares, finches } = pace(s, n), q = n / (s.long * s.fps);
     const boat = s.ship ? { ...along(s.ship.path, s.ship.speed * t), v: s.ship.speed, set: s.ship.set ?? 1, rudder: s.ship.rudder ? s.ship.rudder * Math.sin(t * 1.5) : 0, turn: 0, gear: 3 } : { x: -200.5, z: 25.9, yaw: 1.571, v: 0, set: 0, rudder: 0, turn: 0, gear: 0 };
     for (const w of walkers) if (w.seat !== undefined) { w.x = boat.x; w.z = boat.z; w.yaw = boat.yaw; w.speed = 0; }
     if (s.beside) {
@@ -84,7 +87,7 @@ const pace = (s: any, i: number) => {
       c.position.set(x, Math.max(yNow + 1.55 - Math.sin(pitch) * back, floorAt(land, x, z) + 1.0), z); c.rotation.set(pitch, look, 0, 'YXZ');
     }
     const flash = s.flash === undefined ? 0 : Math.max(0, 1 - Math.max(0, t - s.flash) * 3) * (t >= s.flash ? 1 : 0);
-    view.draw({ time: 31 + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts, hares });
+    view.draw({ time: (s.clock ?? 31) + t, hour: s.hour + (s.goes ?? 0) * q, weather: (SKIES as any)[s.sky ?? 'clear'], flash, lights: s.lights ?? 0, walkers, follows: me?.key, ship: boat, harts, hares, finches });
   };
   if (done < 0 || i !== done + 1) {
     // What came before it: the eye's own way, and the last second as small pictures, for the prints and what drifts.
