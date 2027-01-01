@@ -572,7 +572,10 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
 // ---- The shapes.
 
 export type V3 = readonly [x: number, y: number, z: number];
-/** How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. */
+/**
+ * How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. A glow below
+ * 0 is none, and a leaf's way of saying how far under the skin of its clump it is, in metres (client/gloamlight.ts).
+ */
 export type Trait = readonly [sway: number, through: number, glow: number, shine: number];
 export const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -874,22 +877,25 @@ function clump(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boole
   const o = unit(plus(unit(rel), [0, 0.5, 0])), down = crown.hang >= 1, high = r * crown.squat * (down ? 1.25 : 0.85);
   // How much of the day finds it: less deep in the crown and at its underside.
   const open = lit * mix(0.62, 1, smooth(0.15, 0.85, long(rel))) * mix(0.76, 1, smooth(-0.9, 0.5, rel[1]));
-  const shade = (tone: number, through: number, sway: number): Shade => (p, _, v) => {
-    const d = less(p, at), light = open * tone * mix(0.42, 1, smooth(-0.8, 0.5, d[1] / high));
-    return { n: plus(plus(unit([d[0], d[1] / crown.squat, d[2]]), times(o, 0.45)), [0, 0.3, 0]), c: times(between(crown.deep, crown.out, light), mix(0.8, 1.05, light)), t: [sway + 0.4 * v, through, 0, LEAF] };
+  // All its cards are lit as one round thing: by where a spot is in the clump, not by which card it is on, so two
+  // that cross agree where they meet. Each spot says how far it is under the clump's skin (the glow below 0), and the
+  // sun's shadow is asked for out there: the cards throw none on each other.
+  const shade = (tone: number, sway: number): Shade => (p, _, v) => {
+    const d = less(p, at), round: V3 = [d[0], d[1] / crown.squat, d[2]], light = open * tone * mix(0.42, 1, smooth(-0.8, 0.5, d[1] / high));
+    return { n: plus(plus(unit(round), times(o, 0.45)), [0, 0.3, 0]), c: times(between(crown.deep, crown.out, light), mix(0.8, 1.05, light)), t: [sway + 0.4 * v, 0.8, -0.3 - max(0.3, 1.1 * r - long(round)), LEAF] };
   };
   const yaw = roll() * PI, whole = () => roll() > 0.5 ? TURNED : WHOLE;
   for (let i = 0; i < 2; i++) {
     const a = yaw + i * PI / 2 + (roll() - 0.5) * 0.5, wide = r * 0.86, f: V3 = [-sin(a), 0, cos(a)], lean = times(f, (roll() - 0.5) * 0.3 * r), fold = roll() > 0.5 ? 0.3 : -0.3, part = whole();
     const foot = less(plus(at, [0, down ? -high * 1.2 : -high * 0.95, 0]), times(lean, 0.5)), up = plus([0, high * 1.95, 0], lean);
-    if (far) sheet(m, flat(foot, up, [cos(a) * wide, 0, sin(a) * wide]), crown.skin, part, shade(0.92, 0.75, 0.3));
-    else sprig(m, foot, up, wide, f, fold, crown.skin, part, shade(0.92, 0.75, 0.3));
+    if (far) sheet(m, flat(foot, up, [cos(a) * wide, 0, sin(a) * wide]), crown.skin, part, shade(0.92, 0.3));
+    else sprig(m, foot, up, wide, f, fold, crown.skin, part, shade(0.92, 0.3));
   }
   // Afar, what the four are from below, and to the sun at noon, which sees the two that stand from their edges. It lies
   // low in the clump and is dark: from the side a card that lies is a streak, and a light one shows.
   if (far) {
     const a = yaw + roll(), wide = r * 1.02;
-    if (!down) sheet(m, flat(plus(at, [sin(a) * wide, -0.2 * high, -cos(a) * wide]), [-sin(a) * wide * 2, 0.1 * r, cos(a) * wide * 2], [cos(a) * wide, 0, sin(a) * wide]), crown.skin, whole(), shade(0.6, 0.85, 0.3));
+    if (!down) sheet(m, flat(plus(at, [sin(a) * wide, -0.2 * high, -cos(a) * wide]), [-sin(a) * wide * 2, 0.1 * r, cos(a) * wide * 2], [cos(a) * wide, 0, sin(a) * wide]), crown.skin, whole(), shade(0.6, 0.3));
     return;
   }
   for (let i = 0, n = down ? 3 : 4; i < n; i++) {
@@ -897,18 +903,18 @@ function clump(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boole
     if (down) {
       // From under the top of the clump out and down; the picture's foot is the card's low end.
       const to = unit([out[0] * 0.5, 1, out[2] * 0.5]), l = high * (1.25 + 0.4 * roll());
-      sprig(m, plus(at, plus(times(out, 0.3 * r), times(to, 0.4 * high - l))), times(to, l), r * 0.55, unit(less(out, times(to, inner(out, to)))), fold, crown.skin, part, shade(0.9, 0.8, 0.3));
+      sprig(m, plus(at, plus(times(out, 0.3 * r), times(to, 0.4 * high - l))), times(to, l), r * 0.55, unit(less(out, times(to, inner(out, to)))), fold, crown.skin, part, shade(0.92, 0.3));
       continue;
     }
     const d = unit(plus([out[0], 0.32 + 0.4 * roll(), out[2]], times(o, 0.25)));
-    sprig(m, plus(at, [-d[0] * 0.08 * r, -0.3 * high, -d[2] * 0.08 * r]), [d[0] * length, d[1] * length * crown.squat, d[2] * length], r * 0.56, unit(less(UP, times(d, d[1]))), fold, crown.skin, part, shade(0.9, 0.82, 0.3));
+    sprig(m, plus(at, [-d[0] * 0.08 * r, -0.3 * high, -d[2] * 0.08 * r]), [d[0] * length, d[1] * length * crown.squat, d[2] * length], r * 0.56, unit(less(UP, times(d, d[1]))), fold, crown.skin, part, shade(0.92, 0.3));
   }
   for (let i = 0; i < 4; i++) {
     // Out of its top and its sides, each turned a little off the way out so that it shows its face.
     const y = 0.85 - i * 0.32, turn = yaw + i * 2.4 + roll(), flatly = sqrt(max(0, 1 - y * y));
     const d = unit(plus([flatly * cos(turn), y, flatly * sin(turn)], times(o, 0.3))), root = plus(at, [d[0] * r * 0.62, d[1] * high * 0.62, d[2] * r * 0.62]);
     const off = unit(cross(d, [roll() - 0.5, roll() - 0.5, roll() - 0.5])), to = unit(plus(plus(d, times(off, 0.5)), [0, down ? -1.6 : -crown.hang * (1 - y), 0])), length = mix(crown.long[0], crown.long[1], roll());
-    sprig(m, root, times(to, length), length * 0.55, unit(cross(to, off)), (0.5 + 0.3 * roll()) * (roll() < 0.5 ? 1 : -1), crown.sprays ?? crown.skin, (roll() > 0.5 ? turned : (q: readonly [number, number, number, number]) => q)(SPRAY(floor(roll() * 8))), shade(1, 0.88, 0.4));
+    sprig(m, root, times(to, length), length * 0.55, unit(cross(to, off)), (0.5 + 0.3 * roll()) * (roll() < 0.5 ? 1 : -1), crown.sprays ?? crown.skin, (roll() > 0.5 ? turned : (q: readonly [number, number, number, number]) => q)(SPRAY(floor(roll() * 8))), shade(0.98, 0.4));
   }
 }
 
