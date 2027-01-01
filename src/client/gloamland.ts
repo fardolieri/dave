@@ -78,7 +78,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** How wide th
         float laid = smoothstep(-66.0, -80.0, vAt.x) * smoothstep(17.0, 23.0, vAt.z) * smoothstep(1.4, 2.2, vAt.y);
         vec2 flag = vAt.xz * 0.27;
         if (trod * laid > 0.46 + 0.4 * (texture2D(uNoise, floor(flag * ${7}.0) * 0.137).r - 0.5) + 0.12 * (f.a - 0.5)) {
-          skin = SKIN_paving; uv = flag; ua = px.xz * 0.27; ub = py.xz * 0.27; paint = skinAt(skin, uv).rgb; c = paint * vec3(0.98, 0.95, 0.9);
+          skin = SKIN_paving; uv = flag; ua = px.xz * 0.27; ub = py.xz * 0.27; paint = skinAt(skin, uv).rgb; c = paint * vec3(0.46, 0.52, 0.62);
         }
         float green = step(0.42 + 0.35 * (f.a - 0.5), grass);
         green = mix(green, smoothstep(0.25, 0.6, grass), melt);
