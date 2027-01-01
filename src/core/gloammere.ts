@@ -36,6 +36,17 @@ function course(n: number, s: number): { x: number; z: number } {
   return { x: TARN.x + cos(a) * r, z: TARN.z + sin(a) * r };
 }
 
+/** Where a bird at `b` is safest from `c`: far from them, and not past them on the way. */
+function refuge(b: { x: number; z: number }, c: { x: number; z: number }): { x: number; z: number } {
+  let best: { x: number; z: number } = TARN, most = -1e9;
+  for (let k = 0; k < 12; k++) {
+    const x = TARN.x + cos(k * PI / 6) * WATER * 0.85, z = TARN.z + sin(k * PI / 6) * WATER * 0.85, dx = x - b.x, dz = z - b.z, u = clamp(((c.x - b.x) * dx + (c.z - b.z) * dz) / max(dx * dx + dz * dz, 1e-6), 0, 1);
+    const good = min(16, hypot(x - c.x, z - c.z)) + 3 * min(5, hypot(b.x + dx * u - c.x, b.z + dz * u - c.z)) + 0.3 * min(8, hypot(dx, dz));
+    if (good > most) { most = good; best = { x, z }; }
+  }
+  return best;
+}
+
 /** A fish leaps in some of these spans, seconds, and only rises in most others. */
 const SPAN = 6.5, LEAP = 0.78;
 
@@ -81,7 +92,7 @@ export function createMere() {
     const last = f.birds.at(-1)!.at, waits = i || !last.young ? 1 : 1 - 0.8 * smooth(3.2, 6, hypot(last.x - o.x, last.z - o.z));
     const most = hurry ? (o.young ? 2.5 : 3.1 * waits) : (flees ? (o.young ? 1.7 : 1.15) : o.young ? 1.3 : 0.5) * waits, wants = busy && !flees ? 0.03 : clamp((far - 0.12) * (o.young ? 1.9 : 0.8), 0, most);
     b.v = ease(b.v, wants, (hurry ? 3.2 : wants < b.v ? 1.1 : 1.8) * dt);
-    if (far > 0.15 && (wants > 0.04 || b.v > 0.1)) { const by = spin(atan2(-dx, -dz) - o.yaw); o.yaw += clamp(by, -1, 1) * (1 - exp(-(o.young ? 5 : flees ? 4 : 1.7) * dt)); }
+    if (far > 0.15 && (wants > 0.04 || b.v > 0.1)) { const by = spin(atan2(-dx, -dz) - o.yaw); o.yaw += clamp(by, -1, 1) * (1 - exp(-(o.young ? 6 : hurry ? 9 : flees ? 4 : 1.7) * dt)); }
     // Each stroke of a foot drives it on a little and turns it a little; at rest it drifts.
     const pace = hurry ? 5.5 : 0.35 + 2.1 * min(1, b.v / (o.young ? 0.5 : 0.7)) * (o.young ? 1.6 : 1);
     o.strokes += pace * dt;
@@ -147,9 +158,8 @@ export function createMere() {
         let scare: Comer | null = null, off = 1e9;
         for (const c of comers) { const d = hypot(c.x - first.x, c.z - first.z); if (d < off) { off = d; scare = c; } }
         if (scare && off < (scare.sneaks ? 3 : scare.speed > 4.5 ? 11 : scare.speed > 0.4 ? 7 : 4) && (!f.off || time > f.off.till - 5)) {
-          const a = atan2(TARN.z - scare.z, TARN.x - scare.x) + 0.5 * (hash(floor(time), n, 174) - 0.5), r = WATER * 0.85, wild = !f.off && (off < 4.5 || scare.speed > 4.5) && scare.speed > 0.4;
-          const to = { x: TARN.x + cos(a) * r, z: TARN.z + sin(a) * r };
-          f.off = { ...to, till: time + 11 };
+          const wild = !f.off && (off < 4.5 || scare.speed > 4.5) && scare.speed > 0.4;
+          f.off = { ...refuge(first, scare), till: time + 11 };
           if (wild) { told.push({ what: 'flap', x: first.x, z: first.z, kind: 0 }); for (const b of f.birds) { b.does = 'hurries'; b.since = time + 0.12 * b.own; b.till = time + 2.6; } }
           told.push({ what: 'quack', x: first.x, z: first.z, kind: 0.2 + 0.5 * f.birds[0]!.own });
         }
