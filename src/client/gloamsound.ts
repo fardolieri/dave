@@ -1,5 +1,4 @@
 import { noise, smooth } from '../core/gloam';
-import { fallsFor } from '../core/gloamfell';
 import { passage, type StringNote } from '../core/gloamscore';
 import type { Heard, Sound } from './gloamtypes';
 import { cueAudio } from './sound';
@@ -527,19 +526,25 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     ring(back, hz, hz * .92, .134, .007 * blow, 0, .008, to);
   }
 
-  function strain(f: Tree) {
+  function strain(f: Parameters<Sound['creak']>[0]) {
     if (f.metres >= 110) return;
     const { at, to } = tree(f, 11), load = .45 + .55 * f.big;
-    // We know the height but not the slope under the crown. Aim for level ground.
-    const length = fallsFor(20 * f.big, Math.PI / 2), hz = between(112, 149) / load;
-    splinters(at + .06, length * .92, Math.ceil(13 * length), hz * 5, .033 * load, to, true);
+    // A friend's blow may already be a little old. Keep the tear and the wind with the crown.
+    const left = f.lands - f.since, hz = between(112, 149) / load;
+    if (!(left > .1)) return;
+    if (f.since < .3) splinters(at + .3 - f.since, .065, 7, hz * 7, .042 * load, to);
+    const goes = Math.max(0, .62 * f.lands - f.since), length = goes + .15 * left;
+    for (let tick = .54 - f.since; tick < goes; tick += between(.23, .49)) {
+      if (tick >= 0) splinters(at + tick, 0, 1, hz * 6, .031 * load, to);
+    }
+    splinters(at + goes, (left - goes) * .38, 21, hz * 5, .033 * load, to, true);
     for (const ratio of [1, 2.37]) {
       const voice = filter('bandpass', hz * ratio, 14);
       voice.frequency.setValueAtTime(hz * ratio, at);
       voice.frequency.exponentialRampToValueAtTime(hz * ratio * 2.25, at + length);
       play(air(), at, length, .32 * load / ratio, length * .72, 0, voice, to);
     }
-    rush(at + length * .42, 1140, length * .63, .115 * load, length * .55, 0, to);
+    rush(at + goes, 1140, left - goes, .115 * load, (left - goes) * .87, 0, to);
   }
 
   function crash(f: Tree) {
