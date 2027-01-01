@@ -9,6 +9,7 @@ import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh
 import { FEET, FIRES, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
+import type { Finch } from '../core/gloamflock';
 import { faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { SHORE_SKINS, growShore } from './gloamshore';
@@ -43,6 +44,7 @@ export type Scene = {
   walkers: readonly Walker[];
   harts: readonly Hart[];
   hares: readonly Hare[];
+  finches?: readonly Finch[];
   ship: Pick<Ship, 'x' | 'z' | 'yaw' | 'v' | 'set' | 'rudder'>;
   /** Whom the eye follows: the key of one of them. */
   follows?: string;
