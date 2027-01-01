@@ -265,7 +265,15 @@ export type Wood = {
   /** What the sea left on the sand, the reeds and the lily pads of the tarn, and the piles of stones by the way up the mountain. */
   drift: Thing[]; weed: Thing[]; bits: Thing[]; reeds: Thing[]; pads: Thing[]; cairns: Thing[];
 };
-/** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, and down to the tarn. */
+/**
+ * The tall stones of the plains, to find one's way by: each stands alone and can be seen from the next, and all of them
+ * lean the same way, so that they tell the quarters of the sky too. The way from the tarn ends at the first.
+ */
+export const FINS: readonly { x: number; z: number; size: number; turn: number; kind: number }[] = [
+  { x: 174, z: 23, size: 1.15, turn: 0.4, kind: 3 }, { x: 108, z: 78, size: 0.9, turn: 0.75, kind: 4 }, { x: 176, z: -24, size: 1, turn: 0.2, kind: 4 },
+  { x: 158, z: 64, size: 0.85, turn: 0.6, kind: 3 }, { x: 118, z: -12, size: 0.8, turn: 0.45, kind: 4 },
+];
+/** Where feet have worn the grass away: from the fire to the shore, up to the stones on the tor, down to the tarn, and around it out into the plains. */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   [[-93, 27], [-89, 29.5], [-84, 30]],
   [[-99, 27], [-118, 33], [-141, 29], [-166, 31], [-178, 30]],
@@ -273,6 +281,7 @@ const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   [[-40, -10], [-24, 8], [-9, 21], [2, 37], [9, 47]],
   [[-141, 29], [-151, 4], [-162, -28], [-174, -57], [-184, -73], [-189.5, -79]],
   [[2, 37], [-5, 50], [-9, 68], [-6, 88], [-3, 101]],
+  [[2, 37], [13, 34], [26, 31], [42, 30], [56, 32], [70, 35], [84, 38], [100, 36], [122, 29], [146, 25], [FINS[0]!.x - 5, FINS[0]!.z + 2]],
 ];
 /** Whether a path may come within `near` metres of a spot: quickly told, for whoever asks for a whole land of spots. */
 export const pathBy = (x: number, z: number, near: number): boolean => {
@@ -307,6 +316,15 @@ function straight(u: number, v: number): number {
 export const snowyAt = (x: number, z: number, y: number): boolean => y > SNOW - 1 && (y > SNOW + 22 || pathAt(x, z) > 1.1);
 /** How thick the wood is at a spot, 0 open meadow to 1. */
 export const woodAt = (x: number, z: number): number => smooth(0.42, 0.62, noise(x / 46 + 3, z / 46 + 8, SEED + 30));
+/**
+ * How much a spot lies in the golden plains, 0 to 1: the open land east of the tarn, from the rise above its shore down
+ * to the sand, between the tor's foot and the old wood in the south. Its rim wanders.
+ */
+export function plainAt(x: number, z: number): number {
+  if (x < 56 || z < -74 || z > 124) return 0;
+  const by = (noise(x / 21 + 11, z / 21, SEED + 70) - 0.5) * 20, tor = Math.hypot(x - TOR.x, z - TOR.z);
+  return smooth(68, 90, x + by) * smooth(TOR.foot - 18, TOR.foot + 2, tor + by) * smooth(-62, -42, z + by) * (1 - smooth(90, 112, z - by));
+}
 /** How far it is to where the beacon or the ruin stands; below 0 at it. */
 const placeBy = (x: number, z: number): number => Math.min(Math.hypot(x - BEACON.x, z - BEACON.z) - BEACON.wide - BEACON.stair, Math.hypot(x - RUIN.x, z - RUIN.z) - RUIN.r);
 /** How deep in it one is: 0 at its edge to 1 where it is old, the trees tall and far apart. */
@@ -361,6 +379,15 @@ export function growWood(land: Land): Wood {
     // The tower stands free on its cape, and the ruin in a glade.
     const open = Math.hypot(x - BEACON.x, z - BEACON.z) < 30 || Math.hypot(x - RUIN.x, z - RUIN.z) < 14.5;
     const grows = y > 3 && steep < 0.75 && camp > 15 && tor > TOR.foot - 26 && !west && !open && path > 2.2;
+    // On the plains little stands: pale trees far apart, an open grove of them where the wood is old elsewhere, low
+    // scrub, a stone. Their rim is ragged.
+    if (steep <= 0.72 && plainAt(x, z) > 0.3 + 0.4 * hash(i, j, 8)) {
+      if (FINS.some((f) => Math.hypot(f.x - x, f.z - z) < 7)) continue;
+      if (y > 2.3 && path > 2.6 && roll < (deep > 0.5 ? 0.4 : 0.034) && !wood.broads.some((t) => Math.abs(t.x - x) < 11 && Math.hypot(t.x - x, t.z - z) < 11)) wood.broads.push({ x, y, z, turn, kind: 0, size: deep > 0.5 ? 0.85 + s * 0.45 : 1.1 + s * 0.4 });
+      else if (y > 2.6 && path > 1.8 && roll > 0.72 && roll < 0.755) wood.shrubs.push({ x, y, z, turn, kind, size: 0.8 + s * 0.5 });
+      else if (y > -1 && path > 1.8 && roll > 0.974) wood.rocks.push({ x, y, z, turn, kind, size: big });
+      continue;
+    }
     if (steep > 0.72 && y > 0.5 && tor > 20 && path > 5.5 && roll < (tor < TOR.foot ? 0.2 : 0.34)) {
       const e = CELL, dx = groundAt(land, x - e, z) - groundAt(land, x + e, z), dz = groundAt(land, x, z - e) - groundAt(land, x, z + e);
       wood.crags.push({ x, y, z, turn: Math.atan2(-dx, -dz) + (s - 0.5) * 0.7, kind, size: 0.7 + pick * pick * 1.3 });
@@ -381,10 +408,13 @@ export function growWood(land: Land): Wood {
     else if (y > 2.6 && steep < 0.85 && camp > 9 && path > 1.6 && !west && roll > 0.72 && roll < 0.74 + 0.14 * edge) wood.shrubs.push({ x, y, z, turn, kind, size: 0.6 + s * 0.7 });
     else if (y > -1 && camp > 11 && path > 1.8 && roll > 0.955) wood.rocks.push({ x, y, z, turn, kind, size: west ? Math.min(big, 0.4) : big });
   }
+  for (const f of FINS) wood.crags.push({ ...f, y: groundAt(land, f.x, f.z) });
   // Here and there one that died: every other of them still stands. Nothing else grows where it lies.
   const dead: ((t: { x: number; z: number }) => number)[] = [];
   for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
-    const x = (i + 0.2 + 0.6 * hash(i, j, 21)) * 34, z = (j + 0.2 + 0.6 * hash(i, j, 22)) * 34, y = groundAt(land, x, z), turn = hash(i, j, 23) * Math.PI * 2, kind = hash(i, j, 24) < 0.6 ? 0 : 1;
+    const x = (i + 0.2 + 0.6 * hash(i, j, 21)) * 34, z = (j + 0.2 + 0.6 * hash(i, j, 22)) * 34, y = groundAt(land, x, z), turn = hash(i, j, 23) * Math.PI * 2;
+    // On the plains none lies: what fell there, the grass has taken.
+    const kind = hash(i, j, 24) < 0.6 && plainAt(x, z) < 0.5 ? 0 : 1;
     if (deepAt(x, z) < 0.7 || y < 3 || steepAt(land, x, z) > 0.45 || pathAt(x, z) < 8 || Math.hypot(x - CAMP.x, z - CAMP.z) < 18 || hallOff(x, z) < 14 || placeBy(x, z) < 7) continue;
     const by = (t: { x: number; z: number }) => { const a = (t.x - x) * Math.cos(turn) - (t.z - z) * Math.sin(turn), b = (t.x - x) * Math.sin(turn) + (t.z - z) * Math.cos(turn); return Math.hypot(Math.max(0, Math.abs(a) - (kind ? 0 : 5.5)), b); };
     for (const l of [wood.pines, wood.spires, wood.rocks, wood.logs, wood.shrubs]) for (let k = l.length - 1; k >= 0; k--) if (by(l[k]!) < 2.6) l.splice(k, 1);
@@ -400,7 +430,7 @@ export function growWood(land: Land): Wood {
     const i = Math.round(gx / young), j = Math.round(gz / young);
     if (hash(i, j, 31) > 0.36) continue;
     const x = gx + hash(i, j, 32) * young, z = gz + hash(i, j, 33) * young, off = (u: number, v: number) => wood.pines.reduce((least, t) => Math.min(least, Math.hypot(t.x - u, t.z - v)), 1e9), by = off(x, z);
-    if (by < 4 || by > 10.5 || pathAt(x, z) < 3.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < 16 || hallOff(x, z) < 12 || placeBy(x, z) < 3) continue;
+    if (by < 4 || by > 10.5 || plainAt(x, z) > 0.4 || pathAt(x, z) < 3.4 || Math.hypot(x - CAMP.x, z - CAMP.z) < 16 || hallOff(x, z) < 12 || placeBy(x, z) < 3) continue;
     for (let k = 0, n = 2 + Math.floor(hash(i, j, 34) * 3.999); k < n; k++) {
       const a = hash(i, j, 35 + k) * Math.PI * 2 + k * 2.4, far = k ? 1 + 1.7 * hash(i, j, 40 + k) : 0, u = x + Math.cos(a) * far, v = z + Math.sin(a) * far, y = groundAt(land, u, v);
       if (y < 3 || y > SNOW - 12 || steepAt(land, u, v) > 0.6 || pathAt(u, v) < 2.2 || off(u, v) < 2.4 || dead.some((lies) => lies({ x: u, z: v }) < 1.6) || wood.rocks.some((t) => Math.hypot(t.x - u, t.z - v) < 1.6)) continue;
@@ -413,6 +443,8 @@ export function growWood(land: Land): Wood {
     const i = Math.round(gx / near), j = Math.round(gz / near), roll = hash(i, j, 11);
     if (roll > 0.42) continue;
     const x = gx + hash(i, j, 12) * near, z = gz + hash(i, j, 13) * near, thick = woodAt(x, z), deep = deepAt(x, z);
+    // The plains' grass stands over all of them.
+    if (plainAt(x, z) > 0.5) continue;
     const drift = smooth(0.58, 0.72, noise(x / 17 + 90, z / 17, SEED + 40)), fern = 0.3 * smooth(0.25, 0.7, thick) * smooth(0.35, 0.6, noise(x / 13, z / 13 + 40, SEED + 41));
     // In the deep wood every spot between the ferns has something on it, one kind to a patch.
     const low = deep > 0.3 && wood.pines.some((t) => Math.abs(t.x - x) < 9 && Math.hypot(t.x - x, t.z - z) < 9) ? 0.4 * smooth(0.3, 0.8, deep) : 0;
