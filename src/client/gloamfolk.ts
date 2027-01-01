@@ -162,7 +162,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   /** Where the axe is: across the back, in the hand that hangs, or as a swing has it. */
   const carries = (p: Puppet, hold: ReturnType<typeof swing> | null, much: number) => {
     // On the back, its head over the left shoulder.
-    p.chest.localToWorld(grip.set(0.13, 0, 0.33)); axed(ahead.set(-0.3, 0.5, -0.02).transformDirection(p.chest.matrixWorld), edge.set(-0.85, -0.5, 0).transformDirection(p.chest.matrixWorld), hung);
+    p.chest.localToWorld(grip.set(0.13, 0, 0.305)); axed(ahead.set(-0.3, 0.5, -0.02).transformDirection(p.chest.matrixWorld), edge.set(-0.85, -0.5, 0).transformDirection(p.chest.matrixWorld), hung);
     p.axe.position.copy(grip); p.axe.quaternion.copy(hung);
     const q = smooth(0, 1, p.draws);
     if (q === 0) { p.axe.updateMatrixWorld(true); return; }

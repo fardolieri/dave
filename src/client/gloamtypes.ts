@@ -279,6 +279,13 @@ export type Sound = {
   thump(s: { metres: number; pan: number }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
   splash(s: { metres: number; pan: number; hard: number }): void;
+  /**
+   * An axe strikes a trunk, mine or a friend's (`big`: how thick it is, 0 to 1); the last blow was struck and the tree
+   * begins to tip, slowly for a second and then ever faster (`big`: how tall it is), for 2.5 to 4 s; it comes down.
+   */
+  chop(s: { metres: number; pan: number; big: number }): void;
+  creak(s: { metres: number; pan: number; big: number }): void;
+  crash(s: { metres: number; pan: number; big: number }): void;
   /** One bird in the grass, kind 0 to 1. */
   chirp(f: { metres: number; pan: number; kind: number }): void;
   /** Lightning, this many metres away: the thunder comes when it comes. */
