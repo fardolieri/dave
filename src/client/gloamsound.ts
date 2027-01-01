@@ -57,7 +57,7 @@ function reflections(c: BaseAudioContext) {
 
 function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   const playing = new Set<AudioScheduledSourceNode>();
-  const steps = new Map<AudioScheduledSourceNode, { metres: number; level: GainNode }>();
+  const nearbySounds = new Map<AudioScheduledSourceNode, { metres: number; level: GainNode }>();
   const floors = new Map<Heard['floor'], AudioBuffer>();
   const nodes: AudioNode[] = [];
   function keep<T extends AudioNode>(node: T): T { nodes.push(node); return node; }
@@ -70,7 +70,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
   }
   function start(source: AudioScheduledSourceNode, at: number, seconds?: number) {
     playing.add(source);
-    source.onended = () => { playing.delete(source); steps.delete(source); source.disconnect(); };
+    source.onended = () => { playing.delete(source); nearbySounds.delete(source); source.disconnect(); };
     if (source instanceof AudioBufferSourceNode && source.buffer === hiss) source.start(at, between(0, hiss.duration));
     else source.start(at);
     if (seconds !== undefined) source.stop(at + seconds);
@@ -174,27 +174,95 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     play(air(), at, length, gain, length * .27, pan, colour, to);
   }
 
-  function other({ floor, hoof, metres, pan, hard }: Foot) {
-    if (metres >= 32) return;
+  // One place in the pool for a whole flock, however many wings and voices.
+  function nearby(metres: number, pan: number, gain: number, to: AudioNode, make: () => AudioBuffer, rate = 1) {
     const at = c.currentTime;
-    if (steps.size >= 12) {
+    if (nearbySounds.size >= 12) {
       let far = metres, drop: AudioScheduledSourceNode | undefined;
-      for (const [source, step] of steps) if (step.metres > far) { far = step.metres; drop = source; }
+      for (const [source, step] of nearbySounds) if (step.metres > far) { far = step.metres; drop = source; }
       if (!drop) return;
-      steps.get(drop)!.level.gain.setTargetAtTime(0, at, .002);
+      nearbySounds.get(drop)!.level.gain.setTargetAtTime(0, at, .002);
       drop.stop(at + .012);
-      steps.delete(drop);
+      nearbySounds.delete(drop);
     }
     const source = c.createBufferSource(), level = c.createGain(), side = c.createStereoPanner();
-    if (!floors.has(floor)) floors.set(floor, tread(c, floor));
-    source.buffer = floors.get(floor)!;
-    source.playbackRate.value = between(.91, 1.12) * (hoof ? .74 : 1);
-    level.gain.value = (hoof ? .080 : .064) * (.4 + .6 * hard) * (1 - smooth(15, 32, metres)) / (1 + metres / 5);
-    if (floor === 'needles' || floor === 'snow') level.gain.value *= .68;
+    source.buffer = make();
+    source.playbackRate.value = rate;
+    level.gain.value = gain;
     side.pan.value = pan;
-    source.connect(level).connect(side).connect(floor === 'boards' && indoors ? mix : outside);
-    steps.set(source, { metres, level });
+    source.connect(level).connect(side).connect(to);
+    nearbySounds.set(source, { metres, level });
     start(source, at);
+  }
+
+  function other({ floor, hoof, metres, pan, hard }: Foot) {
+    if (metres >= 32) return;
+    let gain = (hoof ? .080 : .064) * (.4 + .6 * hard) * (1 - smooth(15, 32, metres)) / (1 + metres / 5);
+    if (floor === 'needles' || floor === 'snow') gain *= .68;
+    nearby(metres, pan, gain, floor === 'boards' && indoors ? mix : outside, () => {
+      if (!floors.has(floor)) floors.set(floor, tread(c, floor));
+      return floors.get(floor)!;
+    }, between(.91, 1.12) * (hoof ? .74 : 1));
+  }
+
+  // A scoop up to the note, then a little turn back down. In flight the turn comes early.
+  function whistle(b: AudioBuffer, at: number, kind: number, alarm: boolean, gain: number) {
+    const data = b.getChannelData(0), offset = Math.round(at * b.sampleRate);
+    const length = alarm ? between(.075, .11) : .19 - .07 * kind;
+    const pitch = (alarm ? 2640 : 2200) * (1 + .2 * kind) * between(.98, 1.02);
+    const turn = alarm ? .21 : .38 + .22 * kind;
+    let phase = 0;
+    for (let i = 0; i < length * b.sampleRate; i++) {
+      const t = i / (length * b.sampleRate);
+      const hz = pitch * (.81 + .19 * smooth(0, turn, t) - (alarm ? .28 : .18 - .14 * kind) * smooth(turn, 1, t));
+      phase += 2 * Math.PI * hz / b.sampleRate;
+      data[offset + i] = data[offset + i]! + gain * smooth(0, turn * .76, t) * (1 - smooth(turn, 1, t))
+        * (Math.sin(phase) + .08 * Math.sin(2 * phase));
+    }
+  }
+
+  function twitter({ metres, pan, kind }: Parameters<Sound['chirp']>[0]) {
+    if (metres >= 25) return;
+    // A flock that calls may soon rise: its wings are made ready, not in the picture where somebody startles it.
+    if (wings.length < 3) wings.push(rise());
+    nearby(metres, pan, (1 - smooth(13, 25, metres)) / (1 + metres / 9), outside, () => {
+      const b = c.createBuffer(1, 4560, 24000);
+      whistle(b, 0, kind, false, between(.009, .013));
+      return b;
+    });
+  }
+
+  /** A few flocks' wings, kept and taken in turn. */
+  const wings: AudioBuffer[] = [];
+  function flush({ metres, pan, many }: Parameters<Sound['flush']>[0]) {
+    if (metres >= 45 || many <= 0) return;
+    nearby(metres, pan, (1 - smooth(23, 45, metres)) / (1 + metres / 11), outside, () => {
+      const next = wings.shift() ?? rise();
+      wings.push(next);
+      return next;
+    }, between(.93, 1.09));
+  }
+  function rise() {
+    const b = c.createBuffer(1, 28800, 24000), data = b.getChannelData(0);
+    // A soft push of air and the lighter brush of feathers on the way back.
+    for (let n = 0; n < 8; n++) {
+      const beat = between(.064, .096), end = n ? between(.49, 1.16) : 1.2;
+      for (let at = n ? between(0, .13) : 0; at < end; at += beat * between(.91, 1.09)) {
+        const offset = Math.round(at * b.sampleRate), gain = between(.032, .059) * (1 - at / end);
+        let low = 0, high = 0;
+        for (let i = 0; i < beat * b.sampleRate && offset + i < data.length; i++) {
+          const t = i / (beat * b.sampleRate), sample = between(-1, 1);
+          low += .061 * (sample - low);
+          high += .32 * (sample - high);
+          const push = smooth(0, .13, t) * (1 - smooth(.13, .47, t));
+          const brush = smooth(.48, .64, t) * (1 - smooth(.64, .89, t));
+          data[offset + i] = data[offset + i]! + gain * (high - low) * (push + .37 * brush);
+        }
+      }
+    }
+    const calls = Math.random() < .6 ? 3 : 2;
+    for (let i = 0; i < calls; i++) whistle(b, .19 * i + between(.04, .16), Math.random(), true, .023 - .005 * i);
+    return b;
   }
 
   let foot = .12, lastStep = -1, indoors = false;
@@ -825,13 +893,13 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     setTimeout(() => {
       for (const source of playing) source.disconnect();
       playing.clear();
-      steps.clear();
+      nearbySounds.clear();
       for (const node of nodes) node.disconnect();
       glass?.disconnect();
       glass = undefined;
     }, 420);
   }
-  return { c, hear, step, other, thunder, volume, stop };
+  return { c, hear, step, other, twitter, flush, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -860,6 +928,8 @@ export function createSound(): Sound {
     },
     step(hard) { world?.step(floor, hard); },
     foot(f) { world?.other(f); },
+    chirp(f) { world?.twitter(f); },
+    flush(f) { world?.flush(f); },
     thunder(metres) { world?.thunder(metres); },
     volume(v) {
       if (volume === v) return;
