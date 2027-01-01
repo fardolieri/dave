@@ -255,8 +255,9 @@ export type Heard = {
   fire: number;
   /** Which way the fire is from where I look: -1 left, 1 right. */
   firePan: number;
-  /** Nearness to the beacon fire, height above the surf, how far inside the ruin, nearness to the sea stacks.
-   * Each 0 to 1. The two directions run from -1 on the left to 1 on the right, like firePan. */
+  /** Nearness to the tarn, nearness to the beacon fire, height above the surf, how far inside the ruin, nearness to the sea stacks.
+   * Each 0 to 1. The directions run from -1 on the left to 1 on the right, like firePan. */
+  mere?: number; merePan?: number;
   beacon?: number; beaconPan?: number;
   aloft?: number;
   ruin?: number;
@@ -281,6 +282,10 @@ export type Sound = {
   thump(s: { metres: number; pan: number }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
   splash(s: { metres: number; pan: number; hard: number }): void;
+  /** A fish falling back, a duck calling or beating its wings. Above .8 the voice is a duckling's. */
+  plop(s: { metres: number; pan: number; big: number }): void;
+  quack(s: { metres: number; pan: number; kind: number }): void;
+  flap(s: { metres: number; pan: number }): void;
   /**
    * An axe strikes a trunk, mine or a friend's (`big`: how thick it is, 0 to 1); the last blow was struck and the tree
    * begins to tip, slowly for a second and then ever faster (`big`: how tall it is), for 2.5 to 4 s; it comes down.

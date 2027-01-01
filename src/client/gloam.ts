@@ -527,6 +527,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const pan = (x: number, z: number) => { const far2 = Math.hypot(x - body.x, z - body.z); return far2 < 0.5 ? 0 : ((x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw)) / far2; };
     // The big fire on its tower, how high up one is in the wind there, the ruin, the rocks the sea breaks on.
     const toBeacon = Math.hypot(BEACON.x - body.x, BEACON.ground + BEACON.high - body.y, BEACON.z - body.z);
+    const bank = Math.hypot(TARN.x - body.x, TARN.z - body.z) - (TARN.r - 10);
+    heard.mere = smooth(45, 0, bank); heard.merePan = pan(TARN.x, TARN.z);
     heard.beacon = smooth(46, 5, toBeacon); heard.beaconPan = pan(BEACON.x, BEACON.z);
     heard.aloft = beaconAt(body.x, body.z) === null ? 0 : smooth(BEACON.ground + 1.5, BEACON.ground + BEACON.high, body.y);
     heard.ruin = smooth(26, 6, Math.hypot(RUIN.x - body.x, RUIN.z - body.z));
