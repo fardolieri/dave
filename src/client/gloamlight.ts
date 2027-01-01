@@ -292,14 +292,12 @@ vec3 airIn(vec3 d) {
   c += uKey * uNight * 0.25 * pow(max(dot(d, uMoon), 0.0), 60.0);
   return c;
 }
-/* How high clouds are heaped over a spot: rounded lumps on slow swells. */
-float heap(vec2 q, float fine) {
-  float n = texture2D(uNoise, q).r * 0.5 + texture2D(uNoise, q * 2.3 + 0.17).g * 0.3;
-  float lump = 1.0 - abs(texture2D(uNoise, q * 4.1 + 0.5).g * 2.0 - 1.0);
-  n += lump * 0.13;
-  if (fine > 0.5) n += (1.0 - abs(texture2D(uNoise, q * 9.7).b * 2.0 - 1.0)) * 0.05 + texture2D(uNoise, q * 11.0 + 0.3).a * 0.045;
-  else n += 0.05;
-  return n;
+/* How thick the clouds lie over a spot of their ceiling: round swells, and creases that part each into lumps. Each
+   grain drifts by whole turns of the noise in an hour, when uTime starts over, and the creases a little faster than
+   the swells, so a heap changes as it goes. */
+float heap(vec2 q) {
+  float hour = uTime / 3600.0;
+  return texture2D(uNoise, q * 6.0 + hour * vec2(5.0, 3.0)).g - 0.2 * abs(texture2D(uNoise, q * 9.0 + 0.17 + hour * vec2(8.0, 5.0)).b * 2.0 - 1.0);
 }
 /* The northern lights: curtains that hang from far up, folded by the noise, green at their hem and rose where they end. */
 vec3 lightsIn(vec3 d, float steps, float grain) {
@@ -332,26 +330,36 @@ float bandIn(vec3 d) {
 vec3 skyIn(vec3 d, float fine) {
   vec3 c = airIn(d);
   float up = max(d.y, 0.0), s = dot(d, uSun), m = dot(d, uMoon);
-  // Clouds: heaps of them on a flat ceiling overhead, and far off a bank that towers from the horizon, drifting with the wind.
-  float far = 1.0 / (up + 0.17), drift = uTime * 0.0005;
-  vec2 q = d.xz * far * 0.075 + drift * uWind.xy + uEye.xz * 0.00004, to = normalize(uDir.xz + 1e-4);
-  vec2 bend = (texture2D(uNoise, q * 1.7 + 0.21).rg - 0.5) * mix(0.028, 0.09, uCloud);
-  float a = heap(q + bend, fine), b = heap(q + bend + to * 0.016, 0.0);
-  // They stand in flocks, with open sky between; the more of them the thicker each.
-  float flock = (texture2D(uNoise, q * 0.8 + 0.63).r - 0.5) * 0.5 * (1.0 - uCloud);
-  // Heaped up in lumps, large ones with small ones on them.
-  float lumps = (1.0 - abs(texture2D(uNoise, q * 2.9 + bend * 2.0).g * 2.0 - 1.0)) * 0.2 + (1.0 - abs(texture2D(uNoise, q * 7.3).b * 2.0 - 1.0)) * 0.1 * fine - 0.2;
-  a += flock + lumps * (1.0 - uCloud); b += flock - 0.03;
-  float edge = mix(0.61, 0.2, uCloud), thick = smoothstep(edge, edge + mix(0.075, 0.3, uCloud), a) * smoothstep(0.02, 0.13, up);
-  vec2 round2 = d.xz / max(length(d.xz), 1e-4), w = round2 * (0.62 + up * 1.05) + drift * uWind.xy * 0.6;
-  float bankA = heap(w, fine), bankB = heap(w + to * 0.016 + round2 * 0.02, 0.0);
-  float bank = smoothstep(0.0, 0.09, bankA - 0.46 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
-  float lit = mix(clamp((a - b) * 7.0 + 0.62, 0.0, 1.0), clamp((bankA - bankB) * 6.0 + 0.6, 0.0, 1.0), bank);
+  // Clouds: heaps on a flat ceiling, in flocks with open sky between, drifting with the wind. Each is looked for at
+  // three heights, narrower the higher. What the eye meets first of one is its flat underside, which is in the shade
+  // and blue; over the near rim of that stand its flank and its top, which the sun is on. Straight overhead only
+  // undersides show. A higher slice lies farther out along the look, by no more than a part of a heap: farther, and
+  // the three would be three clouds. Under a grey sky they are one ceiling.
+  float far = 1.0 / (up + 0.4), hour = uTime / 3600.0;
+  vec2 q = d.xz * far * 0.075, to = normalize(uDir.xz + 1e-4), lift = q * min(0.3, 0.011 / max(length(q), 1e-4));
+  q += uEye.xz * 0.00004;
+  // Their rims are puffed, not drawn with a ruler.
+  q += (texture2D(uNoise, q * 11.0 + hour * vec2(8.0, 5.0)).ba - 0.5) * 0.006;
+  float flock = (texture2D(uNoise, q * 1.6 + 0.63 + hour).r - 0.5) * 0.5 * (1.0 - uCloud);
+  float edge = mix(0.63, 0.12, uCloud) - flock, soft = mix(0.03, 0.3, uCloud), rise = 0.05 * (1.0 - uCloud);
+  float low = heap(q), mid = heap(q + lift), high = heap(q + 2.0 * lift);
+  float under = smoothstep(edge, edge + soft, low), flank = smoothstep(edge + rise, edge + rise + soft, mid), top = smoothstep(edge + 2.0 * rise, edge + 2.0 * rise + soft, high);
+  // The side of a heap that looks to the sun is the lighter one.
+  float lit = fine > 0.5 ? clamp((mid - heap(q + lift + to * 0.008)) * 5.0 + 0.6, 0.0, 1.0) : 0.7;
+  // Far off a bank of them towers from the horizon: its foot in the haze, its heads in the sun.
+  vec2 round2 = d.xz / max(length(d.xz), 1e-4);
+  float bank = smoothstep(0.0, 0.09, heap(round2 * (0.17 + up * 0.28)) - 0.41 - 1.35 * abs(up - 0.05) + 0.2 * uCloud) * (1.0 - uCloud * 0.6) * smoothstep(-0.01, 0.035, d.y);
   float near = pow(max(dot(d, uDir), 0.0), 6.0);
   vec3 body = mix(uShade * 1.15 + uUp * 0.55 + uRim * 0.2, uShade * 1.15 + uUp * 0.1, uCloud);
   vec3 light = uKey * (0.15 + 0.32 * near) + uGlow * (0.1 + 0.4 * near);
+  // An underside is darker the more cloud is heaped on it, and light comes through its thin rim.
+  vec3 shaded = body * mix(1.08, mix(0.66, 0.92, uCloud), smoothstep(edge, edge + 0.2, low)) + light * (mix(0.5, 0.12, smoothstep(edge, edge + 0.1, low)) * (1.0 - uCloud) + 0.35 * lit * uCloud);
+  vec3 sunlit = body + light * (0.55 + 0.75 * lit) * mix(1.0, 0.3, uCloud);
+  float over = 1.0 - (1.0 - flank) * (1.0 - top);
+  vec3 cloud = mix(mix(sunlit, sunlit + light * 0.3, top), shaded, max(under, smoothstep(0.4, 0.8, uCloud)));
+  float thick = (1.0 - (1.0 - under) * (1.0 - over)) * smoothstep(0.02, 0.13, up);
+  cloud = mix(cloud, body * 0.9 + light * (0.25 + 0.75 * smoothstep(0.03, 0.2, up)) * lit, bank * (1.0 - thick));
   thick = max(thick, bank * 0.92);
-  vec3 cloud = body + light * lit * mix(1.0, 0.35, thick * uCloud);
   // The farther off, the more of the air's own colour.
   cloud = mix(cloud, c, 0.5 * exp(-up * 9.0));
   // Stars, and behind the clouds the two that wander.
