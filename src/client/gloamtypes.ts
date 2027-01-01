@@ -60,6 +60,8 @@ export type Folk = {
   leg: Model;
   /** What they carry in the left hand, hanging from its handle; its `trait.z` glows. */
   lamp: Model;
+  /** What they carry at the belt and take in the right hand, around where that holds it: the haft runs along -z, the edge looks down. */
+  axe: Model;
   /** Where the joints are, in the body's own metres, the feet at y = 0; `arm` and `leg` are the right ones (x > 0). */
   joints: { waist: number; neck: [number, number, number]; arm: [number, number, number] };
   bends: { arm: readonly [number, number]; leg: readonly [number, number] };

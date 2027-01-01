@@ -949,8 +949,22 @@ function folk(): Folk {
   lamp.add(lathe([[0, -.3], [.058, -.302], [.05, -.325], [0, -.33]], 8, WHITE, METAL), brass);
   lamp.add(lathe([[0, -.128], [.036, -.15], [.064, -.215], [.05, -.275], [0, -.3]], 8, u => u < .2 ? HUSK : POD, u => [0, .5, u < .2 ? .2 : 1, .3]));
 
+  // The axe: its haft along -z from the hand, a little bent, bound where one holds it; the edge looks down.
+  const axe = model(), haft: V3[] = [[0, .012, .13], [0, .004, .05], [0, 0, -.1], [0, .006, -.28], [0, .002, -.47], [0, 0, -.52]];
+  axe.add(tube(haft, [.021, .016, .015, .0155, .017, .016], 5, WHITE, BARK), { skin: 'beam', size: FINE * .6, turned: true, tint: () => [1.15, .95, .72] });
+  axe.add(tube([[0, .001, .035], [0, 0, -.05]], [.0205, .0195], 5, WHITE, CLOTH), leather(STRAP, 1.5));
+  // Its head: a thick poll, drawn out to an edge that bows.
+  const iron: [number, number, number, number][] = [[.045, .02, .032, .03], [.01, .021, .034, .034], [-.03, .016, .036, .034], [-.075, .009, .05, .04], [-.118, .0015, .078, .052]];
+  const head2: Part = { p: [], c: [], t: [], f: [], uv: [] };
+  iron.forEach(([y, thick, fore, aft], i) => {
+    for (const [x, z] of [[thick, -fore], [thick, aft], [-thick, aft], [-thick, -fore]] as const) { head2.p.push([x, y + (i === 4 ? .012 : 0), -.462 + z]); head2.c.push(i === 4 ? [1.9, 1.9, 2] : WHITE); head2.t.push([0, 0, 0, 1]); head2.uv!.push([z, y]); }
+    if (i) for (let k = 0; k < 4; k++) { const a = (i - 1) * 4 + k, b = (i - 1) * 4 + (k + 1) % 4; head2.f.push([a, b, a + 4], [b, b + 4, a + 4]); }
+  });
+  head2.f.push([0, 2, 1], [0, 3, 2]);
+  axe.add(head2, { how: 'smooth', crease: .7, skin: 'metal', wrap: 'box', size: FINE * .5, tint: p => p[1] < -.09 ? [1.5, 1.5, 1.6] : dim(IRON, 1.9) });
+
   return {
-    hips: hips.finish(), chest: body.finish(), skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(),
+    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(),
     joints: { waist: WAIST, neck: [...NECK], arm: [...ARM] }, bends: { arm: [ELBOW, WRIST], leg: [-LEG.thigh, -LEG.thigh - LEG.shin] },
   };
 }
