@@ -297,6 +297,7 @@ export type Heard = {
 };
 export type Sound = {
   hear(h: Heard): void;
+  gear(what: 'run' | 'cape' | 'lamp', metres: number, pan: number, own: boolean): void;
   /** One of my feet came down, 0 to 1 how hard. */
   step(hard: number, wet?: number): void;
   /** Another's foot came down, a friend's or a hoof (`hoof`), on what, how far away and which way. Called up to some 20 times a second. */

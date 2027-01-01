@@ -25,7 +25,7 @@ import { gustAt } from './gloamlight';
 import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
-import type { Step, Walker } from './gloamfolk';
+import type { Movement, Walker } from './gloamfolk';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View } from './gloamview';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
@@ -561,7 +561,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
   const hooves: number[] = [];
   /** A foot came down: mine, or a friend's near by. */
-  const treads = (f: Step) => {
+  const treads = (f: Movement) => {
+    if ('gear' in f) { const at = from(f.x, f.z); sound.gear(f.gear, at.metres, at.pan, f.key === me); return; }
+    if (f.runs) { const at = from(f.x, f.z); sound.gear('run', at.metres, at.pan, f.key === me); }
     if (f.falls) { const at = from(f.x, f.z); if (at.metres < 60) sound.splash({ ...at, hard: f.hard }); return; }
     if (f.key === me) { sound.step(Math.min(1, 0.4 + 0.6 * f.hard), f.wet); return; }
     const far = Math.hypot(f.x - body.x, f.z - body.z);

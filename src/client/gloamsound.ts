@@ -416,6 +416,22 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     return b;
   }
 
+  function gear(what: Parameters<Sound['gear']>[0], metres: number, pan: number, own: boolean) {
+    if (!(metres < 5)) return;
+    const at = c.currentTime, near = (1 - smooth(2, 5, metres)) / (1 + metres / 2);
+    const pitch = between(.84, 1.16), pull = near * between(.78, 1.14) * (what === 'run' ? own ? 1.24 : .35 : 1);
+    if (what === 'run') {
+      bend(at + .012, 510 * pitch, between(.09, .16), .045 * pull, pan, mix);
+      rush(at + between(.026, .064), 1980 * pitch, .14, .018 * pull, .038, pan);
+    } else if (what === 'cape') {
+      rush(at, 470 * pitch, .24, .12 * pull, .033, pan);
+      if (Math.random() < .55) rush(at + between(.115, .18), 730 * pitch, .19, .073 * pull, .021, pan);
+    } else {
+      ring(at, 1820 * pitch, 1812 * pitch, .22, .016 * near, pan, .002);
+      ring(at + .009, 4210 * pitch, 4190 * pitch, .105, .009 * near, pan, .002);
+    }
+  }
+
   let plain = 0, foot = .12, lastStep = -1, indoors = false;
   function step(floor: Heard['floor'], hard: number, wet = 0) {
     // A change of pace can move the stride counter several times in a tenth of a second.
@@ -1257,7 +1273,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
+  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1285,6 +1301,7 @@ export function createSound(): Sound {
       world.slide(h);
       world.hear(h);
     },
+    gear(what, metres, pan, own) { world?.gear(what, metres, pan, own); },
     step(hard, wet) { world?.step(floor, hard, wet); },
     foot(f) { world?.other(f); },
     chirp(f) { world?.twitter(f); },
