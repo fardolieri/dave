@@ -32,7 +32,7 @@ const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && !posts.some
 const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
   if (!t) { drove = []; holes = burrows(); frights = []; }
   const starts: any[] = [];
-  const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
+  const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed, sneaks: w.sneaks })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
   const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt, frights); const x = g.x + q.x, z = g.z + q.z; if (q.flees > 0.3) starts.push({ x, z }); return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, graze: g.graze * (1 - q.alarm), ...(q.alarm > 0.3 ? { looks: q.looks } : {}) }; });
   frights = starts;
   const hares: any[] = [];
@@ -44,7 +44,7 @@ let was = '', isle: any, view: any, done = -1, yawNow = 0, yNow = 0;
 /** A walker who is played: `at` where they start, `keys` what is held from when on ([second, x, z, run, jump]). By the game's own rules. */
 const bodies = new Map<string, { body: any; step: number }>();
 /** `does` of a walker: [from, to, what], "sit" beside any other. */
-const doing = (w: any, t: number) => { const d = (w.does ?? []).filter(([a, b]: any) => t >= a && t < b).map((q: any) => q[2]), act = d.find((q: string) => q !== 'sit'); return { ...(act ? { does: act } : {}), ...(d.includes('sit') ? { rests: true } : {}) }; };
+const doing = (w: any, t: number) => { const d = (w.does ?? []).filter(([a, b]: any) => t >= a && t < b).map((q: any) => q[2]), act = d.find((q: string) => q !== 'sit'); return { ...(act ? { does: act } : {}), ...(d.includes('sit') ? { rests: true } : {}), ...((w.sneaks ?? []).some(([a, b]: any) => t >= a && t < b) ? { sneaks: true } : {}) }; };
 const played = (w: any, k: number, i: number, fps: number) => {
   const key = 'w' + k, steps = Math.round((i / fps) * 60); let b = bodies.get(key);
   if (!b || steps < b.step) { b = { body: bodyAt(land, w.at[0], w.at[1], w.yaw ?? 0), step: 0 }; bodies.set(key, b); }
