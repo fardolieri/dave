@@ -8,7 +8,7 @@ import { SKIN, SKINS, type Painter, type Skin } from './gloamtypes';
 const N = SKIN;
 const hue = (hex: number) => new THREE.Color().setHex(hex);
 /** The island's own colours, laid over the ground's skins. */
-export const PALETTE = { grass: hue(0x37763a), dry: hue(0x6f7c3a), moss: hue(0x276440), sand: hue(0xb4a27e), wetSand: hue(0x6f6650), rock: hue(0x6b6c6c), soil: hue(0x5a4632) };
+export const PALETTE = { grass: hue(0x37763a), dry: hue(0x5e7c38), moss: hue(0x276440), sand: hue(0xb4a27e), wetSand: hue(0x6f6650), rock: hue(0x6b6c6c), soil: hue(0x5a4632) };
 /** Soft noise from 0 to 1 that repeats at the skin's edge: `cells` of it along a side. */
 export function grain(x: number, y: number, cells: number, seed: number, cellsY = cells): number {
   const u = (x / N) * cells, v = (y / N) * cellsY, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j;
