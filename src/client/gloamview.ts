@@ -2,7 +2,7 @@
 // shadows, then from the eye, then through the air (client/gloamair.ts). It knows nothing of keys or friends: it is told
 // where everyone is and what hour it is (client/gloam.ts).
 import * as THREE from 'three';
-import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
+import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, STACKS, TARN, TOR, WRECK, groundAt, hallOff, hash, housed, jettyAt, mix, pathAt, plainAt, slipAt, smooth, snowyAt, type Land, type Thing, type Weather, type Wood } from '../core/gloam';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, streakMesh } from './gloamland';
@@ -490,7 +490,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uDir.value.copy(light.dir); lit.uSun.value.copy(light.sun); lit.uMoon.value.copy(light.moon);
       lit.uKey.value.copy(light.key); lit.uUp.value.copy(light.up); lit.uRim.value.copy(light.rim); lit.uGlow.value.copy(light.glow); lit.uShade.value.copy(light.shade);
       lit.uNight.value = light.night; lit.uCloud.value = s.weather.cloud; lit.uWet.value = Math.min(1, s.weather.rain * 1.6); lit.uFlash.value = s.flash; lit.uLights.value = s.lights;
-      lit.uHaze.value.set(light.haze, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
+      // Over the plains a low sun stands in a little more haze than elsewhere: the dust of all that dry grass.
+      const dust = 0.0017 * plainAt(camera.position.x, camera.position.z) * smooth(0.42, 0.12, light.sun.y) * (1 - light.night);
+      lit.uHaze.value.set(light.haze + dust, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
       // So many of its tall pines around the eye, and it is in the old wood.
       let pines = 0;
       for (const t of wood.pines) pines += Math.max(0, 1 - Math.hypot(t.x - camera.position.x, t.z - camera.position.z) / 34);
