@@ -5,7 +5,7 @@
 import './gloam.css';
 import { untrack } from 'solid-js';
 import {
-  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hash, hourAt, mix, noise, parseFrame, parseTurn, smooth, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
+  BEACON, CAMP, FLOATS, HALL, JETTY, RUIN, TARN, beaconAt, beaconPosts, housed, jettyAt, DAY_MS, SKIES, bodyAt, deepAt, frameText, groundAt, growLand, growWood, hallOff, hash, hourAt, mix, noise, parseFrame, parseTurn, smooth, slipAt, steepAt, floorAt, hallPosts, walled, sunAt, turnText, walk, weatherAt, lightsAt, snowyAt, SNOW, STACKS, STACK_FEET, TOR, WRECK,
   DOES, DOES_S, type Does, type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
@@ -460,7 +460,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
   };
 
-  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, floor: 'grass', home: 0, wood: 0, deep: 0, high: 0, lights: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
+  const heardAt = { x: body.x, z: body.z };
+  const heard: Heard = { dt: 0, hour: 0, weather, x: 0, y: 0, z: 0, speed: 0, ground: true, swims: false, slides: 0, floor: 'grass', home: 0, wood: 0, deep: 0, high: 0, lights: 0, shore: 0, fire: 0, firePan: 0, hart: 200, hartPan: 0, hartRuns: 0, jetty: 200, jettyPan: 0, aboard: 0, goes: 0, sail: 0, full: 0, oars: 0 };
   /** How far the sea is, looked for outward in eight directions, now and then. */
   let shore = 60, looked = 0;
   const old = (x: number, z: number) => { const y = groundAt(land, x, z); return deepAt(x, z) * smooth(2.5, 4, y) * smooth(36, 32, y); };
@@ -480,6 +481,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     heard.dt = dt; heard.hour = hour; heard.weather = weather;
     heard.x = body.x; heard.y = body.y; heard.z = body.z;
     heard.speed = Math.hypot(body.vx, body.vz); heard.ground = body.ground; heard.swims = body.swims;
+    // By how far they really came: a rock holds them, whatever their speed says.
+    heard.slides = seated < 0 && body.ground && !body.swims ? slipAt(land, body.x, body.z) * smooth(0.6, 2.6, Math.hypot(body.x - heardAt.x, body.z - heardAt.z) / Math.max(dt, 1e-3)) : 0;
+    heardAt.x = body.x; heardAt.z = body.z;
     // Through the doorway it changes over two steps.
     heard.home = home ? smooth(-HALL.half - 0.2, -HALL.half + 1.4, body.x - HALL.x) : 0;
     const planks = jettyAt(body.x, body.z) !== null || seated >= 0;
@@ -518,6 +522,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const hooves: number[] = [];
   /** A foot came down: mine, or a friend's near by. */
   const treads = (f: Step) => {
+    if (f.falls) { const at = from(f.x, f.z); if (at.metres < 60) sound.splash({ ...at, hard: f.hard }); return; }
     if (f.key === me) { sound.step(Math.min(1, 0.4 + 0.6 * f.hard)); return; }
     const far = Math.hypot(f.x - body.x, f.z - body.z);
     if (far > 40) return;
