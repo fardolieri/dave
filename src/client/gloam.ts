@@ -66,7 +66,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   for (const t of wood.broads) post(t.x, t.z, [0.25, 0.62, 0.35][t.kind % 3]! * t.size);
   for (const t of wood.lanterns) post(t.x, t.z, [0.45, 0.41, 0.5][t.kind % 3]! * t.size);
   for (const t of wood.crags) post(t.x, t.z, 2.6 * t.size);
-  for (const t of wood.rocks) if (t.size > 0.45) post(t.x, t.z, 1.05 * t.size);
+  // The slab is longer than it is deep, with a smaller stone at its corner.
+  for (const t of wood.rocks) if (t.size > 0.45) for (const [x, z, r] of t.kind % 3 === 2 ? [[-0.5, 0, 1.1], [0.5, 0, 1.1], [-1.1, -0.75, 0.5]] as const : [[0, 0, 1.05]] as const) post(t.x + (x * Math.cos(t.turn) + z * Math.sin(t.turn)) * t.size, t.z + (z * Math.cos(t.turn) - x * Math.sin(t.turn)) * t.size, r * t.size);
   // A fallen trunk is stopped at along its length, a stump all around.
   for (const t of wood.logs) if (t.kind === 0) for (const by of [-1.5, 0, 1.5]) post(t.x + Math.cos(t.turn) * by * t.size, t.z - Math.sin(t.turn) * by * t.size, 0.4 * t.size, true); else post(t.x, t.z, (t.kind === 1 ? 0.55 : 0.4) * t.size, true);
   // What lies on the shore: a trunk along its length, the ribs of the wreck, the rocks before the coast.
