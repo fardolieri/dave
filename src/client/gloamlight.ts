@@ -530,12 +530,15 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - leaf) * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
   // What lies and grows all round stands in the sun and throws some of it into every shade: grass a pale green, which
   // keeps the grass in a tree's shadow green and lets whoever stands there be seen, sand less and warm, the plains gold.
-  // What light comes through takes more of it. The sea throws none and the snow its own (client/gloamland.ts), and high
-  // over the ground little of it arrives.
+  // What light comes through takes more of it. The sea throws none, and high over the ground little of it arrives.
   float ground = p.y - cover.z, grows = smoothstep(1.2, 3.4, ground + 2.25 * tarnBy(p.xz));
   vec3 thrown = mix(vec3(0.12, 0.105, 0.075) * smoothstep(-0.5, 0.7, ground), vec3(0.15, 0.19, 0.1) * (1.0 + 0.8 * leaf), grows);
-  thrown *= (1.0 - uNight) * (1.0 - smoothstep(${(SNOW - 20).toFixed(1)}, ${(SNOW - 9).toFixed(1)}, p.y)) * (1.0 - 0.8 * smoothstep(8.0, 40.0, cover.z));
-  c += albedo * uKey * mix(thrown, vec3(0.135, 0.095, 0.045), gold) * (1.25 - mix(0.95, 0.55, max(grows, gold)) * up) * clouds * cover.y;
+  thrown *= (1.0 - uNight) * (1.0 - smoothstep(${(SNOW - 20).toFixed(1)}, ${(SNOW - 9).toFixed(1)}, p.y)) * (1.0 - 0.8 * smoothstep(8.0, 40.0, cover.z)) * cover.y;
+  // Up the mountain it is bare rock that throws it, grey, and the snow, more of it and blue. It comes from the slopes
+  // all round, also to the foot of a wall that hides the sky: its shade there is lit, and no night at mid-morning.
+  // A low sun reaches few of those slopes: at dusk the shade is the sky's blue alone, not the sun's red.
+  vec3 high = mix(vec3(0.1, 0.125, 0.175), vec3(0.2, 0.25, 0.34), smoothstep(${(SNOW - 6).toFixed(1)}, ${(SNOW + 6).toFixed(1)}, ground)) * smoothstep(${(SNOW - 22).toFixed(1)}, ${(SNOW - 8).toFixed(1)}, ground) * (1.0 - uNight) * (0.6 + 0.4 * cover.y) * smoothstep(0.08, 0.45, uDir.y);
+  c += albedo * uKey * (mix(thrown, vec3(0.135, 0.095, 0.045) * cover.y, gold) + high) * (1.25 - mix(0.95, 0.55, max(grows, gold)) * up) * clouds;
   // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
