@@ -501,7 +501,8 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   if (home > 0.0) cover.y = mix(cover.y, byDoor(p, n), home);
   sky *= cover.y * mix(vec3(1.0), vec3(0.86, 1.04, 0.84), cover.x);
   // What lies in the shade takes the sky's blue more than it keeps its own colour: gold there is not olive, nor brown
-  // black. In the sun a thing is its own colour, and out on the plains the grass all round keeps the shade golden.
+  // black. In the sun a thing is its own colour, and so is a leaf anywhere, as light comes through it; out on the plains
+  // the grass all round keeps the shade golden.
 #ifdef BARE
   float gold = 0.0;
 #else
@@ -511,9 +512,13 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   // it, and that light is green. At night nothing does.
   c += albedo * vec3(0.72, 1.0, 0.45) * dot(uShade * 1.18 + uUp * 0.24, vec3(0.3, 0.55, 0.15)) * 4.0 * smoothstep(0.25, 0.5, lies.r) * cover.x * up * (1.0 - uNight);
 #endif
-  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
-  // A field of gold in the sun throws some of it into its own shade, onto trunks and wayfarers too: none of it is black.
-  c += albedo * uKey * vec3(0.135, 0.095, 0.045) * (1.25 - 0.55 * up) * clouds * cover.y * gold;
+  float leaf = min(through * 2.5, 1.0);
+  c += mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), 0.5 * (1.0 - leaf) * (1.0 - gold) * (1.0 - sun * front)) * sky * (1.0 + uFlash * 9.0);
+  // What grows all round stands in the sun and throws some of it into every shade, in its own colour: green where there
+  // is grass, which keeps the grass in a tree's shadow green and whoever stands there to be seen; golden on the plains.
+  // Up in the snow nothing grows. Bark, stone and cloth are not painted green by it: that light is paler.
+  float leafy = (1.0 - uNight) * (1.0 - smoothstep(${(SNOW - 16).toFixed(1)}, ${(SNOW - 2).toFixed(1)}, p.y));
+  c += albedo * uKey * mix(mix(vec3(0.15, 0.19, 0.11), vec3(0.15, 0.32, 0.06), leaf) * leafy, vec3(0.135, 0.095, 0.045), gold) * (1.25 - 0.55 * up) * clouds * cover.y;
   // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
   float edge = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 4.0);
