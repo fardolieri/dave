@@ -9,6 +9,7 @@ import {
   DOES, DOES_S, type Does, type Frame, type Post, type Sky, type Turn, type Weather,
 } from '../core/gloam';
 import { SEATS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
+import { createFlocks } from '../core/gloamflock';
 import { createPace } from '../core/gloampace';
 import { calm, herdsAt, shies, type Comer, type Grazer, type Shy } from '../core/gloamherd';
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
@@ -392,6 +393,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const drove: { shy: Shy; x: number; z: number }[] = [], harts: Hart[] = [], hares: Hare[] = [];
   const burrows = wood.blooms.filter((_, i) => i % 41 === 0).map((b, i): { at: Grazer; shy: Shy } => { const at: Grazer = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; void i; return { at, shy: calm(at) }; });
   const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && steepAt(land, x, z) < 0.95 && hallOff(x, z) > 7.5 && !postsBy(x, z).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.5);
+  const flocks = createFlocks(land, free);
   const roam = (at: number, comers: readonly Comer[], dt: number) => {
     harts.length = 0; hares.length = 0;
     herdsAt(at).forEach((g, i) => {
@@ -583,7 +585,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const walkers: Walker[] = [{ key: me, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: { yaw, pitch }, ...doing(), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
-    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, ship, follows: me });
+    const { birds, told } = flocks.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y > 0.04 && weather.rain < 0.35);
+    for (const e of told) {
+      const metres = Math.hypot(e.x - body.x, e.z - body.z), pan = metres < 0.5 ? 0 : ((e.x - body.x) * Math.cos(yaw) - (e.z - body.z) * Math.sin(yaw)) / metres;
+      if (e.what === 'flush') sound.flush({ metres, pan, many: e.many }); else sound.chirp({ metres, pan, kind: e.kind });
+    }
+    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, ship, follows: me });
     pace?.drawn(now);
     for (const f of steps) treads(f);
     skyButton.textContent = turned.sky ? SKY_ICONS[turned.sky] : '🌦️';

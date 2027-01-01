@@ -3,6 +3,7 @@
 // core/gloamhoof.ts, one count kept for each animal; here their parts are hung on that.
 import * as THREE from 'three';
 import { groundAt, hash, smooth, type Land } from '../core/gloam';
+import type { Finch } from '../core/gloamflock';
 import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
 import { COMMON, SHADOW, SURFACE, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
@@ -32,13 +33,14 @@ function drove(look: Look, most: number, add: (mesh: THREE.Mesh, look: Look) => 
     dispose() { for (const p of parts) p.dispose(); },
   };
 }
+const NONE: Joint = [0, 0, 0];
 /** One joint's turn after another, from the ground up. */
 const root = new THREE.Matrix4(), into = new THREE.Matrix4(), step = new THREE.Matrix4(), turn = new THREE.Quaternion(), how = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3();
 const hang = (from: THREE.Matrix4, p: Joint, x: number, y: number, z: number, out: THREE.Matrix4, side = 1): THREE.Matrix4 =>
   out.multiplyMatrices(from, step.compose(at.set(p[0] * side, p[1], p[2]), turn.setFromEuler(how.set(x, y * side, z * side, 'YXZ')), size.set(side, 1, 1)));
 const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4) => { m.toArray(mesh.instanceMatrix.array, 16 * mesh.count++); };
 
-export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9;
+export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9, MOST_FINCHES = 36;
 
 export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THREE.Mesh, look: Look) => void) {
   const ground = (x: number, z: number) => groundAt(land, x, z);
@@ -133,17 +135,39 @@ export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THR
     }
   };
 
+  const F = kinds.finch, finches = drove(look, MOST_FINCHES, add);
+  const finchBody = finches.part(F.body), finchHead = finches.part(F.head), legs = finches.part(F.legs), folded = finches.part(F.folded), inside = finches.part(F.wing[0], 2), outside = finches.part(F.wing[1], 2);
+  const finch = (b: Finch) => {
+    root.compose(at.set(b.x, b.y + F.joints.high * b.size, b.z), turn.setFromEuler(how.set(b.pitch, b.yaw, b.roll, 'YXZ')), size.setScalar(b.size));
+    put(finchBody, root);
+    put(finchHead, hang(root, F.joints.neck, -0.75 * b.nod - 0.6 * (b.sits ? 0 : b.pitch), b.looks, 0, head));
+    if (b.sits) {
+      put(folded, root);
+      // It bows over its legs, which stay as they stand.
+      put(legs, hang(root, NONE, -b.pitch, 0, 0, into));
+      return;
+    }
+    for (let k = 0; k < 2; k++) {
+      // Shut, the wings lie back against the body; on the way up the hands trail.
+      const side = k ? -1 : 1, open = 1 - b.shut;
+      hang(root, F.joints.wing, 0, 1.15 * b.shut, -(0.1 + 0.95 * b.wing) * open - 0.25 * b.shut, upper, side);
+      put(inside, upper);
+      put(outside, hang(upper, F.joints.bend, 0, 0.5 * b.shut, 0.5 * b.wing * open, lower));
+    }
+  };
+
   return {
     /** All of them for this picture. Those far from the eye are left out. */
-    set(all: { harts: readonly Hart[]; hares: readonly Hare[] }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
-      harts.clear(); hares.clear(); gulls.clear();
+    set(all: { harts: readonly Hart[]; hares: readonly Hare[]; finches?: readonly Finch[] }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
+      harts.clear(); hares.clear(); gulls.clear(); finches.clear();
       picture++;
       for (let i = 0; i < all.harts.length; i++) { const b = all.harts[i]!; if (body.count < MOST_HARTS && hypot(b.x - eye.x, b.z - eye.z) < 190) hart(b, i, time); }
       for (let i = 0; i < all.hares.length; i++) { const b = all.hares[i]!; if (hareBody.count < MOST_HARES && hypot(b.x - eye.x, b.z - eye.z) < 60) hare(b, time); }
       if (night < 0.5 && eye.x < 20) for (let i = 0; i < GULLS; i++) gull(i, time, wind);
-      harts.done(); hares.done(); gulls.done();
+      for (const b of all.finches ?? []) if (finchBody.count < MOST_FINCHES) finch(b);
+      harts.done(); hares.done(); gulls.done(); finches.done();
     },
-    dispose(): void { harts.dispose(); hares.dispose(); gulls.dispose(); },
+    dispose(): void { harts.dispose(); hares.dispose(); gulls.dispose(); finches.dispose(); },
   };
 }
 

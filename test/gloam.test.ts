@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FLOATS, HALL, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
 import { herdsAt } from '../src/core/gloamherd';
+import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
 
 const land = growLand();
@@ -148,4 +149,25 @@ it('GLOAM: a slow machine gets fewer pixels until it goes smoothly, and a lighte
   expect(busy.share).toBe(1);
   expect(heard).not.toContain('lighter');
   expect(plays(20, 80).said.at(-1)).toBe('lighter');
+});
+
+it('GLOAM: a flock feeds on the ground, bursts up when somebody comes, and comes down elsewhere without a jump', () => {
+  const flocks = createFlocks(land, (x, z) => groundAt(land, x, z) > 0.7), T = 1_900_000_000_000, last = new Map<object, { x: number; y: number; z: number; n: number }>();
+  const p = flocks.go(T, 0, { x: 0, z: 0 }, [], true) && flocks.places()[0]!;
+  let flushed = 0, most = 0, low = 0;
+  for (let n = 1; n < 60 * 45; n++) {
+    const t = n / 60, me = { x: p.x + Math.max(0, 40 - 4 * t), z: p.z, speed: t < 10 ? 4 : 0 }, { birds, told } = flocks.go(T, t, me, [me], true);
+    flushed += told.filter((e) => e.what === 'flush').length;
+    for (const b of birds) {
+      const was = last.get(b);
+      low = Math.min(low, b.y - groundAt(land, b.x, b.z));
+      if (was?.n === n - 1) most = Math.max(most, Math.hypot(b.x - was.x, b.y - was.y, b.z - was.z) * 60);
+      last.set(b, { x: b.x, y: b.y, z: b.z, n });
+    }
+  }
+  expect(flushed).toBe(1);
+  expect(low).toBeGreaterThan(-0.01);
+  expect(most).toBeLessThan(20);
+  const q = flocks.places()[0]!;
+  expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeGreaterThan(12);
 });
