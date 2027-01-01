@@ -81,7 +81,7 @@ const hews = (w: any, t: number) => {
   const a = w.axe, k = a.tree ??= trunks.reduce((best, q, i) => (Math.hypot(q.at.x - a.near[0], q.at.z - a.near[1]) < Math.hypot(trunks[best]!.at.x - a.near[0], trunks[best]!.at.z - a.near[1]) ? i : best), 0), q = trunks[k]!, far = q.r + 0.95;
   const x = q.at.x + Math.sin(a.from) * far, z = q.at.z + Math.cos(a.from) * far, y = groundAt(land, x, z), since = t - (a.starts ?? 0.5), left = q.takes - (a.had ?? 0), n = Math.min(left, a.blows ?? 99, Math.max(0, Math.floor(since / SWING.over) + 1)), now = since - (n - 1) * SWING.over, hits = (a.had ?? 0) + n - (now < SWING.hits ? 1 : 0), old = now < SWING.hits ? n - 2 : n - 1;
   if (hits > 0) fells.set(k, { tree: k, hits, at: CLOCK + 1000 * ((a.starts ?? 0.5) + old * SWING.over + SWING.hits), way: hits < q.takes ? a.from : a.way ??= freest(q, a.from, (x, z, r) => stand(x, z, r)) });
-  return { x, z, y, yaw: a.from, speed: 0, way: 0, ...(since >= 0 && now < SWING.over ? { swing: { since: now, off: { far: 0.95, high: q.at.y + CUT * q.at.size - y } } } : {}) };
+  return { x, z, y, yaw: a.from, speed: 0, way: 0, ...(since >= 0 && now < SWING.over ? { swing: { since: now, kind: (a.kind ?? 0) + n - 1, off: { far: 0.95, high: q.at.y + CUT * q.at.size - y } } } : {}) };
 };
 let flocks: ReturnType<typeof createFlocks> | null = null;
 const pace = (s: any, i: number) => {
