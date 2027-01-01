@@ -601,8 +601,9 @@ export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt:
     if (under && !(b.vy > 0 && b.vy * dt > floor - floorAt(land, wasX, wasZ))) { b.vy = 0; b.ground = true; }
     else if (!under && b.ground && !flies && b.y - floor < Math.min(0.5, 0.12 + 0.04 * moved / dt)) { b.y = floor; b.vy = 0; } else b.ground = false;
   }
-  // Round they come at a pace of their own, or a body of some weight would spin like a top.
-  if (turns) b.yaw += Math.max(-SPINS * dt, Math.min(SPINS * dt, turns * (1 - Math.exp(-11 * dt))));
+  // Round they come at a pace of their own, or a body of some weight would spin like a top: at a run no sooner than the
+  // way they go bends, or they would run sideways for a moment every time.
+  if (turns) b.yaw += Math.max(-SPINS * dt, Math.min(SPINS * dt, turns * (1 - Math.exp(-(11 - 4.5 * smooth(2.5, 6, fast)) * dt))));
 }
 /** The same angle, the shorter way round. */
 const around = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
