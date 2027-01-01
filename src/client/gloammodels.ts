@@ -963,7 +963,7 @@ function folk(): Folk {
   axe.add(head2, { how: 'smooth', crease: .7, skin: 'metal', wrap: 'box', size: FINE * .5, tint: p => p[1] < -.09 ? [1.5, 1.5, 1.6] : dim(IRON, 1.9) });
 
   return {
-    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), mantle: shoulders.finish(), heads: [], skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), arm: limb(0), loose: limb(1), leg: leg.finish(), lamp: lamp.finish(),
+    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), mantle: shoulders.finish(), heads: [], lids: [], skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), arm: limb(0), loose: limb(1), leg: leg.finish(), lamp: lamp.finish(),
     joints: { waist: WAIST, neck: [...NECK], arm: [...ARM] }, bends: { arm: [ELBOW, WRIST], leg: [-LEG.thigh, -LEG.thigh - LEG.shin] },
   };
 }

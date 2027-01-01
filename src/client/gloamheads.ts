@@ -66,6 +66,31 @@ function face(hard: number): Part {
   return part;
 }
 
+/** The lids of one of them when they are shut, drawn over the eyes: skin from under the brow, and the lashes along its foot. */
+export function growLids(kind: number): Model {
+  const who = PEOPLE[kind % PEOPLE.length]!, lids = model(), look = { how: 'smooth', skin: 'face', wrap: 'raw', tint: () => who.skin } satisfies Look;
+  // A strip across the eye, from `top` to `foot` of the way from the brow's ridge to the lower lid, and how high on the skin it reads.
+  const strip = (side: number, top: number, foot: number, high: (k: number) => number): Part => {
+    const part: Part = { p: [], c: [], t: [], f: [], uv: [] }, rows = 3, cols = 3;
+    for (let row = 0; row <= rows; row++) for (let col = 1; col <= cols; col++) {
+      const k = mix(top, foot, row / rows), [x, y, z] = between(shaped(3, col, who.hard), shaped(4, col, who.hard), k);
+      part.p.push([x * side, y, z - .003 - .002 * sin(PI * clamp(k, 0, 1))]); part.c.push(WHITE); part.t.push([0, .12, 0, .2]);
+      part.uv!.push([(AROUND / 2 + 1.5 + 2 * col) / SKIN, (high(row / rows) - LOW) / TEXEL / SKIN]);
+    }
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols - 1; col++) {
+      const a = row * cols + col, b = a + 1, c = a + cols, d = c + 1;
+      if (side > 0) part.f.push([a, b, c], [b, d, c]); else part.f.push([a, c, b], [b, c, d]);
+    }
+    return part;
+  };
+  const lashes = LOW + (floor((.126 - LOW) / TEXEL) + 2.5) * TEXEL;
+  for (const side of [1, -1]) {
+    lids.add(strip(side, -.25, .8, k => mix(.168, .152, k)), look);
+    lids.add(strip(side, .74, .98, () => lashes), look);
+  }
+  return grown(lids);
+}
+
 /** Paints the skin both wear, face and hair. */
 export const paintFace: Painter = (px) => {
   const skins = [pot(0x7d4f43), pot(0x9c6852), pot(0xb78063), pot(0xcb9672), pot(0xdcae88)], blood = pot(0xb9604c);
@@ -194,11 +219,15 @@ export function growHead(kind: number): Model {
   if (who.plaits) for (const side of [1, -1]) braid(head, worn, [[.084 * side, .09, .014], [.094 * side, .025, -.012], [.1 * side, -.03, -.092], [.104 * side, -.075, -.136], [.1 * side, -.135, -.165], [.096 * side, -.2, -.184]], who.plaits, .021, PLAIT_FREE);
 
   wear(head, who, worn);
-  // A little larger than life, as heads in a game are that is played from behind.
-  const grown = head.finish();
-  grown.applyMatrix4(put(0, .012, 0, 0, 0, 0, 1.12));
-  grown.computeBoundingBox(); grown.computeBoundingSphere();
-  return grown;
+  return grown(head);
+}
+
+/** A little larger than life, as heads in a game are that is played from behind. */
+function grown(head: Maker): Model {
+  const whole = head.finish();
+  whole.applyMatrix4(put(0, .012, 0, 0, 0, 0, 1.12));
+  whole.computeBoundingBox(); whole.computeBoundingSphere();
+  return whole;
 }
 
 // Hair on a bare crown: from the brow to the back of the head, or from a parting down to both sides.

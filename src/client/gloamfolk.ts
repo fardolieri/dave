@@ -62,11 +62,19 @@ const dyed = (own: THREE.Color): THREE.Color => {
   const { h } = own.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), i = max(1, DYES.findIndex(([at]) => at >= h)), [a, s0, l0] = DYES[i - 1]!, [b, s1, l1] = DYES[i]!, t = (h - a) / (b - a);
   return new THREE.Color().setHSL(h, s0 + (s1 - s0) * t, l0 + (l1 - l0) * t, THREE.SRGBColorSpace);
 };
+/** Whether somebody blinks just now: every few seconds, sometimes twice. */
+const blinks = (time: number, own: number): boolean => {
+  const n = Math.floor(time / 2.3), into = time - 2.3 * n - 1.6 * hash(n, 997 * own, 907), odds = hash(n, 997 * own, 908);
+  return odds < 0.75 && into > 0 && into < 0.13 || odds < 0.15 && into > 0.26 && into < 0.37;
+};
+/** Who sits still for so many seconds nods off now and then, for some seconds at a time. */
+const DROWSY = 25;
+const dozes = (time: number, own: number): boolean => hash(Math.floor(time / 7 + own), 997 * own, 909) < 0.5;
 /** Something one turns the head to. */
 type Sight = { x: number; z: number };
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
-  root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; /** Each arm as drawn, its hand closed or loose. */ hands: THREE.Mesh[]; /** What their tunic is of. */ wool: THREE.Color; /** How the arms move what lies over the shoulders. */ lifts: [THREE.Matrix4, THREE.Matrix4]; face: THREE.Mesh; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
+  root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; /** Each arm as drawn, its hand closed or loose. */ hands: THREE.Mesh[]; /** What their tunic is of. */ wool: THREE.Color; /** How the arms move what lies over the shoulders. */ lifts: [THREE.Matrix4, THREE.Matrix4]; face: THREE.Mesh; /** Over the eyes, when they are shut. */ lids: THREE.Mesh; /** How far they have nodded off. */ nods: number; /** Where they last looked, and when they turned there. */ gazed: THREE.Vector2; stirred: number; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
   lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; /** Where the elbow of the arm that swings it was. */ elbow: THREE.Vector3; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** The same of the spray their legs throw up. */ spray: number; /** How much they look at the trunk they strike, and how high the cut is. */ aims: number; strikes: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How far they stepped back from it. */ backs: number; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; flails: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
@@ -136,7 +144,9 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     scene.add(root, lamp, axe);
     const drapes = [drape(folk.cloak, CLOAK, cloth, chest), drape(folk.skirt, SKIRT, woollen, hips)];
     for (const d of drapes) scene.add(d.mesh);
-    return { root, hips, chest, head, arms, hands, face, legs, bends, lamp, axe, draws: 0, wields: 0, elbow: V(), hewed: -99, blow: 0, steps: 0, glow, mane: V(), maned: V(), combed: V(), hangs, wool, lifts, looks: [cloth, mantle, woollen, plain, lit2, hair, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], rungs: 0, clings: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    // (They throw no shadow of their own, and are there only while the eyes are shut.)
+    const lids = new THREE.Mesh(folk.lids[0]!, hair.seen); lids.visible = false; head.add(lids);
+    return { root, hips, chest, head, arms, hands, face, lids, nods: 0, gazed: new THREE.Vector2(), stirred: -99, legs, bends, lamp, axe, draws: 0, wields: 0, elbow: V(), hewed: -99, blow: 0, steps: 0, glow, mane: V(), maned: V(), combed: V(), hangs, wool, lifts, looks: [cloth, mantle, woollen, plain, lit2, hair, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, fetches: 0, knees: [0, 0], rungs: 0, clings: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -485,6 +495,12 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       pose.chest.pitch += 0.5 * hit * into; pose.chest.roll += 0.5 * hit * aside; pose.hips.roll += 0.14 * hit * aside; pose.head.pitch -= 0.45 * hit * max(0, into); if (!sat && !p.rest) { pose.hips.x += 0.1 * hit * aside; pose.hips.z += 0.06 * hit * into; pose.hips.high -= 0.06 * max(0, hit); }
       pose.arms.forEach((a, k) => { const e = p.flails * (0.65 - 0.35 * (k ? -1 : 1) * clamp(3 * aside, -1, 1)); a.out += 0.62 * e; a.bend += 0.75 * e; a.swing += 0.3 * e; a.turn -= 0.4 * e; });
     }
+    // By the fire the chin sinks slowly, and comes up at once when something wakes them.
+    // (Friends' looks come in steps of some degrees.)
+    if (w.looks && Math.abs(w.looks.yaw - p.gazed.x) + Math.abs(w.looks.pitch - p.gazed.y) > 0.04) { p.gazed.set(w.looks.yaw, w.looks.pitch); p.stirred = time; }
+    const nods = p.rest && p.still > DROWSY && time - p.stirred > DROWSY && !(hit > 0.05) && dozes(time, p.own) ? 1 : 0;
+    p.nods += (nods - p.nods) * (1 - Math.exp(-(nods ? 0.9 : 7) * dt));
+    if (p.nods > 0.01) { pose = p.shown; const sunk = p.nods * (1 + 0.06 * sin(time * 1.5)); pose.head.pitch -= 0.34 * sunk; pose.head.roll += 0.1 * sunk * (p.own < 0.5 ? 1 : -1); pose.chest.pitch -= 0.06 * sunk; }
     // Whoever stands near a tree that falls looks up at it, follows it down, and ducks as it lands.
     // With more than one they stay with theirs until they are done with it.
     const off = (t: Coming) => hypot(t.x - w.x, t.z - w.z), worth = (t: Coming) => t.left > -1.1 && off(t) < 2.2 * t.tall;
@@ -602,7 +618,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       }
       hand.lerpVectors(spot, hang.copy(hand), smooth(0.1, 0.75, p.lit));
     }
-    p.face.geometry = folk.heads[who]!; p.wool.setRGB(...PEOPLE[who]!.wool);
+    p.face.geometry = folk.heads[who]!; p.lids.geometry = folk.lids[who]!; p.wool.setRGB(...PEOPLE[who]!.wool);
+    p.lids.visible = p.nods > 0.25 || blinks(time, p.own);
     // A hand closes around what it holds, and at a run.
     // (One that runs through water goes at about that speed: it takes a little more to close than to stay so.)
     const shut = p.rungs > 0.3 || w.speed > (p.hands[0]!.geometry === folk.arm ? 3.6 : 4.3) && !w.swims;
@@ -720,6 +737,6 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     headOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.set(0, 0.12, 0).applyMatrix4(p.head.matrixWorld); return !!p; },
     /** Where somebody's lamp glows. */
     lampOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.copy(p.bob); return !!p; },
-    dispose(): void { for (const [key, p] of [...puppets]) drop(key, p); for (const m of [...folk.heads, folk.arm, folk.loose]) m.dispose(); scene.remove(trails.mesh); trails.dispose(); },
+    dispose(): void { for (const [key, p] of [...puppets]) drop(key, p); for (const m of [...folk.heads, ...folk.lids, folk.arm, folk.loose]) m.dispose(); scene.remove(trails.mesh); trails.dispose(); },
   };
 }

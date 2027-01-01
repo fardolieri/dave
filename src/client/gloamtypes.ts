@@ -59,6 +59,8 @@ export type Folk = {
   cloak: Sheet;
   /** One for each of the people there are; a friend wears the same one in every app. */
   heads: Model[];
+  /** And their lids when they are shut, in the same place. */
+  lids: Model[];
   /** One arm, one leg, hanging down from the joint, that bend where `bends` says: elbow and wrist, knee and ankle; the other is its mirror image. */
   arm: Model;
   /** The same arm, its hand not closed around anything. */

@@ -21,7 +21,7 @@ import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
 import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
-import { PEOPLE, growHead, paintFace } from './gloamheads';
+import { PEOPLE, growHead, growLids, paintFace } from './gloamheads';
 import { SUNK, THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
@@ -73,7 +73,7 @@ async function grow(land: Land, wood: Wood) {
   await rest();
   const models = growModels();
   await rest();
-  for (let kind = 0; kind < PEOPLE.length; kind++) { models.folk.heads.push(growHead(kind)); await rest(); }
+  for (let kind = 0; kind < PEOPLE.length; kind++) { models.folk.heads.push(growHead(kind)); models.folk.lids.push(growLids(kind)); await rest(); }
   const flora = growFlora();
   await rest();
   const beasts = growBeasts();
