@@ -538,7 +538,7 @@ export function slipAt(land: Land, x: number, z: number): number {
 export function walk(land: Land, b: Body, wish: Wish, posts: Iterable<Post>, dt: number): void {
   // Uphill it goes slower. They have a weight: it takes a few steps to be at a run, or out of one.
   const rises = b.ground && (wish.x || wish.z) ? Math.max(0, groundAt(land, b.x + wish.x * 0.6, b.z + wish.z * 0.6) - groundAt(land, b.x, b.z)) / 0.6 : 0;
-  const pace = b.swims ? SWIM : (wish.run ? RUN : WALK) / (1 + 0.45 * Math.min(1.3, rises)), fast = Math.hypot(b.vx, b.vz);
+  const pace = b.swims ? SWIM : (wish.run ? RUN : WALK) / ((1 + 0.45 * Math.min(1.3, rises)) * (1 + 0.75 * smooth(0.15, 1, b.ground ? -b.y : 0))), fast = Math.hypot(b.vx, b.vz);
   const slip = b.ground && !b.swims ? slipAt(land, b.x, b.z) : 0;
   const grip = 1 - Math.exp(-(1 - 0.8 * slip) * (b.ground || b.swims ? 9 - 4 * smooth(2.5, 6, Math.max(fast, wish.run && !b.swims ? 5 : 0)) : 2.2) * dt);
   // Whoever turns round has to come round first: sideways and backward one gets going slowly.

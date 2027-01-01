@@ -37,6 +37,8 @@ export type FolkOptions = {
   /** Where one can sit down: how high over the floor, and which way one looks there. Null where there is nothing to sit by. */
   /** A drop falls there. */
   drips: (x: number, y: number, z: number, time: number) => void;
+  /** And what a leg throws up that goes through the sea. */
+  sprays: (x: number, y: number, z: number, hard: number, time: number) => void;
   rest: (x: number, y: number, z: number, taken: (x: number, z: number) => boolean, /** They want to sit, not only stand about. */ asked: boolean) => Rest | null;
 };
 /** `own`: where they stood, because they wanted to sit. */
@@ -50,7 +52,7 @@ type Sight = { x: number; z: number };
 type Drape = { cloth: Cloth; mesh: THREE.Mesh; sheet: Sheet; at: THREE.BufferAttribute; facing: THREE.BufferAttribute; on: THREE.Object3D };
 type Puppet = {
   root: THREE.Group; hips: THREE.Group; chest: THREE.Group; head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group]; bends: { arms: [THREE.Vector4, THREE.Vector4]; legs: [THREE.Vector4, THREE.Vector4] };
-  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** How much they look at the trunk they strike, and how high the cut is. */ aims: number; strikes: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How far they stepped back from it. */ backs: number; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; flails: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
+  lamp: THREE.Group; axe: THREE.Group; /** How much the axe is in the hand, not on the back, how much of a swing is seen, when the last one was, and which of a row. */ draws: number; wields: number; hewed: number; blow: number; /** How much their left foot is ahead for it. */ steps: number; glow: { value: number }; looks: Look[]; gait: Gait; drapes: Drape[]; rods: Rod[]; at: number; seat: number; /** How far the swell carries them: 0 on their feet, 1 afloat. */ rides: number; /** How much of the rain and of a storm they feel. */ soaks: number; braves: number; /** Up to what height over their feet the sea has wet them, since when they are out of it, and what of a drop is due. */ drenched: number; out: number; drop: number; /** The same of the spray their legs throw up. */ spray: number; /** How much they look at the trunk they strike, and how high the cut is. */ aims: number; strikes: number; drench: { value: THREE.Vector2 }; /** How fast they go up, and how much the air of a fall lifts their cloak. */ dropping: number; plunges: number; /** How much they stare at a falling tree, and hold on to their hat in a fall. */ awe: number; /** Which tree that is. */ sees: Coming | null; /** How far they stepped back from it. */ backs: number; /** How free the arm is to lean on the knee: not with the lamp lit in it. */ leans: number; /** How near they hold their hands to a fire. */ warm: number; /** The last gust they felt, and the animal they look at: which, and until when; how far head and shoulders are turned to it, and how long ago the last one was. */ gust: number; reels: number; reeling: number; flails: number; eyes: { at: number; till: number } | null; glance: number; follows: number; side: number; noticed: number; clutch: number;
   /** Where they were in the last picture. */
   stood: { x: number; y: number; z: number; yaw: number };
   /** The lamp's own weight: where it hangs now and hung before; where what it hangs from was, and how fast that goes. */
@@ -80,7 +82,7 @@ const FOLLOWS = 0.6, STREAMS = 6, STOOPS = -0.24, BACK = 3;
 /** A sheet of a wayfarer: how firmly each of its rows keeps its cut, and how light it is. */
 const CLOAK = { firm: [0, 80, 38, 16, 6, 3, 1.8, 1.2], light: 0.26 }, SKIRT = { firm: [0, 30, 14, 9], light: 0.05 };
 
-export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, seats, afloat, tiller, rest, drips }: FolkOptions) {
+export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, seats, afloat, tiller, rest, drips, sprays }: FolkOptions) {
   const J = folk.joints, puppets = new Map<string, Puppet>(), steps: Step[] = [], trails = createTrails(lit);
   scene.add(trails.mesh);
 
@@ -114,7 +116,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     for (const d of drapes) scene.add(d.mesh);
     let own = 0;
     for (const c of w.key) own = (own * 31 + c.charCodeAt(0)) % 997;
-    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
+    return { root, hips, chest, head, arms, legs, bends, lamp, axe, draws: 0, wields: 0, hewed: -99, blow: 0, steps: 0, glow, looks: [cloth, plain, lit2, ...sleeves, ...trousers], gait: createGait((x, z) => floorAt(land, x, z), own / 997), drapes, rods: Array.from({ length: 11 }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, r: 0, ox: 0, oz: 0 })), at: -1, seat: -1, rides: w.swims ? 1 : 0, soaks: 0, braves: 0, drenched: 0, out: -99, drop: 0, spray: 0, drench, aims: 0, strikes: 1.2, dropping: 0, plunges: 0, awe: 0, sees: null, backs: 0, leans: 1, warm: 0, gust: -1, reels: 0, reeling: 0, flails: 0, eyes: null, glance: 0, follows: 0, side: 0, noticed: -99, clutch: 0, stood: { x: w.x, y: w.y, z: w.z, yaw: w.yaw }, bob: V(), bobbed: V(), hooked: V(), drawn: V(), still: 0, rest: null, sank: { x: 0, z: 0 }, idle: copied(NOTHING), own: own / 997, grip: 0.2, lap: 0, lit: w.lamp ? 1 : 0, puts: 0, logs: false, does: null, began: 0, much: 0, beat: 0, swung: 0, stands: 0, habit: -1, took: 0, had: 0, cut: Infinity, by: false, shown: copied(NOTHING), was: null };
   };
   const drop = (key: string, p: Puppet) => {
     for (const o of [p.root, p.lamp, p.axe, ...p.drapes.map((d) => d.mesh)]) { scene.remove(o); forget(o); }
@@ -348,12 +350,18 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
         // Who gets off the boat is brought over by `between`, and their cloak with them.
         if (!p.was) { for (const d of p.drapes) d.cloth.shift(dx, dy, dz); for (const b of [p.bob, p.bobbed, p.hooked]) b.add(hang.set(dx, dy, dz)); }
       }
-      const { x, y, z, yaw } = p.stood, slips = w.air || w.swims ? 0 : slipAt(land, w.x, w.z);
+      const { x, y, z, yaw } = p.stood, slips = w.air || w.swims ? 0 : slipAt(land, w.x, w.z), surface = sat || w.air || w.swims || w.y > 0.6 || groundAt(land, w.x, w.z) > 0.3 ? -99 : afloat(w.x, w.z, time), shallow = max(0, surface - w.y);
       pose = p.gait.pose;
       for (let i = 1; i <= times; i++) {
         const q = i / times, then = q === 1 ? w : { ...w, x: x + (w.x - x) * q, y: y + (w.y - y) * q, z: z + (w.z - z) * q, yaw: yaw + atan2(sin(w.yaw - yaw), cos(w.yaw - yaw)) * q };
-        pose = p.gait.go({ ...then, slips, braces: hews !== undefined, sneaks: w.sneaks === true && !sat }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
+        pose = p.gait.go({ ...then, slips, braces: hews !== undefined, sneaks: w.sneaks === true && !sat, wet: shallow }, gap / times, time - gap * (1 - q), w.looks ? looking : null);
         for (const f of p.gait.falls) steps.push({ key: w.key, ...f, yaw: then.yaw });
+      }
+      // The leg that goes forward through the sea throws it up before its shin, and the boot drips once it is out.
+      const ploughs = shallow > 0.05 ? p.gait.feet.find((f) => f.up) : undefined;
+      if (ploughs && w.speed > 0.7) for (p.spray += 34 * dt * min(1, w.speed / 3); p.spray > 1; p.spray--) {
+        const a = 2 * PI * Math.random(), ahead = 0.12 * Math.random(), x = ploughs.x - sin(w.yaw) * ahead + 0.07 * sin(a), z = ploughs.z - cos(w.yaw) * ahead + 0.07 * cos(a);
+        if (ploughs.y - 0.08 < surface) sprays(x, surface + 0.01, z, 0.05 + 0.05 * w.speed, time); else if (p.spray % 2 < 1) drips(x, ploughs.y - 0.05, z, time);
       }
       p.rides += ((w.swims ? 1 : 0) - p.rides) * (1 - Math.exp(-7 * dt));
       p.root.position.set(w.x, pose.y + (p.rides > 0.01 ? p.rides * afloat(w.x, w.z, time) : 0), w.z);
