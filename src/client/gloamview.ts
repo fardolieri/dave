@@ -243,7 +243,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const set = hang(boat.sail, cloth, B.sail), furled = hang(boat.furled, solid, B.sail), rudder = hang(boat.rudder, solid, B.rudder), helmLamp = hang(boat.lamp, shine, B.lamp);
   ship.rotation.order = 'YXZ';
   scene.add(ship);
-  let sprayed = 0;
+  let sprayed = 0, bends = 0;
+  const sailed = { x: 0, z: 0, yaw: 0 };
   /** Puts it on the swell, turned, leaning, its sail to the wind. */
   const float = (s: Scene) => {
     const b = s.ship, wind = s.weather.wind, t = s.time % 3600, c = Math.cos(b.yaw), n = Math.sin(b.yaw);
@@ -260,11 +261,17 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     rudder.rotation.y = b.rudder * 0.6;
     helmLamp.rotation.set(-ship.rotation.x + 0.06 * Math.sin(t * 1.7), 0, -ship.rotation.z + 0.08 * Math.sin(t * 1.4));
     ship.updateMatrixWorld();
-    lit.uShip.value.set(b.x, b.z, c, n); lit.uShipGoes.value.set(b.v, 1);
+    const way = Math.hypot(b.x - sailed.x, b.z - sailed.z), turned = b.yaw - sailed.yaw, round = turned - Math.round(turned / (2 * Math.PI)) * 2 * Math.PI;
+    // By the way it came, not by the clock: the wake of a boat that stops stays as it is.
+    if (way > 3) bends = 0; else if (way > 1e-4) bends += (Math.max(-0.12, Math.min(0.12, round / way)) - bends) * (1 - Math.exp(-way / 4));
+    Object.assign(sailed, { x: b.x, z: b.z, yaw: b.yaw });
+    lit.uShip.value.set(b.x, b.z, c, n); lit.uShipGoes.value.set(b.v, 1, bends);
     if (b.v > 1.8 && s.time - sprayed > 0.11) {
       sprayed = s.time;
       const side = Math.random() < 0.5 ? -0.55 : 0.55, x = b.x + side * c - 3.1 * n, z = b.z - side * n - 3.1 * c;
       feet.puff('water', x, ship.position.y + 0.12, z, Math.min(1, b.v / 7), s.time);
+      // The harder the more the bow goes down into a wave.
+      if (b.v > 2.6) feet.puff('splash', x, ship.position.y + 0.02, z, Math.min(0.9, b.v / 10 + Math.max(0, stern - bow) * 0.5), s.time);
     }
   };
   const feet = puffMesh(lit);
