@@ -1,6 +1,6 @@
 // The pictures of a film of GLOAM: `frame(scene, i)` draws the i-th of a scene and returns it as a JPEG.
 import * as THREE from 'three';
-import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, hash, walk } from 'app/core/gloam';
+import { SKIES, bodyAt, floorAt, growLand, growWood, groundAt, hash, sunAt, walk } from 'app/core/gloam';
 import { calm, herdsAt, minding, shies } from 'app/core/gloamherd';
 import { createFlocks } from 'app/core/gloamflock';
 import { createMere } from 'app/core/gloammere';
@@ -30,14 +30,24 @@ const posts = [...wood.spires.map((t) => [t.x, t.z, 0.7]), ...wood.lanterns.map(
 const burrows = () => wood.blooms.filter((_, i) => i % 41 === 0).map((b, i) => { const at = { x: b.x + 1, z: b.z + 1, yaw: b.turn, speed: 0, way: 0, graze: 1, size: 0.85 + 0.3 * b.size / 1.25, crown: false }; return { at, shy: calm(at, hash(i, 3, 151), true) }; });
 let drove: any[] = [], holes = burrows(), frights: any[] = [];
 const free = (x: number, z: number) => groundAt(land, x, z) > 0.7 && !posts.some((p) => Math.hypot(p[0]! - x, p[1]! - z) < p[2]! + 0.5);
+/** Two that come to stand in each other step apart, as in the game. */
+const apart = (harts: { x: number; z: number }[], dt: number) => {
+  for (let a = 0; a < harts.length; a++) for (let b = a + 1; b < harts.length; b++) {
+    const dx = harts[a]!.x - harts[b]!.x, dz = harts[a]!.z - harts[b]!.z, d = Math.hypot(dx, dz), p = drove[a]!, q = drove[b]!, runs = Math.min(1, (p.speed + q.speed) / 8), far = 1.5 + 0.8 * runs;
+    if (d > far || d < 1e-3) continue;
+    const by = ((far - d) * (1 + 1.5 * runs) * dt) / d;
+    p.x += dx * by; p.z += dz * by; q.x -= dx * by; q.z -= dz * by;
+  }
+};
 const roam = (s: any, t: number, dt: number, walkers: any[], me: any) => {
   if (!t) { drove = []; holes = burrows(); frights = []; }
   // `sat`: seconds they had been there before, as they are at the start.
-  if (!t && s.sat) for (let u = -s.sat; u < 0; u += 1 / 30) { const ran = frights; frights = []; herdsAt((s.herd ?? 130000) + u * 1000).forEach((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - walkers[0].x, g.z - walkers[0].z) > 210) return; shies(g, q, walkers.map((w) => ({ x: w.x, z: w.z, speed: 0, sneaks: true })), free, 1 / 30, ran); if (q.flees > 0.3) frights.push({ x: g.x + q.x, z: g.z + q.z }); }); }
+  if (!t && s.sat) for (let u = -s.sat; u < 0; u += 1 / 30) { const ran = frights; frights = []; herdsAt((s.herd ?? 130000) + u * 1000).forEach((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - walkers[0].x, g.z - walkers[0].z) > 210) return; shies(g, q, walkers.map((w) => ({ x: w.x, z: w.z, speed: 0, sneaks: true })), free, 1 / 30, ran); if (q.flees > 0.3) frights.push({ x: g.x + q.x, z: g.z + q.z }); }); const now = herdsAt((s.herd ?? 130000) + u * 1000); apart(now.map((g, i) => ({ x: g.x + drove[i].x, z: g.z + drove[i].z })), 1 / 30); }
   const starts: any[] = [];
   const comers = walkers.map((w) => ({ x: w.x, z: w.z, speed: w.speed, sneaks: w.sneaks, rests: w.rests })), at = me ?? { x: s.to[0][0], z: s.to[0][1] };
   const harts = herdsAt((s.herd ?? 130000) + t * 1000).map((g, i) => { const q = drove[i] ??= calm(g, hash(i, 1, 151)); if (Math.hypot(g.x - at.x, g.z - at.z) < 210) shies(g, q, comers, free, dt, frights); const x = g.x + q.x, z = g.z + q.z; if (q.flees > 0.3) starts.push({ x, z }); return { ...g, x, z, y: groundAt(land, x, z), yaw: q.yaw, speed: q.speed, way: q.way, ...minding(g, q) }; });
   frights = starts;
+  apart(harts, dt);
   const hares: any[] = [];
   for (const b of holes) { if (hares.length > 5) break; if (Math.hypot(b.at.x + b.shy.x - at.x, b.at.z + b.shy.z - at.z) > 58) continue; shies(b.at, b.shy, comers, free, dt); const x = b.at.x + b.shy.x, z = b.at.z + b.shy.z; hares.push({ x, z, y: groundAt(land, x, z), yaw: b.shy.yaw, speed: b.shy.speed, way: b.shy.way, size: b.at.size }); }
   return { harts, hares };
@@ -48,7 +58,7 @@ let pond: any = null, pondAt = 0;
 const lake = (s: any, t: number, eye: any, walkers: any[]) => {
   if (!pond || t < pondAt) { pond = createMere(); pondAt = -4; }
   let out: any; const stirs: any[] = [];
-  for (;;) { pondAt = Math.min(t, pondAt + 1 / 30); out = pond.go(CLOCK + (s.mere + pondAt) * 1000, 100 + pondAt, { x: eye.x, z: eye.z }, walkers, 0.5); stirs.push(...out.stirs); if (pondAt >= t) break; }
+  for (;;) { pondAt = Math.min(t, pondAt + 1 / 30); out = pond.go(CLOCK + (s.mere + pondAt) * 1000, 100 + pondAt, { x: eye.x, z: eye.z }, walkers, sunAt(s.hour).y); stirs.push(...out.stirs); if (pondAt >= t) break; }
   return { ...out, stirs: stirs.slice(-6) };
 };
 
