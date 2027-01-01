@@ -21,7 +21,7 @@ import { createFolk, type Rest, type Step, type Walker } from './gloamfolk';
 import { THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
-import type { Model, Tree } from './gloamtypes';
+import { SKINS, type Model, type Tree } from './gloamtypes';
 
 export type Quality = 'high' | 'medium' | 'low' | 'bare';
 /** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, and how wide. */
@@ -94,7 +94,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   renderer.info.autoReset = false;
   renderer.setClearColor(0, 1);
 
-  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, shore, hall, places } = isle, lit = litUniforms(noise, heights, shelter.texture, skins);
+  const { land, wood, noise, heights, shelter, skins, models, flora, beasts, harbour, boat, shore, hall, places } = isle, lit = litUniforms(noise, heights, shelter.texture, skins, shelter.old);
   const soft = spend.samples > 0, plain = quality === 'bare';
   const near = shadowMap(spend.near, NEAR_REACH, 1), far = shadowMap(spend.far, FAR_REACH, 2);
   lit.uNear.value = near.target.depthTexture;
@@ -113,14 +113,17 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const casters: { mesh: THREE.Mesh; look: Look }[] = [];
   /** Layer 1 is what throws shadows close by, 2 what throws them afar, where nothing that moves is worth it. */
   const casts = (mesh: THREE.Mesh, look: Look, still = false) => { if (plain) { bare(look.seen); bare(look.cast); } mesh.layers.enable(1); if (still) mesh.layers.enable(2); casters.push({ mesh, look }); };
-  const spare: { dispose(): void }[] = [noise, heights, shelter.texture, skins, near, far, air, ...(hearth ? [hearth] : [])];
+  const spare: { dispose(): void }[] = [noise, heights, shelter.texture, shelter.old, skins, near, far, air, ...(hearth ? [hearth] : [])];
 
   const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
   for (const s of ground.squares) casts(s, ground, true);
   const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
   scene.add(...ground.squares, sea, rain, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
-  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, soft, lit, PALETTE)); });
+  // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
+  // ferns, in patches.
+  const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
+  flora.grass.forEach((tuft, i) => { scene.add(grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], 60 + i * 7, i === 2, i === 1 ? ferns : brush, soft, lit, PALETTE)); });
 
   const solid = modelLook(lit, { way: 0.9, soft }), stone = modelLook(lit, { way: 0.9, soft, even: true }), leaf = { sways: true, soft } as const;
   const crown = modelLook(lit, { ...leaf, crown: true, way: 2.4, upTo: spend.trees }), crownFar = modelLook(lit, { ...leaf, crown: true, from: spend.trees }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low });

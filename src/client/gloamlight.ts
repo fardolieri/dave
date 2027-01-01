@@ -91,8 +91,20 @@ export function shelterMap(land: Land, wood: Wood) {
   const texture = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
+  // The old wood is where the tall pines stand, and a little way around them: its floor is its own (client/gloamland.ts).
+  const m = 256, wide = LAND / m, reach = 7 / wide, aged = new Float32Array(m * m).fill(1), old = new Uint8Array(m * m);
+  for (const t of wood.pines) {
+    const u = (t.x + LAND / 2) / wide - 0.5, v = (t.z + LAND / 2) / wide - 0.5, far = Math.ceil(reach * 2.2);
+    for (let j = Math.max(0, Math.floor(v) - far); j <= Math.min(m - 1, Math.floor(v) + far); j++) for (let i = Math.max(0, Math.floor(u) - far); i <= Math.min(m - 1, Math.floor(u) + far); i++) aged[j * m + i]! *= 1 - 0.9 * Math.exp(-((i - u) ** 2 + (j - v) ** 2) / (reach * reach));
+  }
+  for (let i = 0; i < m * m; i++) old[i] = Math.round((1 - aged[i]!) * 255);
+  const oldWood = new THREE.DataTexture(old, m, m, THREE.RedFormat);
+  oldWood.minFilter = oldWood.magFilter = THREE.LinearFilter;
+  oldWood.needsUpdate = true;
   return {
     texture,
+    /** How much a spot is in the old wood, 0 to 1. */
+    old: oldWood,
     /** How thick the crowns stand over a spot, 0 to 1. */
     crowns(x: number, z: number): number {
       const i = Math.floor((x + LAND / 2) / cell), j = Math.floor((z + LAND / 2) / cell);
@@ -102,10 +114,10 @@ export function shelterMap(land: Land, wood: Wood) {
 }
 
 export type Lit = ReturnType<typeof litUniforms>;
-export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: THREE.Texture, skins: THREE.Texture) {
+export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: THREE.Texture, skins: THREE.Texture, old: THREE.Texture) {
   const u = <T>(value: T): { value: T } => ({ value });
   return {
-    uNoise: u(noise), uLand: u(land), uShelter: u(shelter), uSkins: u(skins),
+    uNoise: u(noise), uLand: u(land), uShelter: u(shelter), uOld: u(old), uSkins: u(skins),
     uTime: u(0), uEye: u(new THREE.Vector3()),
     /** Whom the eye follows: what grows between the two gives way. The eye's own place when it follows nobody. */
     uWho: u(new THREE.Vector3()),
@@ -148,7 +160,7 @@ precision highp sampler2DShadow;
 precision highp sampler2DArray;
 ${SKINS.map((name, i) => `#define SKIN_${name} ${i}.0`).join('\n')}
 uniform sampler2DArray uSkins;
-uniform sampler2D uNoise, uLand, uShelter;
+uniform sampler2D uNoise, uLand, uShelter, uOld;
 uniform float uTime, uNight, uCloud, uWet, uFlash, uLights, uShadows;
 uniform vec3 uEye, uWho, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
 uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide its edge
@@ -179,6 +191,8 @@ float snowOn(vec3 p, float up) {
 }
 /* How near the middle of a path a spot is, 0 to 1. */
 float trodAt(vec2 xz) { return texture2D(uShelter, xz / ${LAND.toFixed(1)} + 0.5).a; }
+/* How much a spot is in the old wood, under the tall pines. */
+float oldAt(vec2 xz) { return texture2D(uOld, xz / ${LAND.toFixed(1)} + 0.5).r; }
 /* How much a spot is in the hall, 0 or 1 but for the walls' own thickness. */
 float housed(vec3 p) {
   vec2 a = abs(p.xz - vec2(${HALL.x.toFixed(1)}, ${HALL.z.toFixed(1)}));

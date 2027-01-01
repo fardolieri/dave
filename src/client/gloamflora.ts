@@ -330,6 +330,22 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
       }
     }
   }, true),
+  // The low brush of the old wood's floor, knee-high: wiry stems close together, small leaves in pairs up each, dark
+  // and deep below, paler where the light reaches its tops. Its upper edge is ragged. It repeats to the sides.
+  brush: cut(23, (px, roll) => {
+    const deep = [ink(0x0f2a1e), ink(0x163524)], mid = [ink(0x1f4e2c), ink(0x2d642d)], light = [ink(0x4c8636), ink(0x76a63f)], twig = ink(0x2a2119);
+    for (let i = 0; i < 44; i++) {
+      // Those behind first, and they are the tall ones.
+      const front = i / 43, x0 = (i * 0.618034 % 1) * N, tall = mix(mix(74, 112, roll()), mix(34, 78, roll()), front), lean = (roll() - 0.5) * 34, bend = (roll() - 0.5) * 30;
+      const at = (y: number): [number, number] => { const q = y / tall; return [x0 + lean * q + bend * q * q, 3 + y]; };
+      for (let y = 0; y < tall; y++) dot(px, ...at(y), twig, mix(0.5, 1, y / tall));
+      for (let y = 5 + 3 * roll(), side = 1; y < tall + 2; y += 3.4 + 1.6 * roll(), side = -side) {
+        const q = y / tall, [x, h] = at(min(y, tall)), a = PI / 2 + side * (0.75 + 0.5 * roll()) - lean / 90, tone = q * 0.62 + front * 0.3 + roll() * 0.22, pots = tone < 0.42 ? deep : tone < 0.74 ? mid : light;
+        const c = pots[floor(roll() * pots.length)]!, long = 6.2 + 2.2 * roll();
+        leaf(px, x, h, a, long, long * 0.62, c, blend(c, deep[0]!, 0.45));
+      }
+    }
+  }, true),
   // Dry grass: thin stalks with their seed on top, a few blades at their feet.
   bladeDry: cut(13, (px, roll) => {
     const straw: Ink = [1, 0.93, 0.68], seed: Ink = [0.98, 0.78, 0.5];
