@@ -435,30 +435,6 @@ export const THING_SKINS: Partial<Record<Skin, Painter>> = {
       return .3 + .34 * grains(x, y, 3, 442, 3) + .1 * min(1, d1 * 1.4) + .14 * grain(x, y, 4, 443, 36) + (y === 9 || y === 0 ? -.3 : y < 9 && rivet < 2.2 ? .3 : 0);
     }), pots, { lip: .7, rough: .04, seed: 444 });
   },
-  face(px) {
-    // Skin everywhere, and in one corner, 64 texels by 32, a head unrolled: the face in the middle, hair beside and behind.
-    const skins = [pot(0x86574b), pot(0xa6715a), pot(0xbe8868), pot(0xd19e7a), pot(0xe0b48e)], hair = [pot(0x1d181b), pot(0x30272a), pot(0x463935), pot(0x5f4f47)];
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) spot(px, x, y, steps(skins, .42 + .34 * grains(x, y, 6, 451)));
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
-      const side = min(abs(x - 47.5), 64 - abs(x - 47.5)), right = mod(x - 47.5, 64) < 32, haired = side > 11.5 + (y < 6 ? 6 : 0) - (y > 17 ? 1.5 : 0) || y >= 23 - (side > 6 ? 1 : 0) - floor(2 * hash(x, 0, 452));
-      if (haired) { spot(px, x, y, steps(hair, .2 + .5 * grain(x, y, 40, 453, 3) + .25 * grains(x, y, 4, 454) + (y > 22 ? .1 : 0))); continue; }
-      // Light on the brow, the cheeks and the chin; cool under the brow, beside the nose and under the lip.
-      let t = .62 - .22 * smooth(6, 11.5, side) - (y < 3 ? .2 : 0) + .1 * smooth(3, 0, abs(y - 11)) * smooth(7, 4, side) + (y > 19 ? .06 : 0);
-      if (y === 18 && side < 6.5) t -= .14;
-      if (y < 17 && y > 10 && side < 2) t += side < 1 && right ? .14 : -.1;
-      if (y === 10 && side < 2.6) t -= .2;
-      if (y === 5 && side < 2.5) t -= .12;
-      let c: Ink = steps(skins, t);
-      if (y > 7 && y < 13 && side > 3.5 && side < 8) c = blend(c, pot(0xcf7f68), .3);
-      if (y > 9 && y < 13 && side < 2) c = blend(c, pot(0xc9806a), .35);
-      if (y === 7 && side < 3.2) c = pot(0x7a3f38);
-      if (y === 6 && side < 2.2) c = pot(0xc27a6a);
-      if ((y === 16 || y === 17) && side > 2 && side < 5.2) c = side > 3 && side < 4.6 ? pot(0x1a1413) : pot(0xdcd3c6);
-      if (y === 15 && side > 2 && side < 5) c = blend(c, pot(0x7a4a40), .45);
-      if (y === 19 && side > 1.6 && side < 6) c = hair[2]!;
-      spot(px, x, y, c, .97 + .06 * hash(x, y, 455));
-    }
-  },
   rope(px) {
     // Three strands laid around each other.
     const pots = [pot(0x48392a), pot(0x69563a), pot(0x8a764d), pot(0xa99463), pot(0xc4b07d)];
@@ -876,7 +852,7 @@ const HIP = LEG.high, WAIST = 1.02, NECK: V3 = [0, 1.47, 0], ARM: V3 = [.205, 1.
 export const HAND: readonly [number, number, number] = [.012, -.67, -.035];
 // Cloth has finer texels than wood. Cloak, mantle, tunic and sleeves are nearly white and take the wayfarer's own colour
 // from the view; the tunic and the cloak's lining are the same cloth in shade.
-export const WOVEN = SKIN * .02, HAT = ink(0x6f5646), TROUSER = ink(0x59606f), BOOT = ink(0x9a8470), STRAP = ink(0x8a7462), BEDROLL = ink(0xb9a88c), COPPER = ink(0xc98845);
+export const WOVEN = SKIN * .02, HAT = ink(0x6f5646), TROUSER = ink(0x59606f), BOOT = ink(0x9a8470), STRAP = ink(0x8a7462), GLOVE = ink(0x9d9283), BEDROLL = ink(0xb9a88c), COPPER = ink(0xc98845);
 const leather = (tint: V3, laps = 1): Look => ({ skin: 'leather', fit: [0, 0, laps, .125], tint: () => tint });
 
 function folk(): Folk {
@@ -901,7 +877,7 @@ function folk(): Folk {
   const under = robe(HIP, [[.55, .25, .215], [.69, .22, .19], [.84, .19, .155], [.99, .165, .125]], 12, 5, .07), skirt = model();
   skirt.add(under, { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
   const hips = model(), body = model();
-  body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, 0], tint: () => [.36, .36, .38] });
+  body.add(robe(WAIST, [[.96, .163, .123], [1.06, .16, .12], [1.26, .19, .135], [1.39, .2, .12], [1.47, .07, .07]], 10, 5, 0), { skin: 'cloth', size: WOVEN, shift: [.2, .3], tint: () => [.36, .36, .38] });
   hips.add(robe(HIP, [[.955, .178, .138], [1.02, .172, .132]], 10, 0, 0), leather(STRAP, 2));
   hips.add(place(box(.05, .06, .016, WHITE, METAL), put(.02, .988 - HIP, -.142)), { how: 'flat', ...metal(BRASS) });
   hips.add(place(block(800, [.075, .085, .04], 2, .018), put(.2, .9 - HIP, -.02, 0, .25, -.08)), { how: 'smooth', crease: 1.1, skin: 'leather', wrap: 'box', size: FINE, shift: [.3, .4], tint: () => STRAP });
@@ -921,7 +897,9 @@ function folk(): Folk {
   lining.f = lining.f.map(([a, b, c]) => [a, c, b]);
   cape.add(lining, { from: [0, 1 - WAIST, 3], skin: 'cloth', size: WOVEN, shift: [.11, .3], tint: () => [.45, .45, .47] });
   // The mantle over the shoulders, its own hem trimmed, a stand of collar, a clasp where it closes.
-  body.add(robe(WAIST, [[1.2, .272, .222], [1.31, .262, .19], [1.41, .235, .152], [1.475, .1, .095], [1.52, .09, .092]], 14, 6, .06, .07), { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
+  const mantle = robe(WAIST, [[1.2, .292, .224], [1.3, .288, .195], [1.385, .271, .162], [1.44, .198, .13], [1.475, .102, .095], [1.515, .096, .098]], 16, 6, .06, .07);
+  mantle.p = mantle.p.map(([x, y, z]) => [x, y - .045 * smooth(1.44 - WAIST, 1.515 - WAIST, y) * smooth(.02, -.09, z), z]);
+  body.add(mantle, { skin: 'cloth', size: WOVEN, shift: [.03, 0] });
   body.add(place(lathe([[0, .012], [.028, .006], [.03, -.004], [0, -.008]], 6, WHITE, METAL), put(.0, 1.4 - WAIST, -.158, -PI / 2 + .2)), metal(BRASS));
   // What they carry: a rolled blanket across the back in two straps, and the strap that holds it, over the right
   // shoulder and under the left arm.
@@ -930,29 +908,26 @@ function folk(): Folk {
   body.add(roll, { skin: 'felt', size: FINE * .7, tint: () => BEDROLL });
   for (const k of [0, 3]) { const ring = roll.p.slice(k * 8, k * 8 + 7); body.add(sawn(ring, plus(k ? low : high, times(along, k ? .012 : -.012)), .3), { how: 'flat', skin: 'logEnd', wrap: 'raw', from: between(high, low, .5), tint: () => dim(BEDROLL, 1.1) }); }
   for (const k of [.22, .78]) { const at = between(high, low, k); body.add(tube([plus(at, times(along, -.022)), plus(at, times(along, .022))], [.08, .08], 7, WHITE, CLOTH), leather(STRAP, 1.5)); }
-  const strap = [[.2, 1.3, .17], [.21, 1.44, .04], [.15, 1.4, -.14], [0, 1.22, -.165], [-.17, 1.06, -.13], [-.215, 1, .03], [-.17, 1.04, .19]].map(([x, y, z]): V3 => [x!, y! - WAIST, z!]);
+  const strap = [[.2, 1.3, .17], [.18, 1.4, .03], [.13, 1.34, -.13], [0, 1.2, -.158], [-.14, 1.07, -.12], [-.196, 1, .02], [-.17, 1.04, .19]].map(([x, y, z]): V3 => [x!, y! - WAIST, z!]);
   body.add(tube(strap, strap.map(() => .026), 4, WHITE, CLOTH, .55), leather(STRAP, 3));
 
-  // The head: a face with a nose of its own, hair as the skin paints it, and the wide soft hat, its brim down at the
-  // back and its crown slumped.
-  const head = model();
-  head.add(ball([0, .135, -.004], [.083, .128, .096], 7, 10, WHITE, [0, .1, 0, .2], (p, u) => { const jaw = mix(1, .7, smooth(.55, 1, u)); return [p[0] * jaw, p[1], p[2] * mix(1, .86, smooth(.55, 1, u)) - .012 * smooth(.6, 1, u)]; }), { skin: 'face', fit: [0, .25, .5, 0] });
-  const nose: Part = { p: [[0, .142, -.094], [-.017, .092, -.09], [.017, .092, -.09], [0, .097, -.122]], c: [WHITE, WHITE, WHITE, WHITE], t: [CLOTH, CLOTH, CLOTH, CLOTH], uv: [[.371, .117], [.363, .086], [.379, .086], [.371, .09]], f: [[0, 1, 3], [0, 3, 2], [1, 2, 3]] };
-  head.add(nose, { how: 'smooth', from: [0, .12, 0], skin: 'face', wrap: 'raw' });
-  const droop = (v: number) => .5 + .5 * sin(2 * PI * v), slump = (y: number): V3 => { const k = smooth(.2, .42, y); return [.04 * k, 0, .07 * k * k]; };
-  head.add(lathe([[.098, .19], [.106, .245], [.1, .3], [.076, .355], [.04, .392], [0, .4]], 10, WHITE, [0, 0, 0, .2],
-    (p, u, v) => plus([p[0] * (1 + .06 * sin(2 * PI * v * 2 + 2) * u), p[1] - .014 * sin(2 * PI * v * 3) * smooth(.5, 1, u), p[2] * 1.12], slump(p[1]))), { skin: 'felt', size: FINE * .8, tint: () => HAT });
-  head.add(lathe([[.1, .198], [.2, .19], [.33, .15], [.322, .136], [.19, .168], [.092, .176]], 14, WHITE, u => [u > .2 && u < .8 ? .08 : 0, 0, 0, .2],
-    (p, u, v) => { const edge = sin(PI * u) ** .7, far = 1 + edge * (.16 * droop(v) - .1 * (1 - droop(v))); return [p[0] * far, p[1] + edge * (.022 * sin(2 * PI * v * 3 + .5) - .075 * droop(v) + .03 * (1 - droop(v)) ** 2), p[2] * far * 1.06]; }), { skin: 'felt', size: FINE * .8, tint: p => dim(HAT, p[1] < .17 - .06 * smooth(0, .3, p[2]) ? .55 : 1) });
-  head.add(lathe([[.104, .2], [.108, .238]], 10, WHITE, CLOTH, p => [p[0], p[1], p[2] * 1.12]), leather(STRAP, 1.5));
-  // A leaf of a lantern tree in the band.
-  head.add({ p: [[.11, .22, -.02], [.17, .3, -.05], [.15, .33, .02], [.2, .4, -.01]], c: [dim(COPPER, .6), COPPER, COPPER, COPPER], t: [CLOTH, [.2, .7, 0, .4], [.2, .7, 0, .4], [.4, .7, 0, .4]], f: [[0, 1, 2], [1, 3, 2]] }, { how: 'round', out: () => [1, .4, -.2] });
-
-  // An arm: a sleeve wide at the cuff, and a glove.
-  const arm = model();
-  arm.add(tube([[.012, -.585, -.03], [.012, -.48, -.022], [.013, -.35, -.01], [.014, ELBOW, -.006], [.012, -.21, -.004], [0, 0, 0], [0, .045, 0]], [.064, .058, .053, .056, .057, .064, .04], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.58, .56, .55] });
-  arm.add(ball([HAND[0], -.645, HAND[2]], [.04, .062, .046], 4, 6, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
-  arm.add(ball([HAND[0] - .026, -.63, HAND[2] - .042], [.02, .034, .022], 3, 5, WHITE, CLOTH), { skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => STRAP });
+  // An arm: a sleeve wide at the cuff, and a glove: its cuff, the back of the hand, four fingers and the thumb. Its hand is
+  // closed around whatever lies along z (`open` 0), or hangs loose, the fingers a little apart (1).
+  const limb = (open: number) => {
+    const arm = model(), glove: Look = { how: 'smooth', crease: 1, skin: 'leather', size: FINE, wrap: 'box', shift: [.2, .3], tint: () => GLOVE }, [x0, , z0] = HAND;
+    const bent = (shut: readonly (readonly [number, number])[], loose: readonly (readonly [number, number])[]) => shut.map(([x, y], i) => [mix(x, loose[i]![0], open), mix(y, loose[i]![1], open), i / (shut.length - 1)] as const);
+    arm.add(tube([[.012, -.585, -.03], [.012, -.48, -.022], [.013, -.35, -.01], [.014, ELBOW, -.006], [.012, -.21, -.004], [-.002, -.03, 0], [-.04, .008, 0]], [.064, .058, .053, .056, .057, .055, .026], 7, WHITE, CLOTH), { skin: 'cloth', size: WOVEN, shift: [.4, .22], tint: () => [.58, .56, .55] });
+    arm.add(tube([[x0, -.575, z0 + .002], [x0, -.6, z0 + .002], [x0, -.612, z0]], [.05, .046, .036], 7, WHITE, CLOTH), glove);
+    arm.add(skin((u, v) => { const a = 2 * PI * v, k = [.85, 1, 1.05, .8][round(u * 3)]!, e = (n: number) => Math.sign(n) * abs(n) ** .7; return [x0 + .002 + .004 * u + .0215 * k * e(cos(a)), -.6 - .066 * u, z0 + .046 * (.72 + .28 * u) * k ** .3 * e(sin(a))]; }, 3, 8, WHITE, CLOTH), glove);
+    const finger = bent([[.012, -.008], [.023, .012], [.017, .037], [-.006, .048], [-.023, .036], [-.022, .024]], [[.008, -.008], [.014, .016], [.013, .036], [.008, .055], [-.001, .071], [-.007, .079]]);
+    for (let n = 0; n < 4; n++) {
+      const aside = n - 1.5, long = [.94, 1, .97, .84][n]!, curl = 1 + .22 * open * (n - 1);
+      arm.add(tube(finger.map(([x, y, k]): V3 => [x0 + .002 + (x - .012 * open) * long * curl + .012 * open, -.655 - y * long, z0 + aside * (.0225 + .004 * (1 - open) * (1 - 5 * k) + .0055 * open * k)]), [.0105, .013, .0125, .012, .0105, .006], 5, WHITE, CLOTH), { ...glove, tint: () => dim(GLOVE, n % 2 ? .92 : 1.06) });
+    }
+    const thumb = [[[.008, -.612, -.03], [-.006, -.635, -.052], [-.018, -.662, -.054], [-.024, -.684, -.042], [-.023, -.692, -.034]], [[.008, -.612, -.03], [0, -.632, -.054], [-.006, -.655, -.068], [-.011, -.677, -.076], [-.013, -.69, -.078]]] as const;
+    arm.add(tube(thumb[0].map(([x, y, z], i): V3 => { const q = thumb[1][i]!; return [mix(x, q[0], open), mix(y, q[1], open), z0 + mix(z, q[2], open)]; }), [.012, .0155, .0135, .012, .005], 5, WHITE, CLOTH), glove);
+    return arm.finish();
+  };
 
   // A leg: a thick trouser, and a boot with its top turned down.
   const leg = model();
@@ -986,7 +961,7 @@ function folk(): Folk {
   axe.add(head2, { how: 'smooth', crease: .7, skin: 'metal', wrap: 'box', size: FINE * .5, tint: p => p[1] < -.09 ? [1.5, 1.5, 1.6] : dim(IRON, 1.9) });
 
   return {
-    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), head: head.finish(), arm: arm.finish(), leg: leg.finish(), lamp: lamp.finish(),
+    axe: axe.finish(), hips: hips.finish(), chest: body.finish(), heads: [], skirt: sheet(skirt, [under], 4, 13, true), cloak: sheet(cape, [outer, lining], 8, 13, false), arm: limb(0), loose: limb(1), leg: leg.finish(), lamp: lamp.finish(),
     joints: { waist: WAIST, neck: [...NECK], arm: [...ARM] }, bends: { arm: [ELBOW, WRIST], leg: [-LEG.thigh, -LEG.thigh - LEG.shin] },
   };
 }

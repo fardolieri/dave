@@ -55,9 +55,12 @@ export type Folk = {
   /** What hangs from the hips and from the shoulders, each in the metres of the part it hangs on. */
   skirt: Sheet;
   cloak: Sheet;
-  head: Model;
+  /** One for each of the people there are; a friend wears the same one in every app. */
+  heads: Model[];
   /** One arm, one leg, hanging down from the joint, that bend where `bends` says: elbow and wrist, knee and ankle; the other is its mirror image. */
   arm: Model;
+  /** The same arm, its hand not closed around anything. */
+  loose: Model;
   leg: Model;
   /** What they carry in the left hand, hanging from its handle; its `trait.z` glows. */
   lamp: Model;

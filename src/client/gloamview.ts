@@ -20,6 +20,7 @@ import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
 import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
+import { PEOPLE, growHead, paintFace } from './gloamheads';
 import { SUNK, THING_SKINS, growModels } from './gloammodels';
 import { PALETTE, skinTexture } from './gloamskins';
 import { daylight, lightAt } from './gloamsky';
@@ -65,12 +66,13 @@ export type Isle = { land: Land; wood: Wood } & Awaited<ReturnType<typeof grow>>
 async function grow(land: Land, wood: Wood) {
   // In slices, so that the page goes on meanwhile.
   const rest = () => new Promise((done) => setTimeout(done));
-  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS, PLACE_SKINS, SHORE_SKINS);
+  const skins = await skinTexture(rest, FLORA_SKINS, THING_SKINS, HALL_SKINS, BEAST_SKINS, HARBOUR_SKINS, PLACE_SKINS, SHORE_SKINS, { face: paintFace });
   await rest();
   const shelter = shelterMap(land, wood);
   await rest();
   const models = growModels();
   await rest();
+  for (let kind = 0; kind < PEOPLE.length; kind++) { models.folk.heads.push(growHead(kind)); await rest(); }
   const flora = growFlora();
   await rest();
   const beasts = growBeasts();
