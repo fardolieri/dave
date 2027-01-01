@@ -563,13 +563,22 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       vAt = p.xyz; vOff = length(m[3].xz - uEye.xz);
       vNormal2 = normalize(mat3(m) * up);
       float vary = fract(sin(dot(floor(m[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+      // What only some trees of a kind carry (a glow under -8 says which such part it is) is not drawn on the others.
+      // A tree says which it carries by how much wider it is than deep, a five-hundredth for each of their bits
+      // (client/gloamview.ts): that is all of its matrix that is the same when the axe has tipped it over, laid it
+      // down or let it grow again from small, and no eye sees it.
+      bool gone = false;
+      ${opts.sways ? `if (trait.z < -8.0) {
+        float some = floor((length(m[0].xyz) / max(length(m[2].xyz), 1e-6) - 1.0) * 500.0 + 0.5);
+        gone = mod(floor(some * exp2(10.0 - floor(-trait.z))), 2.0) < 0.5;
+      }` : ''}
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0))' : ''};
       vTile = tile;
       #ifdef USE_INSTANCING
         vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
       #endif
       vTrait = trait;
-      gl_Position = projectionMatrix * viewMatrix * p;
+      gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * p;
     }`;
   const seen = new THREE.ShaderMaterial({
     uniforms, vertexShader: vertex, side: THREE.DoubleSide, alphaToCoverage: !!opts.soft,
@@ -609,9 +618,11 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * vTrait.w;
         // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
-        // out that is), so they throw none on each other, and two that cross are lit alike.
+        // out that is, after its point where it is under -8), so they throw none on each other, and two that cross are
+        // lit alike.
         seeps = uCrown;
-        vec3 c = shadeAll(vAt + n * max(-vTrait.z, 0.0), n, albedo, vTrait.y, vTrait.w, grain);
+        float lift = max(-vTrait.z, 0.0);
+        vec3 c = shadeAll(vAt + n * (lift > 8.0 ? fract(lift) : lift), n, albedo, vTrait.y, vTrait.w, grain);
         float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;
         c += vColor2 * paint.rgb * max(vTrait.z, 0.0) * on * 6.0;
         gl_FragColor = vec4(c, there);

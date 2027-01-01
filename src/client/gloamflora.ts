@@ -585,7 +585,8 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
 export type V3 = readonly [x: number, y: number, z: number];
 /**
  * How far it sways, how much light comes through, how much it glows at night, how much rain makes it shine. A glow below
- * 0 is none, and a leaf's way of saying how far under the skin of its clump it is, in metres (client/gloamlight.ts).
+ * 0 is none, and a leaf's way of saying how far under the skin of its clump it is, in metres; under -8 it says as well,
+ * before its point, that only some trees of the kind carry this part, and which such part it is (client/gloamlight.ts).
  */
 export type Trait = readonly [sway: number, through: number, glow: number, shine: number];
 export const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -1037,8 +1038,8 @@ function sapling(m: Maker, roll: Roll, far: boolean): void {
 function shrub(kind: number, far: boolean): Model {
   const m = maker(), roll = dice(60 + kind);
   if (kind === 0) { young(m, roll, [0, 0, 0], 2.3, far ? 5 : 8, far); return m.finish(); }
-  const round = kind === 1, wide = round ? 1.1 : 1, high = round ? 1.6 : 1.1, n = far ? 3 : round ? 12 : 8, buds: Bud[] = [];
   if (kind === 3) { sapling(m, roll, far); return m.finish(); }
+  const round = kind === 1, wide = round ? 1.1 : 1, high = round ? 1.6 : 1.1, n = far ? 3 : round ? 12 : 8, buds: Bud[] = [];
   for (let i = 0; i < n; i++) {
     // A dome of them: a ring low and outside, a ring over it, some on top.
     const t = far ? 0.5 : i / (n - 1), a = i * 2.4 + roll(), out = (far ? 0.4 : sqrt(1 - t * 0.9)) * (0.75 + 0.25 * roll()), r = (round ? 0.48 : 0.36) * (0.8 + 0.4 * roll()) * (far ? 1.15 : 1);
@@ -1131,7 +1132,7 @@ export function fan(m: Maker, tip: V3, row: readonly V3[], skin: Skin, part: Par
 export const hoop = (mid: V3, r: number, sides: number, turn = 0): V3[] => Array.from({ length: sides + 1 }, (_, j): V3 => [mid[0] + cos(turn + 2 * PI * j / sides) * r, mid[1], mid[2] + sin(turn + 2 * PI * j / sides) * r]);
 
 /** A pine's bough: how it leaves (`rise`) and hangs (`droop`), how light it is and how it sways. Afar, where one stands for all of a limb's: how far its sides reach out and down. */
-type Shag = { rise: number; droop: number; lit: number; sway: number; out?: number; down?: number };
+type Shag = { rise: number; droop: number; lit: number; sway: number; out?: number; down?: number; /** Only some trees of its kind carry it: which of those parts it is, from 0 (client/gloamlight.ts). */ some?: number };
 /**
  * A bough of a pine, `long` from `root` toward `a`: a shaggy mass that hangs. Two curtains of needles leave its twig to
  * either side and down, like a steep roof, the one wider than the other; a long bough forks halfway, so from below it
@@ -1141,7 +1142,7 @@ type Shag = { rise: number; droop: number; lit: number; sway: number; out?: numb
  */
 function shag(m: Maker, roll: Roll, root: V3, a: number, long: number, g: Shag, plain = false): void {
   const out = g.out ?? long * 0.34, down = g.down ?? long * 0.68;
-  const feel = (u: number, v: number): Trait => [mix(g.sway, 1, (0.2 + 0.5 * u) * (1 - 0.5 * v)), 0.5, -0.45, LEAF];
+  const feel = (u: number, v: number): Trait => [mix(g.sway, 1, (0.2 + 0.5 * u) * (1 - 0.5 * v)), 0.5, -0.45 - (g.some === undefined ? 0 : 10 + g.some), LEAF];
   // Dark at the twig and near the trunk, as its paint is; the needles' ends are in the light.
   const tint = (u: number, v: number) => times(between(DEEP, PINE_LIT, mix(1, 0.4, v > 1 - OVER ? 0.5 : v / (1 - OVER)) * mix(0.72, 1, u)), g.lit);
   // A stretch of it, from `q0` to `q1` of the bough's length: what is painted there, on a twig of its own.
@@ -1168,7 +1169,8 @@ function shag(m: Maker, roll: Roll, root: V3, a: number, long: number, g: Shag, 
   const fork = 0.46 + 0.14 * roll(), at = stretch(root, a, long * fork, g.rise, g.droop * fork, 0, fork, [0, 1])(1);
   // The two ends begin inside the first stretch, where their own ruled beginnings are not seen.
   for (const side of [-1, 1]) stretch(less(at, [cos(a) * long * 0.1, 0, sin(a) * long * 0.1]), a + side * (0.28 + 0.3 * roll()), long * (1 - fork) * (0.85 + 0.3 * roll()), g.rise - 2 * g.droop * fork, g.droop * (1 - fork), fork, 1, [0, 1]);
-  across(at, a, fork);
+  // A low bough is so large that this curtain would be a square bib before the trunk, from where the bough points at one.
+  if (g.some === undefined) across(at, a, fork);
 }
 
 // A pine: a trunk bare to well over one's head, with the stubs of the boughs it shed and a dead one or two, its bark
@@ -1205,6 +1207,15 @@ function pine(kind: number, far: boolean): Model {
       const l = 0.22 + 0.5 * roll();
       limb(m, [at, plus(at, [o[0] * (l + thick(y) * 0.4), l * 0.35, o[2] * (l + thick(y) * 0.4)])], [0.07, 0], 4, 'deadwood', dead, () => sway(y), 0.16, GIRTH);
     }
+  }
+  // Low on the trunk, three large boughs: torn fans that hang so low that one walks under them. Every pine's model has
+  // them and the look shows them on some trees only, rather on those by a way; what all trees keep is the bare limb
+  // each hangs from.
+  for (let i = 0; i < 3; i++) {
+    const plan = dice(200 + kind * 5 + i), y = 4.2 + 0.8 * i + 0.5 * plan(), a = plan() * 2 * PI + i * 2.2, long = 3.2 + 1.1 * plan(), o: V3 = [cos(a), 0, sin(a)], root = plus(axis(y), times(o, thick(y) * 0.4));
+    const g: Shag = { rise: 0.12, droop: 0.5, lit: 0.8, sway: sway(y) + 0.2, out: long * 0.28, down: long * 0.36, some: i }, on = (q: number): V3 => [root[0] + o[0] * long * q, root[1] + long * (g.rise * q - g.droop * q * q), root[2] + o[2] * long * q];
+    if (!far) limb(m, [root, on(0.15), on(0.3)], [0.06, 0.045, 0.02], 3, 'pineBark', () => times(bark(y), 0.7), () => sway(y), 0.16, GIRTH);
+    shag(m, roll, plus(root, [0, 0.03, 0]), a, long, g, far);
   }
   // The crown: boughs in tiers up the trunk's upper half, each tier turned against the one below it, a bough missing
   // here and there. Low in the crown a bough hangs from the end of a bare limb and more from the limb's sides, so the

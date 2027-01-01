@@ -136,15 +136,19 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
   const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
-  /** `sink`: how deep it stands, `to`: how far it is drawn, `throws`: how far off its shadow may still fall into the picture. */
-  const scatter = (all: readonly Thing[], kinds: readonly (Model | Tree)[], looks: { near: Look; far?: Look }, g: { sink: number; to?: number; throws?: number }) => {
+  /**
+   * `sink`: how deep it stands, `to`: how far it is drawn, `throws`: how far off its shadow may still fall into the picture,
+   * `some`: which of the parts a thing carries that only some of its kind do, as bits. The look reads them from how much
+   * wider than deep the thing is drawn, a five-hundredth a bit (client/gloamlight.ts).
+   */
+  const scatter = (all: readonly Thing[], kinds: readonly (Model | Tree)[], looks: { near: Look; far?: Look }, g: { sink: number; to?: number; throws?: number; some?: (t: Thing) => number }) => {
     kinds.forEach((what, kind) => {
       const list = all.filter((t) => t.kind % kinds.length === kind);
       if (!list.length) return;
       const tree = 'near' in what ? what : null, model = tree ? tree.near : what as Model, throws = g.throws ?? 0;
       model.computeBoundingSphere();
       const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
-      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.setScalar(t.size)) }));
+      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size)) }));
       const make = (shape: Model, look: Look, still: boolean) => {
         const mesh = new THREE.InstancedMesh(shape, look.seen, things.length);
         mesh.frustumCulled = false;
@@ -160,7 +164,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const trees = { near: crown, far: crownFar };
   scatter(wood.spires, flora.spires, trees, { sink: 0.15, throws: 26 });
-  scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34 });
+  // A pine's three low boughs (client/gloamflora.ts): each on one tree in ten, and on three in four by a way, where one
+  // walks under them.
+  const lowBoughs = (t: Thing) => { const chance = mix(0.76, 0.1, smooth(6, 12, pathAt(t.x, t.z))); return [0, 1, 2].reduce((bits, i) => bits | (hash(Math.round(t.x * 8), Math.round(t.z * 8), 40 + i) < chance ? 1 << i : 0), 0); };
+  scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34, some: lowBoughs });
   scatter(wood.giants, flora.giants, { near: mossed }, { sink: 0.12, throws: 12 });
   scatter(wood.under, flora.under, { near: low }, { sink: 0.03, to: spend.low });
   scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 22 });
