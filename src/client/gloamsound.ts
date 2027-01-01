@@ -677,6 +677,133 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     graze = at + between(3.4, 8.6);
   }
 
+  function plop({ metres, pan, big }: Parameters<Sound['plop']>[0]) {
+    if (metres >= 40) return;
+    nearby(metres, pan, (.48 + .52 * big) * smooth(40, 20, metres) / (1 + metres / 8), outside, () => {
+      const b = c.createBuffer(1, 9600, 24000), data = b.getChannelData(0);
+      // The pocket of air pinches shut, then a few smaller bubbles come up.
+      for (let n = 0; n < 6; n++) {
+        const first = n ? Math.floor(between(650, 5400)) : 0, hz = n ? between(440, 1300) : 315 - 155 * big;
+        let low = 0;
+        for (let i = 0; i < 4200; i++) {
+          const t = i / 24000;
+          low += .32 * (between(-1, 1) - low);
+          data[first + i]! += (n ? .008 : .044) * smooth(0, .003, t) * (1 - i / 4200) ** (n ? 7 : 4)
+            * (Math.sin(2 * Math.PI * hz * t * (1 + 3 * t)) + .85 * low);
+        }
+      }
+      return b;
+    }, between(.94, 1.06));
+  }
+
+  function quack({ metres, pan, kind }: Parameters<Sound['quack']>[0]) {
+    if (metres >= 48) return;
+    nearby(metres, pan, smooth(48, 24, metres) / (1 + metres / 10), outside, () => {
+      const count = Math.floor(between(1, 3.6)), b = c.createBuffer(1, count * 7200, 24000), data = b.getChannelData(0);
+      for (let n = 0; n < count; n++) {
+        const at = n * .28, gain = .021 / (1 + .4 * n);
+        if (kind > .8) { whistle(b, at, kind, false, gain); continue; }
+        const hz = (185 + 130 * kind) * between(.95, 1.05), length = between(4000, 6200);
+        let phase = 0;
+        for (let i = 0; i < length; i++) {
+          const t = i / length;
+          phase += 2 * Math.PI * hz / 24000 * (.83 + .23 * smooth(0, .19, t) - .38 * t + between(-.045, .045));
+          data[n * 6720 + i] = gain * smooth(0, .09, t) * smooth(1, .2, t)
+            * (.5 * Math.sin(phase) + Math.sin(3 * phase) + .55 * Math.sin(4 * phase) + .23 * Math.sin(7 * phase));
+        }
+      }
+      return b;
+    });
+  }
+
+  function flap({ metres, pan }: Parameters<Sound['flap']>[0]) {
+    if (metres >= 40) return;
+    nearby(metres, pan, smooth(40, 20, metres) / (1 + metres / 9), outside, () => {
+      const beat = Math.floor(between(3200, 3900)), b = c.createBuffer(1, beat * 5, 24000), data = b.getChannelData(0);
+      let low = 0, high = 0;
+      for (let i = 0; i < data.length; i++) {
+        const t = i % beat / beat, sample = between(-1, 1);
+        low += .08 * (sample - low);
+        high += .38 * (sample - high);
+        const wing = smooth(0, .23, t) * smooth(.65, .23, t), spray = smooth(.32, .36, t) * smooth(.94, .36, t);
+        data[i] = (1 - .68 * i / data.length) * (.22 * low * wing + .078 * (high - low) * spray);
+      }
+      return b;
+    });
+  }
+
+  let lap = 0, reeds = 0, fly = 0, heron = 0, croak = 0, calls = 0, lastFrog = 0;
+  const frogs = [164, 232, 198, 296];
+  function mere(at: number, { mere = 0, merePan = 0, hour, floor, speed, weather }: Heard, gust: number) {
+    const day = hour > .23 && hour < .69, pan = .72 * merePan;
+    if (!mere || day) calls = 0;
+    if (!mere) return;
+    const gain = mere * (1 - .72 * weather.rain);
+    if (Math.abs(hour - .25) < .06 || Math.abs(hour - .75) < .06) {
+      if (!heron) heron = at + between(6, 32);
+      if (at >= heron) {
+        heron = at + between(60, 120);
+        const hz = between(570, 670);
+        for (const delay of [0, .52]) {
+          const strength = gain * (delay ? .0013 : .005);
+          ring(at + delay, hz, hz * 1.14, .39, strength, delay ? -pan : pan, .12, outside);
+          ring(at + delay + .37, hz * 1.12, hz * .76, .94, strength, delay ? -pan : pan, .16, outside);
+        }
+      }
+    }
+    if (day) {
+      if (at >= lap) {
+        lap = at + between(2, 7);
+        rush(at, 760, .72, gain * (.018 + .02 * gust), .18, pan, outside);
+        ring(at + .22, 380, 620, .09, gain * .0026, pan, .007, outside);
+      }
+      if (at >= reeds && gust > .08) {
+        reeds = at + between(1.6, 4);
+        rush(at, 4100, 1.65, gain * gust * .024, .48, pan, outside);
+      }
+      if (!fly) fly = at + between(12, 45);
+      if (at >= fly && weather.rain < .1) {
+        fly = at + between(35, 95);
+        const side = c.createStereoPanner(), buzz = c.createOscillator();
+        side.pan.setValueAtTime(-.85, at).linearRampToValueAtTime(.85, at + 1.2);
+        side.connect(outside);
+        buzz.type = 'sawtooth';
+        buzz.frequency.setValueAtTime(247, at).linearRampToValueAtTime(182, at + 1.2);
+        for (let i = 0; i < 16; i++) buzz.detune.linearRampToValueAtTime(between(-85, 85), at + i / 10);
+        play(buzz, at, 1.6, .004 * gain * mere, .56, 0, filter('lowpass', 1450, -3), side);
+      }
+      return;
+    }
+
+    if (mere > .85 && (speed > 4 || (floor === 'water' && speed > .18))) {
+      if (calls || at >= croak) croak = at + between(5, 11);
+      calls = 0;
+      croak = Math.max(croak, at + 5);
+      return;
+    }
+    if (at < croak) return;
+    // One tries the silence. With each reply another voice can join in.
+    const voices = Math.min(calls + 1, frogs.length);
+    lastFrog = (lastFrog + 1 + Math.floor(Math.random() * (voices - 1))) % voices;
+    const hz = frogs[lastFrog]!, side = pan + (lastFrog - 1.5) * .17;
+    nearby(0, side, gain * between(.65, 1), outside, () => {
+      const b = c.createBuffer(1, 9600, 24000), data = b.getChannelData(0);
+      let phase = 0;
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length, pulse = .56 + .44 * Math.sin(2 * Math.PI * (6 + lastFrog) * t);
+        phase += 2 * Math.PI * hz / 24000 * (1 + .15 * pulse - .24 * t);
+        data[i] = .009 * pulse * smooth(0, .1, t) * smooth(1, .36, t)
+          * (Math.sin(phase) + .58 * Math.sin(2 * phase) + .37 * Math.sin(5 * phase));
+      }
+      return b;
+    }, between(.94, 1.06));
+    calls++;
+    if (calls >= 8 && (calls >= 18 || Math.random() < .18)) {
+      calls = 0;
+      croak = at + between(6, 16);
+    } else croak = at + (calls === 1 ? between(1.3, 2.6) : between(.28, 1.12));
+  }
+
   let gull = c.currentTime + between(3, 12), breaker = 0, slap = 0, rope = 0, stroke = 0, hand = .45;
   function water(at: number, h: Heard, wave: number, gust: number) {
     const { stacks = 0, stacksPan = 0 } = h;
@@ -716,7 +843,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     }
   }
 
-  let taut = false, flap = 0, row = 0, drip = 0, blade = .56, bubble = 0;
+  let taut = false, sailFlap = 0, row = 0, drip = 0, blade = .56, bubble = 0;
   function boat(at: number, h: Heard, wave: number, wash: number, gust: number, way: number) {
     const { aboard, sail, full, oars } = h;
     if (!aboard) { taut = false; drip = 0; return; }
@@ -746,11 +873,11 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       rush(at, 138, .85, .21 * force, .068);
       rush(at + .045, 542, .39, .061 * force, .049, .19);
     }
-    if (sail > .12 && full < .52 && at >= flap) {
+    if (sail > .12 && full < .52 && at >= sailFlap) {
       const side = between(-.45, .45), loose = sail * (1 - full) * force;
       rush(at, between(240, 418), .34, .128 * loose, .039, side);
       rush(at + between(.064, .14), between(870, 1590), .26, .046 * loose, .023, -side);
-      flap = at + between(.25, .92) / (1 + .68 * gust);
+      sailFlap = at + between(.25, .92) / (1 + .68 * gust);
     }
 
     if (oars && at >= row) {
@@ -1005,6 +1132,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
     deer(at, h);
     water(at, h, wave, gust);
     boat(at, h, wave, wash, gust, way);
+    mere(at, h, gust);
     ruins(at, ruin, h.hour);
     pines(at, deep, h.hour, weather.rain);
     summit(at, high);
@@ -1073,7 +1201,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer) {
       glass = undefined;
     }, 420);
   }
-  return { c, hear, slide, splash, step, other, twitter, flush, snort, thump, chop, strain, crash, thunder, volume, stop };
+  return { c, hear, slide, splash, plop, quack, flap, step, other, twitter, flush, snort, thump, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1106,6 +1234,9 @@ export function createSound(): Sound {
     chirp(f) { world?.twitter(f); },
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
+    plop(s) { world?.plop(s); },
+    quack(s) { world?.quack(s); },
+    flap(s) { world?.flap(s); },
     splash(s) { world?.splash(s); },
     chop(f) { world?.chop(f); },
     creak(f) { world?.strain(f); },
