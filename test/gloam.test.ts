@@ -67,6 +67,24 @@ it('GLOAM: whoever turns round, aside or stops in the middle of any stride has n
   }
 });
 
+it('GLOAM: whoever weaves as they run keeps their legs under them', () => {
+  const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
+  for (const run of [true, false]) for (const fps of [30, 60, 144]) {
+    const b = { ...bodyAt(land, 0, 0, 0), x: 0, z: 0, y: 5 }, g = createGait(() => 5, 0.3), dt = 1 / fps;
+    let out = 0, over = 0;
+    // Ahead all the time, and a little to the right and to the left in turn, as with A and D tapped.
+    for (let t = -1.2; t < 5; t += dt) {
+      const aside = t < 0 ? 0 : [1, 0, -1, 0][Math.floor(t / 0.45) % 4]!, far = Math.hypot(aside, 1);
+      walk(flat, b, { x: aside / far, z: -1 / far, run, jump: false }, [], dt);
+      const pose = g.go({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, air: !b.ground, swims: false }, dt, t + 2);
+      if (t > 0) pose.feet.forEach((f, k) => { const side = f.x * (k ? -1 : 1); out = Math.max(out, side); over = Math.max(over, -side); });
+    }
+    // (Running straight ahead they are 11 cm beside the middle.)
+    expect(out, `${run ? 'run' : 'walk'} at ${fps}: out to the side`).toBeLessThan(0.24);
+    expect(over, `${run ? 'run' : 'walk'} at ${fps}: across the other leg`).toBeLessThan(0.05);
+  }
+});
+
 it('GLOAM: at ten pictures a second whoever jumps comes down, and does not bounce on for ever', () => {
   const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
   for (const dt of [1 / 60, 0.085, 0.1]) for (const from of [5, 40]) {
