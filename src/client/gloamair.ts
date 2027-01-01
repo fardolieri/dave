@@ -220,17 +220,24 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     ...seen, uSoft: { value: soft?.texture ?? null },
     uAir: { value: air.texture }, uBloom: { value: null as THREE.Texture | null }, uOpen: { value: 1 }, uRich: { value: 1 },
     uNight: lit.uNight, uTime: lit.uTime, uSize: { value: new THREE.Vector2() }, uDip: { value: 0 },
+    /** How deep in the picture is what stands a little beyond whom the eye follows, as far as anything melts away: 7 m. */
+    uClose: { value: 0 },
   };
   const finish = pass(/* glsl */`
     precision highp float;
     ${PLACE} ${opts.lens ? FOCUS : ''}
-    uniform sampler2D uAir, uBloom, uSoft; uniform float uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
+    uniform sampler2D uAir, uBloom, uSoft; uniform float uClose, uOpen, uRich, uNight, uTime, uDip; uniform vec2 uSize;
     varying vec2 vUv;
     vec3 film(vec3 x) { x *= 0.62; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     void main() {
       // The lens parts the colours a little toward its rim, and is sharp only at a walk's distance.
       vec2 out2 = (vUv - 0.5) * ${opts.lens ? '1.0' : '0.0'}; float rim = dot(out2, out2);
       vec2 part = out2 * rim * 0.011;
+      ${opts.lens ? `// Not where something between the eye and whom it follows melts away in dots: red and blue of one dot with the green of
+      // the next would shine lilac. A colour is read between four pixels, so all four are asked how deep they are.
+      vec2 px = 0.5 / uSize;
+      if (dot(part * uSize, part * uSize) < 0.02 || texture2D(uDepth, vUv).r < uClose) part = vec2(0.0);
+      else for (int i = 0; i < 8; i++) { vec2 by = vec2((i & 1) == 0 ? -px.x : px.x, (i & 2) == 0 ? -px.y : px.y); if (texture2D(uDepth, vUv + by + (i < 4 ? -part : part)).r < uClose) { part = vec2(0.0); break; } }` : ''}
       vec3 c = ${opts.lens ? 'vec3(texture2D(uAir, vUv - part).r, texture2D(uAir, vUv).g, texture2D(uAir, vUv + part).b)' : 'texture2D(uAir, vUv).rgb'};
       ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.24, 0.5, rim) * 0.25, 0.0, 1.0);
       c = mix(c, vec3(texture2D(uSoft, vUv - part).r, texture2D(uSoft, vUv).g, texture2D(uSoft, vUv + part).b), blur);` : ''}
@@ -296,6 +303,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         last.uBloom.value = source.texture;
       }
       if (soft) run(gather, soft);
+      { const e = camera.projectionMatrix.elements; last.uClose.value = 0.5 + 0.5 * (e[14]! / 7 - e[10]!); }
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;
       run(finish, null);
     },
