@@ -418,15 +418,18 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         vec3 p = vec3(xz.x + q.x * c - q.z * s, y + q.y - 0.04, xz.y + q.x * s + q.z * c);
         // On a slope its foot follows the ground.
         p.y -= dot(up.xz, p.xz - xz) / max(up.y, 0.4);
+        vec2 stood = p.xz;
         p = sway(p, vec3(xz.x, y, xz.y), trait.x * mix(mix(1.7, 2.2, inPlain), 0.8, inWood) * size, 0.0);
-        // A gust runs through it in waves: it lays the tall grass of the plains over, and that shows its pale side.
-        float gust = gustAt(xz), lays = trait.x * trait.x * q.y * inPlain * (0.08 + (0.3 + 0.45 * uWind.z) * gust);
+        // A gust runs through it in waves: it lays the tall grass of the plains over, and that shows its pale side. A card
+        // has one bend, at half its height: laid over by the tip alone, every blade on it would be broken there.
+        float gust = gustAt(xz), lays = sqrt(sqrt(trait.x)) * q.y * inPlain * (0.08 + (0.3 + 0.45 * uWind.z) * gust);
         p.xz += uWind.xy * (uWind.z * trait.x * size * 0.55 * gust * (1.0 - inPlain) + lays);
         p.y -= 0.4 * lays;
         // It parts for whoever wades through it, stands up again behind them, and lies down around who sits in it (w above 1).
+        // Away from them goes a blade by where it grows, not by where the wind has its tip: that may be past them already.
         for (int i = 0; i < ${FEET}; i++) {
-          vec2 track = uTrack[i] - uFeet[i].xz; float ago = clamp(dot(p.xz - uFeet[i].xz, track) / max(dot(track, track), 0.01), 0.0, 1.0);
-          vec2 off = p.xz - uFeet[i].xz - track * ago; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * (1.0 - ago * ago) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
+          vec2 track = uTrack[i] - uFeet[i].xz; float ago = clamp(dot(stood - uFeet[i].xz, track) / max(dot(track, track), 0.01), 0.0, 1.0);
+          vec2 off = stood - uFeet[i].xz - track * ago; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * (1.0 - ago * ago) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
           p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z; vWood = inWood - inPlain;
