@@ -417,9 +417,10 @@ export function grassMesh(tuft: Model, count: number, reach: number, seed: numbe
         float gust = gustAt(xz), lays = trait.x * trait.x * q.y * inPlain * (0.08 + (0.3 + 0.45 * uWind.z) * gust);
         p.xz += uWind.xy * (uWind.z * trait.x * size * 0.55 * gust * (1.0 - inPlain) + lays);
         p.y -= 0.4 * lays;
-        // It parts for whoever wades through it, and lies down around who sits in it (w above 1).
+        // It parts for whoever wades through it, stands up again behind them, and lies down around who sits in it (w above 1).
         for (int i = 0; i < ${FEET}; i++) {
-          vec2 off = p.xz - uFeet[i].xz; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
+          vec2 track = uTrack[i] - uFeet[i].xz; float ago = clamp(dot(p.xz - uFeet[i].xz, track) / max(dot(track, track), 0.01), 0.0, 1.0);
+          vec2 off = p.xz - uFeet[i].xz - track * ago; float near2 = length(off), lies = max(uFeet[i].w - 1.0, 0.0), press = min(uFeet[i].w, 1.0) * (1.0 - ago * ago) * smoothstep(0.95 + 1.15 * lies, 0.15 + 0.5 * lies, near2) * smoothstep(1.2, 0.2, abs(y - uFeet[i].y)) * trait.x;
           p.xz += off / max(near2, 0.05) * press * (0.42 + 0.2 * lies); p.y -= press * q.y * (0.55 + 0.27 * lies);
         }
         vAt = p; vUp = up; vTip = trait.x; vTile = tile; vSide = trait.z; vWood = inWood - inPlain;

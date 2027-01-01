@@ -424,6 +424,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     beds.set(w.key, bed);
     return bed;
   };
+  /** Where the grass behind each of them still stands up again: a few metres back at a run, and nowhere a while after they stopped. */
+  const tracks = new Map<string, THREE.Vector2>();
+  const trackOf = (w: Walker, dt: number) => {
+    let t = tracks.get(w.key);
+    if (!t) tracks.set(w.key, t = new THREE.Vector2(w.x, w.z));
+    const back = Math.exp(-dt * 1.3), x = (t.x - w.x) * back, z = (t.y - w.z) * back, far = Math.hypot(x, z), held = far > 12 ? 0 : Math.min(1, 4.5 / Math.max(far, 1e-3));
+    return t.set(w.x + x * held, w.z + z * held);
+  };
   let drawn = 0, wide = 1, tall = 1, eased = 0, was = 0, spilled = -1, within = 0, deep = 0;
   const farSpot = new THREE.Vector3(1e6, 0, 0), farDir = new THREE.Vector3(), ahead = new THREE.Vector3(), tag = new THREE.Vector3();
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
@@ -511,7 +519,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       if (fire && fire.home !== spilled) { spilled = fire.home; lit.uSpill.value = 0; }
       lit.uSpill.value = mix(1, lit.uSpill.value, Math.exp(-gone * 1.4));
       const wading = [...s.walkers].sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
-      for (let i = 0; i < FEET; i++) { const w = wading[i]; if (w) lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1 + lain(w, gone)); else lit.uFeet.value[i]!.set(0, -999, 0, 0); }
+      for (let i = 0; i < FEET; i++) { const w = wading[i]; if (w) lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1 + lain(w, gone)); if (w) lit.uTrack.value[i]!.copy(trackOf(w, gone)); else lit.uFeet.value[i]!.set(0, -999, 0, 0); }
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       const m = (motes.material as THREE.ShaderMaterial).uniforms;
