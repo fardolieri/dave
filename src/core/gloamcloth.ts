@@ -40,7 +40,7 @@ export function createCloth(cut: Cut) {
       if (fresh) { body = new Float32Array(rods.length * 6); gone = new Float32Array(rods.length * 6); at = new Float32Array(rods.length * 6); }
       rods.forEach((b, i) => { body[i * 6] = b.ax; body[i * 6 + 1] = b.ay; body[i * 6 + 2] = b.az; body[i * 6 + 3] = b.bx; body[i * 6 + 4] = b.by; body[i * 6 + 5] = b.bz; });
       if (fresh || age === 0) gone.set(body);
-      const steps = min(6, max(1, ceil(dt / STEP))), h = min(dt / steps, STEP * 1.5);
+      const steps = min(6, max(1, ceil(dt / STEP))), h = min(dt / steps, STEP * 1.5), slow = exp(-1.1 * h);
       if (h < 1e-5) return;
       for (let s = 1; s <= steps; s++) {
         const q = s / steps, t = time - dt + dt * q;
@@ -58,7 +58,6 @@ export function createCloth(cut: Cut) {
             nx /= len; ny /= len; nz /= len;
             const gust = 0.75 + 0.45 * sin(t * 5.3 + x * 2.1 + z * 1.7 + y * 3) + 0.25 * sin(t * 11.7 - y * 6 + x * 3.1);
             const ax = wind.x * gust - vx, ay = wind.y - vy, az = wind.z * gust - vz, on = ax * nx + ay * ny + az * nz, force = light * on * min(8, on < 0 ? -on : on);
-            const slow = exp(-1.1 * h);
             was[a] = x; was[a + 1] = y; was[a + 2] = z;
             now[a] = x + (vx * slow + (nx * force + ax * 0.2) * h) * h + (hx - x) * keeps;
             now[a + 1] = y + (vy * slow + (ny * force + ay * 0.2 - 9.8) * h) * h + (hy - y) * keeps;
@@ -75,19 +74,21 @@ export function createCloth(cut: Cut) {
             now[i]! += dx * by * m; now[i + 1]! += dy * by * m; now[i + 2]! += dz * by * m;
             now[j]! -= dx * by * o; now[j + 1]! -= dy * by * o; now[j + 2]! -= dz * by * o;
           }
+          // One rod after the other, and for each all points: what there is to know of a rod is worked out once.
+          if (k !== 1) for (let r = 0; r < rods.length; r++) {
+            const { ox, oz, r: thick } = rods[r]!, o = r * 6, tx = at[o]!, ty = at[o + 1]!, tz = at[o + 2]!, ex = at[o + 3]! - tx, ey = at[o + 4]! - ty, ez = at[o + 5]! - tz, along = ex * ex + ey * ey + ez * ez || 1, wide = thick * thick;
+            if (wide === 0) continue;
+            if (ox !== 0 || oz !== 0) for (let a = cols * 3; a < n * 3; a += 3) {
+              const px = now[a]! - tx, py = now[a + 1]! - ty, pz = now[a + 2]! - tz, e = min(1, max(0, (px * ex + py * ey + pz * ez) / along)), dx = px - ex * e, dy = py - ey * e, dz = pz - ez * e;
+              const out = dx * ox + dz * oz, room = wide - (dx * dx + dy * dy + dz * dz - out * out);
+              if (room > 0 && out > -0.26) { const g = sqrt(room) - out; if (g > 0) { const m = min(g, 0.05); now[a]! += ox * m; now[a + 2]! += oz * m; was[a]! += ox * m * 0.7; was[a + 2]! += oz * m * 0.7; } }
+            } else for (let a = cols * 3; a < n * 3; a += 3) {
+              const px = now[a]! - tx, py = now[a + 1]! - ty, pz = now[a + 2]! - tz, e = min(1, max(0, (px * ex + py * ey + pz * ez) / along)), dx = px - ex * e, dy = py - ey * e, dz = pz - ez * e, d = dx * dx + dy * dy + dz * dz;
+              if (d < wide && d > 1e-9) { const g = thick / sqrt(d) - 1; now[a]! += dx * g; now[a + 1]! += dy * g; now[a + 2]! += dz * g; }
+            }
+          }
           if (k !== 1) for (let i = cols; i < n; i++) {
             const a = i * 3;
-            for (let r = 0; r < rods.length; r++) {
-              const b = rods[r]!, o = r * 6, tx = at[o]!, ty = at[o + 1]!, tz = at[o + 2]!;
-              const ex = at[o + 3]! - tx, ey = at[o + 4]! - ty, ez = at[o + 5]! - tz, px = now[a]! - tx, py = now[a + 1]! - ty, pz = now[a + 2]! - tz;
-              const e = min(1, max(0, (px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez || 1))), dx = px - ex * e, dy = py - ey * e, dz = pz - ez * e, d = dx * dx + dy * dy + dz * dz;
-              if (b.ox !== 0 || b.oz !== 0) {
-                const out = dx * b.ox + dz * b.oz, by = d - out * out, room = b.r * b.r - by;
-                if (room > 0 && out > -0.26) { const g = sqrt(room) - out; if (g > 0) { const m = min(g, 0.05); now[a]! += b.ox * m; now[a + 2]! += b.oz * m; was[a]! += b.ox * m * 0.7; was[a + 2]! += b.oz * m * 0.7; } }
-                continue;
-              }
-              if (d < b.r * b.r && d > 1e-9) { const g = b.r / sqrt(d) - 1; now[a]! += dx * g; now[a + 1]! += dy * g; now[a + 2]! += dz * g; }
-            }
             // (Within a step it goes nowhere: what lies under it is looked up once.)
             if (!k) lows[i] = typeof floor === 'number' ? floor : now[a + 1]! < top ? floor(now[a]!, now[a + 2]!) : -Infinity;
             const low = lows[i]!;
