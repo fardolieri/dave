@@ -531,10 +531,11 @@ export const rocky = (grown: number, foot = 0, skin: Skin = 'rock', size = COARS
   tint: (p, n, moss, edge) => moss ? (edge ? [.56, .6, .44] : WHITE) : dim(edge ? [.56, .74, .46] : WHITE, mix(.68, 1, smooth(foot, foot + .9, p[1])) * (n[1] < -.2 ? .8 : 1)),
 });
 // One boulder of a heap: where its middle is, half its width, height and depth, how it is tipped, and how many more
-// sides it has than the eight a small stone does with. Its top is small, so the sides that lean up wear moss too.
+// sides it has than the eight a small stone does with. None of its faces is moss as a whole: what grows on a boulder
+// out in the weather is decided spot by spot where it is drawn (client/gloamlight.ts), or it wore a green lid.
 type Lump = { row: number; at: V3; half: V3; tip?: V3; cuts?: number; /** A bed that broke off square: its top is flat, its sides stand. */ slab?: boolean };
 function heap(m: Maker, lumps: Lump[], look: Look, dip: V3 = [0, 0, 0], square = 0) {
-  for (const { row, at, half, tip = [0, 0, 0], cuts = 3, slab } of lumps) m.add(place(boulder(row, half, 8 + cuts, slab ? .85 : square), put(...at, tip[0] + dip[0], tip[1] + dip[1], tip[2] + dip[2])), { ...look, crease: 1.5, moss: .52 });
+  for (const { row, at, half, tip = [0, 0, 0], cuts = 3, slab } of lumps) m.add(place(boulder(row, half, 8 + cuts, slab ? .85 : square), put(...at, tip[0] + dip[0], tip[1] + dip[1], tip[2] + dip[2])), { ...look, crease: 1.5, moss: undefined });
 }
 
 // Three rocks: a boulder with a smaller one against it, one that frost has split, and a low slab one can stand on.

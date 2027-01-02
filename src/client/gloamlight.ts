@@ -725,8 +725,33 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
         vec3 albedo = vColor2 * uOwn * paint.rgb;
+        // A boulder out in the weather: a warm grey and a cool one, and its edges worn pale (near an edge its rounded
+        // normal has left the facet's own). Joints go through it, two sets of planes a step or two apart, so a crack
+        // runs on around its corners and ends where the noise says: lines drawn along the noise itself closed into
+        // rings, and were runes. Moss lies on what looks up
+        // and comes out of the cracks and the dark of its skin, ragged texel by texel, the rock beside it damp, thin
+        // and dark at its rim.
+        bool mossed = skin == SKIN_moss;
+        if (uMossy > 0.5 && uMossy < 1.5 && skin == SKIN_rock) {
+          vec2 du = dFdx(vTile.xy), dv = dFdy(vTile.xy);
+#ifdef BARE
+          vec4 g = vec4(0.5);
+#else
+          vec4 g = texture2D(uNoise, vAt.xz * 0.09 + vAt.y * vec2(0.061, 0.043));
+#endif
+          float near = 1.0 - smoothstep(0.0, 1.5, meltsBy(du, dv)), worn = smoothstep(0.03, 0.25, 1.0 - abs(dot(normalize(cross(dFdx(vAt), dFdy(vAt)) + 1e-12), normalize(vNormal2))));
+          vec2 cut = abs(fract(vec2(dot(vAt, vec3(0.5, 0.18, 0.3)), dot(vAt, vec3(-0.17, 0.12, 0.4))) + vec2(g.g, g.r) * 0.9) - 0.5) / vec2(0.61, 0.46);
+          float off = min(cut.x + 0.3 * smoothstep(0.52, 0.42, g.b), cut.y + 0.3 * smoothstep(0.45, 0.55, g.g)), crack = (1.0 - smoothstep(0.012, 0.035, off)) * near, vein = 1.0 - smoothstep(0.03, 0.22, off);
+          // (Its grain, texel by texel, while texels are seen.)
+          float crumb = (fract(sin(dot(floor(vTile.xy * ${SKIN.toFixed(1)}), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * near;
+          albedo *= mix(vec3(1.07, 1.0, 0.9), vec3(0.9, 0.97, 1.08), smoothstep(0.35, 0.65, g.r)) * 0.78 * (1.0 + 0.14 * crumb) * (1.0 - 0.6 * crack) * (1.0 - 0.3 * vein) * (1.0 + 0.3 * worn);
+          float deep = 0.9 * (normalize(vNormal2).y - 0.84) + 0.55 * (g.g - 0.5) + 0.4 * (g.b - 0.5) + 0.3 * vein + 0.2 * (g.a - 0.5) + 0.4 * (0.45 - paleness(paint.rgb)) + 0.1 * crumb - 0.3 * worn;
+          deep = mix(-1.0, deep, smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW - 26).toFixed(1)}, vAt.y));
+          albedo *= mix(vec3(1.0), vec3(0.66, 0.76, 0.64), smoothstep(-0.14, 0.0, deep));
+          if (deep > 0.0) { albedo = vColor2 * textureGrad(uSkins, vec3(vTile.xy, SKIN_moss), du, dv).rgb * vec3(0.9, 0.76, 0.6) * mix(0.5, 1.0, smoothstep(0.0, 0.16, deep)); mossed = true; }
+        }
         // On the plains the moss on a stone has dried to ochre.
-        if (skin == SKIN_moss) albedo = mix(albedo, vec3(dot(albedo, vec3(0.3, 0.6, 0.1))) * vec3(2.3, 1.7, 0.7), plainAt(vAt.xz).x);
+        if (mossed) albedo = mix(albedo, vec3(dot(albedo, vec3(0.3, 0.6, 0.1))) * vec3(2.3, 1.7, 0.7), plainAt(vAt.xz).x);
         // In the old wood moss has grown over what lies and stands there, but not over leaves.
         bool grows = uMossy > 1.5; // on a trunk that stands, or stood until just now: a fresh cut through it has none
         float old = uMossy > 0.0 && vTrait.y == 0.0 && !(grows && skin == ${SKINS.indexOf('logEnd').toFixed(1)}) ? oldAt(vAt.xz) : 0.0;

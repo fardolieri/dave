@@ -55,20 +55,23 @@ const groundUniforms = (p: Palette) => ({
 /** The ground, in squares, so that only those in sight are drawn, by the eye and by every light. */
 export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so many metres of the eye every tuft of grass stands (grassMesh). */ near: number): { squares: THREE.Mesh[]; seen: THREE.ShaderMaterial; cast: THREE.ShaderMaterial } {
   const w = land.n + 1, cell = LAND / land.n;
-  const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3);
+  const place = new Float32Array(w * w * 3), normal = new Float32Array(w * w * 3), dent = new Float32Array(w * w);
   const h = (i: number, j: number) => land.heights[Math.min(land.n, Math.max(0, j)) * w + Math.min(land.n, Math.max(0, i))]!;
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
     const o = (j * w + i) * 3, nx = h(i - 1, j) - h(i + 1, j), nz = h(i, j - 1) - h(i, j + 1), ny = 2 * cell, l = Math.hypot(nx, ny, nz);
     place[o] = i * cell - LAND / 2; place[o + 1] = h(i, j); place[o + 2] = j * cell - LAND / 2;
     normal[o] = nx / l; normal[o + 1] = ny / l; normal[o + 2] = nz / l;
+    // How far a corner lies under the ground around it, a step away and three: over 0 in a hollow, under it on a ridge.
+    const near = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1)) / 4 - h(i, j), wide = (h(i - 3, j) + h(i + 3, j) + h(i, j - 3) + h(i, j + 3) + h(i - 2, j - 2) + h(i + 2, j - 2) + h(i - 2, j + 2) + h(i + 2, j + 2)) / 8 - h(i, j);
+    dent[j * w + i] = Math.max(-1, Math.min(1, near / (0.7 * cell))) * 0.5 + Math.max(-1, Math.min(1, wide / (2.4 * cell))) * 0.5;
   }
-  const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), side = 32;
-  const vertexShader = 'varying vec3 vAt, vUp; void main() { vAt = position; vUp = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
+  const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), dents = new THREE.BufferAttribute(dent, 1), side = 32;
+  const vertexShader = 'attribute float dent; varying vec3 vAt, vUp; varying float vDent; void main() { vAt = position; vUp = normal; vDent = dent; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   const seen = new THREE.ShaderMaterial({
     uniforms: { ...lit, ...groundUniforms(palette) }, vertexShader,
     fragmentShader: /* glsl */`
       ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} ${GROUND}
-      varying vec3 vAt, vUp;
+      varying vec3 vAt, vUp; varying float vDent;
       /* A ground skin, 4 m wide, its texels 3 cm, from one of two places, so its repeats are not seen. */
       vec2 turned(vec2 xz, float pick) { return pick > 0.5 ? xz.yx * vec2(0.25, -0.25) : xz * 0.25; }
       vec2 spread(vec2 xz, float pick) { return turned(xz, pick) + 0.37 * pick; }
@@ -124,6 +127,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
         if (green > 0.5) { skin = blade; paint = lawn; }
 
         // Where it is steep the rock shows, with moss where a ledge holds any soil.
+        float ledge = 0.0;
         float steep = 0.83 - vUp.y + 0.16 * (b.r - 0.5) + 0.1 * (f.g - 0.5);
         float bare = mix(step(0.0, steep), smoothstep(-0.04, 0.04, steep), melt);
         if (bare > 0.0) {
@@ -140,10 +144,48 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
           vec2 wq = mix((floor(wall * ${SKIN.toFixed(1)}) + 0.5) / ${(SKIN / 5).toFixed(1)}, wall * 5.0, melt) + side * 17.0 + lies * 31.0;
           // (The finer of the two is drawn out down a wall: what it decides there runs down it as water and snow do.)
           vec4 wide = texture2D(uNoise, wq * 0.045), fine = texture2D(uNoise, wq * (lies > 0.5 ? vec2(0.21) : vec2(0.3, 0.08)));
-          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * vec3(4.0, 4.3, 4.75) * (0.86 + 0.28 * wide.g);
-          // Moss where a ledge holds any soil, and none up on the mountain: green crumbs on a bare wall are no moss.
-          float moss = step(0.66, paleness(rock) * 0.55 + wide.a * 0.35 + 0.45 * vUp.y * fine.b) * smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW - 26).toFixed(1)}, vAt.y);
-          stone = mix(stone, lawn * uMoss * 2.4, moss * 0.85);
+          vec3 rock = textureGrad(uSkins, vec3(wall, SKIN_cliff), wa, wb).rgb, stone = rock * uRock * vec3(4.0, 4.3, 4.75) * (0.86 + 0.28 * a.g);
+          // It lies in beds, each a step or less thick, which dip and roll as they go through the hill. They are counted
+          // by the height alone, so a bed goes on around a corner and from a wall onto the slope under it. (On a slope
+          // the height is that of the texel's middle, as the facet has it there.)
+          vec2 own = wq - side * 17.0 - lies * 31.0, flat2 = lies > 0.5 ? side > 0.5 ? own.yx : own : vAt.xz;
+          vec3 lie = cross(px, py);
+          float high = lies > 0.5 ? vAt.y - dot(lie.xz, flat2 - vAt.xz) / (abs(lie.y) > 1e-9 ? lie.y : 1e-9) : own.y;
+          high += 0.9 * sin(flat2.x * 0.29 + 1.9 * sin(flat2.y * 0.17)) + 0.6 * sin(flat2.y * 0.37 + 1.3 * sin(flat2.x * 0.21)) + 0.13 * dot(flat2, vec2(1.0, 0.6)) + 0.3 * (f.g - 0.5) + 1.1 * (a.b - 0.5) + 1.6 * (a.g - 0.5);
+          float bedAt = high / 0.62, bed = floor(bedAt), up2 = bedAt - bed, lot = fract(sin(bed * 12.9898) * 43758.5453), band = fract(sin(floor(bedAt * 0.23 + 0.5 * sin(flat2.x * 0.11)) * 78.233) * 43758.5453);
+          // (How many beds one pixel spans: they melt into their bands before they shimmer, and those into the wall.)
+          float spans = length(vec2(px.y, py.y)) / 0.62, texels = meltsBy(wa, wb), beds = 1.0 - smoothstep(0.12, 0.5, spans), bands = 1.0 - smoothstep(1.0, 3.5, spans);
+          // Where one bed lies on the next there is a joint, dark, in most: the bed's edge under it is broken and looks
+          // up, the one over it hangs and looks down.
+          // (The wall is broken in places and whole in others, and from afar only one joint in a few is seen: with each
+          // as dark as the next the hill stood under a net, in the sun.)
+          float broken = smoothstep(0.4, 0.62, wide.g + 0.2 * (wide.r - 0.5)), close = 1.0 - smoothstep(5.0, 24.0, length(uEye - vAt)), deepest = step(0.78, lot);
+          broken = mix(broken * mix(0.25, 1.0, deepest), mix(0.75, 1.0, broken), close);
+          float jointed = step(0.3, lot) * beds * broken * smoothstep(0.38, 0.5, fine.b + 0.3 * (lot - 0.5)), joint = (1.0 - smoothstep(0.02, 0.07 + spans, up2)) * jointed;
+          ledge = (smoothstep(0.8, 0.95, up2) * step(0.3, fract(lot * 7.3 + 0.6)) * beds * broken - (1.0 - smoothstep(0.05, 0.22, up2)) * jointed);
+          // Cracks run through it where the noise says so, down a wall, every way on a slope: fine ones that are gone
+          // at a few steps, and the broken rock along them, which is seen from afar.
+          float off = abs(fine.r - 0.5 + 0.4 * (wide.b - 0.5)), crack = (1.0 - smoothstep(0.004, 0.016, off)) * (1.0 - smoothstep(0.5, 2.5, texels)), vein = 1.0 - smoothstep(0.01, 0.045, off);
+          crack = max(crack, 0.5 * (1.0 - smoothstep(0.004, 0.02, abs(fine.g - 0.5 + 0.3 * (fine.b - 0.5)))) * (1.0 - smoothstep(0.0, 1.5, texels)));
+          // Its grain, texel by texel, while texels are seen.
+          float crumb = (fract(sin(dot(floor(own * ${(SKIN / 5).toFixed(1)}), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * (1.0 - smoothstep(-0.5, 1.0, texels));
+          stone *= 1.0 + 0.14 * crumb;
+          // A warm grey and a cool one, bed by bed and band by band; dark in the joints, the cracks and the hollows of
+          // the land, light on its ridges.
+          stone *= mix(vec3(1.08, 1.0, 0.9), vec3(0.93, 1.0, 1.1), smoothstep(0.25, 0.75, mix(band, lot, 0.4 * beds) * 0.6 + a.g * 0.4));
+          stone *= (1.0 + 0.26 * beds * (lot - 0.5) + 0.2 * bands * (band - 0.5)) * (1.0 - 0.5 * joint) * (1.0 - 0.6 * crack) * (1.0 - 0.24 * vein);
+          // (Not on a wall: every wall's foot is a hollow and its head a ridge, and the wall was black below and white above.)
+          stone *= 1.0 + (0.14 * smoothstep(0.0, 0.8, -vDent) - 0.26 * smoothstep(0.0, 0.9, vDent)) * smoothstep(0.45, 0.75, vUp.y);
+          // Moss grows out of the cracks and on the ledges, where soil holds, and on what looks up; none up on the
+          // mountain: green crumbs on a bare wall are no moss. Its border is ragged, texel by texel, the rock beside it
+          // damp and dark, and it is thin and dark at its rim and stands up pale in its middle.
+          float holds = 0.3 * a.g + 0.2 * a.r + 0.3 * (1.0 - smoothstep(0.02, 0.15, off)) + 0.2 * beds * broken * smoothstep(0.5, 1.0, up2) * step(0.3, fract(lot * 7.3 + 0.6)) + 0.5 * (vUp.y - 0.45);
+          float deep = holds + 0.22 * (fine.a - 0.5) + 0.1 * crumb + 0.3 * (0.48 - paleness(rock)) - 0.71, grows = smoothstep(${(SNOW - 12).toFixed(1)}, ${(SNOW - 26).toFixed(1)}, vAt.y);
+          float moss = mix(step(0.0, deep), smoothstep(-0.03, 0.03, deep), melt) * grows;
+          stone *= mix(vec3(1.0), vec3(0.66, 0.76, 0.64), smoothstep(-0.12, 0.0, deep) * grows);
+          float stands = smoothstep(0.0, 0.14, deep);
+          stone = mix(stone, lawn * uMoss * mix(vec3(1.3, 0.8, 0.6), mix(vec3(1.9, 1.05, 0.5), vec3(3.3, 1.35, 0.4), smoothstep(0.45, 0.7, fine.b)), stands), moss);
+          ledge = mix(ledge, 0.5 * (stands - 0.5), moss);
           c = mix(c, stone, bare);
           if (bare > 0.5) { skin = SKIN_cliff; uv = wall; ua = wa; ub = wb; paint = rock; a = wide; if (lies < 0.5) f = fine; }
         }
@@ -174,6 +216,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
         }
         n = reliefBy(n, vAt, skin, uv, ua, ub, paleness(paint), skin == SKIN_cliff ? 0.7 : skin == SKIN_sand ? 0.8 : skin == SKIN_snow ? 1.6 : 1.4);
         n = normalize(n + vec3(a.r - 0.5, 0.0, a.g - 0.5) * 0.35);
+        // A bed's broken edge looks up and the one that hangs over it down: the light does the rest. Less so far off,
+        // and on wet rock, which shines: there every edge was a white glint and every joint a black dash.
+        n = normalize(n + vec3(0.0, 0.5 * ledge * bare * (1.0 - 0.8 * uWet) * (1.0 - smoothstep(0.04, 0.16, length(vec2(px.y, py.y)))), 0.0));
 
         c *= 0.86 + 0.28 * a.b;
         // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
@@ -222,6 +267,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
     const g = new THREE.BufferGeometry(), wide = (side * cell) / 2;
     g.setAttribute('position', places);
     g.setAttribute('normal', normals);
+    g.setAttribute('dent', dents);
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(p * cell - LAND / 2 + wide, (low + high) / 2, q * cell - LAND / 2 + wide), Math.hypot(wide, wide, (high - low) / 2));
     squares.push(new THREE.Mesh(g, seen));
