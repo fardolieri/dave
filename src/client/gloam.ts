@@ -12,6 +12,7 @@ import {
 import { SEATS, SEAT_TURNS, atBerth, fromShip, holds, sail, swellAt, toShip, windOver, type Ship } from '../core/gloamboat';
 import { createFlocks } from '../core/gloamflock';
 import { createMere } from '../core/gloammere';
+import { CARRIES, FEEDS, GIVES, LAYS, beside, blazeText, burns, fedAt, hungry, layable, learnt, parseBlaze, spent, spotOf, type Blaze } from '../core/gloamfire';
 import { createPace } from '../core/gloampace';
 import { postsOf } from '../core/gloamstone';
 import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
@@ -103,9 +104,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const i = Math.floor(x / 8), j = Math.floor(z / 8);
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = posts.get(`${a}:${b}`); if (l) near.push(...l); }
     axe.lies(x, z, near);
+    for (const b of blazes.values()) if (Math.abs(b.x - x) < 12 && Math.abs(b.z - z) < 12) near.push({ x: b.x, z: b.z, r: 0.42, over: true });
     return near;
   };
-  const axe = createAxe({ land, wood, stems, roomNow, say: (text) => { links.broadcast(text); }, others: postsBy, behind: BEHIND_MS });
+  const axe = createAxe({ land, wood, stems, roomNow, say: (text) => { links.broadcast(text); }, others: postsBy, behind: BEHIND_MS, felled: () => { if (!fuel) hints(coarse ? '🪵 → 🔥' : '🪵 · G → 🔥'); fuel = Math.min(CARRIES, fuel + GIVES); } });
+  /** The fires that burn about the island, whoever lit them, and the wood I have for more, in fires. */
+  const blazes = new Map<string, Blaze>();
+  let fuel = 0, stoops = -Infinity, toFire = 0;
 
   // Come in by the fire, each at a place of one's own around it, looking west over it to the sea.
   const seat = [...me].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 7;
@@ -228,12 +233,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let person = local.read('gloamPerson'), shown = -Infinity, shows = 0;
   const persons = new Map<string, number>();
   const tellPerson = () => { if (person !== null) links.broadcast(personText(person)); };
-  const stopLinks = links.onChange(() => { tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(); });
+  const stopLinks = links.onChange(() => { tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(); if (blazes.size) links.broadcast(blazeText([...blazes.values()])); });
   // In the corner only what a thumb needs while it plays, and the way into the menu (client/gloammenu.ts), which has the rest.
   button('🏮', 'Lamp', top, () => setLamp(!lamp)).className = 'touchy';
   button('👋', 'Wave, dance', top, () => acts.classList.toggle('open')).className = 'touchy';
   const setLamp = (on: boolean) => { lamp = on; lampTouched = true; };
-  hint.textContent = coarse ? '' : 'WASD · Shift · Space · C · 🪓 click · E · F · 1–5';
+  hint.textContent = coarse ? '' : 'WASD · Shift · Space · C · 🪓 click · E · F · G · 1–5';
   root.classList.add('loading');
   void growIsle(land, wood).then((made) => { if (gone) return; isle = made; for (const [x, z, r] of made.harbour.stands) post(JETTY.x + x, JETTY.z - z, r, true); const c = Math.cos(RUIN.turn), n = Math.sin(RUIN.turn); for (const [x, z, r, low] of made.places.stands) post(RUIN.x + x * c - z * n, RUIN.z + x * n + z * c, r, low); build(); });
   resize.observe(root);
@@ -241,7 +246,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   // What I do where I stand, until it is over or I walk off. Sat down I can wave too, and sit on.
   const acts = el('div', 'gloam-acts', top);
   let does: Does | null = null, did = 0, sits = false, sneaks = false;
-  const doing = (): { does?: Does; rests?: boolean; sneaks?: boolean } => ({ ...(does ? { does } : {}), ...(sits ? { rests: true } : {}), ...(sneaks ? { sneaks: true } : {}) });
+  const doing = (): { does?: Does; rests?: boolean; sneaks?: boolean } => ({ ...(does ? { does } : {}), ...(sits ? { rests: true } : {}), ...(sneaks || performance.now() - stoops < 800 ? { sneaks: true } : {}) });
   let sneakButton: HTMLButtonElement | null = null;
   const sneak = (on: boolean) => { sneaks = on && seated < 0 && !body.swims && !bonds.rides; if (sneaks) { sits = false; does = null; } sneakButton?.classList.toggle('on', sneaks); };
   const perform = (what: Does | 'sit') => {
@@ -283,7 +288,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   // Keys, only while the game has them; the mouse looks around while a button is held, or freely once it is caught.
   const held = new Set<string>();
   let jump = false, hews = false;
-  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyE', 'KeyC', 'KeyX', ...ACTS.map((_, i) => `Digit${i + 1}`), 'Digit5']);
+  const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyF', 'KeyG', 'KeyE', 'KeyC', 'KeyX', ...ACTS.map((_, i) => `Digit${i + 1}`), 'Digit5']);
   const onKey = (e: KeyboardEvent) => {
     if (e.type === 'keyup') { held.delete(e.code); return; }
     if (menu.open) { menu.key(e); return; }
@@ -293,6 +298,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     plays('keys');
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
     if (e.code === 'KeyE' && !e.repeat) use();
+    if (e.code === 'KeyG' && !e.repeat) kindle();
     if (e.code === 'KeyC' && !e.repeat) sneak(!sneaks);
     if (e.code === 'Digit5' && !e.repeat) another();
     else if (e.code.startsWith('Digit') && !e.repeat) perform(ACTS[Number(e.code.slice(5)) - 1]!);
@@ -414,6 +420,25 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const USES: Record<'board' | Use, readonly [picture: string, label: string]> = { board: ['⛵', 'Boat'], pick: ['🍐', 'Pick'], ride: ['🦌', 'Ride'], off: ['🦌', 'Get off'], call: ['🦌', 'Call'] };
   const boardButton = button('⛵', 'Boat', root, use);
   boardButton.className = 'gloam-board';
+  // Wood for a fire: onto one that burns near by, or for a new one before my feet.
+  const offAt = (x: number, z: number) => from(x, z);
+  const byFire = (): Blaze | { x: number; z: number } | null => {
+    if (!fuel || seated >= 0 || body.swims || bonds.rides || !body.ground || housed(body.x, body.y + 1, body.z)) return null;
+    for (const b of blazes.values()) if (Math.hypot(b.x - body.x, b.z - body.z) < FEEDS && beside(land, b, body.y)) return hungry(b, roomNow()) ? b : null;
+    const stops = [...postsBy(body.x, body.z)];
+    for (const aside of [0, 0.5, -0.5, 1, -1]) { const at = body.yaw + aside, x = Math.round((body.x - Math.sin(at) * LAYS) * 10) / 10, z = Math.round((body.z - Math.cos(at) * LAYS) * 10) / 10; if (beside(land, { x, z }, body.y) && layable(land, x, z, stops, blazes.values())) return { x, z }; }
+    return null;
+  };
+  const kindle = () => {
+    const at = byFire(), now = Math.round(roomNow());
+    if (!at || performance.now() - stoops < 900) return;
+    const b = 'lit' in at ? fedAt(at, now) : { x: at.x, z: at.z, laid: now, lit: now, fed: now };
+    learnt(blazes, b); links.broadcast(blazeText([b])); sound.kindles({ ...from(b.x, b.z), fed: 'lit' in at });
+    fuel--; stoops = performance.now(); sits = false; does = null;
+    toFire = Math.atan2(body.x - b.x, body.z - b.z);
+  };
+  const fireButton = button('🔥', 'Campfire', root, kindle), fuels = el('i', '', fireButton);
+  fireButton.className = 'gloam-fire';
   let flicked = false;
   const stopListening = links.listen((from, data) => {
     const who = parsePersonText(data);
@@ -422,6 +447,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (turn) { turnTo(turn); return; }
     const word = parseWord(data);
     if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
+    const told = parseBlaze(data, roomNow());
+    if (told) { for (const b of told) { const was = blazes.get(spotOf(b)); if (roomNow() - b.fed < 3000 && !(was && was.fed >= b.fed)) { const at = offAt(b.x, b.z); if (at.metres < 45) sound.kindles({ ...at, fed: !!was }); } learnt(blazes, b); } return; }
     if (bonds.hears(from, data)) return;
     const hewn = axe.hears(data, others.get(from)?.swings.at(-1)?.kind);
     if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing, kind: hewn.kind ?? 0 }); if (o.swings.length > 4) o.swings.shift(); } return; }
@@ -598,7 +625,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     // The nearer of the two fires; from the other side of the hall's wall only the open one is heard.
     const home = housed(body.x, body.y + 1, body.z), hearth = home || Math.hypot(HALL.x - body.x, HALL.z - body.z) < 6 ? HALL : CAMP;
-    const dx = hearth.x - body.x, dz = hearth.z - body.z, far = Math.hypot(dx, dz), y = groundAt(land, body.x, body.z);
+    // (One that somebody lit, if that is nearer: the lower it burns, the nearer one has to be to hear it.)
+    let dx = hearth.x - body.x, dz = hearth.z - body.z, far = Math.hypot(dx, dz);
+    if (!home) for (const b of blazes.values()) { const off = Math.hypot(b.x - body.x, b.z - body.z) + 24 * (1 - burns(b, roomNow())); if (off < far) { far = off; dx = b.x - body.x; dz = b.z - body.z; } }
+    const y = groundAt(land, body.x, body.z);
     heard.dt = dt; heard.hour = hour; heard.weather = weather;
     heard.x = body.x; heard.y = body.y; heard.z = body.z;
     heard.speed = Math.hypot(body.vx, body.vz); heard.ground = body.ground; heard.swims = body.swims;
@@ -689,6 +719,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       if (g.sneak) sneak(!sneaks);
       if (g.board) use();
       if (g.lamp) setLamp(!lamp);
+      if (g.fire) kindle();
       if (g.act >= 0) perform(ACTS[g.act]!);
     }
     let sx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + lean.x, sy = on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + lean.y;
@@ -707,6 +738,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (bonds.rides) sits = false;
     if (swing) { sits = false; does = null; wish.x *= 0.12; wish.z *= 0.12; wish.run = false; }
     axe.settles();
+    for (const [k, b] of blazes) if (spent(b, roomNow())) blazes.delete(k);
+    // Whoever lays one or feeds it is down by it for a moment.
+    if (now - stoops < 800) { wish.x = wish.z = 0; wish.jump = wish.run = false; body.yaw += Math.atan2(Math.sin(toFire - body.yaw), Math.cos(toFire - body.yaw)) * (1 - Math.exp(-9 * dt)); }
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
     if (seated >= 0) dips = dipping = 0;
     for (let rest = seated < 0 ? dt : 0; rest > 1e-5; rest -= 1 / 60) {
@@ -747,6 +781,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     // What is no news, that I ride or could call mine, only a thumb needs a button for.
     boardButton.classList.toggle('far', offers === 'call' || offers === 'off');
     if (offers) { const [picture, label] = USES[offers]; if (boardButton.title !== label) { boardButton.textContent = picture; boardButton.title = label; boardButton.setAttribute('aria-label', label); } }
+    fireButton.classList.toggle('near', fuel > 0 && seated < 0);
+    if (fuel) { fireButton.classList.toggle('dim', !byFire()); if (fuels.textContent !== String(fuel)) fuels.textContent = String(fuel); }
     const speed = Math.hypot(body.vx, body.vz);
     // The eye follows a little behind, more so up and down.
     const f = 1 - Math.exp(-16 * dt), fy = 1 - Math.exp(-9 * dt);
@@ -777,7 +813,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
     menu.shows({ sky: turned.sky ? SKY_ICONS[turned.sky] : '🌦️', graphics: grade() });
-    if (now - lastTurn > 3000) { lastTurn = now; tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); }
+    if (now - lastTurn > 3000) { lastTurn = now; tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); const fresh = [...blazes.values()].filter((b) => roomNow() - b.fed < 12_000); if (fresh.length) links.broadcast(blazeText(fresh)); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
     if (!pace) measure(gap);
     const wants = pace || weighing ? null : share.took(gap);
@@ -793,7 +829,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     const lake = mere.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y);
     for (const e of lake.told) { const at = from(e.x, e.z); if (at.metres < 60) { if (e.what === 'plop') sound.plop({ ...at, big: e.kind }); else if (e.what === 'flap') sound.flap(at); else sound.quack({ ...at, kind: e.kind }); } }
-    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, mere: lake, ship, follows: me, fells: axe.fells, now: roomNow() });
+    const steps = view.draw({ time: now / 1000, hour, weather, flash: flash > 0.6 ? 1 : flash * 0.8, lights, walkers, harts, hares, finches: birds, mere: lake, ship, follows: me, fells: axe.fells, blazes: blazes.values(), now: roomNow() });
     pace?.drawn(now);
     for (const f of steps) treads(f);
     for (const f of view.felled()) {
@@ -845,6 +881,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       pin: (p: { hour?: number; sky?: Sky }) => { pinned = p; },
       persons: () => [...persons.values()], turned: () => turned,
       fells: () => [...axe.fells.values()],
+      fires: (wood?: number) => { if (wood !== undefined) fuel = wood; return { wood: fuel, laid: [...blazes.values()], can: byFire() }; },
       trees: () => wood.lanterns.map((t) => ({ x: t.x, z: t.z })),
       bond: () => ({ pods: bonds.pods, rides: bonds.rides, mate: bonds.mate, can: does2(), riders: bonds.riders(), harts: harts.map((h) => ({ x: h.x, z: h.z, size: h.size, rider: h.rider })), use }),
       ship: () => ({ x: ship.x, z: ship.z, mine: keeper === me, seat: seated, taken: [...others.values()].map(seatOf).filter((n) => n >= 0) }),

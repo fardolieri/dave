@@ -62,3 +62,9 @@ it('a stick held by whoever walks into the menu moves nothing there until it was
   p.read([pad()], 0.02);
   expect(p.read([pad(walks)], 0.02).go).toEqual({ x: 0, y: 1 });
 });
+
+it('the right stick pressed in lights a fire, and the left one, which a run may click, does nothing', () => {
+  const pad = createPad(), press = (i: number): PadState => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: k === i, value: k === i ? 1 : 0 })) });
+  expect(pad.read([press(BUTTONS.leftStick)], 0.016)).toMatchObject({ fire: false, lamp: false });
+  expect(pad.read([press(BUTTONS.rightStick)], 0.016)).toMatchObject({ fire: true, lamp: false });
+});

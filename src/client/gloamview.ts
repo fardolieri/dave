@@ -8,7 +8,7 @@ import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
 import { createGauge, type Gauge, type Part } from './gloamcost';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, snowMesh, streakMesh } from './gloamland';
-import { FEET, FIRES, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
+import { FEET, FIRES, LAID, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
@@ -16,6 +16,7 @@ import type { Leaper, Stir, Swimmer } from '../core/gloammere';
 import { dartMesh, faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
 import { createFelling, type Felled } from './gloamfell';
 import { trunksOf, type Fell } from '../core/gloamfell';
+import { burns, glows, lies, stacked, type Blaze } from '../core/gloamfire';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
@@ -58,6 +59,8 @@ export type Scene = {
   ship: Pick<Ship, 'x' | 'z' | 'yaw' | 'v' | 'set' | 'rudder'>;
   /** The trees somebody took an axe to (core/gloamfell.ts), and the Room's clock. */
   fells?: ReadonlyMap<number, Fell>; now?: number;
+  /** The campfires somebody lit (core/gloamfire.ts). */
+  blazes?: Iterable<Blaze>;
   /** Whom the eye follows: the key of one of them. */
   follows?: string;
 };
@@ -247,6 +250,33 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   for (const p of campPlaces()) stand(models[p.what], p.x, p.z, p.turn);
   const flames = flameMesh(lit);
   flames.mesh.position.set(CAMP.x, groundAt(land, CAMP.x, CAMP.z) + 0.12, CAMP.z);
+  // And the fires somebody lights, as many as are drawn at once, out of sight until then.
+  const laid = Array.from({ length: LAID }, () => {
+    const fire = new THREE.Mesh(models.fire, solid.seen), ashes = new THREE.Mesh(models.ashes, solid.seen), flame = flameMesh(lit), foot = new THREE.Vector3(), much = { value: 0 }, smoke = smokeMesh(20, foot, 5.5, lit, much);
+    for (const mesh of [fire, ashes]) { scene.add(mesh); casts(mesh, solid); }
+    scene.add(flame.mesh, smoke);
+    return { fire, ashes, flame, foot, much, smoke };
+  });
+  /** All of them, as they stand in this picture. */
+  let ablaze: { x: number; y: number; z: number; burns: number; glows: number }[] = [];
+  const lays = (s: Scene) => {
+    const now = s.now ?? 0, far = (b: Blaze) => Math.hypot(b.x - camera.position.x, b.z - camera.position.z);
+    const all = [...s.blazes ?? []].map((b) => ({ b, stands: lies(b, now), burns: burns(b, now), glows: glows(b, now) })).filter((b) => b.stands > 0 && far(b.b) < 220).sort((p, q) => far(p.b) - far(q.b)).slice(0, LAID);
+    ablaze = [];
+    laid.forEach((l, i) => {
+      const a = all[i];
+      l.fire.visible = !!a && stacked(a.b, now); l.ashes.visible = !!a && !l.fire.visible;
+      l.flame.mesh.visible = !!a && a.burns > 0; l.smoke.visible = !!a && a.glows > 0.01;
+      if (!a) { lit.uAshes.value[i]!.set(0, 0, 0, 0); return; }
+      const { x, z } = a.b, y = groundAt(land, x, z), wet = 1 - 0.35 * s.weather.rain;
+      for (const mesh of [l.fire, l.ashes]) { mesh.position.set(x, y - 0.03 - 0.5 * (1 - a.stands), z); mesh.rotation.y = x * 7 + z * 3; }
+      l.flame.mesh.position.set(x, y + 0.1, z); l.flame.mesh.scale.setScalar(0.45 + 0.45 * a.burns); l.flame.burn.value = a.burns * wet;
+      l.foot.set(x, y, z); l.much.value = a.glows * (0.5 + 0.5 * a.burns);
+      lit.uAshes.value[i]!.set(x, z, 0, a.stands);
+      ablaze.push({ x, y, z, burns: a.burns * wet, glows: a.glows });
+    });
+    lit.uAshed.value = all.length ? 1 : 0;
+  };
   // The hall, a fire of its own in it, whose smoke leaves by the hole in the roof.
   const indoors = flameMesh(lit, 0.12), boards = HALL.ground + HALL.floor;
   const shell = modelLook(lit, { soft }), glowing = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 0.55 } });
@@ -349,7 +379,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
     drips: (x, y, z, time) => feet.puff('water', x, y, z, -0.4, time, 1),
     sprays: (x, y, z, hard, time) => feet.puff('splash', x, y, z, hard, time, 1),
-    rest: (x, y, z, taken, asked) => restBy(land, x, y, z, taken) ?? (asked ? perchBy(perches, x, y, z, taken) : null),
+    rest: (x, y, z, taken, asked) => restBy(land, x, y, z, taken, ablaze) ?? (asked ? perchBy(perches, x, y, z, taken) : null),
     forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
   });
   /** What a foot throws up where it comes down, and the print it leaves. */
@@ -411,13 +441,17 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
 
   const lampAt = new THREE.Vector3(), spot = new THREE.Vector3();
-  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), POD = new THREE.Color(2.6, 1.5, 0.42), MOSS = new THREE.Color(0.55, 2.5, 2.0);
-  type Fire = { throws?: boolean; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
+  const LAMP = new THREE.Color(5.2, 2.9, 1.15), FLAME = new THREE.Color(25, 11.4, 4), EMBERS = new THREE.Color(25, 6.5, 1.6), POD = new THREE.Color(2.6, 1.5, 0.42), MOSS = new THREE.Color(0.55, 2.5, 2.0);
+  /** Which fire threw shadows in the last picture: another takes them over once it is nearer by some way, not with every flicker. */
+  let threw = '';
+  type Fire = { /** The name of one that throws shadows. */ throws?: string; x: number; y: number; z: number; reach: number; colour: THREE.Color; much: number; /** In the hall. */ home: number };
   const fires = (s: Scene): Fire[] => {
     const y = groundAt(land, CAMP.x, CAMP.z), wet = 1 - 0.35 * s.weather.rain;
     const flick = 0.82 + 0.1 * Math.sin(s.time * 11.3) + 0.08 * Math.sin(s.time * 17.9 + 1.3) + 0.07 * Math.sin(s.time * 5.1);
     const at = (x: number, y: number, z: number) => (housed(x, y, z) ? 1 : 0);
-    const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.72 * flick, throws: true }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: true }];
+    const all: Fire[] = [{ home: 1, x: HALL.x + Math.sin(s.time * 6.1) * 0.05, y: boards + 1.0, z: HALL.z + Math.cos(s.time * 7.3) * 0.05, reach: 24, colour: FLAME, much: 0.72 * flick, throws: 'hall' }, { home: 0, x: CAMP.x + Math.sin(s.time * 7) * 0.05, y: y + 0.95, z: CAMP.z + Math.cos(s.time * 8.3) * 0.05, reach: 27, colour: FLAME, much: flick * wet, throws: 'camp' }];
+    // One that somebody lit, each with a flicker of its own, and a red glow when it has burnt down.
+    for (const b of ablaze) if (b.burns > 0.02 || b.glows > 0.02) all.push({ home: 0, x: b.x + Math.sin(s.time * 7 + b.x) * 0.05, y: b.y + 0.35 + 0.5 * b.burns, z: b.z + Math.cos(s.time * 8.3 + b.z) * 0.05, reach: mix(5, 24, Math.min(1, 2 * b.burns)), colour: b.burns > 0.05 ? FLAME : EMBERS, much: 0.85 * b.burns * (0.82 + 0.1 * Math.sin(s.time * 10.7 + b.x) + 0.08 * Math.sin(s.time * 18.3 + b.z) + 0.07 * Math.sin(s.time * 4.7 + b.x)) + 0.06 * b.glows, throws: b.burns > 0.2 ? `${b.x}:${b.z}` : '' });
     if (Math.hypot(camera.position.x - over.x, camera.position.z - over.z) < 70) all.push({ home: 0, x: over.x, y: over.y + 0.8, z: over.z, reach: 30, colour: FLAME, much: flick * wet });
     for (const w of s.walkers) {
       if (!w.lamp) continue;
@@ -430,7 +464,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     if (light.night > 0.02 && Math.hypot(RUIN.x - camera.position.x, RUIN.z - camera.position.z) < 60) for (const [out, up, reach, n] of [[0, 1.3, 13, 0], [5.6, 1.8, 9, 2.4]] as const) all.push({ x: RUIN.x - Math.sin(RUIN.turn) * -out, y: RUIN.ground + up, z: RUIN.z - Math.cos(RUIN.turn) * out, reach, colour: MOSS, much: light.night * (0.85 + 0.15 * Math.sin(s.time * 0.7 + n)), home: 0 });
     // The pods in a hart's crown.
     if (light.night > 0.02) for (const h of s.harts) if ((h.crown || h.wears) && Math.abs(h.x - camera.position.x) < 45 && Math.abs(h.z - camera.position.z) < 45) all.push({ x: h.x - Math.sin(h.yaw) * 1.1 * h.size, y: h.y + (h.crown ? 2.6 - 1.4 * h.graze : 1.3) * h.size, z: h.z - Math.cos(h.yaw) * 1.1 * h.size, reach: h.crown ? 9 : 6, colour: POD, much: (h.crown ? 0.8 : 0.55) * light.night, home: 0 });
-    const off = (f: Fire) => Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach;
+    const off = (f: Fire) => (Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach) * (f.throws && f.throws === threw ? 0.85 : 1);
     return all.sort((a, b) => off(a) - off(b));
   };
 
@@ -518,6 +552,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     draw(s: Scene): readonly Movement[] {
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
+      lays(s);
       float(s);
       // The harts before whoever rides them.
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
@@ -555,6 +590,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // Its shadows are cast anew every picture, as it flickers, as long as one is near enough to see them.
       const burns = burning.findIndex((f) => f.throws), fire = burning[burns], thrown = !!hearth && !!fire && burns < FIRES && Math.hypot(fire.x - camera.position.x, fire.z - camera.position.z) < 60;
       lit.uThrows.value = thrown ? burns : -1;
+      threw = fire?.throws ?? '';
       const gone = drawn ? Math.min(1, Math.max(0, s.time - was)) : 60, home = housed(camera.position.x, camera.position.y, camera.position.z) ? 1 : 0;
       if (fire && fire.home !== spilled) { spilled = fire.home; lit.uSpill.value = 0; }
       lit.uSpill.value = mix(1, lit.uSpill.value, Math.exp(-gone * 1.4));
@@ -660,10 +696,14 @@ export function ringStones(): Thing[] {
   }
   return out;
 }
-/** Where one sits down who stands at a spot: on the log by the camp's fire that is near, or on the ground around it, or on the hall's boards by its hearth. */
-function restBy(land: Land, x: number, y: number, z: number, taken: (x: number, z: number) => boolean): Rest | null {
+/** Where one sits down who stands at a spot: by a fire somebody lit, on the log by the camp's that is near, or on the ground around it, or on the hall's boards by its hearth. */
+function restBy(land: Land, x: number, y: number, z: number, taken: (x: number, z: number) => boolean, fires: readonly { x: number; z: number }[]): Rest | null {
   const camp = Math.hypot(x - CAMP.x, z - CAMP.z), hall = Math.hypot(x - HALL.x, z - HALL.z), facing = (px: number, pz: number, o: { x: number; z: number }) => Math.atan2(px - o.x, pz - o.z);
   if (hall < 2.6 && Math.abs(y - HALL.ground - HALL.floor) < 0.4) { const r = Math.max(hall, 1.55), px = HALL.x + ((x - HALL.x) / hall) * r, pz = HALL.z + ((z - HALL.z) / hall) * r; return taken(px, pz) ? null : { x: px, y, z: pz, yaw: facing(px, pz, HALL), high: 0.03 }; }
+  for (const f of fires) {
+    const far = Math.hypot(x - f.x, z - f.z), r = Math.max(far, 1.5), px = f.x + ((x - f.x) / Math.max(far, 1e-3)) * r, pz = f.z + ((z - f.z) / Math.max(far, 1e-3)) * r;
+    if (far < 3.4 && Math.abs(y - groundAt(land, x, z)) < 0.3 && !housed(x, y + 1, z) && !taken(px, pz)) return { x: px, y: groundAt(land, px, pz), z: pz, yaw: facing(px, pz, f), high: 0.03 };
+  }
   if (camp > 4.6) return null;
   let best: Rest | null = null, near = 1.35;
   for (const s of campPlaces()) if (s.what === 'seat') for (const u of [-0.55, 0.12]) {

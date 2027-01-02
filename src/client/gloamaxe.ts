@@ -11,7 +11,7 @@ const STANDS = 0.95;
 export type Swing = { since: number; kind: number; off: { far: number; high: number } | null };
 
 /** `stems`: what stops one at each trunk, in `trunksOf`'s order. `others`: what else stands near a spot. `behind`: how many ms after I hear of it a friend is drawn doing something. */
-export function createAxe({ land, wood, stems, roomNow, say, others, behind }: { land: Land; wood: Wood; stems: readonly Post[]; roomNow: () => number; say: (text: string) => void; others: (x: number, z: number) => readonly Post[]; behind: number }) {
+export function createAxe({ land, wood, stems, roomNow, say, others, behind, felled }: { land: Land; wood: Wood; stems: readonly Post[]; roomNow: () => number; say: (text: string) => void; others: (x: number, z: number) => readonly Post[]; behind: number; /** I have just felled one. */ felled: () => void }) {
   const trunks = trunksOf(wood), fells = new Map<number, Fell>(), logs = new Map<number, Post[]>(), grove = new Map<string, number[]>();
   const cell = (x: number, z: number) => `${floor(x / 8)}:${floor(z / 8)}`;
   trunks.forEach((t, i) => { const k = cell(t.at.x, t.at.z), l = grove.get(k); if (l) l.push(i); else grove.set(k, [i]); });
@@ -26,6 +26,7 @@ export function createAxe({ land, wood, stems, roomNow, say, others, behind }: {
     const f: Fell = { tree, hits, kind, at: now, way: hits < t.takes ? way : freest(t, way, (x, z, r) => others(x, z).reduce((n, p) => n + (p !== stems[tree] && hypot(p.x - x, p.z - z) < p.r + r ? 1 : 0), 0)) };
     fells.set(tree, f); logs.delete(tree);
     say(blowText({ fells: [f] }));
+    if (hits >= t.takes) felled();
   };
   /** Friends' blows that their axes, as they are drawn here, have yet to strike. */
   const coming: { f: Fell; due: number }[] = [];

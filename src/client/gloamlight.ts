@@ -5,10 +5,13 @@ import * as THREE from 'three';
 import { HALL, LAND, ROOF, SNOW, TARN, groundAt, hallOff, hash, pathAt, pathBy, plainAt, smooth } from '../core/gloam';
 import type { Land, Wood } from '../core/gloam';
 import { WIND } from '../core/gloamboat';
+import { MOST } from '../core/gloamfire';
 import { SKIN, SKINS } from './gloamtypes';
 
 /** Fires and lamps the shaders know at once: the nearest ones. */
 export const FIRES = 4;
+/** How many campfires somebody lit are drawn: all there are. */
+export const LAID = MOST;
 /** Wayfarers the grass bends for at once. */
 export const FEET = 4;
 /** Rings on the water at once. */
@@ -158,6 +161,9 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uFireIn: u(new Array<number>(FIRES).fill(0)),
     /** How much of the light of the one that throws shadows goes through the hall's door: eased, as another takes over. */
     uSpill: u(0),
+    /** Where those campfires are, and how much of each stands there; and whether there is any. */
+    uAshes: u(Array.from({ length: LAID }, () => new THREE.Vector4())),
+    uAshed: u(0),
     /** The lamps that hang in the hall. */
     uHung: u(Array.from({ length: 8 }, () => new THREE.Vector3(0, -999, 0))),
     /** Which of them throws shadows, or -1; what it sees, six ways, and how a spot is found there. */
@@ -202,6 +208,8 @@ uniform mat4 uNearAt, uFarAt;
 uniform vec4 uFire[${FIRES}];
 uniform vec3 uFireCol[${FIRES}];
 uniform float uFireIn[${FIRES}], uSpill;
+uniform vec4 uAshes[${LAID}];
+uniform float uAshed;
 uniform vec3 uHung[8];
 float sq(float v) { return v * v; }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }

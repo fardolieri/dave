@@ -2,7 +2,7 @@ import { expect, needHooks, test, type Friend } from './fixtures';
 
 // GLOAM (client/gloam.ts): friends walk one island, and see each other on it. What it looks like is looked at, not tested.
 
-type Hooks = { me: () => { x: number; z: number }; others: () => string[]; persons: () => number[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; bond: () => { can: string | null; rides: boolean; riders: string[] }; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
+type Hooks = { me: () => { x: number; z: number }; others: () => string[]; persons: () => number[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; fires: (wood?: number) => { laid: unknown[] }; bond: () => { can: string | null; rides: boolean; riders: string[] }; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
 const ask = <T>(f: Friend, get: (g: Hooks) => T): Promise<T | null> => f.page.evaluate((src) => { const g = (window as unknown as { __gloam?: unknown }).__gloam; return g ? (new Function('g', `return (${src})(g)`)(g) as never) : null; }, get.toString());
 
 test('GLOAM: two friends are on the same island, one walks, and a sky turned by one is turned for both', async ({ crowd }) => {
@@ -50,6 +50,10 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.keyboard.down('x');
   await expect.poll(async () => (await ask(bob, (g) => g.fells()))!.length, { timeout: 60_000, message: 'Bob hears of the tree' }).toBe(1);
   await alice.page.keyboard.up('x');
+
+  // With wood from a tree she lights a fire, and Bob has it too.
+  await ask(alice, (g) => { g.put(74, 102, 2.4, 0); g.fires(1); });
+  await expect.poll(async () => { await alice.page.keyboard.press('g'); return (await ask(bob, (g) => g.fires()))!.laid.length; }, { timeout: 60_000, message: 'Bob sees the fire' }).toBe(1);
 
   // Alice takes the boat's helm and rows out; Bob, who boards after her, sits behind her and goes along.
   const atJetty = (g: Hooks) => g.put(-202, 31.6, 1.5, -0.1);

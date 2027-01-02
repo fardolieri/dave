@@ -17,9 +17,9 @@ const mouse = (what: 'left' | 'wheel' | 'move') => svg(what === 'move' ? 30 : 16
   `<g${what === 'move' ? ' transform="translate(7)"' : ''}><rect x="1.5" y="1.5" width="13" height="19" rx="6.5"/>${
     what === 'left' ? '<path class="f" d="M8 1.5A6.5 6.5 0 0 0 1.5 8v1.5H8z"/><path d="M8 1.5v8M1.5 9.5h13"/>' : what === 'wheel' ? '<rect class="f" x="6.5" y="4.5" width="3" height="6" rx="1.5"/>' : '<path d="M8 1.5v6"/>'
   }</g>${what === 'move' ? '<path d="M4 8l-3 3 3 3M26 8l3 3-3 3"/>' : ''}`);
-/** A stick: leaned, pushed all the way, moved up and down, pressed in. */
+/** A stick: leaned, pushed all the way, moved up and down; and the right one pressed in. */
 const stick = (how: 'L' | 'R' | 'far' | 'sail' | 'press') => svg(22, 22, `<circle cx="11" cy="11" r="9.5"${how === 'press' ? ' class="q"' : ''}/>${
-  how === 'far' ? '<circle class="f" cx="11" cy="4.6" r="3.6"/>' : how === 'sail' ? '<path d="M8 8.5l3-3 3 3M8 13.5l3 3 3-3"/>' : how === 'press' ? '<circle class="f" cx="11" cy="11" r="5.5"/>' : `<text x="11" y="14.7">${how}</text>`}`);
+  how === 'far' ? '<circle class="f" cx="11" cy="4.6" r="3.6"/>' : how === 'sail' ? '<path d="M8 8.5l3-3 3 3M8 13.5l3 3 3-3"/>' : how === 'press' ? '<circle cx="11" cy="11" r="6.8" stroke-width="2.4"/><text x="11" y="14" style="font-size:8.5px">R</text>' : `<text x="11" y="14.7">${how}</text>`}`);
 /** The four buttons under the right thumb, the one to press filled: 0 the lowest, 1 the right, 2 the left, 3 the top one, as the Gamepad API counts them. */
 const face = (which: number) => svg(22, 22, ([[11, 17.4], [17.4, 11], [4.6, 11], [11, 4.6]] as const).map(([x, y], i) => `<circle class="${i === which ? 'f' : 'q'}" cx="${x}" cy="${y}" r="${i === which ? 3.7 : 2.8}"/>`).join(''));
 const cross = (arm: 'up' | 'right' | 'down' | 'left') => svg(22, 22, `<path class="q" d="M8 2h6v6h6v6h-6v6H8v-6H2V8h6z"/><rect class="f" x="${arm === 'left' ? 2 : arm === 'right' ? 14 : 8}" y="${arm === 'up' ? 2 : arm === 'down' ? 14 : 8}" width="6" height="6" rx="1"/>`);
@@ -40,19 +40,19 @@ const FULL = svg(24, 24, '<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19
 const LISTS: Record<Device, { picture: string; name: string; rows: readonly (readonly [what: string, how: string])[] }> = {
   keys: { picture: svg(24, 24, '<rect x="2.5" y="6.5" width="19" height="11" rx="2.5"/><path d="M6.5 10.5h.01M10.2 10.5h.01M13.8 10.5h.01M17.5 10.5h.01M8 14h8"/>'), name: 'Keyboard and mouse', rows: [
     ['Walk', key('W', 'A', 'S', 'D')], ['Run', key('Shift')], ['Look', mouse('move')], ['Jump', key('Space')], ['Sneak', key('C')], ['Axe', mouse('left') + key('X')],
-    ['Boat', key('E')], ['Sail', key('W', 'S')], ['Pod, hart', key('E')], ['Lamp', key('F')], ['Zoom', mouse('wheel')], ['Menu', key('Esc')],
+    ['Boat', key('E')], ['Sail', key('W', 'S')], ['Pod, hart', key('E')], ['Campfire', key('G')], ['Lamp', key('F')], ['Zoom', mouse('wheel')], ['Menu', key('Esc')],
     ['', '🍐🍐🍐 + 🐾 → 🦌'],
     ['', `${key('1')}👋 ${key('2')}🙌 ${key('3')}💃 ${key('4')}🪑 ${key('5')}🧔`],
   ] },
   pad: { picture: svg(24, 24, '<path d="M7.75 6.5h8.5a4.75 4.75 0 0 1 4.65 3.8l.95 4.75a2.6 2.6 0 0 1-4.5 2.25L15.5 15.25h-7L6.65 17.3a2.6 2.6 0 0 1-4.5-2.25l.95-4.75A4.75 4.75 0 0 1 7.75 6.5ZM8.5 9.4v3M7 10.9h3M14.25 11.9h.01M16.75 9.9h.01"/>'), name: 'Controller', rows: [
     ['Walk', stick('L')], ['Run', stick('far')], ['Look', stick('R')], ['Jump', face(0)], ['Sneak', face(1)], ['Axe', face(2) + shoulder('rt')],
-    ['Boat', face(3)], ['Sail', stick('sail')], ['Pod, hart', face(3)], ['Lamp', middle('back') + stick('press')], ['Zoom', shoulder('lb') + shoulder('rb')], ['Menu', middle('start')],
+    ['Boat', face(3)], ['Sail', stick('sail')], ['Pod, hart', face(3)], ['Campfire', stick('press')], ['Lamp', middle('back')], ['Zoom', shoulder('lb') + shoulder('rb')], ['Menu', middle('start')],
     ['', '🍐🍐🍐 + 🐾 → 🦌'],
     ['', `${cross('up')}👋 ${cross('right')}🙌 ${cross('left')}💃 ${cross('down')}🪑`],
   ] },
   touch: { picture: svg(24, 24, '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'), name: 'Touch', rows: [
     ['Walk', thumb('left')], ['Run', stick('far')], ['Look', thumb('right')], ['Jump', round('⤴')], ['Sneak', round('🐾')], ['Axe', round('🪓')],
-    ['Boat', round('⛵')], ['Sail', stick('sail')], ['Pod, hart', round('🍐') + round('🦌')], ['Lamp', round('🏮')], ['Wave', round('👋')], ['Menu', round(BARS)],
+    ['Boat', round('⛵')], ['Sail', stick('sail')], ['Pod, hart', round('🍐') + round('🦌')], ['Campfire', round('🔥')], ['Lamp', round('🏮')], ['Wave', round('👋')], ['Menu', round(BARS)],
     ['', '🍐🍐🍐 + 🐾 → 🦌'],
   ] },
 };

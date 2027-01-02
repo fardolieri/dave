@@ -40,14 +40,14 @@ export type Played = {
   walk: { x: number; y: number }; look: { x: number; y: number };
   /** Held: the axe swings, and the eye goes nearer (-1) or farther off (1). */
   axe: boolean; zoom: number;
-  jump: boolean; sneak: boolean; board: boolean; lamp: boolean; menu: boolean;
+  jump: boolean; sneak: boolean; board: boolean; lamp: boolean; fire: boolean; menu: boolean;
   /** Which of the gestures (core/gloam.ts, `DOES`, and then sitting down), or -1. */
   act: number;
   /** In the menu: a step up or down, left or right, again and again while it is held; take what is lit; out of it. */
   go: { x: number; y: number }; ok: boolean; back: boolean;
 };
 
-const NONE: Played = { used: false, walk: { x: 0, y: 0 }, look: { x: 0, y: 0 }, axe: false, zoom: 0, jump: false, sneak: false, board: false, lamp: false, menu: false, act: -1, go: { x: 0, y: 0 }, ok: false, back: false };
+const NONE: Played = { used: false, walk: { x: 0, y: 0 }, look: { x: 0, y: 0 }, axe: false, zoom: 0, jump: false, sneak: false, board: false, lamp: false, fire: false, menu: false, act: -1, go: { x: 0, y: 0 }, ok: false, back: false };
 /** A held direction steps once, and after this long again and again. */
 const AGAIN = { first: 0.38, then: 0.11 } as const;
 
@@ -84,7 +84,7 @@ export function createPad(): { read(pads: readonly (PadState | null | undefined)
         axe: !!held[BUTTONS.west] || (p.buttons[BUTTONS.rightTrigger]?.value ?? 0) > 0.3 || !!held[BUTTONS.rightTrigger],
         zoom: (held[BUTTONS.leftBumper] ? 1 : 0) - (held[BUTTONS.rightBumper] ? 1 : 0),
         jump: fresh(BUTTONS.south), sneak: fresh(BUTTONS.east), board: fresh(BUTTONS.north),
-        lamp: fresh(BUTTONS.back) || fresh(BUTTONS.leftStick) || fresh(BUTTONS.rightStick), menu: fresh(BUTTONS.start),
+        lamp: fresh(BUTTONS.back), fire: fresh(BUTTONS.rightStick), menu: fresh(BUTTONS.start),
         act, go, ok: fresh(BUTTONS.south), back: fresh(BUTTONS.east),
       };
       was = held;

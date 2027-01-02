@@ -747,24 +747,26 @@ function pod(m: Maker, at: V3, string: number, sway: number) {
 }
 
 // The fire's place: a ring of stones black on the side of the fire, ash, wood leaned together with its ends aglow,
-// and a kettle on a crook over it.
-function hearth(): Model {
-  const m = model(), roll = dice(210);
-  for (let i = 0; i < 8; i++) {
-    const a = i * 2 * PI / 8 + (roll() - .5) * .25, r = .68 + .06 * roll();
+// and a kettle on a crook over it. One that somebody lit in the open has a smaller ring and no kettle, and `cold` its
+// wood has burnt through and fallen in.
+function hearth(only: 'camp' | 'field' | 'cold'): Model {
+  const m = model(), roll = dice(only === 'camp' ? 210 : 214), cold = only === 'cold', ring = only === 'camp' ? 8 : 7, wide = only === 'camp' ? .68 : .56;
+  for (let i = 0; i < ring; i++) {
+    const a = i * 2 * PI / ring + (roll() - .5) * .25, r = wide + .06 * roll();
     m.add(place(block(700 + i, [.2 + .06 * roll(), .15 + .05 * roll(), .16 + .04 * roll()], 2, .045, .5), put(r * cos(a), .1, r * sin(a), (roll() - .5) * .3, -a + PI / 2 + (roll() - .5), (roll() - .5) * .3)),
       { ...rocky(2, -.2, 'stone', FINE * 1.3), tint: p => dim(WHITE, mix(.4, 1, smooth(.5, .74, Math.hypot(p[0], p[2])))) });
   }
   m.add(lathe([[0, .06], [.36, .05], [.62, .015]], 8, WHITE, [0, 0, 0, .1]), { from: [0, -1, 0], skin: 'ash', wrap: 'box', size: FINE * .7 });
   // Four logs leaned into a cone, charred where they meet, with the fire still in their cracks.
   for (let i = 0; i < 4; i++) {
-    const a = .5 + i * 2 * PI / 4 + (roll() - .5) * .4, foot: V3 = [.46 * cos(a), .07, .46 * sin(a)], head: V3 = [-.07 * cos(a + 1), .52 + .08 * roll(), -.07 * sin(a + 1)];
+    const a = .5 + i * 2 * PI / 4 + (roll() - .5) * .4, out = only === 'camp' ? .46 : .4, foot: V3 = [out * cos(a), .07, out * sin(a)], high = roll(), head: V3 = cold ? [.1 * cos(a + 1.3), .09 + .05 * high, .1 * sin(a + 1.3)] : [-.07 * cos(a + 1), .52 + .08 * high, -.07 * sin(a + 1)];
     const log = tube([foot, between(foot, head, .45), between(foot, head, .7), head, plus(head, times(unit(less(head, foot)), .01))], [.078, .075, .07, .06, 1e-3], 6,
-      (u, v) => u < .4 ? WHITE : u < .6 || hash(round(v * 6), i, 230) < .5 ? SOOT : times(EMBER, 2.2), (u, v) => [0, 0, u > .6 && hash(round(v * 6), i, 230) >= .5 ? .6 : 0, .2]);
+      (u, v) => u < (cold ? .15 : .4) ? WHITE : cold || u < .6 || hash(round(v * 6), i, 230) < .5 ? SOOT : times(EMBER, 2.2), (u, v) => [0, 0, !cold && u > .6 && hash(round(v * 6), i, 230) >= .5 ? .6 : 0, .2]);
     m.add(log, wood());
     m.add(sawn(log.p.slice(0, 6), foot), END(head));
   }
-  for (let i = 0; i < 5; i++) { const a = roll() * 2 * PI, r = .1 + .22 * roll(); m.add(ball([r * cos(a), .08, r * sin(a)], [.07, .045, .06], 2, 4, EMBER, [0, 0, 1, 0]), { how: 'flat' }); }
+  for (let i = 0; i < 5 && !cold; i++) { const a = roll() * 2 * PI, r = .1 + .22 * roll(); m.add(ball([r * cos(a), .08, r * sin(a)], [.07, .045, .06], 2, 4, EMBER, [0, 0, 1, 0]), { how: 'flat' }); }
+  if (only !== 'camp') return m.finish();
   // The crook: a bent pole set in the ground, and the kettle on its chain.
   const hook: V3 = [.12, 1.32, .05], hangs = hook[1] - .3;
   m.add(tube([[1.02, -.2, .3], [.98, .5, .28], [.86, 1.1, .22], [.56, 1.42, .14], hook, plus(hook, [-.1, -.06, 0])], [.045, .04, .035, .03, .026, .02], 5, WHITE, BARK), wood('beam'));
@@ -974,5 +976,5 @@ function folk(): Folk {
 
 export function growModels(): Models {
   const three = <M>(make: (kind: number) => M) => [0, 1, 2].map(make);
-  return { rocks: three(rock), crags: [...three(crag), fin(0), fin(1)], logs: three(fallen), stones: three(standing), hearth: hearth(), seat: seat(), shelter: shelter(), folk: folk() };
+  return { rocks: three(rock), crags: [...three(crag), fin(0), fin(1)], logs: three(fallen), stones: three(standing), hearth: hearth('camp'), fire: hearth('field'), ashes: hearth('cold'), seat: seat(), shelter: shelter(), folk: folk() };
 }

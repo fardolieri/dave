@@ -795,6 +795,42 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     ring(back, hz, hz * .92, .134, .007 * blow, 0, .008, to);
   }
 
+  // The last scrape catches. The tinder hisses before the flame draws air.
+  function kindles({ metres, pan, fed }: Parameters<Sound['kindles']>[0]) {
+    if (c.state !== 'running' || metres >= 45) return;
+    const { at, to } = tree({ metres, pan, big: 0 }, 5);
+    let takes = at;
+    if (fed) {
+      // The log settles against a second piece of wood.
+      const hz = between(158, 214), settles = at + between(.074, .146);
+      ring(at, hz, hz * .91, .104, .019, 0, .002, to);
+      rush(at, 560, .145, .072, .003, 0, to);
+      rush(settles, 830, .104, .051, .002, 0, to);
+      takes = settles + .018;
+      rush(takes, 1850, .56, .023, .063, 0, to);
+      rush(takes, 390, .86, .077, .103, 0, to);
+    } else {
+      const strikes = Math.random() < .4 ? 3 : 2;
+      for (let i = 0; i < strikes; i++) {
+        if (i) takes += between(.215, .312);
+        const hz = between(3200, 4700), force = i === strikes - 1 ? 1 : between(.58, .86);
+        rush(takes, hz * .45, .053, .049 * force, .001, 0, to);
+        rush(takes + .006, hz, between(.113, .175), .055 * force, .012, 0, to);
+        splinters(takes, .047, 5, hz, .011 * force, to);
+      }
+      takes += between(.093, .155);
+      rush(takes, 2650, .91, .017, .19, 0, to);
+      rush(takes + .14, 640, 1.32, .049, .32, 0, to);
+      rush(takes + .47, 285, 1.89, .089, .54, 0, to);
+    }
+    // A few close pairs of sparks, then leave the crackle to the fire itself.
+    for (let i = 0; i < 5; i++) {
+      const spark = takes + (fed ? .91 : 2.12) * ((i + Math.random()) / 5) ** 1.5;
+      rush(spark, between(1350, 3690), between(.036, .083), between(.018, .041), .002, 0, to);
+      if (Math.random() < .46) rush(spark + between(.012, .048), 890, .089, .033, .003, 0, to);
+    }
+  }
+
   function strain(f: Parameters<Sound['creak']>[0]) {
     if (f.metres >= 110) return;
     const { at, to } = tree(f, 11), load = .45 + .55 * f.big;
@@ -1646,7 +1682,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     }, 420);
   }
   return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump,
-    pluck, munch, beckon, bonds, mounts, chop, strain, crash, thunder, volume, stop };
+    pluck, munch, beckon, bonds, mounts, kindles, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1700,6 +1736,7 @@ export function createSound(): Sound {
     whistle(s) { world?.beckon(s); },
     bonds(s) { world?.bonds(s); },
     mounts(s) { world?.mounts(s); },
+    kindles(s) { world?.kindles(s); },
     plop(s) { world?.plop(s); },
     quack(s) { world?.quack(s); },
     flap(s) { world?.flap(s); },

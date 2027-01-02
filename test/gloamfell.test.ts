@@ -41,12 +41,15 @@ it('GLOAM: a felled tree tips ever faster, lies on the ground it fell on, and an
 it('GLOAM: a tree felled for everyone stands again for everyone, and only then an axe takes it', () => {
   vi.useFakeTimers();
   try {
-    const app = (say: (text: string) => void) => createAxe({ land, wood, stems: trunks.map((t) => ({ x: t.at.x, z: t.at.z, r: t.r })), roomNow: () => Date.now(), say, others: () => [], behind: 140 });
+    let cut = 0;
+    const app = (say: (text: string) => void) => createAxe({ land, wood, stems: trunks.map((t) => ({ x: t.at.x, z: t.at.z, r: t.r })), roomNow: () => Date.now(), say, others: () => [], behind: 140, felled: () => { cut++; } });
     const bob = app(() => undefined), alice = app((text) => { bob.hears(text); }), tree = trunks.findIndex((t) => t.takes === 4), t = trunks[tree]!;
     const body = { x: t.at.x + t.r + 1, y: t.at.y, z: t.at.z, yaw: Math.PI / 2, vx: 0, vy: 0, vz: 0, ground: true, swims: false };
     const hews = (s: number) => { for (let i = 0; i < s * 20; i++) { vi.advanceTimersByTime(50); alice.go(body, body.yaw, true, performance.now(), 0.05); alice.settles(); bob.settles(); } };
     hews(6);
     expect(alice.fells.get(tree)?.hits).toBe(4);
+    // Wood for one of them, who struck the last blow.
+    expect(cut).toBe(1);
     expect(bob.fells.get(tree)).toEqual({ ...alice.fells.get(tree)!, at: Math.round(alice.fells.get(tree)!.at), way: expect.closeTo(alice.fells.get(tree)!.way, 2) });
     const fell = alice.fells.get(tree)!.at;
     vi.advanceTimersByTime((REGROWS + GROWS - 12) * 1000 - (Date.now() - fell));

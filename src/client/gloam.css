@@ -13,10 +13,14 @@
 .gloam-acts.open { display: flex; }
 .gloam .gloam-acts button { min-width: 48px; min-height: 48px; font-size: 22px; }
 /* Where the boat is within reach, and on it. */
-.gloam-board { display: none; position: absolute; left: 50%; bottom: calc(40px + var(--b)); translate: -50% 0; }
-.gloam .gloam-board { min-width: 56px; min-height: 56px; border-radius: 50%; font-size: 24px; }
-.gloam-board.near { display: block; }
+:is(.gloam-board, .gloam-fire) { display: none; position: absolute; left: 50%; bottom: calc(40px + var(--b)); translate: -50% 0; }
+.gloam :is(.gloam-board, .gloam-fire) { min-width: 56px; min-height: 56px; border-radius: 50%; font-size: 24px; }
+:is(.gloam-board, .gloam-fire).near { display: block; }
 .gloam-board.near.far { display: none; }
+/* The wood one has, in fires; dim where none can be lit. */
+.gloam-fire { margin-left: 68px; }
+.gloam-fire.dim { opacity: .45; }
+.gloam-fire i { position: absolute; right: 4px; top: 2px; font: 700 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
 .gloam-hint { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--b)); text-align: center; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000c; pointer-events: none; transition: opacity 1.5s; }
 .gloam-hint.gone { opacity: 0; }
 .gloam-stick { display: none; position: absolute; width: 104px; height: 104px; margin: -52px 0 0 -52px; border: 2px solid #f6ead244; border-radius: 50%; background: #0c141833; pointer-events: none; }
@@ -31,7 +35,8 @@
 .gloam.touch .gloam-top { opacity: .75; }
 /* Over the thumb's buttons, at its side too: in the middle it would lie on whom one plays. */
 .gloam.touch .gloam-board.near.far { display: block; opacity: .7; }
-.gloam.touch .gloam-board { left: auto; right: calc(23px + var(--r)); bottom: calc(104px + var(--b)); translate: none; }
+.gloam.touch :is(.gloam-board, .gloam-fire) { left: auto; right: calc(23px + var(--r)); bottom: calc(104px + var(--b)); translate: none; }
+.gloam.touch .gloam-fire { bottom: calc(170px + var(--b)); }
 .gloam .gloam-burger { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; }
 .gloam.touch .gloam-burger { min-width: 40px; min-height: 40px; }
 .gloam svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -48,7 +53,7 @@
    frame: what can be pressed is a shade lighter, and what is chosen is as light as the words. */
 .gloam-menu { display: none; position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: default; background: linear-gradient(90deg, #070c0fd9, #070c0f66 38%, #070c0f66 62%, #070c0fd9); text-shadow: 0 1px 2px #000a; }
 .gloam.menu .gloam-menu { display: block; }
-.gloam.menu .gloam-top .touchy, .gloam.menu :is(.gloam-thumbs, .gloam-stick, .gloam-hint, .gloam-board, .gloam-acts) { display: none; }
+.gloam.menu .gloam-top .touchy, .gloam.menu :is(.gloam-thumbs, .gloam-stick, .gloam-hint, .gloam-board, .gloam-fire, .gloam-acts) { display: none; }
 @media (prefers-reduced-motion: no-preference) { .gloam.menu .gloam-menu { animation: gloam-menu .16s ease-out; } }
 @keyframes gloam-menu { from { opacity: 0; } }
 .gloam-menu-in { box-sizing: border-box; display: grid; grid-template: 'set keys' auto 'do keys' auto / 250px 270px; justify-content: space-between; align-content: center; gap: 14px 24px; width: min(100%, 1000px); min-height: 100%; margin: 0 auto; padding: calc(14px + var(--t)) calc(28px + var(--r)) calc(14px + var(--b)) calc(28px + var(--l)); }

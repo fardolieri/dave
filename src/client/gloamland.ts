@@ -4,18 +4,24 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FIRES, FEET, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FIRES, FEET, LAID, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
 import { HULL_GLSL } from './gloamharbour';
 import { SKIN, type Model } from './gloamtypes';
 
 /** What the ground looks like where: shared by the land and the grass on it, so the two never part. */
 const GROUND = /* glsl */`
 uniform vec3 uGrass, uDry, uMoss, uSand, uWetSand, uRock, uSoil, uGold, uOchre;
-/* How much anything green can grow at a spot, 0 to 1: not on sand, rock, snow or where feet go. */
+/* How far a campfire has burnt the ground bare, 0 to 1. */
+float burnt(vec2 xz, float ragged) {
+  float much = 0.0;
+  if (uAshed > 0.5) for (int i = 0; i < ${LAID}; i++) much = max(much, uAshes[i].w * (1.0 - smoothstep(0.7, 1.45, length(xz - uAshes[i].xy) + 0.6 * (ragged - 0.5))));
+  return much;
+}
+/* How much anything green can grow at a spot, 0 to 1: not on sand, rock, snow, by a campfire or where feet go. */
 float fertile(vec2 xz, float y, float up) {
   float n = texture2D(uNoise, xz * 0.013).g, m = texture2D(uNoise, xz * 0.09).b;
   float path = smoothstep(2.0, 5.5, length(xz - vec2(${CAMP.x.toFixed(1)}, ${CAMP.z.toFixed(1)})) + 3.0 * (n - 0.5)) * smoothstep(0.86, 0.62, trodAt(xz) + 0.5 * (m - 0.5));
-  return smoothstep(1.5, 2.9, y + 2.25 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
+  return (1.0 - burnt(xz, m)) * smoothstep(1.5, 2.9, y + 2.25 * tarnBy(xz) + (n - 0.5) * 1.6) * smoothstep(0.79, 0.88, up) * path * smoothstep(${(SNOW - 5).toFixed(1)}, ${(SNOW - 16).toFixed(1)}, y + (m - 0.5) * 9.0);
 }
 /* How much grass grows at a spot, 0 to 1: less in the shade of crowns, and none in patches. */
 float grassy(vec2 xz, float y, float up) {
@@ -221,6 +227,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
         n = normalize(n + vec3(0.0, 0.5 * ledge * bare * (1.0 - 0.8 * uWet) * (1.0 - smoothstep(0.04, 0.16, length(vec2(px.y, py.y)))), 0.0));
 
         c *= 0.86 + 0.28 * a.b;
+        c = mix(c, vec3(0.04, 0.036, 0.034) * (0.6 + 0.8 * f.r), 0.85 * burnt(q, f.g));
         // Between the blades it is dark; where they are too far to be drawn it is they that are seen, and the sun in them.
         float blades = green * (1.0 - bare) * afar;
         c *= 1.0 - mix(0.6, 0.45, uNight) * (green * (1.0 - bare) - blades);
@@ -895,7 +902,7 @@ export function haloMesh(lit: Lit, at: THREE.Vector3): THREE.Mesh {
 }
 
 /** Smoke over a fire: puffs that swell as they rise, bend with the wind, and glow from below. `foot` is where it burns. */
-export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit: Lit): THREE.Mesh {
+export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit: Lit, /** How thick it is, 0 to 1. */ much = { value: 1 }): THREE.Mesh {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -904,10 +911,10 @@ export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit:
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 2));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uFoot: { value: foot }, uHigh: { value: high } }, transparent: true, depthWrite: false,
+    uniforms: { ...lit, uFoot: { value: foot }, uHigh: { value: high }, uMuch: much }, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
-      uniform vec3 uFoot; uniform float uHigh; attribute vec2 seat; varying vec2 vUv2, vOwn; varying vec4 vC;
+      uniform vec3 uFoot; uniform float uHigh, uMuch; attribute vec2 seat; varying vec2 vUv2, vOwn; varying vec4 vC;
       void main() {
         float t = fract(uTime * 0.085 + seat.x), own = seat.y * 6.2832 + floor(uTime * 0.085 + seat.x) * 2.4;
         vec3 p = uFoot + vec3(cos(own) * 0.15, 0.55 + uHigh * pow(t, 0.8), sin(own) * 0.15);
@@ -916,8 +923,10 @@ export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit:
         float size = 0.28 + 1.75 * t, a = own + t * (seat.y > 0.5 ? 1.2 : -1.2);
         vec2 q = vec2(position.x * cos(a) - position.y * sin(a), position.x * sin(a) + position.y * cos(a)) * size;
         vUv2 = position.xy; vOwn = vec2(own, t);
-        vec3 light = uShade * 1.25 + uUp * 0.2 + uKey * (0.07 + 0.55 * pow(max(dot(-to, uDir), 0.0), 4.0)) * sunThrough(p) + uFireCol[0] * 0.016 * exp(-t * 7.0) * step(length(uFire[0].xyz - uFoot), 3.0);
-        vC = vec4(light, 0.6 * smoothstep(0.0, 0.07, t) * pow(1.0 - t, 1.1) * smoothstep(0.8, 2.5, length(uEye - p)));
+        vec3 warm = vec3(0.0);
+        for (int i = 0; i < ${FIRES}; i++) warm += uFireCol[i] * step(length(uFire[i].xyz - uFoot), 3.0);
+        vec3 light = uShade * mix(1.25, 0.5, uNight) + uUp * 0.2 + uKey * (0.07 + 0.55 * pow(max(dot(-to, uDir), 0.0), 4.0)) * sunThrough(p) + warm * 0.02 * exp(-t * 6.0);
+        vC = vec4(light, uMuch * 0.6 * smoothstep(0.0, 0.07, t) * pow(1.0 - t, 1.1) * smoothstep(0.8, 2.5, length(uEye - p)));
         gl_Position = projectionMatrix * viewMatrix * vec4(p + side * q.x + top * q.y, 1.0);
       }`,
     fragmentShader: /* glsl */`

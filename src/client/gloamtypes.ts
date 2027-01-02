@@ -110,6 +110,9 @@ export type Models = {
   stones: Model[];
   /** The camp: the fire's stones and wood (no flame), a seat, a shelter some 4 m wide. */
   hearth: Model;
+  /** A fire somebody lit in the open, without its flame, and the same burnt out. */
+  fire: Model;
+  ashes: Model;
   seat: Model;
   shelter: Model;
   folk: Folk;
@@ -335,6 +338,8 @@ export type Sound = {
   whistle(s: { metres: number; pan: number }): void;
   bonds(s: { metres: number; pan: number; kind: number }): void;
   mounts(s: { up: boolean }): void;
+  /** Somebody lights a fire, or lays wood on one (`fed`). */
+  kindles(s: { metres: number; pan: number; fed: boolean }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
   splash(s: { metres: number; pan: number; hard: number }): void;
   /** A fish falling back, a duck calling or beating its wings. Above .8 the voice is a duckling's. */
