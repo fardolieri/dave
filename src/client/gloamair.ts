@@ -17,7 +17,10 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
   depth.minFilter = depth.magFilter = THREE.NearestFilter;
   const haze = new THREE.WebGLRenderTarget(4, 4, { ...hdr, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const air = new THREE.WebGLRenderTarget(4, 4, hdr);
-  const blooms = Array.from({ length: opts.bloom }, () => ({ down: new THREE.WebGLRenderTarget(4, 4, hdr), up: new THREE.WebGLRenderTarget(4, 4, hdr) }));
+  // On a phone each of these costs more by being one more than by its pixels: there the glow is made in three instead of seven.
+  const few = opts.bloom > 0 && opts.bloom < 5;
+  const glow = few ? { half: new THREE.WebGLRenderTarget(4, 4, hdr), wide: new THREE.WebGLRenderTarget(4, 4, { ...hdr, count: 2 }), all: new THREE.WebGLRenderTarget(4, 4, hdr) } : null;
+  const blooms = Array.from({ length: few ? 0 : opts.bloom }, () => ({ down: new THREE.WebGLRenderTarget(4, 4, hdr), up: new THREE.WebGLRenderTarget(4, 4, hdr) }));
 
   const stage = new THREE.Scene(), eye = new THREE.Camera();
   const sheet = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
@@ -208,6 +211,46 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       gl_FragColor = vec4(mix(texture2D(uOver, vUv).rgb, c, 0.62), 1.0);
     }`, { uFrom: from, uOver: over, uTexel: texel });
 
+  // The same glow as those make going down and up again, put as what it comes to: the first half as it is, and three
+  // blurs of it, each wider. The first of them is gathered where it is needed, the two wide ones an eighth as fine, both
+  // at once, and read smoothly from there. `share`: how much there is of each. `narrow` and `wide`: how wide those two
+  // are, squared, in pixels of the half, less what the reading adds.
+  const share = Array.from({ length: 4 }, (_, i) => (i < opts.bloom ? 0.62 ** i * (i === opts.bloom - 1 ? 1 : 0.38) : 0)), narrow = 13, wide = 71.7;
+  const bell = (size: number) => { const all = Array.from({ length: 21 }, (_, i) => Math.exp(-((i * 2 - 20) ** 2) / (2 * size))), sum = all.reduce((n, w) => n + w, 0); return all.map((w) => (w / sum).toFixed(6)).join(', '); };
+  const widen = pass(/* glsl */`
+    precision highp float;
+    uniform sampler2D uFrom; uniform vec2 uTexel;
+    varying vec2 vUv;
+    layout(location = 1) out highp vec4 wider;
+    const float A[21] = float[21](${bell(narrow)}), B[21] = float[21](${bell(wide)});
+    void main() {
+      vec3 a = vec3(0.0), b = vec3(0.0);
+      for (int y = 0; y < 21; y++) {
+        vec3 a1 = vec3(0.0), b1 = vec3(0.0);
+        // (Between four pixels each time, so that none is left out: a spark would flicker.)
+        for (int x = 0; x < 21; x++) { vec3 c = textureLod(uFrom, vUv + (vec2(float(x), float(y)) * 2.0 - 20.0) * uTexel, 0.0).rgb; a1 += c * A[x]; b1 += c * B[x]; }
+        a += a1 * A[y]; b += b1 * B[y];
+      }
+      gl_FragColor = vec4(a, 1.0); wider = vec4(b, 1.0);
+    }`, { uFrom: from, uTexel: texel });
+  const glows = pass(/* glsl */`
+    precision highp float;
+    uniform sampler2D uFrom, uWide, uWider; uniform vec2 uTexel, uGrid;
+    varying vec2 vUv;
+    void main() {
+      // Nine pixels across in five looks: two at once, where between them their shares meet.
+      const float AT[5] = float[5](-3.28, -1.4, 0.0, 1.4, 3.28), OF[5] = float[5](0.0861, 0.3079, 0.212, 0.3079, 0.0861);
+      vec3 near = vec3(0.0);
+      for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) near += texture2D(uFrom, vUv + vec2(AT[x], AT[y]) * uTexel).rgb * OF[x] * OF[y];
+      // Smoothly between sixteen of its pixels, in four looks.
+      vec2 at = vUv * uGrid - 0.5, i = floor(at), f = at - i, f2 = f * f, f3 = f2 * f;
+      vec2 w0 = 1.0 - 3.0 * f + 3.0 * f2 - f3, w1 = 4.0 - 6.0 * f2 + 3.0 * f3, w3 = f3, low = (w0 + w1) / 6.0, high = 1.0 - low;
+      vec2 p = (i - 0.5 + w1 / (w0 + w1)) / uGrid, q = (i + 1.5 + w3 / (6.0 * high)) / uGrid;
+      vec3 a = (texture2D(uWide, p).rgb * low.x + texture2D(uWide, vec2(q.x, p.y)).rgb * high.x) * low.y + (texture2D(uWide, vec2(p.x, q.y)).rgb * low.x + texture2D(uWide, q).rgb * high.x) * high.y;
+      vec3 b = (texture2D(uWider, p).rgb * low.x + texture2D(uWider, vec2(q.x, p.y)).rgb * high.x) * low.y + (texture2D(uWider, vec2(p.x, q.y)).rgb * low.x + texture2D(uWider, q).rgb * high.x) * high.y;
+      gl_FragColor = vec4(texture2D(uFrom, vUv).rgb * ${share[0]!.toFixed(4)} + near * ${share[1]!.toFixed(4)} + a * ${share[2]!.toFixed(4)} + b * ${share[3]!.toFixed(4)}, 1.0);
+    }`, { uFrom: from, uTexel: texel, uWide: { value: glow?.wide.textures[0] ?? null }, uWider: { value: glow?.wide.textures[1] ?? null }, uGrid: { value: new THREE.Vector2() } });
+
   // What the lens lets go soft: half as fine, gathered over a disc, by how far out of focus each spot is.
   const soft = opts.lens ? new THREE.WebGLRenderTarget(4, 4, hdr) : null;
   const FOCUS = /* glsl */`
@@ -285,6 +328,12 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     }`, last);
 
   const halo = () => {
+    if (glow) {
+      const on = (t: THREE.WebGLRenderTarget) => { from.value = t.texture; texel.value.set(1 / t.width, 1 / t.height); };
+      on(air); first.value = 1; run(shrink, glow.half);
+      on(glow.half); run(widen, glow.wide); run(glows, glow.all);
+      last.uBloom.value = glow.all.texture;
+    }
     if (!blooms.length) return;
     let source = air;
     blooms.forEach((b, i) => { from.value = source.texture; first.value = i === 0 ? 1 : 0; texel.value.set(1 / source.width, 1 / source.height); run(shrink, b.down); source = b.down; });
@@ -298,6 +347,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
   /** From the scene to the screen, one after the other. */
   const steps: readonly Part[] = [...(folds ? [['folds', () => run(fold, folds)] as const] : []), ['haze', () => run(march, haze)], ['mix', () => run(mixing, air)], ['bloom', halo], ...(soft ? [['soft', () => run(gather, soft)] as const] : []), ['last', () => run(finish, null)]];
 
+  const used = (m: THREE.ShaderMaterial) => (m === fold ? !!folds : m === gather ? !!soft : m === shrink ? opts.bloom > 0 : m === spread ? blooms.length > 1 : m === widen || m === glows ? !!glow : true);
   let width = 0, height = 0;
   return {
     scene, steps,
@@ -313,10 +363,12 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       if (soft) { soft.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); (gather.uniforms['uStep']!.value as THREE.Vector2).set((0.0062 * h) / w, 0.0062); }
       small.value.set(hw, hh);
       last.uSize.value.set(w, h);
-      blooms.forEach((b, i) => { const s = 2 ** (i + 1), bw = Math.max(1, Math.round(w / s)), bh = Math.max(1, Math.round(h / s)); b.down.setSize(bw, bh); b.up.setSize(bw, bh); });
+      const part = (i: number, ...all: THREE.WebGLRenderTarget[]) => { for (const t of all) t.setSize(Math.max(1, Math.round(w / i)), Math.max(1, Math.round(h / i))); };
+      blooms.forEach((b, i) => { part(2 ** (i + 1), b.down, b.up); });
+      if (glow) { part(2, glow.half, glow.all); part(8, glow.wide); (glows.uniforms['uGrid']!.value as THREE.Vector2).set(glow.wide.width, glow.wide.height); }
     },
-    /** Has every pass's program made, by `make`. */
-    warm(make: (what: THREE.Object3D, eye: THREE.Camera) => void): void { for (const m of made) if ((folds || m !== fold) && (soft || m !== gather)) { sheet.material = m; make(stage, eye); } },
+    /** Has the program of every pass there is made, by `make`. */
+    warm(make: (what: THREE.Object3D, eye: THREE.Camera) => void): void { for (const m of made) if (used(m)) { sheet.material = m; make(stage, eye); } },
     /** How many samples a pixel of the scene has. */
     samples(n: number): void { if (n !== scene.samples) { scene.samples = n; scene.dispose(); } },
     /** From the scene as drawn to the screen; `without` one of the steps, whose last picture stays. */
@@ -330,7 +382,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       for (const [name, go] of steps) if (name !== without) go();
     },
     dispose(): void {
-      for (const t of [scene, haze, air, ...(folds ? [folds] : []), ...(soft ? [soft] : []), ...blooms.flatMap((b) => [b.down, b.up])]) t.dispose();
+      for (const t of [scene, haze, air, ...(folds ? [folds] : []), ...(soft ? [soft] : []), ...blooms.flatMap((b) => [b.down, b.up]), ...(glow ? Object.values(glow) : [])]) t.dispose();
       depth.dispose();
       for (const m of made) m.dispose();
       sheet.geometry.dispose();
