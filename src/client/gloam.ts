@@ -136,21 +136,33 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     v?.renderer.domElement.remove();
   };
   let isle: Isle | null = null, share = createPace();
-  // How smoothly it runs on a friend's own machine, which nobody else can see: told once for each picture built, after half a minute of it.
-  let gaps: number[] = [], worked: number[] = [], played = 0, card = '';
-  /** How long the page itself works at a picture, in the middle: where that is most of it, fewer pixels are no help. */
-  const works = () => (worked.length ? Math.round(worked.sort((a, b) => a - b)[worked.length >> 1]! * 10) / 10 : undefined);
+  // How smoothly it runs on a friend's own machine, which nobody else can see: told for each picture built after half a minute of it, and after five, when a phone is warm.
+  const TELLS = [30_000, 300_000];
+  let gaps: number[] = [], told = 0, played = 0, card = '';
+  /** How long the page itself worked at each of the last pictures, and how much of that to hand it to the card, in which it waits for one that is behind: where that is most of it, fewer pixels are no help. */
+  const LATELY = 240, worked = new Float32Array(LATELY), handed = new Float32Array(LATELY);
+  let works = 0;
+  const workedAt = (now: number) => { const i = works++ % LATELY; worked[i] = performance.now() - now; handed[i] = view!.painted(); };
+  /** In the middle of them, and where that was: by a fire it is another picture than out at sea. */
+  const page = () => {
+    const mid = (all: Float32Array) => (works ? Math.round(all.slice(0, works).sort()[Math.min(works, LATELY) >> 1]! * 10) / 10 : undefined);
+    return { page: mid(worked), page_hands: mid(handed), at_x: Math.round(body.x), at_z: Math.round(body.z), at_hour: Math.round(hourAt(roomNow() + shift) * 100) / 100, friends: others.size };
+  };
   /** And how often the sound came too late for the ear, where the browser tells (Chrome does): in how many seconds of it, how many gaps, how long together. */
   const stutters = () => {
     const c = cueContext() as (AudioContext & { playbackStats?: { underrunEvents: number; underrunDuration: number; totalDuration: number } }) | null, s = c?.playbackStats;
     return c ? { sound_buffer: Math.round(c.baseLatency * 1000), sound_s: s && Math.round(s.totalDuration), sound_gaps: s?.underrunEvents, sound_lost: s && Math.round(s.underrunDuration * 1000) } : {};
   };
   const measure = (gap: number) => {
-    if (gap > 1000 || played >= 30_000) return;
-    gaps.push(gap); played += gap;
-    if (played < 30_000) return;
+    if (gap > 1000) return;
+    played += gap;
+    const then = TELLS[told];
+    if (then === undefined || played <= then - 30_000) return;
+    gaps.push(gap);
+    if (played < then) return;
+    told++;
     const sorted = gaps.sort((a, b) => a - b), at = (q: number) => Math.round(sorted[Math.floor(q * (sorted.length - 1))]! * 10) / 10, world = view?.renderer.domElement;
-    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: loud, plays: device });
+    posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, minutes: then / 60_000, ms: at(0.5), ms_95: at(0.95), ...page(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: loud, plays: device });
     gaps = [];
   };
   /** Somebody asked what each setting costs here: that is found out as long as the menu is open. */
@@ -163,15 +175,14 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let gauge: Gauge | null = null, gauged = false, stood = 0, weighing = false, turns = 0, faced = 0;
   const weigh = (now: number, still: boolean) => {
     if (gauged) return;
-    if (played < 30_000) { worked.push(performance.now() - now); return; }
+    if (played < TELLS[0]!) return;
     if (!still || faced !== yaw + 10 * pitch) { faced = yaw + 10 * pitch; stood = now; }
     weighing = now - stood > 3000;
     if (!weighing || ++turns % 4) return;
     const costs = (gauge ??= view!.gauge()).next(), world = view!.renderer.domElement;
     if (!costs) return;
     gauged = true; weighing = false; gauge = null;
-    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), calls: view!.calls(), triangles: view!.triangles(), ...costs });
-    worked = [];
+    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, ...page(), calls: view!.calls(), triangles: view!.triangles(), ...costs });
   };
   const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
   const build = () => {
@@ -190,8 +201,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     view = made;
     const gl = made.renderer.getContext() as WebGL2RenderingContext;
     soft = isSoftware(gl);
-    gaps = []; played = 0; card = cardOf(gl);
-    gauge = null; gauged = weighing = false; worked = [];
+    gaps = []; told = played = works = 0; card = cardOf(gl);
+    gauge = null; gauged = weighing = false;
     // Asked before anything is drawn, so the first view costs little.
     if (soft && quality !== 'bare' && !saved && !picked) { quality = 'bare'; build(); return; }
     pace = soft ? pacer(gl) : null;
@@ -848,6 +859,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       if (f.what === 'chop') { sound.chop({ ...at, needles: old(f.x, f.z) > 0.5, big: f.big, kind: f.kind ?? 0 }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, lands: f.lands, since: f.since, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
     }
     label(walkers);
+    // (Not of a picture after which parts of it are timed: the card is behind then, and that is its own doing.)
+    if (!pace && !measuring && !weighing) workedAt(now);
     if (measuring) tells(measuring);
     else if (!pace) weigh(now, speed < 0.01 && seated < 0 && !does);
   };
@@ -859,7 +872,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     measuring = null;
     menu.measures(null);
     menu.costs({ ...costs, graphics: grade(), width: world.width, height: world.height });
-    posthog.capture('gloam_measured', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), picture: short(costs.picture), nothing: short(costs.nothing), ...Object.fromEntries(Object.entries(costs.each).map(([what, ms]) => [what, short(ms)])) });
+    posthog.capture('gloam_measured', { quality, touch: coarse, card, width: world.width, height: world.height, ...page(), picture: short(costs.picture), nothing: short(costs.nothing), ...Object.fromEntries(Object.entries(costs.each).map(([what, ms]) => [what, short(ms)])) });
   };
   const label = (walkers: readonly Walker[]) => {
     const seen = new Set<string>();

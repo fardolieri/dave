@@ -580,7 +580,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
 
   /** The fire that throws shadows in this picture, and which of the fires it is; how wide the eye is open. */
-  let fire: Fire | undefined, which = -1, open = 1;
+  let fire: Fire | undefined, which = -1, open = 1, painted = 0;
   /** Draws what was set, all of it or `without` a setting; `afar`: whether the shadows far off are thrown anew, as they are now and then. */
   const paint = (afar: 'always' | 'due' | 'kept') => {
     const hot = without === 'fire' ? undefined : fire;
@@ -711,7 +711,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       was = s.time;
       // In the hall it is as dark by day as by night, but for the fire.
       open = mix(light.open * (1 + 0.45 * eased), 1.25, within);
+      const from = performance.now();
       paint('due');
+      painted = performance.now() - from;
       drawn++;
       return splashes.length ? [...steps, ...splashes] : steps;
     },
@@ -744,6 +746,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       'pixels', 'grass', 'trees', ...(burnt ? ['fire'] as const : []), ...(lit.uShadows.value > 0 ? ['sun'] as const : []), 'haze', ...(spend.samples ? ['smooth'] as const : []),
       ...(spend.bloom ? ['bloom'] as const : []), ...(spend.folds ? ['folds'] as const : []), ...(spend.lens ? ['soft'] as const : []),
     ], (what, afar) => { goWithout(what); paint(afar ? 'always' : 'kept'); }, spend.farEvery),
+    /** How long the page was at it to tell the card what to draw, in the last picture: where the card is behind, it waits for it in there. */
+    painted: () => painted,
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
