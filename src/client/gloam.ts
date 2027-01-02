@@ -37,6 +37,7 @@ import type { Heard } from './gloamtypes';
 import type { Movement, Walker } from './gloamfolk';
 import type { Gauge, Measure } from './gloamcost';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View } from './gloamview';
+import { glides, type Glide } from './glide';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
 import posthog from './posthog';
@@ -59,7 +60,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const root = el('div', 'gloam', host);
   host.tabIndex = -1;
   const names = el('div', 'gloam-names', root), stick = el('div', 'gloam-stick', root), top = el('div', 'gloam-top', root), hint = el('div', 'gloam-hint', root), thumbs = el('div', 'gloam-thumbs', root);
-  el('i', '', stick);
+  const knob = glides(el('i', '', stick)), glass = { w: 1, h: 1 };
   const button = (text: string, label: string, into: HTMLElement, f: () => void) => {
     const b = el('button', '', into);
     b.type = 'button'; b.textContent = text; b.title = label; b.setAttribute('aria-label', label);
@@ -184,7 +185,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     gauged = true; weighing = false; gauge = null;
     posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, ...page(), calls: view!.calls(), triangles: view!.triangles(), ...costs });
   };
-  const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
+  const fit = () => { const w = root.clientWidth, h = root.clientHeight; if (!w || !h) return; glass.w = w; glass.h = h; view?.size(w, h, share.share); };
   const build = () => {
     tear();
     if (!isle) return; // still growing: it builds when it is done
@@ -363,13 +364,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (f.walks) {
       const dx = (e.clientX - f.from.x) / 52, dy = (e.clientY - f.from.y) / 52, l = Math.max(1, Math.hypot(dx, dy));
       push = { x: dx / l, y: dy / l };
-      (stick.firstElementChild as HTMLElement).style.translate = `${push.x * 34}px ${push.y * 34}px`;
+      knob(push.x * 34, push.y * 34);
     } else look(e.clientX - f.x, e.clientY - f.y, 0.0062);
     f.x = e.clientX; f.y = e.clientY;
   };
   const onUp = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') hews = false;
-    if (fingers.get(e.pointerId)?.walks) { push = { x: 0, y: 0 }; stick.classList.remove('on'); (stick.firstElementChild as HTMLElement).style.translate = ''; }
+    if (fingers.get(e.pointerId)?.walks) { push = { x: 0, y: 0 }; stick.classList.remove('on'); knob(0, 0); }
     fingers.delete(e.pointerId);
   };
   const onWheel = (e: WheelEvent) => { if (menu.open) return; e.preventDefault(); back = Math.min(9, Math.max(2.2, back * (1 + Math.sign(e.deltaY) * 0.1))); };
@@ -490,7 +491,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
   });
 
-  const tags = new Map<string, HTMLElement>();
+  const tags = new Map<string, { text: HTMLElement; to: Glide; gone: () => void }>();
   const spin = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
   const walkerOf = (key: string, o: Other, now: number): Walker | null => {
     const at = now - o.ahead - BEHIND_MS;
@@ -728,7 +729,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const on = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
     // A controller, while this page is the one before somebody's eyes. The menu has it while it is open, and its Start always.
     const g = pad.read(document.visibilityState === 'visible' && document.hasFocus() ? pads() : [], dt);
-    if (g.used) { plays('pad'); hint.classList.add('gone'); }
+    if (g.used) { plays('pad'); if (!hint.classList.contains('gone')) hint.classList.add('gone'); }
     if (menu.pad(g)) lean = { x: 0, y: 0 };
     else {
       // Its left stick is the thumb's on the glass, its right one the mouse.
@@ -876,34 +877,30 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   };
   const label = (walkers: readonly Walker[]) => {
     const seen = new Set<string>();
+    /** Over a spot of the picture, on a whole pixel of the screen: between two its letters would blur. */
+    const puts = (key: string, text: string, p: { x: number; y: number }, shown: number, kind = '') => {
+      seen.add(key);
+      let t = tags.get(key);
+      if (!t) { const spot = el('div', '', names); tags.set(key, t = { text: el('span', kind, spot), to: glides(spot), gone: () => spot.remove() }); }
+      const fine = devicePixelRatio || 1;
+      if (t.text.textContent !== text) t.text.textContent = text;
+      t.to(Math.round(p.x * glass.w * fine) / fine, Math.round(p.y * glass.h * fine) / fine, shown);
+      return t.text;
+    };
     for (const w of walkers) {
       if (w.key === me) continue;
       const p = view!.above(w);
       if (!p || p.far > 90) continue;
-      seen.add(w.key);
-      let t = tags.get(w.key);
-      if (!t) { t = el('span', '', names); t.style.color = colourOf(w.key); tags.set(w.key, t); }
-      const face = faceOf(w.key), text = `${face.picture ? `${face.picture} ` : ''}${face.name}`;
-      if (t.textContent !== text) t.textContent = text;
-      t.style.left = `${(p.x * 100).toFixed(2)}%`;
-      t.style.top = `${(p.y * 100).toFixed(2)}%`;
-      t.style.opacity = String(1 - smooth(35, 90, p.far));
+      const face = faceOf(w.key), fresh = !tags.has(w.key), t = puts(w.key, `${face.picture ? `${face.picture} ` : ''}${face.name}`, p, 1 - smooth(35, 90, p.far));
+      if (fresh) t.style.color = colourOf(w.key);
     }
     // Hearts over a hart that had a pod, as many as it had of them.
     for (const h of bonds.hearts) {
       const p = view!.project(h.x, h.y, h.z), age = performance.now() - h.at;
       if (!p || p.far > 40) continue;
-      const key = `♥${h.who}`;
-      seen.add(key);
-      let t = tags.get(key);
-      if (!t) { t = el('span', 'hearts', names); tags.set(key, t); }
-      const text = '♥'.repeat(h.had) + '♡'.repeat(PODS - h.had);
-      if (t.textContent !== text) t.textContent = text;
-      t.style.left = `${(p.x * 100).toFixed(2)}%`;
-      t.style.top = `${(p.y * 100 - 2 * smooth(0, 4200, age)).toFixed(2)}%`;
-      t.style.opacity = String(smooth(0, 350, age) * smooth(4200, 3000, age));
+      puts(`♥${h.who}`, '♥'.repeat(h.had) + '♡'.repeat(PODS - h.had), { x: p.x, y: p.y - 0.02 * smooth(0, 4200, age) }, smooth(0, 350, age) * smooth(4200, 3000, age), 'hearts');
     }
-    for (const [key, t] of tags) if (!seen.has(key)) { t.remove(); tags.delete(key); }
+    for (const [key, t] of tags) if (!seen.has(key)) { t.gone(); tags.delete(key); }
   };
   raf = requestAnimationFrame(tick);
   host.focus({ preventScroll: true });
