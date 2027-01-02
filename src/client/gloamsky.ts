@@ -103,6 +103,12 @@ export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight
   // the sun and blue away from it.
   const slant = (1 - smooth(0.1, 0.55, s.y)) * smooth(-0.1, 0.02, s.y);
   out.haze = 0.0043 + 0.0024 * weather.mist * weather.mist + 0.0032 * weather.rain + 0.0009 * low + 0.004 * slant * (1 - c) + 0.0135 * fog;
+  // A high sun on a fair day stands over warm land: there is air between the eye and the hills, pale, the shade is
+  // less of the sky's own blue, and no colour is quite pure. (Client/gloamair.ts tints that air.)
+  const noon = smooth(0.5, 0.78, s.y) * (1 - c) * (1 - fog) * (1 - weather.rain);
+  out.haze += 0.0021 * noon;
+  out.rich *= mix(1, 0.92, noon);
+  pale(out.shade, 0.16 * noon, 1.1);
   // It gathers at night and burns off through the morning.
   const damp = 0.35 + 0.65 * Math.max(out.night, smooth(0.4, 0.25, hour) * smooth(0.15, 0.25, hour), 0.75 * smooth(0.69, 0.78, hour));
   out.mist = 0.004 + 0.034 * weather.mist * damp;
