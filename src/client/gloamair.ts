@@ -30,13 +30,17 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     made.push(m);
     return m;
   };
-  const run = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => { sheet.material = m; renderer.setRenderTarget(to); renderer.render(stage, eye); };
+  // (Wiped first, though every pixel is painted over: a phone's card would else fetch the last picture back to paint on.)
+  const run = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => { sheet.material = m; renderer.setRenderTarget(to); if (to) renderer.clear(true, false, false); renderer.render(stage, eye); };
 
-  const seen = { uDepth: { value: depth }, uInvProj: { value: new THREE.Matrix4() }, uCamera: { value: new THREE.Matrix4() } };
+  const seen = { uDepth: { value: depth }, uInvProj: { value: new THREE.Matrix4() }, uCamera: { value: new THREE.Matrix4() }, uDeep: { value: new THREE.Vector2() } };
   const PLACE = /* glsl */`
     uniform highp sampler2D uDepth;
     uniform mat4 uInvProj, uCamera;
+    uniform vec2 uDeep;
     vec3 viewAt(vec2 uv, float z) { vec4 v = uInvProj * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
+    /* How far ahead of the eye that is, without where. */
+    float aheadAt(float z) { return 1.0 / (z * uDeep.x + uDeep.y); }
   `;
   const march = pass(/* glsl */`
     ${COMMON} ${SKY} ${SHADOW} ${PLACE}
@@ -87,6 +91,9 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       vec3 sum = vec3(0.0);
       float oldLight = dot(uKey * (0.1 + 0.035 * ahead) + (uUp + uRim) * 0.13, vec3(0.3, 0.6, 0.1));
       float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy), toSun = smoothstep(0.0, 0.8, s);
+      // Straight on through the air is straight on through the sun's maps and the clouds' drawing too: where each begins, and how fast it goes.
+      vec3 near0 = (uNearAt * vec4(uEye, 1.0)).xyz, near1 = mat3(uNearAt) * d, far0 = (uFarAt * vec4(uEye, 1.0)).xyz, far1 = mat3(uFarAt) * d;
+      vec2 cloud0 = cloudOver(uEye), cloud1 = (d.xz - uDir.xz * d.y / max(uDir.y, 0.16)) * 0.0021;
       for (int i = 0; i < ${opts.steps}; i++) {
         // Short steps near the eye, where a shaft is seen best, long ones far off.
         float k = (float(i) + turn) / ${opts.steps.toFixed(1)}, next = end * ((float(i) + 1.0) / ${opts.steps.toFixed(1)});
@@ -98,16 +105,16 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         // A fair day's haze is the far's: what stands a stone's throw off keeps its darks, and the air is between the eye
         // and the hills. A fog is as thick before the eye as anywhere.
         float clear = mix(mix(0.12, 1.15, smoothstep(0.0, 120.0, at)), 1.0, smoothstep(0.006, 0.014, uHaze.x));
-        float home = housed(p), t = home > 0.0 ? mix(thick(p, clear), smoke(p), home) : thick(p, clear);
+        float home = uAblaze > 0.5 ? housed(p) : 0.0, t = home > 0.0 ? mix(thick(p, clear), smoke(p), home) : thick(p, clear);
         vec2 old = uWood > 0.002 ? oldAir(p, at) * uWood * (1.0 - home) : vec2(0.0);
         t += old.x;
         float gone = 1.0 - exp(-t * step1);
         // Under the crowns the air is dim but for the sun that falls in: that is what makes a shaft one.
-        vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunThrough(p) * cloudShade(p) + uFlash * vec3(0.2, 0.25, 0.38);
+        vec3 light = around * mix(mix(1.0, shelterAt(p).y, 0.85), home > 0.0 ? byDoor(p, vec3(0.0)) : 0.0, home) + sun * sunIn(near0 + near1 * at, far0 + far1 * at) * ${plain ? '1.0' : 'cloudIn(cloud0 + cloud1 * at)'} + uFlash * vec3(0.2, 0.25, 0.38);
         // Golden toward the sun; away from it the wood's air is the sky's own cyan, and what stands far in it is blue.
         if (old.x > 0.0) light = mix(light, light * 0.3 + oldLight * mix(mix(mix(vec3(0.36, 0.98, 1.28), vec3(0.1, 0.84, 1.5), old.y / uWood), mix(vec3(1.06, 0.96, 0.88), vec3(1.62, 0.9, 0.06), old.y / uWood), toSun), vec3(0.8, 1.0, 1.2), uNight), old.x / t);
         sum += left * gone * light;
-        for (int f = 0; f < ${2}; f++) {
+        if (uAblaze > 0.5) for (int f = 0; f < ${2}; f++) {
           vec3 to = uFire[f].xyz - p;
           float far2 = dot(to, to), r = uFire[f].w;
           sum += left * uFireCol[f] * (1.0 - abs(home - uFireIn[f])) * (0.0016 + mix(0.35, 0.055, home) * t) * step1 * sq(max(1.0 - far2 / (r * r), 0.0)) / (1.2 + far2);
@@ -159,13 +166,13 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     uniform vec2 uSmall;
     varying vec2 vUv;
     void main() {
-      float z = -viewAt(vUv, texture2D(uDepth, vUv).r).z;
+      float z = aheadAt(texture2D(uDepth, vUv).r);
       // Of the haze's coarse pixels around this one, those as far away as it: no halo around a trunk.
       vec2 base = (floor(vUv * uSmall - 0.5) + 0.5) / uSmall;
       vec4 sum = vec4(0.0); float all = 0.0, open = 0.0;
       for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
         vec2 uv = base + vec2(float(x), float(y)) / uSmall;
-        float there = -viewAt(uv, texture2D(uDepth, uv).r).z;
+        float there = aheadAt(texture2D(uDepth, uv).r);
         vec2 off = (uv - vUv) * uSmall;
         float w = exp(-dot(off, off) * 0.45) / (0.002 + abs(there - z) / (0.4 + 0.06 * min(z, there)));
         sum += texture2D(uHazed, uv) * w; all += w;
@@ -213,13 +220,13 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     uniform sampler2D uSharp; uniform vec2 uStep;
     varying vec2 vUv;
     void main() {
-      float mine = abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)), all = 1.0;
+      float mine = abs(focus(aheadAt(texture2D(uDepth, vUv).r))), all = 1.0;
       vec3 sum = texture2D(uSharp, vUv).rgb;
       float a = 0.0;
       for (int i = 1; i < 22; i++) {
         a += 2.39996;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) / 21.0) * uStep;
-        float its = focus(-viewAt(uv, texture2D(uDepth, uv).r).z);
+        float its = focus(aheadAt(texture2D(uDepth, uv).r));
         // What is sharp does not bleed into what is soft beside it; what is close does.
         float w = its < 0.0 ? 1.0 : min(1.0, 0.04 + abs(its) * 1.2);
         vec3 c = texture2D(uSharp, uv).rgb;
@@ -251,7 +258,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       if (dot(part * uSize, part * uSize) < 0.02 || texture2D(uDepth, vUv).r < uClose) part = vec2(0.0);
       else for (int i = 0; i < 8; i++) { vec2 by = vec2((i & 1) == 0 ? -px.x : px.x, (i & 2) == 0 ? -px.y : px.y); if (texture2D(uDepth, vUv + by + (i < 4 ? -part : part)).r < uClose) { part = vec2(0.0); break; } }` : ''}
       vec3 c = ${opts.lens ? 'vec3(texture2D(uAir, vUv - part).r, texture2D(uAir, vUv).g, texture2D(uAir, vUv + part).b)' : 'texture2D(uAir, vUv).rgb'};
-      ${opts.lens ? `float blur = clamp(abs(focus(-viewAt(vUv, texture2D(uDepth, vUv).r).z)) * 1.15 + smoothstep(0.24, 0.5, rim) * 0.25, 0.0, 1.0);
+      ${opts.lens ? `float blur = clamp(abs(focus(aheadAt(texture2D(uDepth, vUv).r))) * 1.15 + smoothstep(0.24, 0.5, rim) * 0.25, 0.0, 1.0);
       c = mix(c, vec3(texture2D(uSoft, vUv - part).r, texture2D(uSoft, vUv).g, texture2D(uSoft, vUv + part).b), blur);` : ''}
       ${opts.bloom ? 'c = mix(c, texture2D(uBloom, vUv).rgb, 0.17);' : ''}
       c *= uOpen;
@@ -316,6 +323,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     finish(camera: THREE.PerspectiveCamera, look: { open: number; rich: number; dip: number }, without = ''): void {
       seen.uInvProj.value.copy(camera.projectionMatrixInverse);
       seen.uCamera.value.copy(camera.matrixWorld);
+      { const e = camera.projectionMatrix.elements; seen.uDeep.value.set(2 / e[14]!, (e[10]! - 1) / e[14]!); }
       fold.uniforms['uTallest']!.value = haze.height * 0.5 * camera.projectionMatrix.elements[5]!;
       { const e = camera.projectionMatrix.elements; last.uClose.value = 0.5 + 0.5 * (e[14]! / 7 - e[10]!); }
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;

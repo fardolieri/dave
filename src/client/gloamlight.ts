@@ -166,6 +166,9 @@ export function litUniforms(noise: THREE.Texture, land: THREE.Texture, shelter: 
     uAshed: u(0),
     /** The lamps that hang in the hall. */
     uHung: u(Array.from({ length: 8 }, () => new THREE.Vector3(0, -999, 0))),
+    /** 1 if the light of any of them, or of the hall's lamps, falls on anything in the picture. By day it mostly does not,
+     *  and a card that need not even ask is done with a pixel a good deal sooner. */
+    uAblaze: u(0),
     /** Which of them throws shadows, or -1; what it sees, six ways, and how a spot is found there. */
     uThrows: u(-1), uFireSees: u<THREE.Texture | null>(null), uFireAt: u(Array.from({ length: 6 }, () => new THREE.Matrix4())),
   };
@@ -202,6 +205,7 @@ uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide 
 uniform sampler2DShadow uNear, uFar, uFireSees;
 uniform mat4 uFireAt[6];
 uniform int uThrows;
+uniform float uAblaze;
 uniform vec4 uFeet[${FEET}];
 uniform vec2 uTrack[${FEET}];
 uniform mat4 uNearAt, uFarAt;
@@ -281,14 +285,18 @@ float stays(vec3 p, float wide) {
   float along = clamp(dot(from, to) / max(dot(to, to), 1e-4), 0.0, 0.86);
   return smoothstep(wide * 0.45, wide, length(from - to * along) + 0.5 * wide * smoothstep(0.8, 1.0, along / 0.86));
 }
+/* Where in their drawing a spot is, seen from the sun; and what gets through there. */
+vec2 cloudOver(vec3 p) { return (p.xz + uDir.xz * (90.0 - p.y) / max(uDir.y, 0.16)) * 0.0021 + uTime * uWind.xy * 0.0016; }
+float cloudIn(vec2 q) {
+  float n = texture2D(uNoise, q).r * 0.65 + texture2D(uNoise, q * 2.7 + 0.31).g * 0.35;
+  return mix(1.0, smoothstep(0.62, 0.36, n), 0.72 * smoothstep(0.08, 0.5, uCloud) * (1.0 - 0.6 * smoothstep(0.75, 1.0, uCloud)));
+}
 /* How much of the sun gets through the clouds over a spot: their shadows drift over the land. */
 float cloudShade(vec3 p) {
 #ifdef BARE
   return 1.0;
 #endif
-  vec2 q = (p.xz + uDir.xz * (90.0 - p.y) / max(uDir.y, 0.16)) * 0.0021 + uTime * uWind.xy * 0.0016;
-  float n = texture2D(uNoise, q).r * 0.65 + texture2D(uNoise, q * 2.7 + 0.31).g * 0.35;
-  return mix(1.0, smoothstep(0.62, 0.36, n), 0.72 * smoothstep(0.08, 0.5, uCloud) * (1.0 - 0.6 * smoothstep(0.75, 1.0, uCloud)));
+  return cloudIn(cloudOver(p));
 }
 `;
 
@@ -415,17 +423,15 @@ vec3 skyIn(vec3 d, float fine) {
 export const SHADOW = /* glsl */`
 float inMap(sampler2DShadow map, vec3 c) { return texture(map, c); }
 bool inside(vec3 c, float e) { return all(greaterThan(c, vec3(e, e, 0.0))) && all(lessThan(c, vec3(1.0 - e, 1.0 - e, 1.0))); }
-/* One look, for the haze. */
-float sunThrough(vec3 p) {
+/* One look, for the haze: where the spot is in the near map, and in the far one. */
+float sunIn(vec3 a, vec3 b) {
   if (uShadows < 0.5) return 1.0;
-  vec3 c;
 #ifndef BARE
-  c = (uNearAt * vec4(p, 1.0)).xyz;
-  if (inside(c, 0.01)) return inMap(uNear, c);
+  if (inside(a, 0.01)) return inMap(uNear, a);
 #endif
-  c = (uFarAt * vec4(p, 1.0)).xyz;
-  return inside(c, 0.01) ? inMap(uFar, c) : 1.0;
+  return inside(b, 0.01) ? inMap(uFar, b) : 1.0;
 }
+float sunThrough(vec3 p) { return sunIn((uNearAt * vec4(p, 1.0)).xyz, (uFarAt * vec4(p, 1.0)).xyz); }
 /* How deep a plane goes in a map for each step across it, so that a flat thing askew to the sun throws no shadow on itself. */
 vec2 tilted(mat4 at, vec3 face) {
   vec3 x = vec3(at[0].x, at[1].x, at[2].x), y = vec3(at[0].y, at[1].y, at[2].y), z = vec3(at[0].z, at[1].z, at[2].z);
@@ -433,6 +439,8 @@ vec2 tilted(mat4 at, vec3 face) {
   vec2 t = -vec2(dot(x, face), dot(y, face)) / (wide * wide) / (abs(down) < 1e-6 ? 1e-6 : down);
   return t * min(1.0, 4.0 * deep / wide / max(length(t), 1e-9));
 }
+/* From one look to the next: 2.39996 further around, so that no two lie in a line. */
+const mat2 ONWARD = mat2(-0.73736670, 0.67549268, -0.67549268, -0.73736670);
 /* Many, turned from pixel to pixel, for a surface. n is which way it is lit from, face which way it lies. */
 float sunOn(vec3 p, vec3 n, vec3 face, float turn) {
 #ifdef BARE
@@ -445,12 +453,12 @@ float sunOn(vec3 p, vec3 n, vec3 face, float turn) {
   if (!fine) { c = (uFarAt * vec4(p + n * (0.25 + 0.5 * slope), 1.0)).xyz; if (!inside(c, 0.01)) return 1.0; }
   vec2 lean = fine ? tilted(uNearAt, face) : tilted(uFarAt, face);
   float sum = 0.0, a = turn * 6.2832, step2 = 0.6 * (abs(lean.x) + abs(lean.y)) / float(fine ? textureSize(uNear, 0).x : textureSize(uFar, 0).x);
+  vec2 way = vec2(cos(a), sin(a)) * (fine ? 0.0016 : 0.0014);
   for (int i = 0; i < 6; i++) {
-    float r = sqrt((float(i) + 0.5) / 6.0) * (fine ? 0.0016 : 0.0014);
-    vec2 off = vec2(cos(a), sin(a)) * r;
+    vec2 off = way * sqrt((float(i) + 0.5) / 6.0);
     vec3 q = vec3(c.xy + off, c.z + dot(lean, off) - step2);
     sum += fine ? inMap(uNear, q) : inMap(uFar, q);
-    a += 2.39996;
+    way = ONWARD * way;
   }
   return sum / 6.0;
 #endif
@@ -555,6 +563,7 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   float gloss = min(shine, 1.0) * max(uWet, step(1.5, shine));
   c += uKey * sun * pow(max(dot(n, h), 0.0), mix(12.0, 70.0, gloss)) * (0.02 + 0.5 * gloss) * step(0.0, d);
   c += (uRim + uUp) * edge * (0.05 + 0.3 * gloss) * (0.35 + 0.65 * up) * cover.y;
+  if (uAblaze < 0.5) return c;
   // By a fire's light green is olive and gold.
   vec3 warm = mix(albedo, dot(albedo, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.95, 0.6), 0.5 * smoothstep(0.0, 0.5, (albedo.g - albedo.r) / max(albedo.g, 0.001)));
 #ifdef BARE
@@ -822,7 +831,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
 
 /** One of the sun's two shadow maps: a square `reach` metres to each side of a spot, looked at from the sun. */
 export function shadowMap(size: number, reach: number, layer: number) {
-  const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, generateMipmaps: false });
+  // (Only its depths are wanted. But it has to have a picture too: as small a one as can be.)
+  const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat });
   const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
@@ -855,7 +865,7 @@ export function shadowMap(size: number, reach: number, layer: number) {
 
 /** What a fire sees around it, six ways in one map, three beside each other in two rows. */
 export function fireMap(size: number, reach: number) {
-  const target = new THREE.WebGLRenderTarget(size * 3, size * 2, { depthBuffer: true, generateMipmaps: false });
+  const target = new THREE.WebGLRenderTarget(size * 3, size * 2, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat });
   const depth = new THREE.DepthTexture(size * 3, size * 2, THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
@@ -868,6 +878,10 @@ export function fireMap(size: number, reach: number) {
     target, at,
     /** Draws all six from a spot. */
     see(renderer: THREE.WebGLRenderer, scene: THREE.Scene, spot: THREE.Vector3): void {
+      target.viewport.set(0, 0, size * 3, size * 2);
+      target.scissor.copy(target.viewport);
+      renderer.setRenderTarget(target);
+      renderer.clear(true, true, false);
       cameras.forEach((c, i) => {
         const x = i % 3, y = Math.floor(i / 3), way = ways[i]!;
         c.position.copy(spot);
@@ -876,7 +890,6 @@ export function fireMap(size: number, reach: number) {
         target.viewport.set(x * size, y * size, size, size);
         target.scissor.copy(target.viewport);
         renderer.setRenderTarget(target);
-        renderer.clear(false, true, false);
         renderer.render(scene, c);
         into.set(1 / 6, 0, 0, (x + 0.5) / 3, 0, 1 / 4, 0, (y + 0.5) / 2, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
         at[i]!.copy(into).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);

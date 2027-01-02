@@ -537,22 +537,26 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** Whether the last picture had a fire that throws shadows, and where. */
   let burnt = false;
   const hearthAt = new THREE.Vector3();
+  /** After a shadow map is drawn: the picture beside its depths is nothing anyone looks at, and a phone's card need not write it out of its own small memory. */
+  const onlyDepths = () => { context.invalidateFramebuffer(context.FRAMEBUFFER, [context.COLOR_ATTACHMENT0]); };
   const throwHearth = () => {
     // Six times over: what has none of its kind by the fire is left out of it.
     const cold = herds.filter((h) => !h.warm).flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh?.visible);
     for (const mesh of cold) mesh.visible = false;
     hearth?.see(renderer, scene, hearthAt);
+    onlyDepths();
     for (const mesh of cold) mesh.visible = true;
   };
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
     map.aim(spotAt, light.dir);
     renderer.setRenderTarget(map.target);
-    renderer.clear(false, true, false);
+    renderer.clear(true, true, false);
     // Onto the near one go only those trees that stand where it is.
     const all = map === near ? herds.map((h) => [h.near.count, h.far?.count ?? 0] as const) : [];
     const takes = (mesh: THREE.InstancedMesh | null, count: number) => { if (mesh) { mesh.count = count; mesh.visible = count > 0; } };
     if (map === near) for (const h of herds) { takes(h.near, h.under[0]); takes(h.far, h.under[1]); }
     renderer.render(scene, map.camera);
+    onlyDepths();
     all.forEach(([n, f], i) => { takes(herds[i]!.near, n); takes(herds[i]!.far, f); });
   };
 
@@ -602,6 +606,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       near.aim(nearSpot, light.dir);
     }
     gather(hot);
+    // (The hall's lamps are not among the fires, but hang by one.)
+    lit.uAblaze.value = lit.uFire.value.some((f) => f.y > -99 && frustum.intersectsSphere(ball.set(tag.set(f.x, f.y, f.z), f.w))) || frustum.intersectsSphere(ball.set(tag.set(HALL.x, HALL.ground + 3, HALL.z), HALL.half * 2)) ? 1 : 0;
     for (const g of grass) { g.visible = without !== 'grass'; if (g.visible) g.picks(camera, 1); }
     lit.uShadows.value = throws ? 1 : 0;
     if (throws || hot) for (const c of casters) c.mesh.material = c.look.cast;
