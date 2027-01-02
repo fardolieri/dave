@@ -62,7 +62,7 @@ export function sawnThrough(model: Model, high: number): { stump: Model; top: Mo
 }
 
 /** The notch an axe cuts, on a trunk 1 thick, its middle toward +z: raw wood, lit on its lower side, dark where the two sides meet, torn along its edges; its ends run out under the bark. */
-function bite(): Model {
+export function bite(): Model {
   const pos: number[] = [], nor: number[] = [], rgb: number[] = [], tile: number[] = [], trait: number[] = [], index: number[] = [], n = 12;
   // From its upper edge to its lower: how high, how bright.
   const rows = [[0.5, 0.74], [0.16, 0.6], [0.015, 0.2], [-0.05, 0.34], [-0.2, 1], [-0.5, 1.12]] as const;
@@ -104,16 +104,18 @@ export type Felled = ({ what: 'creak'; lands: number; since: number; kind?: neve
 export type FellingOptions = {
   land: Land; trunks: readonly Trunk[];
   /** A tree as it stands: its model, where that is, and the way to change it: with a matrix of another, or none at all. */
-  stands: (tree: number) => { model: Model; m: THREE.Matrix4; put(m: THREE.Matrix4 | null, still: boolean): void };
-  /** What trees wear when they are not drawn as part of the wood, and the bare wood. */
-  look: Look; wood: Look;
+  stands: (tree: number) => { model: Model; m: THREE.Matrix4; put(m: THREE.Matrix4 | null, /** And its shadow far off. */ anew: boolean): void };
+  /** What trees wear when they are not drawn as part of the wood. */
+  look: Look;
+  /** Where the notches are (`bite`), and how many are there. */
+  bites: { put(i: number, m: THREE.Matrix4): void; shows(many: number): void };
   add: (mesh: THREE.InstancedMesh, look: Look) => void;
   puff: (what: Puff, x: number, y: number, z: number, hard: number, time: number) => void;
 };
 /** As many trees may bear a notch at once. */
-const NOTCHED = 64;
+export const NOTCHED = 64;
 
-export function createFelling({ land, trunks, stands, look, wood, add, puff }: FellingOptions) {
+export function createFelling({ land, trunks, stands, look, bites, add, puff }: FellingOptions) {
   const ground = (x: number, z: number) => groundAt(land, x, z);
   type Parts = { stump: THREE.InstancedMesh; top: THREE.InstancedMesh };
   const cut = new Map<Model, Parts>();
@@ -121,7 +123,6 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
   /** Which way the branches of each that falls are left behind, and how far. */
   const behind = (g: Model, most: number): Model => { g.setAttribute('lags', new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3).setUsage(THREE.DynamicDrawUsage)); return g; };
   const partsOf = (model: Model): Parts => { let p = cut.get(model); if (!p) { const { stump, top } = sawnThrough(model, CUT), most = trunks.filter((_, i) => stands(i).model === model).length; p = { stump: many(stump, look, most), top: many(behind(top, most), look, most) }; cut.set(model, p); } return p; };
-  const bites = many(bite(), wood, NOTCHED);
   /** How each was in the last picture: when it was last struck, how long ago that was, whether it still shook, and whether it is drawn in its place in the wood. */
   const known = new Map<number, { at: number; since: number; shakes: boolean; whole: boolean; /** Whether it was falling or down. */ falls: boolean; lies: ReturnType<typeof lying> | null; /** How wide and how deep its trunk is, as its notch meets it from `way`. */ notch: { way: number; wide: number; deep: number } | null }>();
   const m = new THREE.Matrix4(), n = new THREE.Matrix4(), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pivot = new THREE.Vector3(), foot = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), size = new THREE.Vector3();
@@ -140,7 +141,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
     draw(fells: ReadonlyMap<number, Fell>, now: number, time: number): readonly Felled[] {
       told.length = coming.length = 0;
       for (const p of cut.values()) p.stump.count = p.top.count = 0;
-      bites.count = 0;
+      let bitten = 0;
       for (const [tree, k] of known) if (!fells.has(tree)) { if (!k.whole) stands(tree).put(stands(tree).m, true); known.delete(tree); }
       for (const [tree, f] of fells) {
         const t = trunks[tree]!, s = stands(tree), since = (now - f.at) / 1000, was = known.get(tree), k = was ?? { at: 0, since: 99, shakes: false, whole: true, falls: false, lies: null, notch: null }, { x, z, size: big } = t.at, high = t.at.y + CUT * big, dx = -sin(f.way), dz = -cos(f.way), falls = f.hits >= t.takes;
@@ -166,7 +167,7 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
             const e = s.m.elements, bark = (by: number) => { const a = sin(f.way + by), b = cos(f.way + by); return (barkAt(s.model, a * e[0]! + b * e[2]!, a * e[8]! + b * e[10]!) || t.r / big) * big; };
             k.notch = { way: f.way, wide: (bark(-0.7) + bark(0.7)) / 2, deep: bark(0) };
           }
-          if (bites.count < NOTCHED) bites.setMatrixAt(bites.count++, m.compose(pivot.set(x, high, z), turn.setFromAxisAngle(up, f.way), size.set(k.notch.wide, 0.13 + (0.2 * f.hits) / t.takes, k.notch.deep)));
+          if (bitten < NOTCHED) bites.put(bitten++, m.compose(pivot.set(x, high, z), turn.setFromAxisAngle(up, f.way), size.set(k.notch.wide, 0.13 + (0.2 * f.hits) / t.takes, k.notch.deep)));
           continue;
         }
         const g = grown(since);
@@ -199,10 +200,10 @@ export function createFelling({ land, trunks, stands, look, wood, add, puff }: F
         k.since = since;
       }
       for (const p of cut.values()) for (const mesh of [p.stump, p.top]) { mesh.visible = mesh.count > 0; if (mesh.visible) { mesh.instanceMatrix.needsUpdate = true; const lags = mesh.geometry.getAttribute('lags'); if (lags) lags.needsUpdate = true; } }
-      bites.visible = bites.count > 0; if (bites.visible) bites.instanceMatrix.needsUpdate = true;
+      bites.shows(bitten);
       return told;
     },
-    dispose(): void { for (const p of cut.values()) { p.stump.dispose(); p.top.dispose(); } bites.dispose(); },
+    dispose(): void { for (const p of cut.values()) { p.stump.dispose(); p.top.dispose(); } },
   };
 }
 const leaves = new WeakMap<Model, Puff>();

@@ -15,13 +15,14 @@ import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
 import type { Leaper, Stir, Swimmer } from '../core/gloammere';
 import { dartMesh, faunaMesh, flutterMesh, type Hare, type Hart, type Sees } from './gloamfauna';
-import { createFelling, type Felled } from './gloamfell';
+import { NOTCHED, bite, createFelling, type Felled } from './gloamfell';
 import { trunksOf, type Fell } from '../core/gloamfell';
 import { burns, glows, lies, stacked, type Blaze } from '../core/gloamfire';
 import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharbour';
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
+import { EYE, FAR, FIRE, NEAR, createHerds, type Kind } from './gloamherd';
 import { createRigs, together } from './gloamrig';
 import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
 import { PEOPLE, growHead, growLids, paintFace } from './gloamheads';
@@ -135,9 +136,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** What throws a shadow, with what it wears for the eye and for the sun. */
   const casters: { mesh: THREE.Mesh; look: Look }[] = [];
   /** Layer 1 is what throws shadows close by, 2 what throws them afar, where nothing that moves is worth it. */
-  const casts = (mesh: THREE.Mesh, as: Look, still = false) => {
-    // What is there many times over wears a look of its own, or three.js would look up the program anew each time it goes from one to many.
-    const look = mesh instanceof THREE.InstancedMesh ? throngs.get(as) ?? as : as;
+  const casts = (mesh: THREE.Mesh, look: Look, still = false) => {
     mesh.material = look.seen;
     if (plain) { bare(look.seen); bare(look.cast); }
     mesh.layers.enable(1); if (still) mesh.layers.enable(2);
@@ -157,18 +156,29 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scene.add(...grass.map(stays));
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
-  const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
-  const throngs = new Map<Look, Look>([[solid, modelLook(lit, { way: 0.9, soft })], [mossed, modelLook(lit, { way: 0.9, soft, moss })]]);
+  const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
+  // And what of it stands there many times over. All of those are drawn together (client/gloamherd.ts).
+  const herd = { uStands: { value: null }, uListed: { value: null } }, throngs = createHerds(renderer, herd);
+  const solids = modelLook(lit, { way: 0.9, soft, herd }), mosses = modelLook(lit, { way: 0.9, soft, moss, herd }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss, herd });
   const flecks = quality === 'high' || quality === 'medium';
-  const crown = modelLook(lit, { ...leaf, crown: true, flecks, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, crown: true, flecks, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
+  const crown = modelLook(lit, { ...leaf, herd, crown: true, flecks, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, herd, crown: true, flecks, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, herd, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, herd, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
   // What marks a way is seen from afar.
-  const marks = modelLook(lit, { ...leaf, way: 0.9 });
+  const marks = modelLook(lit, { ...leaf, herd, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { /** From near to far, as seen from `from`, where the eye was a while ago. */ things: { x: number; y: number; z: number; r: number; /** How far off it was when they were put in order, squared. */ off: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; /** Those the eye sees. */ near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** Those that throw a shadow close by, seen or not: `under` of each onto the sun's near map, and with the others onto the fire's, if it has any of them in its reach. */ throws: { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; under: [near: number, far: number]; warm: boolean } | null; to: number; from: { x: number; z: number } };
+  type Herd = {
+    /** From near to far, as seen from `from`, where the eye was a while ago. `i`: its number among all that stand there. `off`: how far off it was when they were put in order, squared. `gone`: felled, it does not stand there now. */
+    things: { i: number; x: number; y: number; z: number; r: number; off: number; gone?: boolean }[];
+    from: { x: number; z: number };
+    /** A tree far off is another model. */
+    near: Kind; far: Kind | null;
+    /** They throw shadows, and what those far off are thrown by. */
+    throws: Kind | null;
+    to: number;
+  };
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
-  const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
+  const placed = new Map<Thing, { model: Model; m: THREE.Matrix4; on: Herd['things'][number] }>();
   /**
    * `sink`: how deep it stands, `to`: how far it is drawn, `throws`: how far off its shadow may still fall into the picture,
    * `some`: which of the parts a thing carries that only some of its kind do, as bits. The look reads them from how much
@@ -181,20 +191,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const tree = 'near' in what ? what : null, model = tree ? tree.near : what as Model, throws = g.throws ?? 0;
       model.computeBoundingSphere();
       const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
-      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, off: 0, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size)) }));
-      /** On a layer of its own it is there for the shadows alone (`casts`). */
-      const make = (shape: Model, as: Look, layer = 0) => {
-        const look = throngs.get(as) ?? as, mesh = stays(new THREE.InstancedMesh(shape, layer ? look.cast : look.seen, things.length));
-        mesh.frustumCulled = false; mesh.layers.set(layer);
-        if (layer === 2) things.forEach((t, i) => { mesh.setMatrixAt(i, t.m); }); else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; }
-        if (as === looks.far) mesh.renderOrder = 0.4;
-        scene.add(mesh);
-        spare.push(mesh);
-        return mesh;
-      };
-      const both = (layer: number) => ({ near: make(model, looks.near, layer), far: tree && looks.far ? make(tree.far, looks.far, layer) : null }), still = throws ? make(tree ? tree.far : model, looks.far ?? looks.near, 2) : null;
-      if (tree) list.forEach((t, i) => { placed.set(t, { model, on: things[i]!, still, i }); });
-      herds.push({ things, ...both(0), throws: throws && !plain ? { ...both(1), under: [0, 0], warm: false } : null, to: g.to ?? Infinity, from: { x: Infinity, z: 0 } });
+      const near = throngs.kind(model, looks.near), far = tree && looks.far ? throngs.kind(tree.far, looks.far) : null;
+      const things = list.map((t) => {
+        const m = new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size));
+        const on = { i: throngs.place(m), x: t.x, y: t.y + ball.center.y * t.size, z: t.z, off: 0, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size };
+        if (tree) placed.set(t, { model, m, on });
+        return on;
+      });
+      herds.push({ things, near, far, throws: throws ? far ?? near : null, to: g.to ?? Infinity, from: { x: Infinity, z: 0 } });
     });
   };
   const trees = { near: crown, far: crownFar };
@@ -203,42 +207,30 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // walks under them.
   const lowBoughs = (t: Thing) => { const chance = mix(0.76, 0.1, smooth(6, 12, pathAt(t.x, t.z))); return [0, 1, 2].reduce((bits, i) => bits | (hash(Math.round(t.x * 8), Math.round(t.z * 8), 40 + i) < chance ? 1 << i : 0), 0); };
   scatter(wood.pines, flora.pines, trees, { sink: 0.15, throws: 34, some: lowBoughs });
-  scatter(wood.giants, flora.giants, { near: mossed }, { sink: 0.12, throws: 12 });
+  scatter(wood.giants, flora.giants, { near: mosses }, { sink: 0.12, throws: 12 });
   scatter(wood.under, flora.under, { near: aged }, { sink: 0.03, to: spend.low });
   scatter(wood.broads, flora.broads, trees, { sink: 0.15, throws: 36 });
   scatter(wood.lanterns, flora.lanterns, trees, { sink: 0.12, throws: 16 });
   scatter(wood.shrubs, flora.shrubs, trees, { sink: 0.05, throws: 6 });
   scatter(wood.ferns, flora.ferns, { near: aged }, { sink: 0.03, to: spend.low });
   scatter(wood.blooms, flora.blooms, { near: low }, { sink: 0.03, to: spend.low });
-  scatter(wood.drift, shore.drift, { near: solid }, { sink: 0.1, throws: 6 });
+  scatter(wood.drift, shore.drift, { near: solids }, { sink: 0.1, throws: 6 });
   scatter(wood.weed, shore.weed, { near: low }, { sink: 0.02, to: spend.low });
   scatter(wood.bits, shore.bits, { near: low }, { sink: 0.01, to: spend.low * 0.6 });
   scatter(wood.reeds, shore.reeds, { near: low }, { sink: 0, to: spend.low * 1.6, throws: 3 });
   // Lilies lie too low to be in anyone's way.
-  scatter(wood.pads, shore.pads, { near: modelLook(lit, { ...leaf, upTo: spend.low * 1.6 }) }, { sink: 0, to: spend.low * 1.6 });
+  scatter(wood.pads, shore.pads, { near: modelLook(lit, { ...leaf, herd, upTo: spend.low * 1.6 }) }, { sink: 0, to: spend.low * 1.6 });
   scatter(wood.cairns, shore.cairns, { near: marks }, { sink: 0.14, throws: 6 });
   scatter(STACKS.map((s) => ({ ...s, y: 0 })), shore.stacks, { near: stone }, { sink: 0, throws: 30 });
-  scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solid }, { sink: 0.1, throws: 8 });
+  scatter([{ ...WRECK, y: groundAt(land, WRECK.x, WRECK.z), kind: 0, size: 1, lean: Math.atan2(groundAt(land, WRECK.x + Math.cos(WRECK.turn) * 4, WRECK.z - Math.sin(WRECK.turn) * 4) - groundAt(land, WRECK.x - Math.cos(WRECK.turn) * 4, WRECK.z + Math.sin(WRECK.turn) * 4), 8) }], [shore.wreck], { near: solids }, { sink: 0.1, throws: 8 });
   scatter(wood.rocks, models.rocks, { near: stone }, { sink: 0.06, throws: 6 });
   scatter(wood.crags, models.crags, { near: stone }, { sink: SUNK, throws: 16 });
-  scatter(wood.logs, models.logs, { near: mossed }, { sink: 0.05, throws: 6 });
+  scatter(wood.logs, models.logs, { near: mosses }, { sink: 0.05, throws: 6 });
   /** Trees are drawn in full this far. */
   let inFull = spend.trees;
-  const frustum = new THREE.Frustum(), shade = new THREE.Frustum(), ball = new THREE.Sphere(), eyes = new Float64Array(24), suns = new Float64Array(24), others: Herd['things'] = [];
-  /** Where each of those drawn of a herd stands, as it was written last, and which of them are others now: only those go to the card. */
-  type Row = { mesh: THREE.InstancedMesh; was: THREE.Matrix4[]; from: number; to: number };
-  const rows = new Map<THREE.InstancedMesh, Row>();
-  const rowOf = (mesh: THREE.InstancedMesh): Row => { let row = rows.get(mesh); if (!row) rows.set(mesh, row = { mesh, was: [], from: Infinity, to: 0 }); return row; };
-  const puts = (row: Row, n: number, m: THREE.Matrix4) => {
-    if (row.was[n] === m) return;
-    row.was[n] = m; m.toArray(row.mesh.instanceMatrix.array, 16 * n);
-    row.from = Math.min(row.from, n); row.to = n + 1;
-  };
-  const counts = (row: Row, n: number) => {
-    row.mesh.count = n; row.mesh.visible = n > 0;
-    if (row.from < row.to) { row.mesh.instanceMatrix.addUpdateRange(row.from * 16, (row.to - row.from) * 16); row.mesh.instanceMatrix.needsUpdate = true; }
-    row.from = Infinity; row.to = 0;
-  };
+  const frustum = new THREE.Frustum(), shade = new THREE.Frustum(), afar = new THREE.Frustum(), ball = new THREE.Sphere(), eyes = new Float64Array(24), suns = new Float64Array(24);
+  /** The numbers of those of a herd that a picture shows, in full and from afar, and of those that throw a shadow into it. */
+  const full: number[] = [], slight: number[] = [], under: number[] = [], under2: number[] = [], others: Herd['things'] = [];
   /** Whether any of a ball is on this side of all sides of what an eye sees. */
   const holds = (sides: Float64Array, x: number, y: number, z: number, r: number): boolean => {
     for (let i = 0; i < 24; i += 4) if (sides[i]! * x + sides[i + 1]! * y + sides[i + 2]! * z + sides[i + 3]! < -r) return false;
@@ -266,11 +258,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       for (const t of next.things) t.off = (t.x - ex) ** 2 + (t.z - ez) ** 2;
       next.things.sort((a, b) => a.off - b.off);
     }
+    throngs.begins();
+    throngs.shows(notch, EYE, notches, notched);
+    if (!plain) { throngs.alike(notch, NEAR, EYE); throngs.alike(notch, FIRE, EYE); }
     for (const h of herds) {
       const beyond = (h.to + Math.hypot(ex - h.from.x, ez - h.from.z)) ** 2, to = h.to * h.to; // from here on all are too far off
-      const casts = h.throws, full = rowOf(h.near), slight = h.far && rowOf(h.far), under = casts && rowOf(casts.near), under2 = casts?.far ? rowOf(casts.far) : null;
-      let n = 0, f = 0, nu = 0, fu = 0, warm = false;
-      others.length = 0;
+      const casts = !!h.throws && !plain, tree = !!h.far;
+      let warm = false;
+      full.length = slight.length = under.length = under2.length = others.length = 0;
       for (const t of h.things) {
         if (t.off > beyond) break;
         const dx = t.x - ex, dz = t.z - ez, square = dx * dx + dz * dz;
@@ -279,25 +274,38 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         // (With as much room around it as the wind bends it.)
         const room = casts ? t.r + 2 : t.r, seen = holds(eyes, t.x, t.y, t.z, room);
         if (seen) {
-          if (!slight || off < inFull) puts(full, n++, t.m);
-          if (slight && off > inFull - 7) puts(slight, f++, t.m);
+          if (!tree || off < inFull) full.push(t.i);
+          if (tree && off > inFull - 7) slight.push(t.i);
         }
         if (!casts) continue;
         const lit = !!fire && Math.hypot(t.x - fire.x, t.z - fire.z) < HEARTH_REACH + t.r;
         if (lit) warm = true;
         if (sunny && holds(suns, t.x, t.y, t.z, room) && (seen || shades(t.x, t.y, t.z, room))) {
-          if (!under2 || off < inFull) puts(under!, nu++, t.m);
-          if (under2 && off > inFull - 7) puts(under2, fu++, t.m);
+          if (!tree || off < inFull) under.push(t.i);
+          if (tree && off > inFull - 7) under2.push(t.i);
         } else if (lit) others.push(t);
       }
-      counts(full, n);
-      if (slight) counts(slight, f);
+      throngs.shows(h.near, EYE, full);
+      if (h.far) throngs.shows(h.far, EYE, slight);
       if (!casts) continue;
-      casts.under[0] = nu; casts.under[1] = fu; casts.warm = warm;
-      for (const t of others) { const off = Math.hypot(t.x - ex, t.z - ez); if (!under2 || off < inFull) puts(under!, nu++, t.m); if (under2 && off > inFull - 7) puts(under2, fu++, t.m); }
-      counts(under!, nu);
-      if (under2) counts(under2, fu);
+      // Onto the sun's near map go only those whose shadow is seen, and onto the fire's those and the others in its reach, if there is any at all.
+      const sun = under.length, sun2 = under2.length;
+      for (const t of others) { const off = Math.hypot(t.x - ex, t.z - ez); if (!tree || off < inFull) under.push(t.i); if (tree && off > inFull - 7) under2.push(t.i); }
+      throngs.shows(h.near, NEAR, under, sun); throngs.alike(h.near, FIRE, NEAR, warm ? under.length : 0);
+      if (h.far) { throngs.shows(h.far, NEAR, under2, sun2); throngs.alike(h.far, FIRE, NEAR, warm ? under2.length : 0); }
     }
+    throngs.sends(); throngs.turn(EYE);
+  };
+  /** Takes from every herd what the map of the shadows far off has in it: all those, drawn as from afar. */
+  const gatherAfar = () => {
+    sidesOf(afar.setFromProjectionMatrix(one.multiplyMatrices(far.camera.projectionMatrix, far.camera.matrixWorldInverse)), suns);
+    for (const h of herds) {
+      if (!h.throws) continue;
+      full.length = 0;
+      for (const t of h.things) if (!t.gone && holds(suns, t.x, t.y, t.z, t.r + 2)) full.push(t.i);
+      throngs.shows(h.throws, FAR, full);
+    }
+    throngs.sends();
   };
   /** What stands together there, in one. */
   const stand = (all: readonly { model: Model; x: number; z: number; yaw: number; sink?: number; scale?: number }[]) => {
@@ -413,23 +421,27 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   const feet = puffMesh(lit);
   const prints = printMesh(lit);
-  const trunks = trunksOf(wood), whole = new Map<number, THREE.Matrix4>(), nothing = new THREE.Matrix4().makeScale(0, 0, 0), felled = modelLook(lit, { ...leaf, lags: true, moss, foot: true, way: 2.4, gilt });
+  // The notches an axe has cut so far.
+  const notch = throngs.kind(bite(), solids), notches = Array.from({ length: NOTCHED }, () => throngs.place(one.identity()));
+  let notched = 0;
+  const trunks = trunksOf(wood), felled = modelLook(lit, { ...leaf, lags: true, moss, foot: true, way: 2.4, gilt });
   const felling = createFelling({
-    land, trunks, look: felled, wood: solid, puff: (...a) => { feet.puff(...a); },
+    land, trunks, look: felled, puff: (...a) => { feet.puff(...a); },
     add: (mesh, look) => { scene.add(mesh); casts(mesh, look); },
     stands: (tree) => {
       const p = placed.get(trunks[tree]!.at)!;
-      let m = whole.get(tree);
-      if (!m) whole.set(tree, m = p.on.m.clone());
-      return { model: p.model, m, put: (now, still) => {
+      return { model: p.model, m: p.m, put: (now, anew) => {
         p.on.gone = now === null;
-        if (now) p.on.m = now.clone();
+        if (now) throngs.put(p.on.i, now);
         // The far shadows hold all trees as they stand, drawn now and then: now, that is.
-        if (still && p.still) { p.still.setMatrixAt(p.i, now ?? nothing); p.still.instanceMatrix.needsUpdate = true; farSpot.x = 1e6; }
+        if (anew) farSpot.x = 1e6;
       } };
     },
+    bites: { put: (i, m) => { throngs.put(notches[i]!, m); }, shows: (n) => { notched = n; } },
   });
-  spare.push(felling);
+  const flocks = throngs.done();
+  for (const { mesh, look } of flocks) { if (look === crownFar) mesh.renderOrder = 0.4; scene.add(mesh); casts(mesh, look, true); }
+  spare.push(felling, throngs);
   scene.add(feet.mesh, prints.mesh);
   const fauna = faunaMesh(beasts, land, rigs, (x, z, time) => afloat(x, z, time));
   const reeds = wood.reeds.filter((r) => Math.hypot(r.x - TARN.x, r.z - TARN.z) < TARN.r);
@@ -561,25 +573,22 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** After a shadow map is drawn: the picture beside its depths is nothing anyone looks at, and a phone's card need not write it out of its own small memory. */
   const onlyDepths = () => { context.invalidateFramebuffer(context.FRAMEBUFFER, [context.COLOR_ATTACHMENT0]); };
   const throwHearth = () => {
-    // Six times over: what has none of its kind by the fire is left out of it.
-    const cold = herds.flatMap((h) => (h.throws && !h.throws.warm ? [h.throws.near, h.throws.far] : [])).filter((mesh): mesh is THREE.InstancedMesh => !!mesh?.visible);
-    for (const mesh of cold) mesh.visible = false;
+    throngs.turn(FIRE);
     hearth?.see(renderer, scene, hearthAt);
     onlyDepths();
-    for (const mesh of cold) mesh.visible = true;
+    throngs.turn(EYE);
   };
   const throwShadows = (map: ReturnType<typeof shadowMap>, spotAt: THREE.Vector3) => {
     map.aim(spotAt, light.dir);
     renderer.setRenderTarget(map.target);
     renderer.clear(true, true, false);
     // Onto the near one go only those that stand where it is: of each kind the first ones.
-    const all: [THREE.InstancedMesh, number][] = [];
-    const takes = (mesh: THREE.InstancedMesh | null, count: number) => { if (mesh) { all.push([mesh, mesh.count]); mesh.count = count; mesh.visible = count > 0; } };
-    if (map === near) { rigs.near(true); for (const h of herds) if (h.throws) { takes(h.throws.near, h.throws.under[0]); takes(h.throws.far, h.throws.under[1]); } }
+    if (map === near) rigs.near(true); else gatherAfar();
+    throngs.turn(map === near ? NEAR : FAR);
     renderer.render(scene, map.camera);
     onlyDepths();
     if (map === near) rigs.near(false);
-    for (const [mesh, count] of all) { mesh.count = count; mesh.visible = count > 0; }
+    throngs.turn(EYE);
   };
 
   /** Pixels drawn for one of the page's, at most, along a side. */
@@ -787,7 +796,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const into = () => { renderer.setRenderTarget(air.scene); renderer.clear(true, true, false); renderer.render(scene, camera); };
       const cast = (go: () => void) => () => { for (const c of casters) c.mesh.material = c.look.cast; go(); for (const c of casters) c.mesh.material = c.look.seen; }, sunny = lit.uShadows.value > 0;
       const shadows: Part[] = [...(sunny && !plain ? [['near', cast(() => throwShadows(near, nearSpot))] as const] : []), ...(sunny ? [['far', cast(() => throwShadows(far, farSpot))] as const] : []), ...(burnt ? [['fire', cast(throwHearth)] as const] : [])];
-      const trees = herds.flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh), kinds = { ground: ground.squares, grass, trees, sea: [sea], sky: [sky] }, known = new Set<THREE.Object3D>(Object.values(kinds).flat());
+      const kinds = { ground: ground.squares, grass, trees: flocks.map((f) => f.mesh), sea: [sea], sky: [sky] }, known = new Set<THREE.Object3D>(Object.values(kinds).flat());
       const only = (these: (o: THREE.Object3D) => boolean) => () => { const hid = scene.children.filter((o) => o.visible && !these(o)); for (const o of hid) o.visible = false; into(); for (const o of hid) o.visible = true; };
       const weighed = [...Object.entries(kinds).map(([name, meshes]): Part => { const these = new Set<THREE.Object3D>(meshes); return [name, only((o) => these.has(o))]; }), ['rest', only((o) => !known.has(o))] as const];
       // And once more with all but one pixel cut off: what is left is the price of its corners and its calls. (The sky has none to speak of.)
@@ -806,7 +815,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     dispose(): void {
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
-      for (const l of [crown, crownFar, low, aged, marks, felled, solid, mossed, ...throngs.values(), shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [felled, solid, mossed, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();

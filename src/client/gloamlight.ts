@@ -664,7 +664,20 @@ type LookOptions = {
   gilt?: THREE.Color;
   /** Many parts in one model, and where each of them is in a table (client/gloamrig.ts). Their colours, glows and bends are in there too. */
   rig?: { table: { value: THREE.Texture }; /** Where in it the first of them is told, and how many texels tell of one. */ from: { value: number }; long: { value: number } };
+  /** Many that never move: a table of where each of them stands, and lists of which are drawn (client/gloamherd.ts). */
+  herd?: { uStands: { value: THREE.Texture | null }; uListed: { value: THREE.Texture | null } };
 };
+/** How those two are laid out: so many texels wide, and so many numbers for one that stands there. */
+export const HERD = { wide: 512, long: 12 } as const;
+/** Where one of them stands. `uFirst`: where its kind's list begins. */
+const STOOD = /* glsl */`
+uniform highp sampler2D uStands, uListed; uniform highp int uFirst;
+vec4 rowOf(int i) { return texelFetch(uStands, ivec2(i & ${HERD.wide - 1}, i >> ${Math.log2(HERD.wide)}), 0); }
+mat4 stood() {
+  int n = uFirst + gl_InstanceID, i = ${HERD.long / 4} * int(texelFetch(uListed, ivec2((n >> 2) & ${HERD.wide - 1}, n >> ${Math.log2(HERD.wide) + 2}), 0)[n & 3] + 0.5);
+  vec4 a = rowOf(i), b = rowOf(i + 1), c = rowOf(i + 2);
+  return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
+}`;
 /** How that table is laid out: so many texels wide; of each thing first how wet it is, then so many texels for every part. And what is said of a corner, in one number. */
 export const RIG = { wide: 512, part: 4, dyed: 1, hair: 2, snowy: 4, dry: 8 } as const;
 /**
@@ -702,20 +715,20 @@ void rigged(float free, out mat4 m, out vec3 at, out vec3 up, out vec3 dye, out 
 }`;
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...apart(lit), uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, ...(opts.rig ? { uTable: opts.rig.table, uFrom: opts.rig.from, uLong: opts.rig.long } : {}), uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...apart(lit), uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, ...(opts.rig ? { uTable: opts.rig.table, uFrom: opts.rig.from, uLong: opts.rig.long } : {}), ...opts.herd, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
     uniform vec3 uAged, uGilt;
     uniform float uEven;
     uniform vec2 uBelly;
-    ${opts.rig ? `${RIGGED} flat varying vec4 vHas;` : ''}
+    ${opts.rig ? `${RIGGED} flat varying vec4 vHas;` : ''}${opts.herd ? STOOD : ''}
     attribute vec4 trait;
     attribute vec3 color, tile${opts.lags ? ', lags' : ''};
     varying vec3 vAt, vNormal2, vColor2, vTile;
     varying vec4 vTrait, vOwn; varying float vOff;
     void main() {
-      ${opts.rig ? 'mat4 m; vec3 at, up, dye; rigged(trait.x, m, at, up, dye, vHas);' : `mat4 m = modelMatrix;
+      ${opts.rig ? 'mat4 m; vec3 at, up, dye; rigged(trait.x, m, at, up, dye, vHas);' : `mat4 m = ${opts.herd ? 'stood()' : 'modelMatrix'};
       #ifdef USE_INSTANCING
         m = m * instanceMatrix;
       #endif
@@ -742,9 +755,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0)) * mix(vec3(1.0), uAged, smoothstep(0.25, 0.5, oldAt(m[3].xz))) * mix(vec3(1.0), uGilt, step(0.01, trait.y) * smoothstep(0.55, 0.85, plainAt(m[3].xz).x))' : ''};
       ${opts.rig ? 'vColor2 *= dye;' : ''}
       vTile = tile;
-      #ifdef USE_INSTANCING
-        vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
-      #endif
+      ${opts.herd ? 'vTile.xy *= mix(1.0, max(0.7, length(m[0].xyz)), uEven);' : ''}
       vTrait = trait;
       // Where on the thing itself this is, in metres from where it grows, and how much it looked up as it stood: what
       // grows on a trunk stays where it is when the axe lays it down. Each size has its own pattern.
