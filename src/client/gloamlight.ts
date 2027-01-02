@@ -639,19 +639,9 @@ type LookOptions = {
   sways?: boolean;
   /** Each that falls says by `lags` which way its branches stay behind, and how far, in rad. */
   lags?: boolean;
-  /** A colour laid over it. */
-  own?: THREE.Color;
   glow?: { value: number };
-  /** A limb that hangs down (-y) and bends around x in two places: how high its knee or elbow is and how far that bends, and the same of its ankle or wrist. */
-  bends?: { value: THREE.Vector4 };
-  /** Hair, free at its ends (`trait.x` 1 there): how those are turned against the rest, and where they swing. */
-  hangs?: { value: THREE.Matrix4 };
-  /** What goes another way on the left (`trait.x` under 0 there) than `hangs` does on the right. A last element of 0 in either: it is no hair, and may swing where it likes. */
-  left?: { value: THREE.Matrix4 };
   /** Cloth tied at its edges (`trait.x` 1 in its middle): how far it bellies toward -z, and how much it flutters. */
   bellies?: { value: THREE.Vector2 };
-  /** Wet up to this height in the world, and how much. */
-  drench?: { value: THREE.Vector2 };
   /** It gives way to the eye, so many metres around. */
   way?: number;
   /** The picture has several samples a pixel, so a cut-out's edge can be soft. */
@@ -672,37 +662,65 @@ type LookOptions = {
   aged?: THREE.Color;
   /** And times this on the golden plains, where every leaf has turned. */
   gilt?: THREE.Color;
+  /** Many parts in one model, and where each of them is in a table (client/gloamrig.ts). Their colours, glows and bends are in there too. */
+  rig?: { table: { value: THREE.Texture }; /** Where in it the first of them is told, and how many texels tell of one. */ from: { value: number }; long: { value: number } };
 };
+/** How that table is laid out: so many texels wide; of each thing first how wet it is, then so many texels for every part. And what is said of a corner, in one number. */
+export const RIG = { wide: 512, part: 4, dyed: 1, hair: 2, snowy: 4, dry: 8 } as const;
+/**
+ * A corner of such a model, in place: it makes `m`, where its part is, and with that `at` and `up`, its place and normal on
+ * the part; `dye`, its colour; and `vHas`, what its pixels are told: how it glows, up to where it is wet and how much, and
+ * whether snow stays on it.
+ */
+export const RIGGED = /* glsl */`
+uniform highp sampler2D uTable; uniform int uFrom, uLong; attribute vec4 part;
+vec4 told(int i) { i += uFrom + gl_InstanceID * uLong; return texelFetch(uTable, ivec2(i & ${RIG.wide - 1}, i >> ${Math.log2(RIG.wide)}), 0); }
+mat4 placed(int i) { vec4 a = told(i), b = told(i + 1), c = told(i + 2); return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0); }
+vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+void rigged(float free, out mat4 m, out vec3 at, out vec3 up, out vec3 dye, out vec4 has) {
+  int i = int(part.x + 0.5), what = int(part.z + 0.5);
+  vec4 wet = told(0), own = told(i + 3);
+  m = placed(i); at = position; up = normal;
+  dye = (what & ${RIG.dyed}) != 0 ? own.rgb : vec3(1.0);
+  has = vec4(own.a, (what & ${RIG.dry}) != 0 ? vec2(0.0) : wet.xy, (what & ${RIG.snowy}) != 0 ? 1.0 : 0.0);
+  if (part.y < -1.5) {
+    // A sheet's: its point, and how the sheet faces there.
+    int k = int(-part.y - 1.5); vec3 faces = told(k + 1).xyz;
+    at = told(k).xyz - faces * position.y; up = faces * position.x;
+  } else if (part.y > -0.5) {
+    // Free ends swing away from the neck, never into it: a beard not backward, the hair behind not forward.
+    mat4 hangs = placed(int(part.y + 0.5));
+    vec3 swings = hangs[3].xyz; if ((what & ${RIG.hair}) != 0) swings.z = mix(min(swings.z, 0.01), max(swings.z, -0.01), smoothstep(-0.06, 0.06, at.z));
+    at = mix(at, mat3(hangs) * at + swings, abs(free)); up = mix(up, mat3(hangs) * up, abs(free));
+  }
+  if (part.w > -0.5) {
+    vec4 bend = told(int(part.w + 0.5));
+    float near = bend.y * (1.0 - smoothstep(bend.x - 0.06, bend.x + 0.06, at.y)), end = bend.w * (1.0 - smoothstep(bend.z - 0.03, bend.z + 0.03, at.y));
+    at.y -= bend.z; at = folded(at, end); at.y += bend.z - bend.x; at = folded(at, near); at.y += bend.x;
+    up = folded(up, near + end);
+  }
+}`;
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...apart(lit), uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uFree: opts.hangs ?? { value: new THREE.Matrix4() }, uLeft: opts.left ?? { value: new THREE.Matrix4() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...apart(lit), uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, ...(opts.rig ? { uTable: opts.rig.table, uFrom: opts.rig.from, uLong: opts.rig.long } : {}), uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}
-    uniform vec4 uBend;
-    uniform mat4 uFree, uLeft;
     uniform vec3 uAged, uGilt;
     uniform float uEven;
     uniform vec2 uBelly;
-    vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+    ${opts.rig ? `${RIGGED} flat varying vec4 vHas;` : ''}
     attribute vec4 trait;
-    attribute vec3 color, tile, dye${opts.lags ? ', lags' : ''};
+    attribute vec3 color, tile${opts.lags ? ', lags' : ''};
     varying vec3 vAt, vNormal2, vColor2, vTile;
     varying vec4 vTrait, vOwn; varying float vOff;
     void main() {
-      mat4 m = modelMatrix;
+      ${opts.rig ? 'mat4 m; vec3 at, up, dye; rigged(trait.x, m, at, up, dye, vHas);' : `mat4 m = modelMatrix;
       #ifdef USE_INSTANCING
         m = m * instanceMatrix;
       #endif
       vec3 at = position, up = normal;
-      ${opts.sways ? '' : `// Free ends swing away from the neck, never into it: a beard not backward, the hair behind not forward.
-      mat4 hangs = trait.x < 0.0 ? uLeft : uFree;
-      vec3 swings = hangs[3].xyz; if (hangs[3].w > 0.5) swings.z = mix(min(swings.z, 0.01), max(swings.z, -0.01), smoothstep(-0.06, 0.06, at.z));
-      at = mix(at, mat3(hangs) * at + swings, abs(trait.x)); up = mix(up, mat3(hangs) * up, abs(trait.x));
-      float near = uBend.y * (1.0 - smoothstep(uBend.x - 0.06, uBend.x + 0.06, at.y)), end = uBend.w * (1.0 - smoothstep(uBend.z - 0.03, uBend.z + 0.03, at.y));
-      at.y -= uBend.z; at = folded(at, end); at.y += uBend.z - uBend.x; at = folded(at, near); at.y += uBend.x;
-      up = folded(up, near + end);
-      at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));`}
+      ${opts.sways ? '' : 'at.z -= trait.x * (uBelly.x + uBelly.y * sin(uTime * 8.0 + at.x * 2.3 - at.y * 1.7));'}`}
       vec4 p = m * vec4(at, 1.0);
       ${opts.sways ? 'p.xyz = sway(p.xyz, m[3].xyz, trait.x, 1.0);' : ''}
       ${opts.lags ? `// The farther out on a branch, the more; one that points the way it falls cannot bend that way. The top bends too.
@@ -722,8 +740,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         gone = mod(floor(some * exp2(10.0 - floor(-trait.z))), 2.0) < 0.5;
       }` : ''}
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0)) * mix(vec3(1.0), uAged, smoothstep(0.25, 0.5, oldAt(m[3].xz))) * mix(vec3(1.0), uGilt, step(0.01, trait.y) * smoothstep(0.55, 0.85, plainAt(m[3].xz).x))' : ''};
-      // Wool takes the colour of whoever it was woven for: each of a herd says its own, as its dye. None said: it stays as it was shorn.
-      if (floor(tile.z + 0.5) == SKIN_wool && dye.r + dye.g + dye.b > 0.0) vColor2 *= dye;
+      ${opts.rig ? 'vColor2 *= dye;' : ''}
       vTile = tile;
       #ifdef USE_INSTANCING
         vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);
@@ -742,11 +759,10 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
       ${SHADOW}
       ${SURFACE}
       ${SKINNED}
-      uniform vec3 uOwn;
       uniform float uGlows, uWay, uCrown, uMossy;
       uniform vec3 uMoss;
       uniform vec2 uSpan; // drawn from so many metres off, and up to so many
-      uniform vec2 uDrench;
+      ${opts.rig ? 'flat varying vec4 vHas;' : ''}
       varying vec3 vAt, vNormal2, vColor2, vTile;
       varying vec4 vTrait, vOwn; varying float vOff;
       void main() {
@@ -764,7 +780,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         vec3 n = normalize(vNormal2);
         // Leaves keep the crown's normal on both sides; a solid thing is only seen from outside.
         ${opts.sways ? '' : 'n = relief(n, vAt, skin, vTile.xy, paleness(paint.rgb), 1.5);'}
-        vec3 albedo = vColor2 * uOwn * paint.rgb;
+        vec3 albedo = vColor2 * paint.rgb;
         // A boulder out in the weather: a warm grey and a cool one, and its edges worn pale (near an edge its rounded
         // normal has left the facet's own). Joints go through it, two sets of planes a step or two apart, so a crack
         // runs on around its corners and ends where the noise says: lines drawn along the noise itself closed into
@@ -808,17 +824,17 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         }
         // The green at a standing stone's foot ends where the snow begins.
         if (skin == SKIN_stone) albedo.g = mix(albedo.g, min(albedo.g, 0.5 * (albedo.r + albedo.b) + 0.04 * albedo.g), smoothstep(${(SNOW - 14).toFixed(1)}, ${(SNOW - 4).toFixed(1)}, vAt.y));
-        ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
+        if (${opts.rig ? 'vHas.w > 0.5 && ' : ''}vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});
         albedo *= 1.0 - 0.3 * uWet * min(vTrait.w, 1.0);
-        // What came out of the sea is dark with it, in tongues where it dries.
-        if (uDrench.y > 0.0) albedo *= 1.0 - 0.5 * uDrench.y * smoothstep(0.1, -0.1, vAt.y - uDrench.x + 0.7 * (texture2D(uNoise, vTile.xy * 0.19).g - 0.5));
+        ${opts.rig ? `// What came out of the sea is dark with it, in tongues where it dries.
+        if (vHas.z > 0.0) albedo *= 1.0 - 0.5 * vHas.z * smoothstep(0.1, -0.1, vAt.y - vHas.y + 0.7 * (texture2D(uNoise, vTile.xy * 0.19).g - 0.5));` : ''}
         // The cards of one clump of leaves ask for the sun's shadow outside their clump (a glow below 0 says how far
         // out that is, after its point where it is under -8), so they throw none on each other, and two that cross are
         // lit alike.
         seeps = uCrown;
         float lift = max(-vTrait.z, 0.0);
         vec3 c = shadeAll(vAt + n * (lift > 8.0 ? fract(lift) : lift), n, albedo, vTrait.y, vTrait.w, grain);
-        float on = uGlows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : uGlows;
+        float glows = ${opts.rig ? 'vHas.x' : 'uGlows'}, on = glows < 0.0 ? uNight * (0.8 + 0.2 * sin(uTime * 0.8 + vAt.x + vAt.z)) : glows;
         c += vColor2 * paint.rgb * max(vTrait.z, 0.0) * on * 6.0;
         gl_FragColor = vec4(c, there);
       }`,

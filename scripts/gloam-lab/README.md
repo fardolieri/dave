@@ -27,6 +27,7 @@ node scripts/gloam-lab/lab.mjs strip hart:flee:worn --from back            # and
   lists the moments in which a knee or a foot went sideways the quickest. Look at the first few: what is left of them should
   be sharp turns. (`--against` works only from the commit on that has `kneeOf`.)
 - `--against <commit>` runs the same with the code of that commit: in a film it is on the left, in a strip below.
+  (A strip or a film needs one that has `client/gloamrig.ts`: before it a figure was hung into the scene another way.)
 - `--from` back, side, front, low, top, or game, which is the player's camera. `--cloak off` shows the knees.
   `--slow 2` is half speed. `--fps` in `numbers` is the game's picture rate: try 20 and 144 as well.
 

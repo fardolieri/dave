@@ -14,7 +14,7 @@ import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
 import type { Leaper, Stir, Swimmer } from '../core/gloammere';
-import { dartMesh, faunaMesh, flutterMesh, type Hare, type Hart } from './gloamfauna';
+import { dartMesh, faunaMesh, flutterMesh, type Hare, type Hart, type Sees } from './gloamfauna';
 import { createFelling, type Felled } from './gloamfell';
 import { trunksOf, type Fell } from '../core/gloamfell';
 import { burns, glows, lies, stacked, type Blaze } from '../core/gloamfire';
@@ -22,6 +22,7 @@ import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharb
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
+import { createRigs } from './gloamrig';
 import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
 import { PEOPLE, growHead, growLids, paintFace } from './gloamheads';
 import { SUNK, THING_SKINS, growModels } from './gloammodels';
@@ -243,8 +244,6 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
   let turns = 0;
   const gather = (fire?: Fire) => {
-    shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
-    frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ex = camera.position.x, ez = camera.position.z;
     // What is drawn from near to far hides what is behind it before that is painted. One kind a picture is put in order
     // again, in turn: a few steps late it is nearly as good.
@@ -421,21 +420,21 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   });
   spare.push(felling);
   scene.add(feet.mesh, prints.mesh);
-  const fauna = faunaMesh(beasts, land, solid, (mesh, look) => { scene.add(mesh); casts(mesh, look); }, (x, z, time) => afloat(x, z, time));
+  const rigs = createRigs(lit, { soft }, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
+  const fauna = faunaMesh(beasts, land, rigs, (x, z, time) => afloat(x, z, time));
   scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit), dartMesh(beasts.dart, wood.reeds.filter((r) => Math.hypot(r.x - TARN.x, r.z - TARN.z) < TARN.r), quality === 'bare' ? 0 : 26, lit));
-  spare.push(fauna);
+  spare.push(rigs);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
   /** How high the sea carries what swims or drifts in it at a spot. */
   const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
   const perches = perchesOf(land, wood);
   const wayfarers = createFolk({
-    scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, backOf: (key) => fauna.back(key), pod: beasts.pod, afloat, casts,
+    scene, lit, folk: models.folk, land, rigs, ship, seats: boat.seats, backOf: (key) => fauna.back(key), pod: beasts.pod, afloat,
     tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
     drips: (x, y, z, time) => feet.puff('water', x, y, z, -0.4, time, 1),
     sprays: (x, y, z, hard, time) => feet.puff('splash', x, y, z, hard, time, 1),
     rest: (x, y, z, taken, asked) => restBy(land, x, y, z, taken, ablaze) ?? (asked ? perchBy(perches, x, y, z, taken) : null),
-    forget: (root) => { const mine = new Set<THREE.Object3D>(); root.traverse((o) => { mine.add(o); }); for (let i = casters.length - 1; i >= 0; i--) if (mine.has(casters[i]!.mesh)) casters.splice(i, 1); },
   });
   /** What a foot throws up where it comes down, and the print it leaves. */
   const lands = ({ x, y, z, yaw, right, hard }: Step, time: number) => {
@@ -564,9 +563,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     // Onto the near one go only those trees that stand where it is.
     const all = map === near ? herds.map((h) => [h.near.count, h.far?.count ?? 0] as const) : [];
     const takes = (mesh: THREE.InstancedMesh | null, count: number) => { if (mesh) { mesh.count = count; mesh.visible = count > 0; } };
-    if (map === near) for (const h of herds) { takes(h.near, h.under[0]); takes(h.far, h.under[1]); }
+    if (map === near) { rigs.near(true); for (const h of herds) { takes(h.near, h.under[0]); takes(h.far, h.under[1]); } }
     renderer.render(scene, map.camera);
     onlyDepths();
+    if (map === near) rigs.near(false);
     all.forEach(([n, f], i) => { takes(herds[i]!.near, n); takes(herds[i]!.far, f); });
   };
 
@@ -601,20 +601,33 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   /** The fire that throws shadows in this picture, and which of the fires it is; how wide the eye is open. */
   let fire: Fire | undefined, which = -1, open = 1, painted = 0;
-  /** Draws what was set, all of it or `without` a setting; `afar`: whether the shadows far off are thrown anew, as they are now and then. */
-  const paint = (afar: 'always' | 'due' | 'kept') => {
-    const hot = without === 'fire' ? undefined : fire;
-    lit.uThrows.value = hot ? which : -1;
-    (motes.material as THREE.ShaderMaterial).uniforms['uTall']!.value = (snow.material as THREE.ShaderMaterial).uniforms['uTall']!.value = Math.min(wide, tall);
+  /** Turns the near map to where the eye looks, if the sun throws any shadows now, and finds out what either of them sees. */
+  const looks = (throws: boolean) => {
+    camera.updateMatrixWorld();
     camera.getWorldDirection(ahead);
     ahead.y = 0;
     ahead.normalize();
-    const throws = light.key.r + light.key.g > 0.004 && without !== 'sun';
     if (throws && !plain) {
       nearSpot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
       nearSpot.y = Math.max(0, groundAt(land, nearSpot.x, nearSpot.z));
       near.aim(nearSpot, light.dir);
     }
+    shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  };
+  const sunny = () => light.key.r + light.key.g > 0.004;
+  /** Whether any of a ball is to be drawn: for the eye, for the near map, or for that of the fire that threw shadows in the last picture. */
+  const sees: Sees = (x, y, z, r) => {
+    ball.center.set(x, y, z); ball.radius = r;
+    return sunny() && !plain && shade.intersectsSphere(ball) ? 2 : frustum.intersectsSphere(ball) || (fire && Math.hypot(x - fire.x, z - fire.z) < HEARTH_REACH + r) ? 1 : 0;
+  };
+  /** Draws what was set, all of it or `without` a setting; `afar`: whether the shadows far off are thrown anew, as they are now and then. */
+  const paint = (afar: 'always' | 'due' | 'kept') => {
+    const hot = without === 'fire' ? undefined : fire;
+    lit.uThrows.value = hot ? which : -1;
+    (motes.material as THREE.ShaderMaterial).uniforms['uTall']!.value = (snow.material as THREE.ShaderMaterial).uniforms['uTall']!.value = Math.min(wide, tall);
+    const throws = sunny() && without !== 'sun';
+    looks(throws);
     gather(hot);
     // (The hall's lamps are not among the fires, but hang by one.)
     lit.uAblaze.value = lit.uFire.value.some((f) => f.y > -99 && frustum.intersectsSphere(ball.set(tag.set(f.x, f.y, f.z), f.w))) || frustum.intersectsSphere(ball.set(tag.set(HALL.x, HALL.ground + 3, HALL.z), HALL.half * 2)) ? 1 : 0;
@@ -675,12 +688,13 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lays(s);
       float(s);
       // The harts before whoever rides them.
-      fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
-      const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, s.fells ? felling.coming() : [], s.harts, camera.getWorldDirection(ahead));
+      looks(sunny());
+      fauna.set(s, camera.position, s.time, s.weather.wind, light.night, sees);
+      const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, sees, s.fells ? felling.coming() : [], s.harts, camera.getWorldDirection(ahead));
+      rigs.sends();
       for (const f of steps) if (!('gear' in f)) lands(f, s.time);
       const splashes = stirs(s.walkers, s.mere?.stirs ?? [], s.time);
       fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
-      camera.updateMatrixWorld();
       scene.updateMatrixWorld();
       lit.uTime.value = s.time % 3600;
       lit.uEye.value.copy(camera.position);
@@ -774,7 +788,6 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {
-      // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
       for (const l of [crown, crownFar, low, aged, marks, felled, solid, mossed, ...throngs.values(), shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
