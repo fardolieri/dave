@@ -538,7 +538,8 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   // Up the mountain it is bare rock that throws it, grey, and the snow, more of it and blue. It comes from the slopes
   // all round, also to the foot of a wall that hides the sky: its shade there is lit, and no night at mid-morning.
   // A low sun reaches few of those slopes: at dusk the shade is the sky's blue alone, not the sun's red.
-  vec3 high = mix(vec3(0.1, 0.125, 0.175), vec3(0.2, 0.25, 0.34), smoothstep(${(SNOW - 6).toFixed(1)}, ${(SNOW + 6).toFixed(1)}, ground)) * smoothstep(${(SNOW - 22).toFixed(1)}, ${(SNOW - 8).toFixed(1)}, ground) * (1.0 - uNight) * (0.6 + 0.4 * cover.y) * smoothstep(0.08, 0.45, uDir.y);
+  // A wall gets the most of it: it looks out on all of them, and not at the sky.
+  vec3 high = mix(vec3(0.1, 0.125, 0.175), vec3(0.2, 0.25, 0.34), smoothstep(${(SNOW - 6).toFixed(1)}, ${(SNOW + 6).toFixed(1)}, ground)) * smoothstep(${(SNOW - 32).toFixed(1)}, ${(SNOW - 12).toFixed(1)}, ground) * (1.0 - uNight) * (0.6 + 0.4 * cover.y) * smoothstep(0.08, 0.45, uDir.y) * (3.6 - 2.4 * up);
   c += albedo * uKey * (mix(thrown, vec3(0.135, 0.095, 0.045) * cover.y, gold) + high) * (1.25 - mix(0.95, 0.55, max(grows, gold)) * up) * clouds;
   // Rain leaves a gloss, and so does low sun on anything seen edge on. What shines above 1 is wet in any weather.
   vec3 h = normalize(v + uDir);
