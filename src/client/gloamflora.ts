@@ -356,11 +356,13 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
         const q = y / tall, x = x0 + lean * q + bend * q * q, wide = low ? max(1, round(4.2 * (1 - q ** 1.5))) : y < 40 ? 2 : 1;
         for (let k = 0; k < wide; k++) dot(px, x + k, y, straw, tone * mix(0.18, 1, smooth(0, 58, y)) * (k === 0 && wide > 1 ? 0.8 : 1));
       }
-      // The ear: grains to either side of the stalk, and an awn on each.
-      if (!low) for (let s = 0; s < 15; s += 2) {
-        const side = (s >> 1) % 2 ? 1 : -1, x = x0 + lean + bend + side, y = tall - 2 + s;
-        for (let j = 0; j < 3; j++) for (let k = 0; k < 2; k++) dot(px, x + side * k, y + j, seed, tone * (k ? 1 : 0.82));
-        dot(px, x + side * 2, y + 3, straw, tone); dot(px, x + side * 3, y + 4, straw, tone);
+      // The ear: no wider than three texels, which is two fingers on the card: a grain to one side and then the other, light
+      // at its tip, and now and then an awn.
+      if (!low) for (let s = 0; s < 19; s++) {
+        const side = (s >> 1) % 2 ? 1 : -1, x = x0 + lean + bend + lean * s / 90, y = tall - 2 + s, lit = tone * (0.84 + 0.26 * roll());
+        dot(px, x, y, seed, lit * 0.84);
+        if (s < 17) dot(px, x + side, y, seed, lit * (s % 2 ? 1.12 : 0.9));
+        if (s % 5 === 3) for (let j = 1; j < 3; j++) dot(px, x + side * (1 + j * 0.5), y + j, straw, lit * 1.05);
       }
     }
   }, true),
