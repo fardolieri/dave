@@ -34,8 +34,8 @@ import { SKINS, type Model, type Tree } from './gloamtypes';
 export type Quality = 'high' | 'medium' | 'low' | 'bare';
 /** What each quality spends. `pixels`: the most drawn; `near`, `far`: the shadow maps' sizes; `grass`: tufts, within how many metres of the eye all of them stand, and how far the last. */
 const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near: number; far: number; grass: readonly [number, number, number]; /** Trees are drawn in full this far, and what is low at all. */ trees: number; low: number; /** The fire's shadow map, a way; 0: it throws none. */ hearth: number; rain: number; motes: number; farEvery: number }> = {
-  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 28, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [46_000, 19.5, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
-  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 20, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [25_000, 15.5, 56], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
+  high: { pixels: 2_300_000, ratio: 1.5, samples: 4, steps: 14, share: 0.5, bloom: 6, folds: 14, lens: true, near: 2048, far: 2048, grass: [46_000, 19.5, 76], trees: 80, low: 130, hearth: 512, rain: 2600, motes: 900, farEvery: 6 },
+  medium: { pixels: 1_250_000, ratio: 1.25, samples: 4, steps: 14, share: 0.4, bloom: 5, folds: 10, lens: true, near: 1536, far: 1024, grass: [25_000, 15.5, 56], trees: 56, low: 90, hearth: 384, rain: 1500, motes: 560, farEvery: 10 },
   low: { pixels: 560_000, ratio: 1.6, samples: 0, steps: 13, share: 0.34, bloom: 4, folds: 0, lens: false, near: 1024, far: 1024, grass: [6_900, 11.5, 26], trees: 34, low: 55, hearth: 0, rain: 700, motes: 300, farEvery: 16 },
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
   bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [600, 9, 18], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
