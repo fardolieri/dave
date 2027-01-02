@@ -50,6 +50,27 @@ it('GLOAM: whoever stops is heard coming to a stand, softly, and then shifts the
   for (const f of stops) { expect(f.at).toBeLessThan(3.2); expect(f.hard).toBeLessThan(0.5 * walks[0]!.hard); }
 });
 
+it('GLOAM: whoever goes at any pace comes down on a leg that is nearly straight, hips up, and a runner folds the other one up behind', () => {
+  for (const v of [1.7, 3.4, 5, 7.2]) {
+    const g = createGait(() => 0, 0.3), lands: number[] = [], was = [true, true]; let z = 0, heel = 0, low = 9;
+    for (let t = 0; t < 5; t += 1 / 120) {
+      z -= v / 120;
+      const p = g.go({ x: 0, y: 0, z, yaw: 0, air: false, swims: false }, 1 / 120, t), h = p.hips;
+      if (t < 2) continue;
+      low = Math.min(low, h.high);
+      p.feet.forEach((f, k) => {
+        const up = g.feet[k]!.up, side = (k ? -1 : 1) * LEG.apart;
+        if (!up && was[k]) lands.push(kneeOf(f.x - h.x - side * Math.cos(h.yaw), f.y - h.high, f.z - h.z + side * Math.sin(h.yaw), h.yaw).folds);
+        was[k] = up; heel = Math.max(heel, f.y);
+      });
+    }
+    expect(lands.length, `${v} m/s`).toBeGreaterThan(4);
+    expect(Math.max(...lands), `${v} m/s`).toBeLessThan(0.52);
+    expect(low, `${v} m/s`).toBeGreaterThan(0.8);
+    if (v > 3) expect(heel, `${v} m/s`).toBeGreaterThan(0.42);
+  }
+});
+
 it('GLOAM: whoever turns round, aside or stops in the middle of any stride has no foot that jumps', () => {
   const flat = { n: 2, heights: new Float32Array(9).fill(5) } as never;
   for (const run of [true, false]) for (const [x, z] of [[0, 1], [1, 0], [0, 0]] as const) for (let at = 0; at < 0.72; at += 0.06) {
