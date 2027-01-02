@@ -1,12 +1,12 @@
 # Flake ledger
 
-Every e2e try that failed in the last 30 days, by test and error, newest data 2027-01-02T01:43 UTC.
+Every e2e try that failed in the last 30 days, by test and error, newest data 2027-01-02T02:47 UTC.
 Written by `flakes.yml` after each e2e and preview run (`scripts/flakes/ledger.mjs` on master). A flaky try failed and
 passed on its retry; against nightly a test that failed both tries counts too, on branches and previews only flaky
 ones do (failing twice there is mostly the branch's own bug). A failure seen locally, on code that passed CI, is added by hand and counts. Runs hunting a flake (-g, --repeat-each) are kept but not counted. The ticket
 column comes from `causes.json` here: one ticket per cause, its rows matched by a regex over "file › test | error".
 
-Runs recorded: preview 118, branch 198.
+Runs recorded: preview 118, branch 199.
 
 | Seen | Flaky | Where | Test | Error | First | Last | Ticket |
 |---:|---:|---|---|---|---|---|---|
@@ -20,6 +20,7 @@ Runs recorded: preview 118, branch 198.
 | 2 | 2 | preview 2 | text.spec.ts › ADR 0009: an answer from the server that stops short is asked on from where it stopped, with nothing lost between | expect(locator).toHaveCount(expected) failed | [12-23](https://github.com/fardolieri/dave/actions/runs/51340317069/attempts/1) | [12-24](https://github.com/fardolieri/dave/actions/runs/51485822176/attempts/1) | 55 |
 | 2 | 2 | preview 2 | game.spec.ts › a friend back from a gap, moved over to the game of a kind started since, comes into it anew, without the rounds of the one that ended | console warnings, errors or exceptions nobody expected: Carol: error: WebSocket is already in CLOSING or CLOSED state. | [12-13](https://github.com/fardolieri/dave/actions/runs/49112342696/attempts/1) | [12-16](https://github.com/fardolieri/dave/actions/runs/49923986694/attempts/1) | 95 |
 | 2 | 2 | preview 2 | themes.spec.ts › regression: in every look the moving background changes at most 30 times a second, not in every frame | looks whose background has the screen drawn again more than 30 times a second | [12-06](https://github.com/fardolieri/dave/actions/runs/47641269959/attempts/1) | [12-09](https://github.com/fardolieri/dave/actions/runs/48418353033/attempts/1) |  |
+| 1 | 1 | branch 1 | game.spec.ts › games of different kinds go on side by side, each linking only its own players, and a click on another moves a friend over | TimeoutError: locator.click: Timeout 15000ms exceeded. | [01-02](https://github.com/fardolieri/dave/actions/runs/53237035196/attempts/1) | [01-02](https://github.com/fardolieri/dave/actions/runs/53237035196/attempts/1) |  |
 | 1 | 1 | branch 1 | game.spec.ts › Bonk: one who fell off blows a wind the way they choose, every ten seconds, and it pushes the balls still on the floe | TimeoutError: locator.click: Timeout 15000ms exceeded. | [01-02](https://github.com/fardolieri/dave/actions/runs/53219692678/attempts/1) | [01-02](https://github.com/fardolieri/dave/actions/runs/53219692678/attempts/1) | 93 |
 | 1 | 1 | branch 1 | clink.spec.ts › clink: practice alone, a match with a friend, a grab and a double seen by both, a fall, the shop, won when the other leaves | expect(received).toBe(expected) // Object.is equality | [01-01](https://github.com/fardolieri/dave/actions/runs/53148773233/attempts/1) | [01-01](https://github.com/fardolieri/dave/actions/runs/53148773233/attempts/1) | 93 |
 | 1 | 1 | branch 1 | game.spec.ts › a game: started from the call, joined from its tile, rounds counted down and played, a bonk felt on both sides | Alice sees Alice win | [01-01](https://github.com/fardolieri/dave/actions/runs/53105311631/attempts/1) | [01-01](https://github.com/fardolieri/dave/actions/runs/53105311631/attempts/1) | 97 |

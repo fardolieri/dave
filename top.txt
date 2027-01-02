@@ -1,3 +1,3 @@
 1x this week (2x in 30 days) brawl.spec.ts › Puff Puff Pow: fighters picked, one Start for both, a foe down, the ar: expect(received).toBe(expected) // Object.is equality (ticket 121)
 1x this week (2x in 30 days) party.spec.ts › a watch party's queue: cards queued by anyone in it, moved and taken o: expect(received).toBe(expected) // Object.is equality (ticket 119)
-1x this week (1x in 30 days) game.spec.ts › Bonk: one who fell off blows a wind the way they choose, every ten sec: TimeoutError: locator.click: Timeout 15000ms exceeded. (ticket 93)
+1x this week (1x in 30 days) game.spec.ts › games of different kinds go on side by side, each linking only its own: TimeoutError: locator.click: Timeout 15000ms exceeded. (no ticket)
