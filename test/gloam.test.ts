@@ -403,6 +403,9 @@ it('GLOAM: a slow machine gets fewer pixels until it goes smoothly, and a lighte
   // A phone begins with few of them: a quick one has all soon, a slow one as few as ever.
   expect(plays(4, 8, 1200, 0.4).share).toBe(1);
   expect(plays(5, 100, 4000, 0.4).share).toBeCloseTo(0.42 * 0.4, 2);
+  // One that fewer pixels are no help to gets more of them, as long as that costs it nothing.
+  expect(plays(33.3, 0, 6000, 0.4).share).toBe(1);
+  expect(plays(30, 10, 6000, 0.4).share).toBeCloseTo(0.5, 2);
   // Busy for some seconds, once: nothing of it is left after a while.
   const busy = createPace(), heard: string[] = [];
   for (let i = 0; i < 9000; i++) { const s = busy.took(i > 300 && i < 420 ? 50 : 16.7); if (s) heard.push(s); }

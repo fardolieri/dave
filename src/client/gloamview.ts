@@ -143,7 +143,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
+  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
   const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
@@ -170,7 +170,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       };
       const still = throws ? make(tree ? tree.far : model, looks.far ?? looks.near, true) : null;
       if (tree) list.forEach((t, i) => { placed.set(t, { model, on: things[i]!, still, i }); });
-      herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, warm: false, to: g.to ?? Infinity, throws });
+      herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, under: [0, 0], warm: false, to: g.to ?? Infinity, throws });
     });
   };
   const trees = { near: crown, far: crownFar };
@@ -198,14 +198,20 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.rocks, models.rocks, { near: stone }, { sink: 0.06, throws: 6 });
   scatter(wood.crags, models.crags, { near: stone }, { sink: SUNK, throws: 16 });
   scatter(wood.logs, models.logs, { near: mossed }, { sink: 0.05, throws: 6 });
-  const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
-  /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it. `fire`: the one that throws shadows. */
+  const frustum = new THREE.Frustum(), shade = new THREE.Frustum(), ball = new THREE.Sphere(), others: Herd['things'] = [];
+  /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
   const gather = (fire?: Fire) => {
+    shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
     frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ex = camera.position.x, ez = camera.position.z;
     for (const h of herds) {
       let n = 0, f = 0;
       h.warm = false;
+      others.length = 0;
+      const takes = (t: Herd['things'][number], off: number) => {
+        if (!h.far || off < spend.trees) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
+        if (h.far && off > spend.trees - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
+      };
       for (const t of h.things) {
         const off = Math.hypot(t.x - ex, t.z - ez);
         if (off > h.to || t.gone) continue;
@@ -219,9 +225,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         }
         if (!seen) continue;
         if (fire && Math.hypot(t.x - fire.x, t.z - fire.z) < HEARTH_REACH + t.r) h.warm = true;
-        if (!h.far || off < spend.trees) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
-        if (h.far && off > spend.trees - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
+        // (With as much room around it as the wind bends it.)
+        if (h.throws) { ball.center.set(t.x, t.y, t.z); ball.radius = t.r + 2; if (!shade.intersectsSphere(ball)) { others.push(t); continue; } }
+        takes(t, off);
       }
+      h.under[0] = n; h.under[1] = f;
+      for (const t of others) takes(t, Math.hypot(t.x - ex, t.z - ez));
       for (const [mesh, count] of [[h.near, n], [h.far, f]] as const) if (mesh) { mesh.count = count; mesh.visible = count > 0; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, count * 16); mesh.instanceMatrix.needsUpdate = count > 0; }
     }
   };
@@ -460,7 +469,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     map.aim(spotAt, light.dir);
     renderer.setRenderTarget(map.target);
     renderer.clear(false, true, false);
+    // Onto the near one go only those trees that stand where it is.
+    const all = map === near ? herds.map((h) => [h.near.count, h.far?.count ?? 0] as const) : [];
+    const takes = (mesh: THREE.InstancedMesh | null, count: number) => { if (mesh) { mesh.count = count; mesh.visible = count > 0; } };
+    if (map === near) for (const h of herds) { takes(h.near, h.under[0]); takes(h.far, h.under[1]); }
     renderer.render(scene, map.camera);
+    all.forEach(([n, f], i) => { takes(herds[i]!.near, n); takes(herds[i]!.far, f); });
   };
 
   /** Pixels drawn for one of the page's, at most, along a side. */
@@ -559,16 +573,21 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       camera.getWorldDirection(ahead);
       ahead.y = 0;
       ahead.normalize();
-      gather(thrown ? fire : undefined);
       const throws = light.key.r + light.key.g > 0.004;
+      if (throws && !plain) {
+        nearSpot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
+        nearSpot.y = Math.max(0, groundAt(land, nearSpot.x, nearSpot.z));
+        near.aim(nearSpot, light.dir);
+      }
+      gather(thrown ? fire : undefined);
+      // (So many as stand on High a strong card throws out quicker than the page does.)
+      if (quality !== 'high') for (const g of grass) g.picks(camera);
       lit.uShadows.value = throws ? 1 : 0;
       if (throws || thrown) for (const c of casters) c.mesh.material = c.look.cast;
       burnt = thrown && !!fire;
       if (burnt) { hearthAt.set(fire!.x, fire!.y, fire!.z); throwHearth(); }
       if (throws) {
-        spot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
-        spot.y = Math.max(0, groundAt(land, spot.x, spot.z));
-        if (!plain) { throwShadows(near, spot); nearSpot.copy(spot); lit.uNearAt.value.copy(near.at); }
+        if (!plain) { throwShadows(near, nearSpot); lit.uNearAt.value.copy(near.at); }
         spot.copy(camera.position).addScaledVector(ahead, FAR_REACH * 0.55);
         spot.y = 8;
         if (drawn % spend.farEvery === 0 || spot.distanceTo(farSpot) > 25 || farDir.dot(light.dir) < 0.9998) {
@@ -610,7 +629,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const shadows: Part[] = [...(sunny && !plain ? [['near', cast(() => throwShadows(near, nearSpot))] as const] : []), ...(sunny ? [['far', cast(() => throwShadows(far, farSpot))] as const] : []), ...(burnt ? [['fire', cast(throwHearth)] as const] : [])];
       const trees = herds.flatMap((h) => [h.near, h.far]).filter((mesh): mesh is THREE.InstancedMesh => !!mesh), kinds = { ground: ground.squares, grass, trees, sea: [sea], sky: [sky] }, known = new Set<THREE.Object3D>(Object.values(kinds).flat());
       const only = (these: (o: THREE.Object3D) => boolean) => () => { const hid = scene.children.filter((o) => o.visible && !these(o)); for (const o of hid) o.visible = false; into(); for (const o of hid) o.visible = true; };
-      return createGauge(renderer, [['nothing', () => {}], ...shadows, ['scene', into], ...Object.entries(kinds).map(([name, meshes]): Part => { const these = new Set<THREE.Object3D>(meshes); return [name, only((o) => these.has(o))]; }), ['rest', only((o) => !known.has(o))], ...air.steps]);
+      const weighed = [...Object.entries(kinds).map(([name, meshes]): Part => { const these = new Set<THREE.Object3D>(meshes); return [name, only((o) => these.has(o))]; }), ['rest', only((o) => !known.has(o))] as const];
+      // And once more with all but one pixel cut off: what is left is the price of its corners and its calls. (The sky has none to speak of.)
+      const cut = (go: () => void) => () => { const t = air.scene; t.scissorTest = true; t.scissor.set(0, 0, 1, 1); go(); t.scissorTest = false; t.scissor.set(0, 0, wide, tall); };
+      return createGauge(renderer, [['nothing', () => {}], ...shadows, ['scene', into], ...weighed, ...weighed.filter(([name]) => name !== 'sky').map(([name, go]): Part => [`${name}_shape`, cut(go)]), ...air.steps]);
     },
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,

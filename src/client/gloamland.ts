@@ -278,13 +278,32 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
 /** Where the grass thins out to none: over the last of its reach, from this share of it on. */
 const THINS = 0.7;
 
+/**
+ * Between which two ways the eye sees anything, as angles around it: what it sees lies between the corners of its
+ * picture. Null if that takes in what is right under it, or right over it: then it may be anywhere.
+ */
+export function seesBetween(eye: THREE.Camera): [from: number, to: number] | null {
+  const m = eye.matrixWorld.elements, p = eye.projectionMatrix.elements, wide = 1 / p[0]!, tall = 1 / p[5]!;
+  if (Math.abs(m[1]!) <= Math.abs(m[9]!) * wide && Math.abs(m[5]!) <= Math.abs(m[9]!) * tall) return null;
+  const ahead = Math.atan2(-m[10]!, -m[8]!);
+  let least = 0, most = 0;
+  for (const i of [-wide, wide]) for (const j of [-tall, tall]) {
+    const off = Math.atan2(m[2]! * i + m[6]! * j - m[10]!, m[0]! * i + m[4]! * j - m[8]!) - ahead, turned = off - Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    least = Math.min(least, turned); most = Math.max(most, turned);
+  }
+  return [ahead + least, ahead + most];
+}
+
 export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ coarse: boolean): THREE.Mesh {
   // Rings around the eye, close where one stands on the shore, wide enough to reach the horizon.
   const grows = coarse ? 0.16 : 0.05, around = coarse ? 40 : 104, rings = [0];
   while (rings.at(-1)! < 1900) rings.push(rings.at(-1)! + Math.max(coarse ? 2 : 0.8, rings.at(-1)! * grows));
   const place = new Float32Array(rings.length * (around + 1) * 3), index: number[] = [];
-  rings.forEach((r, j) => { for (let i = 0; i <= around; i++) { const a = (i / around) * Math.PI * 2, k = j * (around + 1) + i; place[k * 3] = Math.cos(a) * r; place[k * 3 + 2] = Math.sin(a) * r; if (j && i) index.push(k, k - 1, k - around - 2, k, k - around - 2, k - around - 1); } });
-  const g = new THREE.BufferGeometry();
+  rings.forEach((r, j) => { for (let i = 0; i <= around; i++) { const a = (i / around) * Math.PI * 2, k = j * (around + 1) + i; place[k * 3] = Math.cos(a) * r; place[k * 3 + 2] = Math.sin(a) * r; } });
+  // Slice by slice around the eye, and once more around: so the slices the eye sees lie in a row wherever it looks, and
+  // the others, three in four, are not sent to the card at all.
+  for (let i = 1; i <= around * 2; i++) for (let j = 1; j < rings.length; j++) { const k = j * (around + 1) + (i - 1) % around + 1; index.push(k, k - 1, k - around - 2, k, k - around - 2, k - around - 1); }
+  const slice = (rings.length - 1) * 6, g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
   g.setIndex(index);
   // The same sum as core `swellAt`, spelled out, with its slope and how near a crest it is. A train of waves is only as
@@ -503,6 +522,10 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
       }`,
   }));
   mesh.frustumCulled = false;
+  mesh.onBeforeRender = (_, __, eye) => {
+    const sees = seesBetween(eye), from = sees ? Math.floor(sees[0] / (Math.PI * 2) * around - 0.5) : 0, many = Math.min(around, sees ? Math.ceil(sees[1] / (Math.PI * 2) * around + 0.5) - from : around);
+    g.setDrawRange((from % around + around) % around * slice, many * slice);
+  };
   mesh.renderOrder = 2;
   return mesh;
 }
@@ -515,7 +538,14 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
  * one that repeats, how much wider and higher it is than in the meadow, and how much of the floor its `patch`es leave
  * free, 0 to 1.
  */
-export function grassMesh(tuft: Model, count: number, near: number, far: number, seed: number, dry: boolean, wood: { skin: number; whole: boolean; wide: number; high: number; patch: number }, /** On the plains: how much wider and higher it is, and how many of them stand, 0 to 1. */ plain: readonly [number, number, number], soft: boolean, lit: Lit, palette: Palette): THREE.Mesh {
+export type Grass = THREE.Mesh & {
+  /**
+   * Before a picture: sends the card only those tufts that may be in it. It finds out by itself, but for every corner of
+   * every tuft, and most are behind the eye or beside what it sees: a phone's card has better things to do.
+   */
+  picks(eye: THREE.Camera): void;
+};
+export function grassMesh(tuft: Model, count: number, near: number, far: number, seed: number, dry: boolean, wood: { skin: number; whole: boolean; wide: number; high: number; patch: number }, /** On the plains: how much wider and higher it is, and how many of them stand, 0 to 1. */ plain: readonly [number, number, number], soft: boolean, lit: Lit, palette: Palette): Grass {
   const g = new THREE.InstancedBufferGeometry();
   g.index = tuft.index;
   for (const k of ['position', 'normal', 'color', 'trait', 'tile']) g.setAttribute(k, tuft.getAttribute(k));
@@ -636,7 +666,31 @@ export function grassMesh(tuft: Model, count: number, near: number, far: number,
       }`,
   }));
   mesh.frustumCulled = false;
-  return mesh;
+  const from = seat.slice(), reach = goes.slice(), seats = g.getAttribute('seat') as THREE.InstancedBufferAttribute, reaches = g.getAttribute('goes') as THREE.InstancedBufferAttribute;
+  seats.setUsage(THREE.DynamicDrawUsage); reaches.setUsage(THREE.DynamicDrawUsage);
+  const atX = new Float64Array(count), atZ = new Float64Array(count);
+  for (let i = 0; i < count; i++) { atX[i] = (from[i * 4]! * 2 + 1) * reach[i]!; atZ[i] = (from[i * 4 + 1]! * 2 + 1) * reach[i]!; }
+  // (How far a tuft stands out from its foot at most, in metres, laid over by a gust.)
+  const WIDE = 5;
+  return Object.assign(mesh, {
+    picks(eye: THREE.Camera): void {
+      const sees = seesBetween(eye), x = eye.position.x, z = eye.position.z;
+      const lx = sees ? Math.cos(sees[0]) : 0, lz = sees ? Math.sin(sees[0]) : 0, rx = sees ? Math.cos(sees[1]) : 0, rz = sees ? Math.sin(sees[1]) : 0;
+      let n = 0;
+      for (let i = 0; i < count; i++) {
+        // Where it stands, as the shader has it.
+        const far = reach[i]!, wide = far * 2, a = atX[i]! - x, b = atZ[i]! - z, dx = a - Math.floor(a / wide) * wide - far, dz = b - Math.floor(b / wide) * wide - far;
+        if (lx * dz - lz * dx < -WIDE || dx * rz - dz * rx < -WIDE) continue;
+        const xx = dx * dx, zz = dz * dz, ff = far * far;
+        if (xx * xx + zz * zz > ff * ff * 1.01) continue;
+        const k = n * 4, j = i * 4;
+        seat[k] = from[j]!; seat[k + 1] = from[j + 1]!; seat[k + 2] = from[j + 2]!; seat[k + 3] = from[j + 3]!;
+        goes[n++] = far;
+      }
+      g.instanceCount = n;
+      for (const all of [seats, reaches]) { all.clearUpdateRanges(); all.addUpdateRange(0, n * all.itemSize); all.needsUpdate = n > 0; }
+    },
+  });
 }
 
 /** Rain: streaks that fall around the eye. */

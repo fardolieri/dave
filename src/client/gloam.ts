@@ -154,11 +154,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (played < 30_000) { worked.push(performance.now() - now); return; }
     if (!still || faced !== yaw + 10 * pitch) { faced = yaw + 10 * pitch; stood = now; }
     weighing = now - stood > 3000;
-    if (!weighing || ++turns % 6) return;
+    if (!weighing || ++turns % 4) return;
     const costs = (gauge ??= view!.gauge()).next(), world = view!.renderer.domElement;
     if (!costs) return;
     gauged = true; weighing = false; gauge = null;
-    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), ...costs });
+    posthog.capture('gloam_costs', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), calls: view!.calls(), triangles: view!.triangles(), ...costs });
     worked = [];
   };
   const fit = () => { if (root.clientWidth && root.clientHeight) view?.size(root.clientWidth, root.clientHeight, share.share); };
