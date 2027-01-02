@@ -480,7 +480,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     // it is from, not only for none being here: a page reloaded before a text was written here finds none either.
     if (!withinKeep(unreadSince, now) && !held.some((m) => m.from.publicKey !== opts.identity.publicKey)) noneUnread();
     // An older picture this browser no longer keeps is pulled on a click: every start would pull them all again.
-    for (const m of stored) if (m.file) void arrived(m.file, m.from.publicKey, now - m.at < PULL_HISTORY_MS);
+    arrivedTogether(stored.flatMap((m) => (m.file ? [{ file: m.file, from: m.from.publicKey, at: m.at }] : [])));
   });
   /**
    * Friends' reactions to this room's lines (ADR 0015), mine among them: each one's newest set on each line, by
@@ -619,7 +619,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     holdSent(file.hash, picked);
     if (list) holdSentList(file.hash, list);
     else void keepFile(file.hash, picked);
-    hold(file, opts.identity.publicKey);
+    hold({ file, from: opts.identity.publicKey, at: Date.now() });
     if (attachmentNow.get(file.hash)?.status !== 'ready') show(file, picked);
   };
   /** A prepared file into the chat and on its way (ADR 0006): see `sendPrepared` below. */
@@ -769,6 +769,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const here = new Set(untrack(lines).map((l) => l.id));
     const lines_: ChatLine[] = [];
     const stored: StoredText[] = [];
+    const files: FileArrival[] = [];
     const reactions: Array<{ from: Identity; reaction: Reaction; kept: number }> = [];
     let confirmed = false;
     let news = 0;
@@ -797,8 +798,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
       if ('file' in o) {
         lines_.push({ kind: 'file', id, from, file: o.file, at: m.at });
         stored.push({ from, text: o.file.name, at: m.at, id: m.id, file: o.file });
-        // One the server's history brought pulls by itself as one in this browser's history does: a recent one.
-        void arrived(o.file, m.from.publicKey, Date.now() - m.at < PULL_HISTORY_MS);
+        files.push({ file: o.file, from: m.from.publicKey, at: m.at });
       } else {
         const text = change?.text ?? o.text;
         lines_.push({ kind: 'text', id, from, text, at: m.at, ...(change ? { edited: change.kept } : {}) });
@@ -809,6 +809,8 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     if (confirmed) unconfirmedChanged();
     tookReactions(reactions);
     if (!lines_.length) return;
+    // One the server's history brought pulls by itself as one in this browser's history does: a recent one.
+    arrivedTogether(files);
     setLines((l) => mergeByAt(l, lines_));
     void appendHistory(opts.roomId, ...stored);
     // Missed while away: unread, without a chime, a batch arriving at once. New to this browser: not news at all.
@@ -912,7 +914,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     if (changes.of(id)?.text === null) return; // deleted already (received)
     push({ kind: 'file', id, from, file, at: m.at });
     void appendHistory(opts.roomId, { from, text: file.name, at: m.at, id: m.id, file });
-    arrived(file, m.from.publicKey);
+    void arrived({ file, from: m.from.publicKey, at: m.at });
     if (!own) {
       notes?.came(m.from.publicKey, m.id); // shown: only now is it here
       countUnread(1, m.at);
@@ -1012,8 +1014,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
   } });
   /** Links to the other players of the call's game (client/gamelinks.ts): their ICE servers come as a file link's. */
   const gameLinks = createGameLinks({ identity: opts.identity, send: (m) => send(m), iceServers: links.iceServers });
-  /** Who announced each file, by hash, oldest first: any of them has it (ticket 02: anyone who pulled it, too). */
-  const holders = new Map<string, { file: FileMeta; from: string[] }>();
+  /** A file's announcement: who wrote it, and when, by the Room's clock. */
+  type FileArrival = { file: FileMeta; from: string; at: number };
+  /**
+   * Who announced each file, by hash, oldest first: any of them has it (ticket 02: anyone who pulled it, too). `at`: when
+   * it was announced last.
+   */
+  const holders = new Map<string, { file: FileMeta; from: string[]; at: number }>();
   const online = (key: string): boolean => people().some((p) => p.publicKey === key);
   /** The friends a file can be pulled from now: those who announced it and are online, newest announcement first. */
   const reachable = (hash: string): string[] => [...(holders.get(hash)?.from ?? [])].reverse().filter((k) => k !== opts.identity.publicKey && online(k));
@@ -1063,11 +1070,13 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     const late = new Set(friends.filter(unreachedLately));
     return [...friends.filter((k) => !late.has(k)), ...server, ...late].filter((k, i, all) => all.indexOf(k) === i && !tried?.has(k) && !saidNotThere(hash, k));
   };
-  const hold = (file: FileMeta, from: string): void => {
+  const hold = ({ file, from, at }: FileArrival): void => {
     const known = holders.get(file.hash);
-    if (!known) holders.set(file.hash, { file, from: [from] });
-    else if (!known.from.includes(from)) known.from.push(from);
+    if (!known) { holders.set(file.hash, { file, from: [from], at }); return; }
+    if (!known.from.includes(from)) known.from.push(from);
+    known.at = Math.max(known.at, at);
   };
+  /** Files whose turn to be pulled has not come: the newest goes first (`nextPull`). */
   const queue: string[] = [];
   let pulling = 0;
   /** The pulls running, by hash, to cancel them. */
@@ -1165,11 +1174,23 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     setAttachment(file.hash, { status: 'ready', url });
   }
 
+  /**
+   * What a history brought at once, oldest first. The newest is looked up first, and so is the first to be pulled: the chat
+   * opens at its end, and two pulls start before the rest is in the queue (report of 2026-12-31). Who announced a file is
+   * told before, in the order they did.
+   */
+  function arrivedTogether(files: readonly FileArrival[]): void {
+    const now = Date.now();
+    for (const f of files) hold(f);
+    for (const f of [...files].reverse()) void arrived(f, now - f.at < PULL_HISTORY_MS);
+  }
+
   /** A file announced in this room, live or from the history: shown from the store, or pulled, or left for a click. */
   /** `byItself`: pulled by itself if it shows inline (`pullsByItself`), or `'asked'`: whatever it is, it was clicked. */
-  async function arrived(file: FileMeta, from: string, byItself: boolean | 'asked' = true): Promise<void> {
+  async function arrived(arrival: FileArrival, byItself: boolean | 'asked' = true): Promise<void> {
+    const { file } = arrival;
     announced.add(file.hash);
-    hold(file, from);
+    hold(arrival);
     // Known already: one waiting for a friend who is away may come from this one.
     if (attachmentNow.has(file.hash)) { if (attachmentNow.get(file.hash)!.status === 'waiting') want(file.hash); return; }
     setAttachment(file.hash, { status: 'idle' });
@@ -1202,7 +1223,7 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
     }
     setAttachment(hash, { status: 'pulling', received: 0 });
     queue.push(hash);
-    nextPull();
+    queueMicrotask(nextPull); // once every file wanted with this one is in the queue
   }
 
   /**
@@ -1347,7 +1368,9 @@ export function createRoom(opts: { identity: LocalIdentity; roomId: string; auth
 
   function nextPull(): void {
     while (pulling < PULLS_AT_ONCE && queue.length && !stopped) {
-      const hash = queue.shift()!;
+      // The newest: at the end of the chat, where it opens. A history comes in several frames, its oldest first.
+      const hash = queue.reduce((a, b) => (holders.get(b)!.at > holders.get(a)!.at ? b : a));
+      queue.splice(queue.indexOf(hash), 1);
       // The queue behind a dropped socket ended as "waiting for Alice to come online", the server having it all along.
       if (!canAsk()) { park(hash); continue; }
       const { file } = holders.get(hash)!;
