@@ -69,8 +69,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
   const land = growLand(), wood = growWood(land);
   // Trunks, rocks and stones stop one: kept by the 8 m square they stand in.
-  const posts = new Map<string, Post[]>();
-  const post = (x: number, z: number, r: number, over = false): Post => { const k = `${Math.floor(x / 8)}:${Math.floor(z / 8)}`, l = posts.get(k), p = { x, z, r, over }; if (l) l.push(p); else posts.set(k, [p]); return p; };
+  const posts = new Map<number, Post[]>(), plot = (i: number, j: number) => (i + 512) * 1024 + j + 512;
+  const post = (x: number, z: number, r: number, over = false): Post => { const k = plot(Math.floor(x / 8), Math.floor(z / 8)), l = posts.get(k), p = { x, z, r, over }; if (l) l.push(p); else posts.set(k, [p]); return p; };
   /** The trunks an axe can take, as core/gloamfell.ts counts them. */
   const stems: Post[] = [];
   // As thick as each kind's trunk is at the ground (client/gloamflora.ts).
@@ -102,7 +102,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const postsBy = (x: number, z: number): Post[] => {
     near.length = 0;
     const i = Math.floor(x / 8), j = Math.floor(z / 8);
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = posts.get(`${a}:${b}`); if (l) near.push(...l); }
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = posts.get(plot(a, b)); if (l) for (const p of l) near.push(p); }
     axe.lies(x, z, near);
     for (const b of blazes.values()) if (Math.abs(b.x - x) < 12 && Math.abs(b.z - z) < 12) near.push({ x: b.x, z: b.z, r: 0.42, over: true });
     return near;

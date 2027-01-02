@@ -119,17 +119,27 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const air = createAir(renderer, lit, spend, plain);
   const scene = new THREE.Scene();
   const FOV = 58, camera = new THREE.PerspectiveCamera(FOV, 1, 0.12, 2400);
-  scene.matrixWorldAutoUpdate = true;
+  // Where everything stands is worked out once for each picture (`draw`), not again for each time it is drawn: for the near shadows, the far ones, the fire's and the eye.
+  scene.matrixWorldAutoUpdate = false;
+  /** One that stays where it was put. */
+  const stays = <T extends THREE.Object3D>(o: T): T => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
 
   const light = daylight();
   /** What throws a shadow, with what it wears for the eye and for the sun. */
   const casters: { mesh: THREE.Mesh; look: Look }[] = [];
   /** Layer 1 is what throws shadows close by, 2 what throws them afar, where nothing that moves is worth it. */
-  const casts = (mesh: THREE.Mesh, look: Look, still = false) => { if (plain) { bare(look.seen); bare(look.cast); } mesh.layers.enable(1); if (still) mesh.layers.enable(2); casters.push({ mesh, look }); };
+  const casts = (mesh: THREE.Mesh, as: Look, still = false) => {
+    // What is there many times over wears a look of its own, or three.js would look up the program anew each time it goes from one to many.
+    const look = mesh instanceof THREE.InstancedMesh ? throngs.get(as) ?? as : as;
+    mesh.material = look.seen;
+    if (plain) { bare(look.seen); bare(look.cast); }
+    mesh.layers.enable(1); if (still) mesh.layers.enable(2);
+    casters.push({ mesh, look });
+  };
   const spare: { dispose(): void }[] = [noise, heights, shelter.texture, shelter.old, skins, near, far, air, ...(hearth ? [hearth] : [])];
 
   const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
-  for (const s of ground.squares) casts(s, ground, true);
+  for (const s of ground.squares) casts(stays(s), ground, true);
   const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), snow = snowMesh(Math.round(spend.motes * 5), lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
   scene.add(...ground.squares, sea, rain, snow, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
@@ -137,17 +147,18 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   // ferns, in patches.
   const brush = { skin: SKINS.indexOf('brush'), whole: false, wide: 1.55, high: 0.85, patch: 0.5 }, ferns = { skin: SKINS.indexOf('fern'), whole: true, wide: 1.5, high: 0.95, patch: 0.7 };
   const grass = flora.grass.map((tuft, i) => grassMesh(tuft, Math.round(spend.grass[0] * [0.5, 0.36, 0.14][i]!), spend.grass[1], spend.grass[2], 60 + i * 7, i === 2, i === 1 ? ferns : brush, ([[1.45, 1.7, 0.45], [1.4, 1.3, 0.45], [1.3, 1.35, 0.7]] as const)[i]!, soft, lit, PALETTE));
-  scene.add(...grass);
+  scene.add(...grass.map(stays));
 
   // What lies in the old wood long enough has moss on it: rocks, fallen trees, the ruin, the feet of the trunks.
   const moss = PALETTE.moss, solid = modelLook(lit, { way: 0.9, soft }), mossed = modelLook(lit, { way: 0.9, soft, moss }), stone = modelLook(lit, { way: 0.9, soft, even: true, moss }), leaf = { sways: true, soft } as const, gilt = new THREE.Color(2.1, 0.82, 1.1);
+  const throngs = new Map<Look, Look>([[solid, modelLook(lit, { way: 0.9, soft })], [mossed, modelLook(lit, { way: 0.9, soft, moss })]]);
   const flecks = quality === 'high' || quality === 'medium';
   const crown = modelLook(lit, { ...leaf, crown: true, flecks, moss, foot: true, way: 2.4, upTo: spend.trees, gilt }), crownFar = modelLook(lit, { ...leaf, crown: true, flecks, from: spend.trees, gilt }), low = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, gilt }), aged = modelLook(lit, { ...leaf, way: 1.2, upTo: spend.low, aged: new THREE.Color(0.42, 0.74, 0.7) });
   // What marks a way is seen from afar.
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { things: { x: number; y: number; z: number; r: number; m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
+  type Herd = { things: { x: number; y: number; z: number; r: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
   const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
@@ -165,9 +176,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
       const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size)) }));
       const make = (shape: Model, look: Look, still: boolean) => {
-        const mesh = new THREE.InstancedMesh(shape, look.seen, things.length);
+        const mesh = stays(new THREE.InstancedMesh(shape, look.seen, things.length));
         mesh.frustumCulled = false;
-        if (still) { things.forEach((t, i) => { mesh.setMatrixAt(i, t.m); }); mesh.layers.set(2); casters.push({ mesh, look }); } else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; if (throws) casts(mesh, look); }
+        if (still) { things.forEach((t, i) => { mesh.setMatrixAt(i, t.m); }); casts(mesh, look); mesh.layers.set(2); } else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; if (throws) casts(mesh, look); }
         scene.add(mesh);
         spare.push(mesh);
         return mesh;
@@ -205,29 +216,53 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   /** Trees are drawn in full this far. */
   let inFull = spend.trees;
   const frustum = new THREE.Frustum(), shade = new THREE.Frustum(), ball = new THREE.Sphere(), others: Herd['things'] = [];
+  /** Where each of those drawn of a herd stands, as it was written last, and which of them are others now: only those go to the card. */
+  type Row = { mesh: THREE.InstancedMesh; was: THREE.Matrix4[]; from: number; to: number };
+  const rows = new Map<THREE.InstancedMesh, Row>();
+  const rowOf = (mesh: THREE.InstancedMesh): Row => { let row = rows.get(mesh); if (!row) rows.set(mesh, row = { mesh, was: [], from: Infinity, to: 0 }); return row; };
+  const puts = (row: Row, n: number, m: THREE.Matrix4) => {
+    if (row.was[n] === m) return;
+    row.was[n] = m; m.toArray(row.mesh.instanceMatrix.array, 16 * n);
+    row.from = Math.min(row.from, n); row.to = n + 1;
+  };
+  const counts = (row: Row, n: number) => {
+    row.mesh.count = n; row.mesh.visible = n > 0;
+    if (row.from < row.to) { row.mesh.instanceMatrix.addUpdateRange(row.from * 16, (row.to - row.from) * 16); row.mesh.instanceMatrix.needsUpdate = true; }
+    row.from = Infinity; row.to = 0;
+  };
+  /** Whether a ball stays out of sight all along the light, so far: it does if it is behind the same side of what is seen at both ends. */
+  const unseen = (far: number): boolean => {
+    for (const side of frustum.planes) { const off = side.distanceToPoint(ball.center); if (off < -ball.radius && off - far * side.normal.dot(light.dir) < -ball.radius) return true; }
+    return false;
+  };
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
   const gather = (fire?: Fire) => {
     shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
     frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ex = camera.position.x, ez = camera.position.z;
     for (const h of herds) {
+      const full = rowOf(h.near), slight = h.far && rowOf(h.far), to = h.to * h.to;
       let n = 0, f = 0;
       h.warm = false;
       others.length = 0;
       const takes = (t: Herd['things'][number], off: number) => {
-        if (!h.far || off < inFull) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
-        if (h.far && off > inFull - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
+        if (!slight || off < inFull) puts(full, n++, t.m);
+        if (slight && off > inFull - 7) puts(slight, f++, t.m);
       };
       for (const t of h.things) {
-        const off = Math.hypot(t.x - ex, t.z - ez);
-        if (off > h.to || t.gone) continue;
+        const dx = t.x - ex, dz = t.z - ez, square = dx * dx + dz * dz;
+        if (square > to || t.gone) continue;
+        const off = Math.sqrt(square);
         ball.center.set(t.x, t.y, t.z);
         ball.radius = t.r + (off < NEAR_REACH ? Math.min(4, h.throws) : 0);
         let seen = frustum.intersectsSphere(ball);
         // Out of sight, but its shadow may not be: looked for along it, as far as it falls.
-        if (!seen && h.throws && off < 130) for (let far = t.r * 1.6, long = Math.min(110, (t.r * 2) / light.dir.y); !seen && far < long; far += t.r * 1.6) {
-          ball.center.set(t.x - light.dir.x * far, t.y - light.dir.y * far, t.z - light.dir.z * far);
-          seen = frustum.intersectsSphere(ball);
+        if (!seen && h.throws && off < 130) {
+          const long = Math.min(110, (t.r * 2) / light.dir.y);
+          if (!unseen(long)) for (let far = t.r * 1.6; !seen && far < long; far += t.r * 1.6) {
+            ball.center.set(t.x - light.dir.x * far, t.y - light.dir.y * far, t.z - light.dir.z * far);
+            seen = frustum.intersectsSphere(ball);
+          }
         }
         if (!seen) continue;
         if (fire && Math.hypot(t.x - fire.x, t.z - fire.z) < HEARTH_REACH + t.r) h.warm = true;
@@ -237,7 +272,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       }
       h.under[0] = n; h.under[1] = f;
       for (const t of others) takes(t, Math.hypot(t.x - ex, t.z - ez));
-      for (const [mesh, count] of [[h.near, n], [h.far, f]] as const) if (mesh) { mesh.count = count; mesh.visible = count > 0; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, count * 16); mesh.instanceMatrix.needsUpdate = count > 0; }
+      counts(full, n);
+      if (slight) counts(slight, f);
     }
   };
   const stand = (model: Model, x: number, z: number, yaw: number, sink = 0.05, scale = 1) => {
@@ -245,7 +281,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     mesh.position.set(x, groundAt(land, x, z) - sink, z);
     mesh.rotation.y = yaw;
     mesh.scale.setScalar(scale);
-    scene.add(mesh);
+    scene.add(stays(mesh));
     casts(mesh, solid, true);
     return mesh;
   };
@@ -286,7 +322,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   for (const [model, look] of [[hall.shell, shell], [hall.things, solid], [hall.lamps, shine]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(HALL.x, boards, HALL.z);
-    scene.add(mesh);
+    scene.add(stays(mesh));
     casts(mesh, look, look === shell);
   }
   indoors.burn.value = 0.9;
@@ -299,7 +335,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   for (const [model, look, at] of [[places.beacon, shell, BEACON], [places.ruin, mossed, RUIN], [places.glows, glowing, RUIN]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(at.x, at.ground, at.z); mesh.rotation.y = at === BEACON ? -BEACON.from : -RUIN.turn;
-    scene.add(mesh);
+    scene.add(stays(mesh));
     casts(mesh, look, true);
   }
   beacon.mesh.position.copy(over); beacon.mesh.scale.setScalar(1.9);
@@ -308,7 +344,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     const mesh = new THREE.Mesh(model, look.seen);
     // Modelled with the boat on its other side.
     mesh.position.set(JETTY.x, 0, JETTY.z); mesh.scale.z = -1;
-    scene.add(mesh);
+    scene.add(stays(mesh));
     casts(mesh, look, look === shell);
   }
   // The boat: hull, mast and what hangs on them, around their joints.
@@ -361,7 +397,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       if (!m) whole.set(tree, m = p.on.m.clone());
       return { model: p.model, m, put: (now, still) => {
         p.on.gone = now === null;
-        if (now) p.on.m.copy(now);
+        if (now) p.on.m = now.clone();
         // The far shadows hold all trees as they stand, drawn now and then: now, that is.
         if (still && p.still) { p.still.setMatrixAt(p.i, now ?? nothing); p.still.instanceMatrix.needsUpdate = true; farSpot.x = 1e6; }
       } };
@@ -560,8 +596,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       near.aim(nearSpot, light.dir);
     }
     gather(hot);
-    // (A phone's card has less to spare than its page: to it go those in sight and no more.)
-    for (const g of grass) { g.visible = without !== 'grass'; if (g.visible) g.picks(camera, soft ? 1 : 0); }
+    for (const g of grass) { g.visible = without !== 'grass'; if (g.visible) g.picks(camera, 1); }
     lit.uShadows.value = throws ? 1 : 0;
     if (throws || hot) for (const c of casters) c.mesh.material = c.look.cast;
     burnt = !!hot;
@@ -640,7 +675,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       lit.uHaze.value.set(light.haze - dry, light.mist, light.mistTop, 5 + 5 * s.weather.mist);
       // So many of its tall pines around the eye, and it is in the old wood.
       let pines = 0;
-      for (const t of wood.pines) pines += Math.max(0, 1 - Math.hypot(t.x - camera.position.x, t.z - camera.position.z) / 34);
+      for (const t of wood.pines) { const dx = t.x - camera.position.x, dz = t.z - camera.position.z, square = dx * dx + dz * dz; if (square < 34 * 34) pines += 1 - Math.sqrt(square) / 34; }
       deep = mix(smooth(0.8, 3.6, pines), deep, drawn ? Math.exp(-Math.min(1, Math.max(0, s.time - was)) * 0.7) : 0);
       lit.uWood.value = deep;
       flames.burn.value = beacon.burn.value = 1 - 0.35 * s.weather.rain;
@@ -715,7 +750,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       // The wayfarers go last: their models are the island's, and one not let go of keeps this whole view with it.
       scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) { o.geometry.dispose(); for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose(); } });
       wayfarers.dispose();
-      for (const l of [crown, crownFar, low, aged, marks, felled, solid, mossed, shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
+      for (const l of [crown, crownFar, low, aged, marks, felled, solid, mossed, ...throngs.values(), shell, shine]) { l.seen.dispose(); l.cast.dispose(); }
       ground.cast.dispose();
       for (const s of spare) s.dispose();
       renderer.dispose();
