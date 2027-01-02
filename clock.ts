@@ -42,3 +42,4 @@ const gl = WebGL2RenderingContext.prototype as any;
 for (const what of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const does = gl[what]; gl[what] = function (...a: unknown[]) { if (!(window as any).blind) does.apply(this, a); }; }
 /** Chance, the same every time from here on. */
 (window as any).seed = (n: number) => { Math.random = () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+(window as any).realNow = now;
