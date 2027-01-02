@@ -1,0 +1,41 @@
+# A film of the real game, GLOAM, played by a script with a clock of its own (story.mjs). Each push here goes through the story in
+# `film.env` with the app at its commit, on so many machines at once: each plays all of it, the same to the picture, and draws its
+# own blocks of twelve. The pictures are left as artifacts; the cut is made where they are fetched.
+name: film
+on: { push: { branches: ['media/gloam-play'] } }
+permissions: { contents: read }
+concurrency: { group: "film-${{ github.sha }}" }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { app: '${{ steps.s.outputs.app }}', parts: '${{ steps.s.outputs.parts }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - id: s
+        run: |
+          . ./film.env
+          { echo "app=$APP"; echo "parts=[$(seq -s, "$PARTS")]"; } >> "$GITHUB_OUTPUT"
+  draw:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { part: '${{ fromJSON(needs.plan.outputs.parts) }}' } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: film }
+      - uses: actions/checkout@v5
+        with: { path: app, ref: '${{ needs.plan.outputs.app }}' }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: |
+          set -a; . ./film.env; set +a
+          CHROME=/usr/bin/google-chrome FILM=1 MOST=1300 OUT="$GITHUB_WORKSPACE/out" PART=${{ matrix.part }}/$PARTS node play.mjs "$GITHUB_WORKSPACE/app" story.mjs "$SIZE"
+        working-directory: film
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'part-${{ matrix.part }}', path: out, retention-days: 3 }
