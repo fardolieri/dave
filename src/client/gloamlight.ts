@@ -555,6 +555,8 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   float gloss = min(shine, 1.0) * max(uWet, step(1.5, shine));
   c += uKey * sun * pow(max(dot(n, h), 0.0), mix(12.0, 70.0, gloss)) * (0.02 + 0.5 * gloss) * step(0.0, d);
   c += (uRim + uUp) * edge * (0.05 + 0.3 * gloss) * (0.35 + 0.65 * up) * cover.y;
+  // By a fire's light green is olive and gold.
+  vec3 warm = mix(albedo, dot(albedo, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.95, 0.6), 0.5 * smoothstep(0.0, 0.5, (albedo.g - albedo.r) / max(albedo.g, 0.001)));
 #ifdef BARE
   for (int i = 0; i < 1; i++) {
 #else
@@ -574,7 +576,7 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
     }
 #endif
     fall *= 1.0 - apart;
-    c += albedo * uFireCol[i] * fall * (max((dot(n, l) + 0.2) / 1.2, 0.0) + through * 0.35);
+    c += warm * uFireCol[i] * fall * (max((dot(n, l) + 0.2) / 1.2, 0.0) + through * 0.35);
   }
 #ifndef BARE
   if (home > 0.0) for (int i = 0; i < 8; i++) {
