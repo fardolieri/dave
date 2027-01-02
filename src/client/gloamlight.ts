@@ -646,7 +646,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
     uniform vec2 uBelly;
     vec3 folded(vec3 p, float by) { float s = sin(by), c = cos(by); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
     attribute vec4 trait;
-    attribute vec3 color, tile${opts.lags ? ', lags' : ''};
+    attribute vec3 color, tile, dye${opts.lags ? ', lags' : ''};
     varying vec3 vAt, vNormal2, vColor2, vTile;
     varying vec4 vTrait, vOwn; varying float vOff;
     void main() {
@@ -682,6 +682,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
         gone = mod(floor(some * exp2(10.0 - floor(-trait.z))), 2.0) < 0.5;
       }` : ''}
       vColor2 = color ${opts.sways ? '* (0.84 + 0.32 * vary) * mix(vec3(1.06, 1.0, 0.9), vec3(0.94, 1.0, 1.06), fract(vary * 7.0)) * mix(vec3(1.0), uAged, smoothstep(0.25, 0.5, oldAt(m[3].xz))) * mix(vec3(1.0), uGilt, step(0.01, trait.y) * smoothstep(0.55, 0.85, plainAt(m[3].xz).x))' : ''};
+      // Wool takes the colour of whoever it was woven for: each of a herd says its own, as its dye. None said: it stays as it was shorn.
+      if (floor(tile.z + 0.5) == SKIN_wool && dye.r + dye.g + dye.b > 0.0) vColor2 *= dye;
       vTile = tile;
       #ifdef USE_INSTANCING
         vTile.xy *= mix(1.0, max(0.7, length(instanceMatrix[0].xyz)), uEven);

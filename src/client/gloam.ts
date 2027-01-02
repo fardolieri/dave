@@ -15,6 +15,7 @@ import { createMere } from '../core/gloammere';
 import { createPace } from '../core/gloampace';
 import { postsOf } from '../core/gloamstone';
 import { calm, type Comer, type Grazer, heeds, HERD_SIZES, herdsAt, type Keep, minding, minds, parseWord, type Shy, unkept, wordText } from '../core/gloamherd';
+import { PODS } from '../core/gloamfriend';
 import { gainOf } from '../core/gloamloud';
 import type { Graphics } from '../core/haulgraphics';
 import { createPad } from '../core/gloampad';
@@ -23,6 +24,7 @@ import { PEOPLE } from './gloamheads';
 import { cardOf, colourOf, isSoftware, isTyping, threeColourOf, type Face } from './gamekit';
 import type { GameLinks } from './gamelinks';
 import { createAxe, type Swing } from './gloamaxe';
+import { createBonds, type Use } from './gloambond';
 import { SUNK, fin } from './gloammodels';
 import { beatOf } from '../core/gloamfell';
 import { gustAt } from './gloamlight';
@@ -241,9 +243,9 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let does: Does | null = null, did = 0, sits = false, sneaks = false;
   const doing = (): { does?: Does; rests?: boolean; sneaks?: boolean } => ({ ...(does ? { does } : {}), ...(sits ? { rests: true } : {}), ...(sneaks ? { sneaks: true } : {}) });
   let sneakButton: HTMLButtonElement | null = null;
-  const sneak = (on: boolean) => { sneaks = on && seated < 0 && !body.swims; if (sneaks) { sits = false; does = null; } sneakButton?.classList.toggle('on', sneaks); };
+  const sneak = (on: boolean) => { sneaks = on && seated < 0 && !body.swims && !bonds.rides; if (sneaks) { sits = false; does = null; } sneakButton?.classList.toggle('on', sneaks); };
   const perform = (what: Does | 'sit') => {
-    if (seated === 0 || body.swims || (seated > 0 && what === 'sit')) return;
+    if (seated === 0 || body.swims || ((seated > 0 || bonds.rides) && what === 'sit') || (bonds.rides && what === 'dance')) return;
     sneak(false);
     if (what === 'sit') { sits = !sits; does = null; return; }
     if (what === 'dance') sits = false;
@@ -290,7 +292,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     e.preventDefault();
     plays('keys');
     if (e.code === 'KeyF' && !e.repeat) setLamp(!lamp);
-    if (e.code === 'KeyE' && !e.repeat) board();
+    if (e.code === 'KeyE' && !e.repeat) use();
     if (e.code === 'KeyC' && !e.repeat) sneak(!sneaks);
     if (e.code === 'Digit5' && !e.repeat) another();
     else if (e.code.startsWith('Digit') && !e.repeat) perform(ACTS[Number(e.code.slice(5)) - 1]!);
@@ -363,10 +365,13 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const seatOf = (o: Other) => o.frames[o.frames.length - 1]?.f.seat ?? -1;
   const seatFree = (n: number) => ![...others.values()].some((o) => seatOf(o) === n);
   const byBoat = () => { const [x, z] = toShip(ship, body.x, body.z); return Math.abs(x) < 3.8 && Math.abs(z) < 5.5; };
+  /** A few pictures of what goes now, for a moment. */
+  let hinted: ReturnType<typeof setTimeout> | undefined;
+  const hints = (text: string) => { clearTimeout(hinted); hint.textContent = text; hint.classList.remove('gone'); hinted = setTimeout(() => hint.classList.add('gone'), 7000); };
   const sit = (n: number) => {
     seated = n;
     if (n === 0) { keeper = me; taken = Math.max(taken + 1, Math.round(roomNow())); }
-    if (!coarse) { hint.textContent = 'W S ⛵ · A D · E'; hint.classList.remove('gone'); setTimeout(() => hint.classList.add('gone'), 7000); }
+    if (!coarse) hints('W S ⛵ · A D · E');
   };
   const board = () => {
     if (seated < 0) {
@@ -393,7 +398,20 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (seated > 0 && seatFree(0)) sit(0);
     if (seated === 0) ship.gear = Math.min(3, Math.max(-1, ship.gear + by));
   };
-  const boardButton = button('⛵', 'Boat', root, board);
+  // My hart, and what I do with it (client/gloambond.ts).
+  const bonds = createBonds({ me, land, trees: wood.lanterns, postsBy, sound, say: (text) => { links.broadcast(text); }, from: (x, z) => from(x, z), own: local.read('gloamHart'), keeps: (who) => local.set('gloamHart', String(who)) });
+  /** What E, or the button for it, does where I am: off the boat or onto it, out of the water too, or what there is to do with harts. */
+  const does2 = (): 'board' | Use | null => (!isle ? null : seated >= 0 || (!bonds.rides && byBoat()) ? 'board' : body.swims ? null : bonds.can(body, yaw));
+  const use = () => {
+    const what = does2();
+    if (what === 'board') { board(); return; }
+    if (!what) return;
+    if (what === 'ride') { sneak(false); sits = false; does = null; if (!coarse) hints('🦌 Shift · Space · E'); }
+    if (what === 'pick' && !bonds.pods) hints(coarse ? '🍐 + 🐾 → 🦌' : '🍐 + C → 🦌');
+    bonds.use(what, body, performance.now());
+  };
+  const USES: Record<'board' | Use, readonly [picture: string, label: string]> = { board: ['⛵', 'Boat'], pick: ['🍐', 'Pick'], ride: ['🦌', 'Ride'], off: ['🦌', 'Get off'], call: ['🦌', 'Call'] };
+  const boardButton = button('⛵', 'Boat', root, use);
   boardButton.className = 'gloam-board';
   let flicked = false;
   const stopListening = links.listen((from, data) => {
@@ -403,6 +421,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (turn) { turnTo(turn); return; }
     const word = parseWord(data);
     if (word) { const k = keeps[word.band]; if (k && (!word.ones.length || word.ones.length === (HERD_SIZES[word.band] ?? 1))) heeds(k, from, word); return; }
+    if (bonds.hears(from, data)) return;
     const hewn = axe.hears(data, others.get(from)?.swings.at(-1)?.kind);
     if (hewn) { const o = others.get(from); if (o && hewn.swing !== undefined) { o.swings.push({ at: hewn.swing, kind: hewn.kind ?? 0 }); if (o.swings.length > 4) o.swings.shift(); } return; }
     const f = parseFrame(data);
@@ -441,15 +460,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     }
     const hewing = o.swings.findLast((s) => s.at <= at && at - s.at < beatOf(s.kind).over * 1000);
     if (hewing && hewing.off === undefined) hewing.off = axe.meets({ x, y: mix(a.f.y, b.f.y, t), z, yaw: b.f.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
-    return { key, ...(persons.has(key) ? { look: persons.get(key)! } : {}), ...(hewing ? { swing: { since: (at - hewing.at) / 1000, kind: hewing.kind, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
+    const rides = bonds.shows(key, at);
+    return { key, ...(rides ? { rides } : {}), ...(b.f.pods ? { pods: b.f.pods } : {}), ...(persons.has(key) ? { look: persons.get(key)! } : {}), ...(hewing ? { swing: { since: (at - hewing.at) / 1000, kind: hewing.kind, off: hewing.off ?? null } } : {}), ...(b.f.seat === undefined ? {} : { seat: b.f.seat }), x, y: mix(a.f.y, b.f.y, t), z, yaw: a.f.yaw + d * t, speed: mix(a.f.speed, b.f.speed, t), lamp: b.f.lamp, air: b.f.air, swims: b.f.swims, ...(b.f.looks ? { looks: b.f.looks } : {}), ...(b.f.does ? { does: b.f.does } : {}), ...(b.f.rests ? { rests: true } : {}), ...(b.f.sneaks ? { sneaks: true } : {}), colour: threeColourOf(key) };
   };
 
   let flash = 0, nextFlash = 0, lastSent = 0, lastTurn = 0;
   const eyeAt = { x: body.x, y: body.y, z: body.z };
   /** How far the eye is down after a landing, and how fast it goes. */
   let dips = 0, dipping = 0;
-  /** How far down it is because I duck. */
-  let ducks = 0;
+  /** How far down it is because I duck, and from 0 to 1 how much I sit up on a hart. */
+  let ducks = 0, astride = 0;
   /** How much the eye shakes, from a tree that came down near by or a blow of my own. */
   let shakes = 0;
   /** How high the sea stands at a spot just now, as the view draws it. */
@@ -465,16 +485,17 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const turns = smooth(0, 1, shows), at = yaw + spin(faces() + 2.85 - yaw) * turns, up = mix(pitch, 0, turns);
     const cy = Math.cos(at), sy = Math.sin(at), cp = Math.cos(up), sp = Math.sin(up);
     ducks += ((sneaks ? 0.34 : 0) - ducks) * (1 - Math.exp(-7 * dt));
-    const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55 + dips - ducks;
+    astride += ((bonds.rides ? 1 : 0) - astride) * (1 - Math.exp(-4.5 * dt));
+    const fx = -sy * cp, fy = sp, fz = -cy * cp, head = 1.55 + dips - ducks + 0.95 * astride;
     // Over the right shoulder, nearer where the land or a trunk would come between: up to the head itself, back to a wall.
     const beside = (d: number) => (1 - turns) * 0.45 * Math.min(1, d / 1.3);
-    // The boat is seen from farther off.
-    const wants = mix(seated >= 0 ? back + 4.5 : back, 2.1, turns);
+    // The boat is seen from farther off, and so is a hart.
+    const wants = mix(seated >= 0 ? back + 4.5 : back + 1.5 * astride, mix(2.1, 3.4, astride), turns);
     let room = wants, slim = wants;
     for (let d = 0.12; d <= wants; d += 0.16) {
       const x = eyeAt.x + cy * beside(d) - fx * d, z = eyeAt.z - sy * beside(d) - fz * d, y = eyeAt.y + head - fy * d;
       if (y < floorAt(land, x, z) + 0.3 || walled(x, y, z, 0.16)) { room = Math.max(0.05, d - 0.3); break; }
-      if (slim === wants && y < eyeAt.y + 3 && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28)) slim = Math.max(0.05, d - 0.3);
+      if (slim === wants && y < eyeAt.y + 3 + astride && postsBy(x, z).some((p) => !p.over && Math.hypot(p.x - x, p.z - z) < p.r + 0.28)) slim = Math.max(0.05, d - 0.3);
     }
     // Past a trunk it glides, as that is soon gone by; land and walls it keeps out of at once.
     slim = Math.min(slim, room);
@@ -500,7 +521,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   const keeps: Keep[] = [...HERD_SIZES, ...burrows].map(unkept);
   const minded = (band: number, ones: readonly { g: Grazer; s: Shy }[], comers: readonly Comer[], dt: number) =>
     minds(keeps[band]!, ones, { me, at: body, friends: others, comers, free, runs: frights }, Math.round(roomNow()), dt, (w) => { if (others.size) links.broadcast(wordText({ band, ...w })); });
-  const roam = (at: number, comers: readonly Comer[], dt: number) => {
+  const roam = (at: number, walkers: readonly Walker[], dt: number) => {
+    const comers: readonly Comer[] = walkers;
     harts.length = 0; hares.length = 0;
     const all = herdsAt(at);
     all.forEach((g, i) => {
@@ -525,6 +547,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
         own.led = led;
         if (!near) { own.shy = s = calm(g, s.own); }
         const x = g.x + s.x, z = g.z + s.z;
+        // One that is somebody's stands here only in the clock's mind.
+        if (bonds.whose(first + i)) { s.flees = 0; harts.push({ x, z, y: groundAt(land, x, z), yaw: s.yaw, speed: 0, way: s.way, graze: 0, size: g.size, crown: g.crown }); return; }
         // The first that starts warns the others.
         if (s.flees > 0 && was[i]! > 6 && ![...frights, ...starts].some((o) => Math.hypot(o.x - x, o.z - z) < 30)) sound.snort({ ...from(x, z), kind: s.own });
         if (s.flees > 0.3) starts.push({ x, z });
@@ -540,10 +564,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       const dx = harts[a]!.x - harts[b]!.x, dz = harts[a]!.z - harts[b]!.z, d = Math.hypot(dx, dz);
       // At a run they keep farther apart, and sooner.
       const p = drove[a]!.shy, q = drove[b]!.shy, runs = Math.min(1, (p.speed + q.speed) / 8), apart = 1.5 + 0.8 * runs;
-      if (d > apart || d < 1e-3 || drove[a]!.led || drove[b]!.led) continue;
+      if (d > apart || d < 1e-3 || drove[a]!.led || drove[b]!.led || bonds.whose(a) || bonds.whose(b)) continue;
       const by = ((apart - d) * (1 + 1.5 * runs) * dt) / d;
       p.x += dx * by; p.z += dz * by; q.x -= dx * by; q.z -= dz * by;
     }
+    bonds.sets(harts, all, drove.map((d) => d.shy), walkers, body, sneaks || sits, last, dt);
     for (const [i, b] of burrows.entries()) {
       if (hares.length >= MOST_HARES) break;
       if (Math.hypot(b.at.x + b.shy.x - body.x, b.at.z + b.shy.z - body.z) > 58) continue;
@@ -607,14 +632,16 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     harts.forEach((h, i) => {
       const far2 = Math.hypot(h.x - body.x, h.z - body.z);
       if (far2 < heard.hart) { heard.hart = far2; heard.hartPan = pan(h.x, h.z); heard.hartRuns = Math.min(1, h.speed / 7); }
+      // (One that goes along with somebody is heard all the time, so it treads softly.)
       const n = Math.floor(h.way * 1.1);
-      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: floorOf(h.x, h.z, groundAt(land, h.x, h.z)), hoof: true, metres: far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
+      if (n !== hooves[i] && far2 < 45 && h.speed > 0.4) sound.foot({ floor: floorOf(h.x, h.z, groundAt(land, h.x, h.z)), hoof: true, metres: h.rider === me ? 1.6 : h.wears ? far2 + 4 : far2, pan: pan(h.x, h.z), hard: Math.min(1, 0.25 + h.speed / 9) });
       hooves[i] = n;
     });
     // The jetty and the boat: the nearer of the two.
     const jx = Math.min(JETTY.x, Math.max(JETTY.x - JETTY.long, body.x)), jetty = Math.max(0, Math.hypot(jx - body.x, JETTY.z - body.z) - JETTY.half), sails = Math.max(0, Math.hypot(ship.x - body.x, ship.z - body.z) - 1.5);
     heard.jetty = Math.min(jetty, sails); heard.jettyPan = jetty < sails ? pan(jx, JETTY.z) : pan(ship.x, ship.z);
     const on = seated >= 0 ? 1 : 0;
+    heard.rides = bonds.rides ? 1 : 0; heard.gallops = bonds.rides ? smooth(5.5, 9, heard.speed) : 0;
     heard.aboard = on; heard.goes = on * Math.abs(ship.v); heard.sail = on * ship.set; heard.full = on * smooth(-0.86, -0.3, Math.cos(windOver(ship.yaw))); heard.oars = on && Math.abs(ship.gear) === 1 ? 1 : 0;
     sound.hear(heard);
   };
@@ -659,7 +686,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       back = Math.min(9, Math.max(2.2, back * Math.exp(1.3 * g.zoom * dt)));
       if (g.jump) jump = true;
       if (g.sneak) sneak(!sneaks);
-      if (g.board) board();
+      if (g.board) use();
       if (g.lamp) setLamp(!lamp);
       if (g.act >= 0) perform(ACTS[g.act]!);
     }
@@ -672,24 +699,27 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (does && now - did > DOES_S[does] * 1000) does = null;
     jump = false;
     // Whoever swings an axe stands still for it, and up.
-    const swing = seated < 0 && !body.swims && body.ground ? axe.go(body, yaw, hews || on('KeyX') === 1 || (g.axe && !menu.open), now, dt) : null;
+    const swing = seated < 0 && !body.swims && body.ground && !bonds.rides ? axe.go(body, yaw, hews || on('KeyX') === 1 || (g.axe && !menu.open), now, dt) : null;
     // Who runs, jumps, swims or swings is up again; ducked one goes slowly.
     if (sneaks && (wish.run || wish.jump || swing || seated >= 0 || body.swims || sits)) sneak(false);
     if (sneaks) { wish.x *= 0.62; wish.z *= 0.62; }
+    if (bonds.rides) sits = false;
     if (swing) { sits = false; does = null; wish.x *= 0.12; wish.z *= 0.12; wish.run = false; }
     axe.settles();
     // In short steps, whatever the pictures do, so nobody steps through a trunk.
     if (seated >= 0) dips = dipping = 0;
     for (let rest = seated < 0 ? dt : 0; rest > 1e-5; rest -= 1 / 60) {
       const h = Math.min(rest, 1 / 60), fell = body.ground || body.swims ? 0 : -body.vy;
-      walk(land, body, wish, postsBy(body.x, body.z), h); wish.jump = false;
+      if (bonds.rides) bonds.steps(body, wish, h); else { const stops = postsBy(body.x, body.z); bonds.blocks(stops); walk(land, body, wish, stops, h); }
+      wish.jump = false;
       if (body.ground && fell > 3) dipping -= Math.min(12, fell) * 0.45;
       dipping += (-150 * dips - 19 * dipping) * h; dips += dipping * h;
     }
+    bonds.goes(body, seated >= 0 || body.swims, yaw, now, dt);
     // The others first, and with them the boat one of them keeps: whoever sits in it sits where it is now, not where it was.
     const friends: Walker[] = [];
     for (const [key, o] of others) {
-      if (now - o.heard > HEARD_MS) { others.delete(key); continue; }
+      if (now - o.heard > HEARD_MS) { others.delete(key); bonds.forgets(key); continue; }
       const w = walkerOf(key, o, now);
       if (w) friends.push(w);
     }
@@ -711,7 +741,11 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       Object.assign(body, { x, z, y: at[1] - (seated ? 0.6 : 0), vx: 0, vy: 0, vz: 0, yaw: ship.yaw, ground: true, swims: false });
     }
     // It has seats once the island is grown.
-    boardButton.classList.toggle('near', isle !== null && (seated >= 0 || byBoat()));
+    const offers = does2();
+    boardButton.classList.toggle('near', offers !== null);
+    // What is no news, that I ride or could call mine, only a thumb needs a button for.
+    boardButton.classList.toggle('far', offers === 'call' || offers === 'off');
+    if (offers) { const [picture, label] = USES[offers]; if (boardButton.title !== label) { boardButton.textContent = picture; boardButton.title = label; boardButton.setAttribute('aria-label', label); } }
     const speed = Math.hypot(body.vx, body.vz);
     // The eye follows a little behind, more so up and down.
     const f = 1 - Math.exp(-16 * dt), fy = 1 - Math.exp(-9 * dt);
@@ -738,7 +772,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
 
     if (now - lastSent > SEND_MS) {
       lastSent = now;
-      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(),
+      links.broadcast(frameText({ t: now, x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(), ...(bonds.pods ? { pods: bonds.pods } : {}),
         ...(seated >= 0 ? { seat: seated } : {}), ...(keeper === me ? { ship: { at: taken, x: ship.x, z: ship.z, yaw: ship.yaw, v: ship.v, gear: ship.gear, rudder: ship.rudder } } : {}) }));
     }
     menu.shows({ sky: turned.sky ? SKY_ICONS[turned.sky] : '🌦️', graphics: grade() });
@@ -749,7 +783,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; build(); return; }
     aim(dt);
-    const walkers: Walker[] = [{ key: me, ...(person === null ? {} : { look: person }), x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(), ...(swing ? { swing } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
+    const walkers: Walker[] = [{ key: me, ...(person === null ? {} : { look: person }), x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(), ...(bonds.rides ? { rides: true } : {}), ...(bonds.pods ? { pods: bonds.pods } : {}), ...(swing ? { swing } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
     roamed = now;
     const { birds, told } = flocks.go(roomNow(), now / 1000, body, walkers, sunAt(hour).y > 0.04 && weather.rain < 0.35);
@@ -783,6 +817,20 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       t.style.top = `${(p.y * 100).toFixed(2)}%`;
       t.style.opacity = String(1 - smooth(35, 90, p.far));
     }
+    // Hearts over a hart that had a pod, as many as it had of them.
+    for (const h of bonds.hearts) {
+      const p = view!.project(h.x, h.y, h.z), age = performance.now() - h.at;
+      if (!p || p.far > 40) continue;
+      const key = `♥${h.who}`;
+      seen.add(key);
+      let t = tags.get(key);
+      if (!t) { t = el('span', 'hearts', names); tags.set(key, t); }
+      const text = '♥'.repeat(h.had) + '♡'.repeat(PODS - h.had);
+      if (t.textContent !== text) t.textContent = text;
+      t.style.left = `${(p.x * 100).toFixed(2)}%`;
+      t.style.top = `${(p.y * 100 - 2 * smooth(0, 4200, age)).toFixed(2)}%`;
+      t.style.opacity = String(smooth(0, 350, age) * smooth(4200, 3000, age));
+    }
     for (const [key, t] of tags) if (!seen.has(key)) { t.remove(); tags.delete(key); }
   };
   raf = requestAnimationFrame(tick);
@@ -796,6 +844,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       pin: (p: { hour?: number; sky?: Sky }) => { pinned = p; },
       persons: () => [...persons.values()], turned: () => turned,
       fells: () => [...axe.fells.values()],
+      trees: () => wood.lanterns.map((t) => ({ x: t.x, z: t.z })),
+      bond: () => ({ pods: bonds.pods, rides: bonds.rides, mate: bonds.mate, can: does2(), riders: bonds.riders(), harts: harts.map((h) => ({ x: h.x, z: h.z, size: h.size, rider: h.rider })), use }),
       ship: () => ({ x: ship.x, z: ship.z, mine: keeper === me, seat: seated, taken: [...others.values()].map(seatOf).filter((n) => n >= 0) }),
     };
   }

@@ -15,6 +15,7 @@
  */
 import { parseAtlas } from './haulatlas';
 import { parsePerson } from './gloam';
+import { parseOwnHart } from './gloamfriend';
 import { parseSound } from './gloamloud';
 import { parseGraphics } from './haulgraphics';
 import { parseBuddy, parseChick, parseCups, parseOutfit, parseRun, parseSailor, parseSkipper, parseVolley, parseVoyage } from './haulsave';
@@ -118,6 +119,11 @@ export const LOCAL = {
     about: 'Which of GLOAM’s people I chose to be. Missing until then: one that follows from my key (client/gloam.ts).',
     parse: parsePerson,
     fixtures: { '2027-01-01, the first choice': '3' },
+  },
+  gloamHart: {
+    about: 'Which of GLOAM’s harts is my friend, by its number in the herds. Missing until one is (client/gloambond.ts).',
+    parse: parseOwnHart,
+    fixtures: { '2027-01-02, the first': '4' },
   },
   gloamSound: {
     about: 'How loud GLOAM is, where its slider stands from 0 to 1. Where the owner had it until it is moved (client/gloam.ts).',

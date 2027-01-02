@@ -4,13 +4,17 @@
 import * as THREE from 'three';
 import { groundAt, hash, smooth, TARN, type Land } from '../core/gloam';
 import type { Finch } from '../core/gloamflock';
+import { SADDLE } from '../core/gloamfriend';
 import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
 import type { Leaper, Swimmer } from '../core/gloammere';
 import { COMMON, SHADOW, SKINNED, SURFACE, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
 
-/** A hart as it is told: where it is, which way it stands and from there looks, how far its nose is down, whether it sniffs at someone. How it steps follows from that. */
-export type Hart = { x: number; y: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean; looks?: number; sniffs?: boolean };
+/**
+ * A hart as it is told: where it is, which way it stands and from there looks, how far its nose is down, whether it sniffs at someone. How it steps follows from that.
+ * `up`: how far it is off the ground, in a leap. `rider`: whoever rides it. `wears`: it has a friend, and wears a blanket and a collar whose wool is of this colour; its crown is in bloom.
+ */
+export type Hart = { x: number; y: number; z: number; yaw: number; speed: number; way: number; graze: number; size: number; crown: boolean; looks?: number; sniffs?: boolean; up?: number; rider?: string; wears?: THREE.Color };
 export type Hare = { x: number; y: number; z: number; yaw: number; speed: number; way: number; size: number };
 
 const { sin, cos, PI, min, max, hypot, atan2, floor } = Math;
@@ -41,26 +45,42 @@ const hang = (from: THREE.Matrix4, p: Joint, x: number, y: number, z: number, ou
   out.multiplyMatrices(from, step.compose(at.set(p[0] * side, p[1], p[2]), turn.setFromEuler(how.set(x, y * side, z * side, 'YXZ')), size.set(side, 1, 1)));
 const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4) => { m.toArray(mesh.instanceMatrix.array, 16 * mesh.count++); };
 
-export const MOST_HARTS = 20, MOST_HARES = 12, GULLS = 9, MOST_FINCHES = 36, MOST_MERES = 4, MOST_CHICKS = 6;
+export const MOST_HARTS = 28, MOST_HARES = 12, GULLS = 9, MOST_FINCHES = 36, MOST_MERES = 4, MOST_CHICKS = 6;
 
 export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THREE.Mesh, look: Look) => void, /** How high the water stands at a spot. */ afloat: (x: number, z: number, time: number) => number) {
   const ground = (x: number, z: number) => groundAt(land, x, z);
   const H = kinds.hart, J = H.joints, harts = drove(look, MOST_HARTS, add);
   const body = harts.part(H.body), neck = harts.part(H.neck), crown = harts.part(H.crown), tail = harts.part(H.tail), ear = harts.part(H.ear, 2);
   const fore = [harts.part(H.fore[0], 2), harts.part(H.fore[1], 2), harts.part(H.fore[2], 2)] as const, hind = [harts.part(H.hind[0], 2), harts.part(H.hind[1], 2), harts.part(H.hind[2], 2)] as const;
+  // What those wear that have a friend. Each of them says beside where it is what colour its wool is (`dye`, client/gloamlight.ts).
+  const blanket = harts.part(H.worn.back), collar = harts.part(H.worn.neck), bloom = harts.part(H.worn.crown);
+  const dyes = [blanket, collar].map((mesh) => { const dye = new THREE.InstancedBufferAttribute(new Float32Array(3 * MOST_HARTS), 3).setUsage(THREE.DynamicDrawUsage); mesh.geometry.setAttribute('dye', dye); return dye; });
   // The legs in numbers, as they stand: the hoof's joint over its sole, and the toe before it.
   const limb = (at: Joint, bend: Joint, pastern: Joint, folds: number): Frame['fore'] => ({ at, upper: [bend[1], bend[2]], lower: [pastern[1], pastern[2]], high: at[1] + bend[1] + pastern[1], toe: 0.085, folds });
   const frame: Frame = { fore: limb(J.fore, J.knee, J.foreHoof, -1), hind: limb(J.hind, J.hock, J.hindHoof, 1) };
   // One count of steps for each of them, kept from picture to picture.
-  const gaits: Hoofs[] = [];
+  const gaits: Hoofs[] = [], backs = new Map<string, THREE.Object3D>();
   const upper = new THREE.Matrix4(), lower = new THREE.Matrix4(), head = new THREE.Matrix4(), where: [number, number, number] = [0, 0, 0];
   const hart = (b: Hart, i: number, time: number) => {
     const p = (gaits[i] ??= createHoofs(frame, ground, i)).go(b, time);
     root.compose(at.set(p.x, p.y, p.z), turn.setFromEuler(how.set(p.pitch, p.yaw, p.roll, 'YXZ')), size.setScalar(b.size));
+    if (b.rider !== undefined) {
+      // Who rides it sits on its back, and that goes with every step.
+      let o = backs.get(b.rider);
+      if (!o) { o = new THREE.Object3D(); o.matrixAutoUpdate = false; backs.set(b.rider, o); }
+      o.matrix.multiplyMatrices(root, step.makeTranslation(0, SADDLE.high, SADDLE.back)).decompose(o.position, o.quaternion, o.scale);
+      o.userData.round = gaits[i]!.round();
+      o.scale.setScalar(1); o.matrix.compose(o.position, o.quaternion, o.scale); o.matrixWorld.copy(o.matrix);
+    }
     put(body, hang(root, J.body, 0, 0, 0, into));
     hang(root, J.neck, p.neck.pitch, p.neck.yaw, p.neck.roll, head);
     put(neck, head);
     if (b.crown) put(crown, head);
+    if (b.wears) {
+      for (const dye of dyes) b.wears.toArray(dye.array, 3 * blanket.count);
+      put(blanket, into); put(collar, head);
+      if (b.crown) put(bloom, head);
+    }
     // An ear turns forward around what stands up, and lies down around what looks ahead.
     put(ear, hang(head, J.ear, 0, -p.ears[0].turn, p.ears[0].droop, into));
     put(ear, hang(head, J.ear, 0, -p.ears[1].turn, p.ears[1].droop, into, -1));
@@ -188,18 +208,22 @@ export function faunaMesh(kinds: Beasts, land: Land, look: Look, add: (mesh: THR
   };
 
   return {
-    /** All of them for this picture. Those far from the eye are left out. */
+    /** All of them for this picture. Those far from the eye are left out, unless somebody sits on one: people are drawn however far they are. */
     set(all: { harts: readonly Hart[]; hares: readonly Hare[]; finches?: readonly Finch[]; mere?: { birds: readonly Swimmer[]; fish: Leaper | null } }, eye: THREE.Vector3, time: number, wind: number, night: number): void {
       harts.clear(); hares.clear(); gulls.clear(); finches.clear(); meres.clear(); chicks.clear(); leapers.clear();
       picture++;
-      for (let i = 0; i < all.harts.length; i++) { const b = all.harts[i]!; if (body.count < MOST_HARTS && hypot(b.x - eye.x, b.z - eye.z) < 190) hart(b, i, time); }
+      for (const key of backs.keys()) if (!all.harts.some((b) => b.rider === key)) backs.delete(key);
+      for (let i = 0; i < all.harts.length; i++) { const b = all.harts[i]!; if (body.count < MOST_HARTS && (b.rider !== undefined || hypot(b.x - eye.x, b.z - eye.z) < 190)) hart(b, i, time); }
       for (let i = 0; i < all.hares.length; i++) { const b = all.hares[i]!; if (hareBody.count < MOST_HARES && hypot(b.x - eye.x, b.z - eye.z) < 60) hare(b, time); }
       if (night < 0.5 && eye.x < 20) for (let i = 0; i < GULLS; i++) gull(i, time, wind);
       for (const b of all.finches ?? []) if (finchBody.count < MOST_FINCHES) finch(b);
       for (const b of all.mere?.birds ?? []) mere(b, time);
       if (all.mere?.fish) leaper(all.mere.fish);
       harts.done(); hares.done(); gulls.done(); finches.done(); meres.done(); chicks.done(); leapers.done();
+      if (blanket.count) for (const dye of dyes) dye.needsUpdate = true;
     },
+    /** Where the back of the hart is that somebody rides, as it was drawn last. */
+    back: (key: string): THREE.Object3D | null => backs.get(key) ?? null,
     dispose(): void { for (const d of [harts, hares, gulls, finches, meres, chicks, leapers]) d.dispose(); },
   };
 }

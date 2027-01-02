@@ -248,7 +248,18 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     if (!hoof && steps) return recorded(steps, floor, hard, wet, pace, pan, metres);
     if (!hoof) gain *= weight(hard, pace, true);
     if (floor === 'needles' || floor === 'snow') gain *= .68;
-    nearby(metres, pan, gain, floor === 'boards' && indoors ? mix : outside, () => {
+    let to: AudioNode = floor === 'boards' && indoors ? mix : outside;
+    if (hoof && metres < 3) {
+      // Below the rider the thud carries through the body. Less of the same
+      // sharp scuff on every beat, and some feet bear more weight than others.
+      const close = smooth(3, 1.6, metres);
+      const open = c.sampleRate / 2;
+      const earth = filter('lowpass', open * (550 / open) ** close, -3);
+      earth.connect(to);
+      to = earth;
+      gain *= 1 + close * between(-.33, .18);
+    }
+    nearby(metres, pan, gain, to, () => {
       if (!floors.has(floor)) floors.set(floor, tread(c, floor));
       return floors.get(floor)!;
     }, between(.91, 1.12) * (hoof ? .74 : 1));
@@ -321,6 +332,106 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     const colour = filter('lowpass', 6200 / (1 + metres / 7), -3);
     colour.connect(outside);
     nearby(metres, pan, (1 - smooth(23, 45, metres)) / (1 + metres / 10), colour, () => breath, .84 + .32 * kind);
+  }
+
+  // Keep a few takes of a sound. Make each only the first time it is heard.
+  function takesOf(make: () => AudioBuffer) {
+    const buffers: AudioBuffer[] = [];
+    let next = 0;
+    return () => {
+      next = (next + (Math.random() < .5 ? 1 : 2)) % 3;
+      return buffers[next] ??= make();
+    };
+  }
+
+  // A short run of fibres breaking, in the stalk or between the teeth. The last few
+  // break farther apart. The flesh gives with a much rounder, rising sound.
+  function crunch(b: AudioBuffer, at: number, span: number, count: number, hz: number, gain: number, soft = false) {
+    const data = b.getChannelData(0);
+    for (let n = 0; n < count; n++) {
+      const along = ((n + Math.random()) / count) ** 1.6;
+      const first = Math.floor((at + span * along) * b.sampleRate), pitch = hz * between(.56, 1.68);
+      const loud = gain * between(.4, 1) * (1 - .52 * along), decay = between(110, 230) * (soft ? .72 : 1);
+      for (let i = 0; i < 5 * b.sampleRate / decay; i++) {
+        const t = i / b.sampleRate, tail = Math.exp(-decay * t);
+        data[first + i]! += loud * smooth(0, .0007, t) * tail
+          * (Math.sin(2 * Math.PI * pitch * t * (soft ? 1 + 4 * t : 1)) + between(-1, 1) * tail * (soft ? .85 : 2));
+      }
+    }
+  }
+
+  const stem = takesOf(() => {
+    const b = c.createBuffer(1, 4080, 24000);
+    crunch(b, 0, .043, 8, 1510, .019);
+    crunch(b, .089, .009, 3, 516, .017, true);
+    return b;
+  });
+  function pluck() {
+    if (c.state !== 'running') return;
+    const at = c.currentTime;
+    nearby(0, 0, 1, mix, stem, between(.91, 1.07));
+    rush(at + .021, between(1550, 2410), .37, .031, .048, -.14);
+    rush(at + .16, between(940, 1520), .34, .018, .031, .16);
+  }
+
+  const pod = takesOf(() => {
+    const b = c.createBuffer(1, 39600, 24000), data = b.getChannelData(0);
+    crunch(b, .012, .126, 32, 1460, .023);
+    crunch(b, .042, .093, 12, 530, .017, true);
+    for (let n = 0; n < 3; n++) {
+      const at = .22 + n * .31 + between(0, .096), strength = 1 - n * .16;
+      const first = Math.floor(at * b.sampleRate), length = Math.floor(between(4800, 6800));
+      crunch(b, at, .11, 16, 940, .016 * strength);
+      crunch(b, at + between(.053, .105), .079, 11, 445, .011 * strength, true);
+      let low = 0, high = 0;
+      for (let i = 0; i < length; i++) {
+        const u = i / length, sample = between(-1, 1);
+        low += .044 * (sample - low);
+        high += (.31 - .23 * u) * (sample - high);
+        const grind = .65 + .35 * Math.sin(37 * u + 2 * Math.sin(15 * u));
+        data[first + i]! += .047 * strength * smooth(0, .28, u) * smooth(1, .44, u) * grind * (high - low);
+      }
+    }
+    // A little of the same flutter as a snort, without its sharp attack.
+    const puff = breath.getChannelData(0);
+    for (let i = 0; i < puff.length; i++) data[29800 + i]! += .64 * smooth(0, 2400, i) * puff[i]!;
+    return b;
+  });
+  function munch({ metres, pan, kind }: Parameters<Sound['munch']>[0]) {
+    if (metres >= 14 || c.state !== 'running') return;
+    const colour = filter('lowpass', 7200 / (1 + metres / 3), -3);
+    colour.connect(outside);
+    nearby(metres, pan, smooth(14, 6, metres) / (1 + metres / 4), colour, pod, (.95 + .1 * kind) * between(.97, 1.03));
+  }
+
+  // Air escapes before the lips find the note. On the second breath they tighten
+  // all the way up to it, then slacken a little as the air runs out.
+  const lips = takesOf(() => {
+    const b = c.createBuffer(1, 17000, 24000), data = b.getChannelData(0);
+    const root = between(788, 879), rise = between(.24, .33);
+    for (const second of [false, true]) {
+      const first = second ? Math.floor(between(6110, 7230)) : 0;
+      const length = Math.floor(second ? between(8400, 9760) : between(4570, 5170));
+      let phase = 0, low = 0, high = 0;
+      for (let i = 0; i < length; i++) {
+        const u = i / length, sample = between(-1, 1);
+        low += .13 * (sample - low);
+        high += .6 * (sample - high);
+        const lift = second ? rise * smooth(.05, .61, u) : -.043 * smooth(.46, .94, u);
+        const hz = root * (.89 + .11 * smooth(.06, .29, u) + lift - .052 * smooth(.79, 1, u));
+        phase += 2 * Math.PI * hz * (1 + .014 * low + .004 * Math.sin(i / 600)) / b.sampleRate;
+        const air = (high - low) * (.009 + .029 * smooth(.4, .08, u));
+        const tone = .012 * smooth(.07, .29, u) * (Math.sin(phase) + .048 * Math.sin(phase * 2));
+        data[first + i] = smooth(0, .085, u) * smooth(1, .63, u) * (air + tone);
+      }
+    }
+    return b;
+  });
+  function beckon({ metres, pan }: Parameters<Sound['whistle']>[0]) {
+    if (metres >= 84 || c.state !== 'running') return;
+    const colour = filter('lowpass', 6600 / (1 + metres / 9), -3);
+    colour.connect(outside);
+    nearby(metres, pan, smooth(84, 48, metres) / (1 + metres / 20), colour, lips, between(.956, 1.044));
   }
 
   // The weight goes under at once. The spray hangs in the air a little longer.
@@ -845,10 +956,14 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
   // The hart's call starts in the chest, catches higher for a moment, then falls away on
   // the same breath.
   let throat: PeriodicWave | undefined;
-  function bellow(at: number, pan: number, strength: number) {
+  function hartVoice() {
     throat ??= c.createPeriodicWave([0, 0, 0, 0, 0, 0, 0, 0], [0, .74, 1, .49, .19, .32, .12, .06]);
-    const voice = c.createOscillator(), root = between(96, 123), length = between(3.2, 4.7);
+    const voice = c.createOscillator();
     voice.setPeriodicWave(throat);
+    return voice;
+  }
+  function bellow(at: number, pan: number, strength: number) {
+    const voice = hartVoice(), root = between(96, 123), length = between(3.2, 4.7);
     const f = voice.frequency;
     f.setValueAtTime(root * .86, at);
     f.exponentialRampToValueAtTime(root * 1.22, at + length * .18);
@@ -859,6 +974,81 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     play(voice, at, length, strength * .031, length * .36, pan, undefined, outside);
     rush(at, 310, length * .86, .115 * strength, length * .12, pan, outside);
   }
+
+  function bonds({ metres, pan, kind }: Parameters<Sound['bonds']>[0]) {
+    if (metres >= 30 || c.state !== 'running') return;
+    const at = c.currentTime, voice = hartVoice(), hz = 92 + 26 * kind;
+    const colour = filter('lowpass', 3100 / (1 + metres / 4), -3), side = c.createStereoPanner();
+    const gain = smooth(30, 14, metres) / (1 + metres / 7);
+    side.pan.value = pan;
+    colour.connect(side).connect(outside);
+    voice.frequency.setValueAtTime(hz * .93, at);
+    voice.frequency.exponentialRampToValueAtTime(hz * 1.06, at + .25);
+    voice.frequency.exponentialRampToValueAtTime(hz * 1.04, at + .39);
+    voice.frequency.exponentialRampToValueAtTime(hz * 1.09, at + .55);
+    voice.frequency.exponentialRampToValueAtTime(hz * .82, at + 1.07);
+    for (let t = 0; t < 1.25; t += .043) voice.detune.linearRampToValueAtTime(between(-36, 36), at + t);
+    play(voice, at, 1.63, .017 * gain, .44, 0, filter('lowpass', 310, -3), colour);
+    rush(at, 345, 1.36, .064 * gain, .19, 0, colour);
+    const puff = c.createBufferSource();
+    puff.buffer = breath;
+    puff.playbackRate.value = .61 + .14 * kind;
+    play(puff, at + .42, .58, .30 * gain, .13, 0, undefined, colour);
+    // Let the bow under the call take the pitch of the passage already playing.
+    const root = bowAt(at);
+    note(at + .09, { at: 0, hz: root, seconds: 2.45, gain: .42 * gain, bow: true }, colour);
+    note(at + .94, { at: 0, hz: root * 1.5, seconds: 1.84, gain: .27 * gain, bow: false }, colour);
+  }
+
+  // The strands slip past each other in little catches, faster as the rope draws tight.
+  const reins = takesOf(() => {
+    const b = c.createBuffer(1, 9600, 24000), data = b.getChannelData(0), pitch = between(290, 420);
+    for (let first = 0; first < 8400;) {
+      const u = first / 8400, hz = pitch * (.8 + .44 * u) * between(.96, 1.04);
+      const gain = between(.4, 1) * smooth(0, .2, u) * smooth(1, .52, u);
+      for (let i = 0; i < 1200; i++) {
+        const t = i / b.sampleRate, phase = 2 * Math.PI * hz * t;
+        data[first + i]! += gain * smooth(0, .001, t) * Math.exp(-113 * t)
+          * (Math.sin(phase) + .36 * Math.sin(2.31 * phase) + .63 * between(-1, 1));
+      }
+      first += Math.floor(between(260, 570) * (1 - .63 * u));
+    }
+    return b;
+  });
+  // The rope takes the weight a little after the wool begins to slide.
+  function blanket(at: number, strength: number, length: number) {
+    const side = between(-.31, .31), source = c.createBufferSource();
+    source.buffer = reins();
+    source.playbackRate.value = between(.84, 1.19);
+    rush(at, between(410, 680), length, .037 * strength, length * .24, side);
+    play(source, at + length * .21, .46, .023 * strength, .14, -side);
+  }
+  function mounts({ up }: Parameters<Sound['mounts']>[0]) {
+    if (c.state !== 'running') return;
+    const at = c.currentTime, shift = at + (up ? .39 : .08);
+    blanket(at, 1, up ? .76 : .48);
+    rush(shift, 136, .46, .078, .052);
+    rush(shift + .09, 630, .37, .034, .068, -.2);
+    if (up) ring(shift, 111, 69, .23, .008, 0, .023);
+  }
+
+  let stride = 0;
+  function ride(at: number, { rides, gallops = 0, speed, ground }: Heard) {
+    if (!rides || !ground || speed < .4) { stride = 0; return; }
+    if (at + .1 < stride) return;
+    stride = Math.max(at, stride);
+    // The stride of a full grown hart in gloamhoof, about half a second at a gallop.
+    const pace = smooth(.4, 7, speed), length = Math.min(1.25, .42 + .58 / speed);
+    blanket(stride, between(.16, .37) * (.8 + .2 * pace), length * .57);
+    if (gallops > .1) {
+      const source = c.createBufferSource();
+      source.buffer = breath;
+      source.playbackRate.value = between(1.05, 1.23);
+      play(source, stride + .11, .34, gallops * between(.42, .62), .063, 0, filter('lowpass', 1740, -3));
+    }
+    stride += length;
+  }
+
   let herd = c.currentTime + between(60, 180), graze = 0;
   function deer(at: number, h: Heard) {
     const { hart, hartPan, hartRuns, hour } = h;
@@ -1159,7 +1349,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     answered = true;
   }
 
-  function note(at: number, { hz, seconds, gain, bow }: StringNote) {
+  function note(at: number, { hz, seconds, gain, bow }: StringNote, to: AudioNode = mix) {
     const osc = c.createOscillator();
     osc.setPeriodicWave(string);
     osc.frequency.value = hz;
@@ -1176,13 +1366,13 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       level.gain.linearRampToValueAtTime(.017 * gain, at + seconds * .34);
       level.gain.linearRampToValueAtTime(.013 * gain, at + seconds * .63);
       level.gain.linearRampToValueAtTime(0, at + seconds);
-      osc.connect(level).connect(mix);
+      osc.connect(level).connect(to);
       start(vibrato, at, seconds);
       start(osc, at, seconds);
     } else {
-      const pan = between(-.36, .36);
-      play(osc, at, seconds, .022 * gain, .014, pan);
-      ring(at, hz * 2.013, hz * 2.002, .84, .006 * gain, pan);
+      const pan = to === mix ? between(-.36, .36) : 0;
+      play(osc, at, seconds, .022 * gain, .014, pan, undefined, to);
+      ring(at, hz * 2.013, hz * 2.002, .84, .006 * gain, pan, .005, to);
     }
   }
 
@@ -1238,6 +1428,12 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
     }
   }
 
+  function bowAt(at: number) {
+    let root = 146.83;
+    for (const n of notes) if (n.bow && n.seconds >= 6 && music + n.at <= at) root = n.hz;
+    return root;
+  }
+
   let below = false, arrival = 0, raven = 0;
   function summit(at: number, high: number) {
     if (high < .65) below = true;
@@ -1246,8 +1442,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       below = false;
       if (at >= arrival) {
         // Take the pitch of the bow if a passage is under way. The last note hangs above it alone.
-        let root = 146.83;
-        for (const n of notes) if (n.bow && n.seconds >= 6 && music + n.at <= at) root = n.hz;
+        const root = bowAt(at);
         note(at, { at: 0, hz: root, seconds: 7.6, gain: .45, bow: true });
         note(at + 1.68, { at: 0, hz: root * 1.5, seconds: 7.2, gain: .34, bow: true });
         note(at + 4.7, { at: 0, hz: root * 3, seconds: 5.9, gain: .22, bow: false });
@@ -1378,6 +1573,7 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       ember += between(.05, .46) / (breath * (1 + .48 * home));
     }
     deer(at, h);
+    ride(at, h);
     water(at, h, wave, gust);
     boat(at, h, wave, wash, gust, way);
     mere(at, h, gust);
@@ -1449,7 +1645,8 @@ function island(c: BaseAudioContext, hiss: AudioBuffer, impulse: AudioBuffer, re
       glass = undefined;
     }, 420);
   }
-  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump, chop, strain, crash, thunder, volume, stop };
+  return { c, hear, gear, slide, splash, plop, quack, flap, step, other, twitter, flush, sniff, snort, thump,
+    pluck, munch, beckon, bonds, mounts, chop, strain, crash, thunder, volume, stop };
 }
 
 export function createSound(): Sound {
@@ -1498,6 +1695,11 @@ export function createSound(): Sound {
     sniff(s) { world?.sniff(s); },
     snort(s) { world?.snort(s); },
     thump(s) { world?.thump(s); },
+    pluck() { world?.pluck(); },
+    munch(s) { world?.munch(s); },
+    whistle(s) { world?.beckon(s); },
+    bonds(s) { world?.bonds(s); },
+    mounts(s) { world?.mounts(s); },
     plop(s) { world?.plop(s); },
     quack(s) { world?.quack(s); },
     flap(s) { world?.flap(s); },

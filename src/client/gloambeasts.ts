@@ -78,6 +78,17 @@ const FRINGE = { mane: [0, 22], belly: [22, 16], wisps: [38, 16], short: [54, 10
 type Band = readonly [from: number, high: number];
 /** What is caught in a coat, in the squares of `shag`'s top row: copper leaves, a beard of lichen, a green sprig, a cushion of moss. */
 const CAUGHT = { leaves: 0, beard: 1, sprig: 2, moss: 3 } as const;
+/**
+ * Where a blanket's parts are on `wool`, whose texels are 2 cm too: the cloth from a hem up, going on along it without
+ * end; the fringe at its ends, as `shag`'s; a ribbon from its knot (y = 87) down to its cut end.
+ */
+const WOOL = { cloth: [0, 0, N, 44], fringe: [44, 9], ribbon: [0, 56, 8, 88] } as const satisfies Record<string, Pane | Band>;
+/**
+ * And on `trim`, what is tied to it. Two ropes, plaited, that go on upward without end: of moss (its middle at x = 12)
+ * and of bast (at 36), 16 texels around each. Beside them in squares, each from its stalk at the lower edge: two sprays
+ * in blossom, a twig with young leaves, and two leaves alone.
+ */
+const TRIM = { moss: 4 / N, bast: 28 / N, around: 16 / N, every: 8, bloom: [64, 0, 96, 32], blooms: [96, 0, 128, 32], leaves: [64, 32, 96, 64], pair: [96, 32, 128, 64] } as const;
 
 /** A hare's ear or a hart's, from its root at the pane's lower edge: `rim` around what `inside` gives for how far up it is and how far off its middle. */
 function ear(px: Float32Array, p: Pane, wide: number, rim: Ink, inside: (q: number, off: number) => Ink): void {
@@ -468,6 +479,75 @@ export const BEAST_SKINS: Partial<Record<Skin, Painter>> = {
     });
     bleed(px);
   },
+  // Wool as it came off the loom, undyed: whoever's hart wears it gives it their colour (client/gloamlight.ts, `dye`), so
+  // all of it is pale, and what is woven into it is only lighter and darker. From a hem up: an edge, small diamonds in a
+  // band between two lines, then the cloth, in twill, and a stripe in it.
+  wool(px) {
+    px.fill(0);
+    const roll = dice(7), pots = [ink(0x77746d), ink(0x95918a), ink(0xb3aea3), ink(0xcfcabd), ink(0xe7e3d6), ink(0xf8f5ec)];
+    within(WOOL.cloth, () => {
+      for (let y = 0; y < 44; y++) for (let x = 0; x < N; x++) {
+        const lozenge = abs(x % 8 - 3.5) + abs(y - 5);
+        let t = 0.64 + 0.2 * (grains(x, y, 6, 391, 2) - 0.5) - ((x + y) % 4 ? 0 : 0.12);
+        if (y === 0 || y === 10) t = 0.2; else if (y === 1 || y === 9) t = 0.95; else if (y < 9) t = lozenge < 1 ? 0.25 : lozenge < 3.2 ? 0.95 : 0.4;
+        else if (y === 18 || y === 19) t = 0.3 + 0.1 * (x % 2); else if (y === 21) t = 0.95;
+        mark(px, x, y, steps(pots, t), 0.95 + 0.1 * hash(x, y, 392));
+      }
+    });
+    // The warp's ends, knotted in bunches under the last thread.
+    within([0, WOOL.fringe[0], N, WOOL.fringe[0] + WOOL.fringe[1]], () => {
+      const top = WOOL.fringe[0] + WOOL.fringe[1] - 1;
+      for (let x = 0; x < N; x++) { mark(px, x, top, pots[2]!); mark(px, x, top - 1, pots[x % 4 === 3 ? 1 : 3]!); }
+      for (let x = 0; x < N; x += 4) {
+        const hangs = 4 + floor(roll() * 3.99), lean = roll() < 0.3 ? 1 : 0;
+        for (let d = 0; d < hangs; d++) for (let k = 0; k < 3; k++) if (d < hangs - 1 || k === 1) mark(px, x + k + (d > 3 ? lean : 0), top - 2 - d, pots[k === 1 ? 5 : d % 3 ? 4 : 3]!);
+      }
+    });
+    // A ribbon: a light thread down its middle, its end cut in two points.
+    within(WOOL.ribbon, () => {
+      for (let y = 56; y < 88; y++) for (let x = 0; x < 8; x++) if (abs(x - 3.5) >= (60 - y) * 0.9 - 0.4) mark(px, x, y, pots[x === 0 || x === 7 ? 2 : x === 3 || x === 4 ? 5 : 4]!, y % 3 ? 1 : 0.93);
+    });
+    bleed(px);
+  },
+  // What is tied to it (`TRIM`): nothing of this takes a colour.
+  trim(px) {
+    px.fill(0);
+    const roll = dice(8), bast = [ink(0x4a3a26), ink(0x6b5638), ink(0x8c744b), ink(0xab9261), ink(0xc4ad7c)], green = [ink(0x26321a), ...MOSS, ink(0x8a9a4c)];
+    const petal = [ink(0xe3cfc4), ink(0xf3e9da), ink(0xfdf9ee)], heart = [ink(0xd9a22e), ink(0xf0c84c)], young = [ink(0x5f7a34), ink(0x84a243), ink(0xa9c45c), ink(0xcbdc7e)], twig = ink(0x6e6552);
+    // The ropes: three strands, each over the next, so that their lines meet in points along the middle.
+    for (let y = 0; y < N; y++) for (let x = 0; x < 48; x++) {
+      const lies = ((y + 1.6 * abs(x % 8 - 3.5)) % 8) / 8, t = lies < 0.2 ? 0.05 : 0.25 + 0.7 * lies + 0.14 * (hash(x, y, 395) - 0.5);
+      dot(px, x, y, x < 24 ? (hash(x, y, 396) > 0.93 ? LICHEN[1]! : steps(green, t)) : steps(bast, t));
+    }
+    // Five small petals around a golden middle; a bud.
+    const blossom = (x: number, y: number) => {
+      const spin = roll() * 1.3;
+      for (let k = 0; k < 5; k++) { const a = spin + k * 2 * PI / 5, cx = round(x + cos(a) * 2.9), cy = round(y + sin(a) * 2.9); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i * j === 0 || k % 2) mark(px, cx + i, cy + j, petal[hypot(cx + i - x, cy + j - y) < 2.4 ? 0 : (k + i + j) % 3 ? 2 : 1]!); }
+      mark(px, x, y, heart[1]!); mark(px, x + 1, y, heart[0]!); mark(px, x, y + 1, heart[0]!); mark(px, x - 1, y, heart[1]!); mark(px, x, y - 1, heart[1]!);
+    };
+    const bud = (x: number, y: number) => { mark(px, x, y, petal[0]!); mark(px, x, y + 1, petal[1]!); mark(px, x + 1, y + 1, petal[2]!); };
+    const cell = (p: Pane, paint: (x: number, y: number) => void) => within([p[0] + 1, p[1], p[2] - 1, p[3] - 1], () => paint(p[0] + 16, p[1]));
+    cell(TRIM.bloom, (x, y) => {
+      stroke(px, x, y, x - 2, y + 12, 1.6, 1, twig); stroke(px, x - 2, y + 12, x + 3, y + 24, 1, 1, twig); stroke(px, x - 1, y + 8, x + 8, y + 14, 1, 1, twig); stroke(px, x - 2, y + 13, x - 9, y + 19, 1, 1, twig);
+      for (const [dx, dy] of [[4, 25], [9, 14], [-9, 20], [-4, 8], [-3, 26]] as const) blossom(x + dx, y + dy);
+      bud(x + 6, y + 20); bud(x - 8, y + 12); bud(x + 4, y + 5); bud(x + 11, y + 22);
+    });
+    cell(TRIM.blooms, (x, y) => {
+      stroke(px, x, y, x + 2, y + 11, 1.6, 1, twig); stroke(px, x + 2, y + 11, x - 4, y + 22, 1, 1, twig); stroke(px, x + 1, y + 6, x - 7, y + 10, 1, 1, twig); stroke(px, x + 2, y + 12, x + 9, y + 21, 1, 1, twig);
+      for (const [dx, dy] of [[-5, 25], [-9, 11], [9, 22], [5, 12], [1, 19]] as const) blossom(x + dx, y + dy);
+      bud(x - 10, y + 19); bud(x + 8, y + 6); bud(x + 2, y + 28);
+    });
+    cell(TRIM.leaves, (x, y) => {
+      stroke(px, x, y, x + 1, y + 20, 1.6, 1, twig);
+      for (const [dy, a, long] of [[4, 0.5, 11], [8, 2.6, 12], [13, 0.8, 11], [17, 2.3, 10], [20, 1.5, 10]] as const) leaf(px, x + 0.5, y + dy, a, long, 5.5, young[2 + floor(roll() * 2)]!, young[1]!);
+    });
+    cell(TRIM.pair, (x, y) => {
+      stroke(px, x, y, x, y + 7, 1.6, 1, twig);
+      leaf(px, x, y + 6, 1.05, 24, 10, young[2]!, young[0]!); leaf(px, x, y + 6, 2.2, 20, 9, young[3]!, young[1]!);
+      stroke(px, x, y + 6, x + 10, y + 24, 1, 1, young[0]!);
+    });
+    bleed(px);
+  },
 };
 
 // ---- The shapes.
@@ -577,13 +657,13 @@ function hull(m: Maker, f: Form, sides: number, skin: Skin, wear: Wear, tint: (p
  * far along the strip it is. Lit as the body it hangs on: `out` is its normal there. Its tips sway, a little, and stand
  * in and out by turns, so the strip is no flat sheet.
  */
-function fringe(m: Maker, roots: readonly V3[], fall: (p: V3, q: number) => V3, band: Band, out: (p: V3) => V3, tint: V3 = WHITE, sway = 0.2, from = 0): void {
+function fringe(m: Maker, roots: readonly V3[], fall: (p: V3, q: number) => V3, band: Band, out: (p: V3) => V3, tint: V3 = WHITE, sway = 0.2, from = 0, skin: Skin = 'shag'): void {
   let far = from, was = -1;
   roots.forEach((p, i) => {
     if (i) far += long(less(p, roots[i - 1]!)) / STRAND;
     const n = out(p), f = fall(p, i / (roots.length - 1));
-    const root = m.corner(p, n, times(tint, 0.74), far / N, (band[0] + band[1] - 0.5) / N, 'shag', HAIR);
-    m.corner(plus(plus(p, f), times(unit(n), (i % 2 ? 0.08 : -0.08) * long(f))), plus(n, times(unit(f), 0.3)), tint, far / N, (band[0] + 0.5) / N, 'shag', [sway, 0.35, 0, 0.5]);
+    const root = m.corner(p, n, times(tint, 0.74), far / N, (band[0] + band[1] - 0.5) / N, skin, HAIR);
+    m.corner(plus(plus(p, f), times(unit(n), (i % 2 ? 0.08 : -0.08) * long(f))), plus(n, times(unit(f), 0.3)), tint, far / N, (band[0] + 0.5) / N, skin, [sway, 0.35, 0, 0.5]);
     if (i) { m.face(was, root, root + 1); m.face(was, root + 1, was + 1); }
     was = root;
   });
@@ -603,9 +683,9 @@ function card(m: Maker, a: V3, b: V3, c: V3, d: V3, skin: Skin, p: Pane, n: V3, 
 }
 /**
  * A branch along `path`, `wide[i]` thick at each of its points, its skin `around` times around and once every `per`
- * metres along; it closes to a point where it is 0 thick at an end. `feel` by how far along it is.
+ * metres along, from `from` on; it closes to a point where it is 0 thick at an end. `feel` by how far along it is.
  */
-function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: number, skin: Skin, tint: V3, around: number, per: number, feel: (u: number) => Trait): void {
+function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: number, skin: Skin, tint: V3, around: number, per: number, feel: (u: number) => Trait, from = 0): void {
   const last = path.length - 1, rings: number[][] = [];
   let side: V3 = [1, 0, 0], far = 0;
   for (let i = 0; i <= last; i++) {
@@ -616,7 +696,7 @@ function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: num
     if (i) far += long(less(path[i]!, path[i - 1]!));
     rings.push(Array.from({ length: point ? 1 : sides + 1 }, (_, j) => {
       const a = 2 * PI * j / sides, out = plus(times(side, cos(a)), times(other, sin(a)));
-      return m.corner(plus(path[i]!, times(out, wide[i]!)), point ? times(along, i ? 1 : -1) : out, tint, point ? 0.5 * around : j / sides * around, far / per, skin, feel(u));
+      return m.corner(plus(path[i]!, times(out, wide[i]!)), point ? times(along, i ? 1 : -1) : out, tint, from + (point ? 0.5 * around : j / sides * around), far / per, skin, feel(u));
     }));
   }
   for (let i = 0; i < last; i++) for (let j = 0; j < sides; j++) {
@@ -625,6 +705,17 @@ function limb(m: Maker, path: readonly V3[], wide: readonly number[], sides: num
     else if (a.length === 1 && b.length > 1) m.face(a[0]!, b[j + 1]!, b[j]!);
     else if (a.length > 1) { m.face(a[j]!, a[j + 1]!, b[j + 1]!); m.face(a[j]!, b[j + 1]!, b[j]!); }
   }
+}
+/**
+ * Cloth: its corners in rows, each row from one edge to the other. Smooth, and lit from outside, which is away from
+ * what `mid` gives for a corner. `wear`: where on the skin a corner is, by its row and its place in that.
+ */
+function drape(m: Maker, rows: readonly (readonly V3[])[], skin: Skin, wear: (i: number, j: number) => readonly [number, number], tint: (i: number, j: number) => V3, mid: (p: V3) => V3, feel: Trait): void {
+  const wide = rows[0]!.length, at = rows.flat(), n = at.map((): [number, number, number] => [0, 0, 0]), faces: [number, number, number][] = [];
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < wide; j++) { const a = i * wide + j; faces.push([a, a + 1, a + wide + 1], [a, a + wide + 1, a + wide]); }
+  for (const f of faces) { const w = cross(less(at[f[1]]!, at[f[0]]!), less(at[f[2]]!, at[f[0]]!)); for (const k of f) { const o = inner(w, less(at[k]!, mid(at[k]!))) < 0 ? -1 : 1; n[k]![0] += w[0] * o; n[k]![1] += w[1] * o; n[k]![2] += w[2] * o; } }
+  const ids = at.map((p, k) => m.corner(p, n[k]!, tint(floor(k / wide), k % wide), ...wear(floor(k / wide), k % wide), skin, feel));
+  for (const [a, b, c] of faces) m.face(ids[a]!, ids[b]!, ids[c]!);
 }
 
 // ---- The hart. All of it is laid out as it stands, in metres from the ground between its feet; each part is then given
@@ -690,9 +781,9 @@ function hartBody(): Model {
   fringe(m, [[-0.1, -1], [-0.75, -1], [-1.3, -1], [-PI / 2, 1], [-1.3, 1], [-0.75, 1], [-0.1, 1]].map(([a, side]) => onto(TRUNK, 0.35, a!, side!, 0.05)), (p) => [p[0] * 0.3, -0.42 + 0.5 * abs(p[0]), -0.07], FRINGE.mane, (p) => unit([p[0] * 2, 0.3, -1]), [0.95, 0.93, 0.88], 0.2, 9);
   // A crest over the withers, which the neck's goes on from.
   fringe(m, span(5, 0.5, 3.2).map((s) => onto(TRUNK, s, PI / 2, 1, 0.04)), (_, q) => [0, 0.11 - 0.04 * q, 0.06], FRINGE.short, () => [0.5, 0.8, 0], [0.8, 0.78, 0.74], 0.25, 77);
-  // What is caught on its back.
+  // What is caught on its back, before and behind where a friend's blanket lies.
   caught(m, CAUGHT.moss, onto(TRUNK, 2.2, 1.25, -1, 0.03), [-0.03, 0.15, 0], [0, 0, 0.1], [-0.4, 1, 0]);
-  caught(m, CAUGHT.leaves, onto(TRUNK, 3.3, 1.05, 1, 0.02), [0.07, 0.1, 0.02], [0.02, 0, 0.09], [0.5, 1, 0], [1.1, 1, 0.9]);
+  caught(m, CAUGHT.leaves, onto(TRUNK, 5.85, 1.05, 1, 0.02), [0.07, 0.1, 0.02], [0.02, 0, 0.09], [0.5, 1, 0], [1.1, 1, 0.9]);
   caught(m, CAUGHT.beard, onto(TRUNK, 5.3, 0.75, -1, 0.02), [-0.04, -0.2, 0], [0, 0, 0.1], [-1, 0.5, 0]);
   return m.finish(HART.body);
 }
@@ -733,32 +824,44 @@ function hartEar(): Model {
 // what would be right for a head carried high and for one at the grass.
 const HANG: V3 = [0, -cos(0.35), -sin(0.35)];
 const POD: V3 = [1, 0.8, 0.5], HUSK: V3 = [0.25, 0.16, 0.07], PALE_BARK: V3 = [0.9, 0.87, 0.8];
-/** The crown: two boughs that grow from the head as a lantern tree's do, kinked and forked, with pods hanging from their ends. */
-function hartCrown(): Model {
-  const m = maker(), roll = dice(40), wood = (): Trait => [0, 0, 0, 0.4];
-  const bough = (path: readonly V3[], thick: readonly number[]) => limb(m, path, thick, path.length > 4 ? 5 : 4, 'paleBark', PALE_BARK, 0.16, 1.9, wood);
-  const pod = (from: V3, size: number) => {
-    const string = 0.04 + 0.05 * roll(), low = plus(from, times(HANG, string));
-    card(m, plus(low, [-0.006, 0, 0]), plus(low, [0.006, 0, 0]), plus(from, [0.006, 0.01, 0]), plus(from, [-0.006, 0.01, 0]), 'plain', [0, 0, 2, 2], [0, 0.3, -1], HUSK, [0.2, 0, 0, 0.3]);
-    limb(m, [0.2, 0.115, 0.04, 0].map((d): V3 => plus(low, times(HANG, d * size))), [0, 0.062 * size, 0.04 * size, 0], 5, 'pod', POD, 1, 0.2 * size, (u) => [0.2, 0.5, u > 0.7 ? 0.15 : 1, 0.3]);
-  };
-  for (const side of [-1, 1]) {
+/** A pod on its `string` under `from`, 0.2 m long at `size` 1. */
+function hung(m: Maker, from: V3, string: number, size: number): void {
+  const low = plus(from, times(HANG, string));
+  card(m, plus(low, [-0.006, 0, 0]), plus(low, [0.006, 0, 0]), plus(from, [0.006, 0.01, 0]), plus(from, [-0.006, 0.01, 0]), 'plain', [0, 0, 2, 2], [0, 0.3, -1], HUSK, [0.2, 0, 0, 0.3]);
+  limb(m, [0.2, 0.115, 0.04, 0].map((d): V3 => plus(low, times(HANG, d * size))), [0, 0.062 * size, 0.04 * size, 0], 5, 'pod', POD, 1, 0.2 * size, (u) => [0.2, 0.5, u > 0.7 ? 0.15 : 1, 0.3]);
+}
+/**
+ * The crown's two boughs as they grew from the head, kinked and forked as a lantern tree's, the left one first: the beam,
+ * its forks (one over the brow, one out to the side, one up behind, one before the top), the ends pods hang from in
+ * their order, and the pods of those that carry one.
+ */
+const BOUGHS = (() => {
+  const roll = dice(40);
+  return ([-1, 1] as const).map((side) => {
     // No two alike: the right one is the taller.
     const foot = onto(HEAD, 0.75, 1.1, side, 0.03), k = side > 0 ? 1.08 : 0.96, j = (): number => (roll() - 0.5) * 0.05;
     const at = (x: number, y: number, z: number): V3 => plus(foot, [side * (x * k + j()), y * k + j(), z * k + j()]);
     const beam = [foot, at(0.09, 0.14, 0.1), at(0.27, 0.25, 0.27), at(0.33, 0.46, 0.34), at(0.27, 0.66, 0.36), at(0.33, 0.8, 0.44)];
-    bough(beam, [0.04, 0.034, 0.029, 0.023, 0.016, 0]);
-    // Its forks: one over the brow, one out to the side, one up behind, one before the top.
     const forks: [V3, V3[], number][] = [
       [beam[1]!, [at(0.12, 0.32, -0.02), at(0.08, 0.47, -0.1)], 0.021],
       [beam[2]!, [at(0.45, 0.3, 0.36), at(0.58, 0.46, 0.38)], 0.022],
       [beam[3]!, [at(0.42, 0.6, 0.5), at(0.52, 0.72, 0.56)], 0.018],
       [beam[4]!, [at(0.18, 0.8, 0.26), at(0.13, 0.93, 0.22)], 0.014],
     ];
-    for (const [from, path, thick] of forks) bough([from, ...path], [thick, thick * 0.75, 0]);
-    // Pods under the ends, three to a bough at most; a few leaves it still wears, and lichen.
+    // Pods under the ends, three to a bough at most.
     const ends = [forks[1]![1][1]!, beam[5]!, forks[0]![1][1]!, forks[2]![1][1]!];
-    ends.slice(0, side > 0 ? 3 : 2).forEach((end, i) => pod(plus(end, [0, 0.01, 0]), 0.95 + 0.2 * roll() - 0.05 * i));
+    const pods = ends.slice(0, side > 0 ? 3 : 2).map((_, i) => { const size = 0.95 + 0.2 * roll() - 0.05 * i; return { size, string: 0.04 + 0.05 * roll() }; });
+    return { side, beam, forks, ends, pods };
+  });
+})();
+/** The crown: the boughs, pods hanging from their ends, a few leaves it still wears, and lichen. */
+function hartCrown(): Model {
+  const m = maker(), wood = (): Trait => [0, 0, 0, 0.4];
+  const bough = (path: readonly V3[], thick: readonly number[]) => limb(m, path, thick, path.length > 4 ? 5 : 4, 'paleBark', PALE_BARK, 0.16, 1.9, wood);
+  for (const { side, beam, forks, ends, pods } of BOUGHS) {
+    bough(beam, [0.04, 0.034, 0.029, 0.023, 0.016, 0]);
+    for (const [from, path, thick] of forks) bough([from, ...path], [thick, thick * 0.75, 0]);
+    pods.forEach(({ size, string }, i) => hung(m, plus(ends[i]!, [0, 0.01, 0]), string, size));
     caught(m, CAUGHT.leaves, forks[2]![1][0]!, [side * 0.12, 0.2, -0.03], [0.02, 0, 0.1], [side, 0.6, 0], [1.1, 1, 0.9]);
     caught(m, CAUGHT.beard, between(beam[2]!, beam[3]!, side > 0 ? 0.3 : 0.7), [0, -0.2, 0], [side * 0.03, 0, 0.09], [side, 0.5, 0]);
     if (side > 0) caught(m, CAUGHT.leaves, forks[3]![1][0]!, [-0.05, 0.17, -0.1], [0.09, 0, 0.03], [0, 0.6, -1], [1.05, 1, 0.9]);
@@ -791,8 +894,112 @@ function hartTail(): Model {
   return m.finish(HART.tail);
 }
 
+// ---- What a hart wears that has a friend among the wayfarers. Laid out on the hart as it stands, and given from the
+// joint of the part it lies on, so it is hung as that is.
+
+/** How many ribs along the trunk a place at `z` is. */
+const ribAt = (z: number): number => { let i = 0; while (i < TRUNK.ribs.length - 2 && TRUNK.ribs[i + 1]![0][2] < z) i++; return i + (z - TRUNK.ribs[i]![0][2]) / (TRUNK.ribs[i + 1]![0][2] - TRUNK.ribs[i]![0][2]); };
+// Wool drinks the rain; a rope shines a little in it. Bast is the paler. A plait's skin goes once up it in so many metres.
+const WOOLLY: Trait = [0, 0, 0, 0.2], ROPE = (): Trait => [0, 0, 0, 0.5], BAST: V3 = [1, 0.97, 0.9], PLAIT = 0.56;
+/**
+ * The blanket: thick wool over the withers and the back. In front it is folded back on itself, where the hart's crest
+ * is under it: it lies double there and ends in a step, behind which one sits. Down each flank it hangs a hand's
+ * breadth or two, in soft folds, to a fringe. A girth of plaited bast holds it, from a peg of wood on either side.
+ */
+function hartBlanket(): Model {
+  const m = maker();
+  // Around the back from its ridge, as far as the blanket lies on it: where the flank turns under, it hangs.
+  const around = [PI / 2, 1.1, 0.7, 0.32, 0], J = around.length + 1, FOLD = 4;
+  // From the front: where along the back, how thick it lies on the ridge, how far it hangs. The first is the fold's
+  // underside and the last the rear edge: both tucked in.
+  const rows = [[-0.225, 0, 0.13], [-0.243, 0.04, 0.14], [-0.21, 0.084, 0.15], [-0.08, 0.08, 0.165], [0.05, 0.072, 0.15], [0.056, 0.032, 0.15], [0.17, 0.03, 0.175], [0.3, 0.03, 0.15], [0.41, 0.03, 0.125], [0.452, 0.026, 0.085], [0.464, 0, 0.075]] as const;
+  const grid = rows.map(([z, thick, hangs], i) => Array.from({ length: 2 * J + 1 }, (_, c): V3 => {
+    const side = c < J ? -1 : 1, k = abs(c - J), on = onto(TRUNK, ribAt(z), around[min(k, 4)]!, side, -thick * mix(1, 0.7, min(k, 4) / 4) - 0.004 * hash(i, c, 43));
+    // What hangs does so in folds, a hand apart: in and out along the hem, which is nowhere as low as beside it.
+    const fold = 0.024 * sin(z * 26 + side), down = hangs * (1 + 0.2 * sin(z * 19 + side * 2));
+    return k < 5 ? on : plus(on, k === 5 ? [side * (0.012 + 0.45 * fold), -0.5 * down, 0] : [side * (0.03 + fold), -down, 0.014 * sin(z * 11 + side)]);
+  }));
+  // The weave runs up from the hems; on the fold it runs from its free edge forward, so the band of diamonds lies across the back there.
+  const far = (a: V3, b: V3) => long(less(a, b)), at = (metres: number) => (0.5 + metres / STRAND) / N;
+  const up = grid.map((row) => { const d = row.map(() => 0); for (let c = 1; c <= J; c++) { d[c] = d[c - 1]! + far(row[c]!, row[c - 1]!); d[2 * J - c] = d[2 * J - c + 1]! + far(row[2 * J - c]!, row[2 * J - c + 1]!); } return d; });
+  const across = grid[FOLD]!.map((_, c, row) => row.slice(1, c + 1).reduce((sum, p, k) => sum + far(p, row[k]!), 0));
+  const back = (i: number, c: number) => { let d = 0; for (let r = i; r < FOLD; r++) d += far(grid[r]![c]!, grid[r + 1]![c]!); return d; };
+  drape(m, grid.slice(0, FOLD + 2), 'wool', (i, c) => [at(across[c]!), at(i > FOLD ? 0 : back(i, c))], () => WHITE, () => [0, 1.15, -0.08], WOOLLY);
+  drape(m, grid.slice(FOLD + 1), 'wool', (i, c) => [at(rows[i + FOLD + 1]![0] + 2), at(up[i + FOLD + 1]![c]!)], () => WHITE, () => [0, 1.15, 0.25], WOOLLY);
+  for (const c of [0, 2 * J]) fringe(m, grid.slice(1, 10).map((row) => row[c]!), () => [(c ? 1 : -1) * 0.012, -0.075, 0], WOOL.fringe, outward, WHITE, 0, c ? 31 : 0, 'wool');
+  // The girth: down the blanket's outside from its peg, under at the hem, and around the belly.
+  const zg = -0.05, s = ribAt(zg), held = (c: number, out: number, down = 0): V3 => { const p = between(grid[3]![c]!, grid[4]![c]!, (zg - rows[3][0]) / (rows[4][0] - rows[3][0])); return [p[0] + sign(p[0]) * out, p[1] - down, zg]; };
+  const under = [-0.5, -0.95, -1.32].map((a) => onto(TRUNK, s, a, -1, -0.022)), right = ([x, y, z]: V3): V3 => [-x, y, z];
+  const girth = [plus(held(1, 0.02), [0, 0.02, 0]), held(1, 0.022), held(0, 0.024, 0.012), ...under, onto(TRUNK, s, -PI / 2, 1, -0.022), ...[...under].reverse().map(right), held(2 * J, 0.024, 0.012), held(2 * J - 1, 0.022), plus(held(2 * J - 1, 0.02), [0, 0.02, 0])];
+  limb(m, girth, girth.map((_, i) => i % (girth.length - 1) ? 0.019 : 0), 4, 'trim', BAST, TRIM.around, PLAIT, ROPE, TRIM.bast);
+  for (const c of [1, 2 * J - 1]) {
+    const peg = held(c, 0.034);
+    limb(m, [-0.055, -0.045, 0.045, 0.055].map((z): V3 => plus(peg, [0, 0, z])), [0, 0.011, 0.011, 0], 4, 'paleBark', [0.6, 0.5, 0.38], 0.16, 1.9, () => [0, 0, 0, 0.4]);
+  }
+  return m.finish(HART.body);
+}
+
+/**
+ * The collar: moss rope, plaited, around the neck's foot. It rests on the nape before the withers and hangs low and
+ * loose under the throat. On top a grip of bast stands over the crest, for a rider's hand; at either shoulder a pod
+ * hangs from it, so one that has no crown is found at night too; a ribbon in the friend's colour, young leaves, moss.
+ */
+function hartCollar(): Model {
+  const m = maker(), axis = plus(HART.neck, times(RISE, 0.42));
+  // So far around from the nape, down the right side and up the left, and so far out from the rope's middle.
+  const lies = (t: number, out = 0): V3 => { const a = PI / 2 - min(t, 2 * PI - t), low = (1 - sin(a)) / 2; return onto(NECK, mix(2.8, 2.38, low), a, t > PI ? -1 : 1, -0.022 - 0.04 * low * low - out); };
+  const ring = Array.from({ length: 13 }, (_, k) => lies(k / 12 * 2 * PI));
+  limb(m, ring, ring.map(() => 0.022), 4, 'trim', WHITE, TRIM.around, PLAIT, ROPE, TRIM.moss);
+  // The grip: an arch over the nape that leans back toward the withers.
+  const lean = unit([0, 0.78, 0.62]), feet = [lies(0.3, -0.01), lies(2 * PI - 0.3, -0.01)] as const, top = plus(lies(0), times(lean, 0.13));
+  limb(m, [feet[0], plus(plus(feet[0], times(lean, 0.085)), [-0.006, 0, 0]), top, plus(plus(feet[1], times(lean, 0.085)), [0.006, 0, 0]), feet[1]], [0.014, 0.014, 0.014, 0.014, 0.014], 4, 'trim', BAST, TRIM.around, PLAIT, ROPE, TRIM.bast);
+  // The pods, out on the flanks of the neck, where its mane does not hang before them.
+  for (const [t, size] of [[PI / 2 - 0.1, 1.14], [1.5 * PI + 0.16, 1.04]] as const) hung(m, plus(lies(t, 0.034), [0, -0.012, 0]), 0.045, size);
+  // The ribbon, knotted around the rope on the left: two ends down the neck before it, one shorter.
+  const knot = 2 * PI - 0.72, along = times(RISE, 0.024);
+  for (const tail of [[[2.96, 0.42], [3.06, -0.02]], [[3.16, 0.6], [3.34, 0.28]]] as const) {
+    const path = [lies(knot, 0.016), ...tail.map(([ribs, a]) => onto(NECK, ribs, a, -1, -0.03))];
+    drape(m, path.map((p) => [less(p, along), plus(p, along)]), 'wool', (i, j) => [(WOOL.ribbon[0] + 0.5 + 7 * j) / N, (WOOL.ribbon[3] - 0.5 - 15.5 * i) / N], () => WHITE, () => axis, [0, 0.2, 0, 0.2]);
+  }
+  // Two young leaves stuck under it on the right, and moss that grows on it.
+  const sprig = lies(0.62, 0.01), stands = times(unit([0.5, 0.45, 0.75]), 0.14), wide = times(unit(cross(stands, [1, 0.5, 0])), 0.055);
+  card(m, less(sprig, wide), plus(sprig, wide), plus(plus(sprig, wide), stands), plus(less(sprig, wide), stands), 'trim', TRIM.pair, [1, 0.6, 0], [0.82, 0.86, 0.8], [0, 0.6, 0, 0.4]);
+  caught(m, CAUGHT.moss, lies(2 * PI - 1.9, -0.005), [-0.07, 0.03, -0.02], [0, 0.03, 0.05], [-1, 0.4, 0]);
+  caught(m, CAUGHT.moss, lies(1.25, -0.005), [0.05, 0.06, 0.02], [0, 0.03, -0.05], [1, 0.5, 0]);
+  return m.finish(HART.neck);
+}
+
+/** The crown in bloom: pods on the ends that had none, sprays of small pale blossoms along the boughs, young leaves at their tips. */
+function hartBloom(): Model {
+  const m = maker(), roll = dice(44), petal: Trait = [0, 0.7, 0.05, 0.3], green: Trait = [0, 0.7, 0, 0.4];
+  /** One of `trim`'s squares, from its stalk at `foot`, `up` long and `wide`, seen best from where `n` looks. */
+  const sprig = (pane: Pane, foot: V3, up: V3, wide: number, n: V3, t: Trait) => { const side = times(unit(cross(up, n)), wide / 2); card(m, less(foot, side), plus(foot, side), plus(plus(foot, side), up), plus(less(foot, side), up), 'trim', pane, n, WHITE, t); };
+  const on = (from: V3, to: V3, far: number): V3 => times(unit(less(to, from)), far);
+  for (const { side, beam, forks, ends, pods } of BOUGHS) {
+    ends.slice(pods.length).forEach((end) => hung(m, plus(end, [0, 0.01, 0]), 0.04 + 0.05 * roll(), 0.9 + 0.2 * roll()));
+    const [brow, out, , last] = forks.map(([, path]) => path) as [V3[], V3[], V3[], V3[]];
+    // The two fullest sprays are two cards that cross, so they are there from every side.
+    for (const n of [[side, 0.3, 0.4], [-0.4 * side, 0.3, 1]] as const) sprig(TRIM.bloom, last[1]!, on(last[0]!, last[1]!, 0.19), 0.17, n, petal);
+    for (const n of [[side * 0.2, 0.4, 1], [side, 0.4, -0.2]] as const) sprig(TRIM.blooms, between(beam[3]!, beam[4]!, 0.55), [side * 0.13, 0.13, 0.03], 0.17, n, petal);
+    sprig(TRIM.blooms, out[0]!, [side * 0.05, 0.17, 0.02], 0.16, [side * 0.3, 0.3, -1], petal);
+    sprig(TRIM.bloom, beam[2]!, [-side * 0.04, 0.16, -0.06], 0.15, [side, 0.4, 0.2], petal);
+    sprig(TRIM.leaves, beam[5]!, on(beam[4]!, beam[5]!, 0.16), 0.13, [side, 0.5, 0], green);
+    sprig(TRIM.leaves, brow[1]!, on(brow[0]!, brow[1]!, 0.14), 0.12, [side * 0.3, 0.5, -1], green);
+    sprig(TRIM.leaves, out[1]!, on(out[0]!, out[1]!, 0.15), 0.12, [0, 0.5, -1], green);
+  }
+  return m.finish(HART.neck);
+}
+
+/** A pod picked, as it hangs from the hand by its stalk: fuller than one on a crown, and brighter. */
+function pickedPod(): Model {
+  const m = maker();
+  limb(m, [[0, 0, 0], [0.005, -0.02, 0.003], [0, -0.042, 0]], [0.0045, 0.0035, 0.006], 3, 'plain', HUSK, 1, 1, () => [0, 0, 0, 0.3]);
+  limb(m, [0.16, 0.136, 0.104, 0.064, 0.04].map((d): V3 => [0, -d, 0]), [0, 0.025, 0.038, 0.028, 0], 6, 'pod', times(POD, 1.25), 1, 0.12, (u) => [0, 0.5, u > 0.7 ? 0.15 : 1, 0.3]);
+  return m.finish();
+}
+
 function hart(): Beast {
-  return { body: hartBody(), neck: hartNeck(), crown: hartCrown(), ear: hartEar(), fore: hartLeg(FORE, HART.fore, HART.knee, HART.foreHoof, false), hind: hartLeg(HIND, HART.hind, HART.hock, HART.hindHoof, true), tail: hartTail(), joints: { ...HART, ear: less(EAR, HART.neck) } as Beast['joints'] };
+  return { body: hartBody(), neck: hartNeck(), crown: hartCrown(), worn: { back: hartBlanket(), neck: hartCollar(), crown: hartBloom() }, ear: hartEar(), fore: hartLeg(FORE, HART.fore, HART.knee, HART.foreHoof, false), hind: hartLeg(HIND, HART.hind, HART.hock, HART.hindHoof, true), tail: hartTail(), joints: { ...HART, ear: less(EAR, HART.neck) } as Beast['joints'] };
 }
 
 // ---- The hare, as it sits.
@@ -996,5 +1203,5 @@ function dart(): Beasts['dart'] {
 }
 
 export function growBeasts(): Beasts {
-  return { hart: hart(), hare: hare(), gull: gull(), finch: finch(), mere: mere(), chick: chick(), fish: fish(), dart: dart() };
+  return { hart: hart(), pod: pickedPod(), hare: hare(), gull: gull(), finch: finch(), mere: mere(), chick: chick(), fish: fish(), dart: dart() };
 }

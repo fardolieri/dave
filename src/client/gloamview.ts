@@ -336,7 +336,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const afloat = (x: number, z: number, time: number) => swellAt(x, z, time % 3600, lit.uWind.value.z, groundAt(land, x, z));
   const perches = perchesOf(land, wood);
   const wayfarers = createFolk({
-    scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, afloat, casts,
+    scene, lit, folk: models.folk, land, soft, ship, seats: boat.seats, backOf: (key) => fauna.back(key), pod: beasts.pod, afloat, casts,
     tiller: (along, out) => rudder.localToWorld(out.set(0, 0.1 + 0.08 * along, -1.36 + 0.66 * along)),
     drips: (x, y, z, time) => feet.puff('water', x, y, z, -0.4, time, 1),
     sprays: (x, y, z, hard, time) => feet.puff('splash', x, y, z, hard, time, 1),
@@ -420,7 +420,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     // What grows in the ruin, at the basin and under the arch, slowly brighter and dimmer.
     if (light.night > 0.02 && Math.hypot(RUIN.x - camera.position.x, RUIN.z - camera.position.z) < 60) for (const [out, up, reach, n] of [[0, 1.3, 13, 0], [5.6, 1.8, 9, 2.4]] as const) all.push({ x: RUIN.x - Math.sin(RUIN.turn) * -out, y: RUIN.ground + up, z: RUIN.z - Math.cos(RUIN.turn) * out, reach, colour: MOSS, much: light.night * (0.85 + 0.15 * Math.sin(s.time * 0.7 + n)), home: 0 });
     // The pods in a hart's crown.
-    if (light.night > 0.02) for (const h of s.harts) if (h.crown && Math.abs(h.x - camera.position.x) < 45 && Math.abs(h.z - camera.position.z) < 45) all.push({ x: h.x - Math.sin(h.yaw) * 1.1 * h.size, y: h.y + (2.6 - 1.4 * h.graze) * h.size, z: h.z - Math.cos(h.yaw) * 1.1 * h.size, reach: 9, colour: POD, much: 0.8 * light.night, home: 0 });
+    if (light.night > 0.02) for (const h of s.harts) if ((h.crown || h.wears) && Math.abs(h.x - camera.position.x) < 45 && Math.abs(h.z - camera.position.z) < 45) all.push({ x: h.x - Math.sin(h.yaw) * 1.1 * h.size, y: h.y + (h.crown ? 2.6 - 1.4 * h.graze : 1.3) * h.size, z: h.z - Math.cos(h.yaw) * 1.1 * h.size, reach: h.crown ? 9 : 6, colour: POD, much: (h.crown ? 0.8 : 0.55) * light.night, home: 0 });
     const off = (f: Fire) => Math.hypot(f.x - camera.position.x, f.y - camera.position.y, f.z - camera.position.z) / f.reach;
     return all.sort((a, b) => off(a) - off(b));
   };
@@ -505,17 +505,19 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
       float(s);
+      // The harts before whoever rides them.
+      fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, s.fells ? felling.coming() : [], s.harts);
       for (const f of steps) if (!('gear' in f)) lands(f, s.time);
       const splashes = stirs(s.walkers, s.mere?.stirs ?? [], s.time);
       fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
-      fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
       camera.updateMatrixWorld();
       scene.updateMatrixWorld();
       lit.uTime.value = s.time % 3600;
       lit.uEye.value.copy(camera.position);
       const who = s.walkers.find((w) => w.key === s.follows);
-      if (who) lit.uWho.value.set(who.x, who.y + 1, who.z); else lit.uWho.value.copy(camera.position);
+      // (Up on a hart it is their head, or the hart under them would melt away.)
+      if (who) lit.uWho.value.set(who.x, who.y + (who.rides ? 2.7 : 1), who.z); else lit.uWho.value.copy(camera.position);
       lit.uWind.value.set(WIND.x, WIND.z, s.weather.wind);
       const blows = s.weather.wind * Math.min(0.2, Math.max(0, s.time - blown)), b = lit.uBlown.value;
       b.set(b.x + WIND.x * blows, b.y + WIND.z * blows, b.z + WIND.x * blows * (1 - light.night), b.w + WIND.z * blows * (1 - light.night)); blown = s.time;

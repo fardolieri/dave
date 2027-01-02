@@ -70,14 +70,15 @@ export function herdsAt(now: number): Grazer[] {
  * ran, `looks`: where whoever it minds is, from the way it stands, and `far` how far off.
  * `seeks`: where it turns to while it runs, from the way it stands: its head is there first.
  * `still`: seconds that one has kept still and low, below 0 until it cares again; `met`: seconds it has stood before them.
+ * `lured`: they hold out a pod; `tame`: from 0 to 1, how much of its fear of everybody it lost over the pods it had.
  */
-export type Shy = { x: number; z: number; gx: number; gz: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; seeks: number; far: number; still: number; met: number; own: number; hare: boolean };
+export type Shy = { x: number; z: number; gx: number; gz: number; vx: number; vz: number; yaw: number; way: number; speed: number; alarm: number; flees: number; waits: number; since: number; looks: number; seeks: number; far: number; still: number; met: number; own: number; hare: boolean; lured: boolean; tame: number };
 /** `own`: from 0 to 1, the same in every app, so that no two start alike. */
-export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, gx: g.x, gz: g.z, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, seeks: 0, far: 1e9, still: 0, met: 0, own, hare });
+export const calm = (g: Grazer, own = 0.5, hare = false): Shy => ({ x: 0, z: 0, gx: g.x, gz: g.z, vx: 0, vz: 0, yaw: g.yaw, way: 0, speed: 0, alarm: 0, flees: 0, waits: -1, since: 99, looks: 0, seeks: 0, far: 1e9, still: 0, met: 0, own, hare, lured: false, tame: 0 });
 /** Whether it is out of its herd's ways, and somebody has to keep it. */
 const astir = (s: Shy) => s.flees > 0 || s.waits >= 0 || s.alarm > 0 || curious(s) || Math.hypot(s.x, s.z) > 1;
 /** Someone it may be shy of, and how fast they go. */
-export type Comer = { x: number; z: number; speed: number; /** Ducked and softly: they let one much nearer. */ sneaks?: boolean; /** Sitting on the ground. */ rests?: boolean };
+export type Comer = { x: number; z: number; speed: number; /** Ducked and softly: they let one much nearer. */ sneaks?: boolean; /** Sitting on the ground. */ rests?: boolean; /** Pods in their hand. */ pods?: number; /** On a hart of their own: nearly one of them. */ rides?: boolean };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Ways round what stands before one that runs, nearest first. */
@@ -93,7 +94,7 @@ function minded(s: Shy, x: number, z: number, comers: readonly Comer[]): { who: 
   let who: Comer | null = null, far = 1e9, wary = 0;
   for (const c of comers) {
     // A hare sits tight, and trusts in not being seen.
-    const d = Math.hypot(x - c.x, z - c.z), w = (c.sneaks || c.rests ? (c.speed > 0.4 ? 3.2 : 1.6) : c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : 1);
+    const d = Math.hypot(x - c.x, z - c.z), w = (c.sneaks || c.rests ? (c.speed > 0.4 ? 3.2 : 1.6) : c.speed > 4.5 ? 16 : c.speed > 0.4 ? 8.5 : 5) * (s.hare ? 0.42 : (1 - 0.68 * s.tame) * (c.rides ? 0.45 : 1));
     if (d - w < far - wary) { who = c; far = d; wary = w; }
   }
   s.far = far;
@@ -105,16 +106,19 @@ function minded(s: Shy, x: number, z: number, comers: readonly Comer[]): { who: 
 const WONDERS = 20, NOSE = 2.05;
 /**
  * Whether one is on its way to whoever keeps still and low near it, or stands before them: the boldest of a herd first,
- * after a dozen seconds, and the shyer half of it never.
+ * after a dozen seconds, and the shyer half of it never. For a pod of the lantern trees every one of them comes.
  */
-export const curious = (s: Shy): boolean => !s.hare && s.own < 0.45 && s.still > 8 + 60 * s.own;
+export const curious = (s: Shy): boolean => !s.hare && (s.own < 0.45 || s.lured) && s.still > 8 + 60 * s.own;
 /** Counts how long whoever it minds has kept still. Once it has had a good look it goes back, and does not care for a while. */
 function wonders(s: Shy, who: Comer | null, dt: number): void {
   if (s.hare) return;
-  const low = who !== null && s.far < WONDERS && (who.sneaks || who.rests) && who.speed < 0.4;
+  const low = who !== null && s.far < (who.pods ? 1.4 : 1) * WONDERS && (who.sneaks || who.rests) && who.speed < 0.4;
+  s.lured = !!low && (who?.pods ?? 0) > 0;
+  // What it had of somebody's hand it forgets over a few minutes.
+  s.tame = Math.max(0, s.tame - dt / 400);
   if (s.flees > 0 || s.waits >= 0) { s.still = Math.min(s.still, 0); s.met = 0; }
-  else if (s.still < 0) s.still = Math.min(0, s.still + dt);
-  else s.still = low ? s.still + dt : Math.max(0, s.still - 4 * dt);
+  else if (s.still < 0) s.still = Math.min(0, s.still + (low && who!.pods ? 12 : 1) * dt);
+  else s.still = low ? s.still + (s.lured && !curious(s) ? 6 : 1) * dt : Math.max(0, s.still - 4 * dt);
   s.met = curious(s) && s.far < NOSE + 0.5 ? s.met + dt : 0;
   if (s.met > 7 + 9 * s.own || s.still > 110) { s.still = -50 - 60 * s.own; s.met = 0; }
 }
@@ -170,7 +174,7 @@ export function shies(g: Grazer, s: Shy, comers: readonly Comer[], free: (x: num
     // A few steps, and a look; slower and with longer looks the nearer it is. And never quite straight to them.
     const a = Math.atan2(x - who.x, z - who.z), close = smooth(9, 3, far), beat = s.still / (4.6 + 2 * s.own), steps = beat - Math.floor(beat) < 0.62 - 0.22 * close;
     to = far > NOSE + 1.5 ? open(a + (s.own < 0.15 ? 0.3 : -0.3)) : a;
-    const pace = steps && far > NOSE ? (0.95 - 0.5 * close) * clamp(1.6 * Math.cos(to - s.yaw) - 0.5, 0, 1) : 0;
+    const pace = steps && far > NOSE ? (s.lured ? 1.5 : 1) * (0.95 - 0.5 * close) * clamp(1.6 * Math.cos(to - s.yaw) - 0.5, 0, 1) : 0;
     // Its herd may walk on without it.
     const [hx, hz] = going(g, s);
     wx = -Math.sin(s.yaw) * pace - (hx - s.vx); wz = -Math.cos(s.yaw) * pace - (hz - s.vz); most = 2.2; turn = 1.3;

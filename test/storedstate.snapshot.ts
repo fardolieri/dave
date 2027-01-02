@@ -13,6 +13,7 @@ export const STORED_STATE: Record<string, unknown> = {
   "localStorage dave.haulVolley": {"default":0,"shape":"number","fixtures":{"2026-12-24, twenty-three hits":23}},
   "localStorage dave.haulGraphics": {"default":null,"shape":"string","fixtures":{"2026-12-29, for a slow phone":"low"}},
   "localStorage dave.gloamGraphics": {"default":null,"shape":"string","fixtures":{"2026-12-31, the first":"high"}},
+  "localStorage dave.gloamHart": {"default":null,"shape":"number","fixtures":{"2027-01-02, the first":4}},
   "localStorage dave.gloamPerson": {"default":null,"shape":"number","fixtures":{"2027-01-01, the first choice":3}},
   "localStorage dave.gloamSound": {"default":0.55,"shape":"number","fixtures":{"2027-01-01, turned down":0.65}},
   "localStorage dave.gloamSteps": {"default":null,"shape":"string","fixtures":{"2027-01-01, nearly off":"0.1"}},

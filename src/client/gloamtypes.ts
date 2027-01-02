@@ -17,7 +17,7 @@ export const SKINS = [
   // The ground (client/gloamskins.ts).
   'turf', 'meadow', 'soil', 'sand', 'cliff', 'litter', 'paving', 'snow',
   // The animals (client/gloambeasts.ts).
-  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch', 'mere',
+  'coat', 'shag', 'hartFace', 'hare', 'gull', 'finch', 'mere', 'wool', 'trim',
   // The harbour (client/gloamharbour.ts).
   'wetWood', 'sail', 'sailSign',
   // The shore (client/gloamshore.ts).
@@ -133,6 +133,14 @@ export type Beast = {
   hind: [upper: Model, cannon: Model, hoof: Model];
   tail: Model;
   /**
+   * What one wears that has a friend among the wayfarers, each hung as the part it lies on. `back`: as `body`, a thick
+   * blanket from the withers back, folded double in front, a fringe at its hems and a girth of rope under the belly;
+   * one sits on it at z = 0.08. `neck`: as `neck`, a loose collar of moss rope around the neck's foot, a grip on it over
+   * the withers, and a pod at either shoulder, which glows. `crown`: as `crown`, for those that have one: the same
+   * boughs in bloom, more pods on them. Whatever wears the skin `wool` takes the friend's colour (client/gloamlight.ts, `dye`).
+   */
+  worn: { back: Model; neck: Model; crown: Model };
+  /**
    * Where they hang on the body, from the ground's middle between the feet; `knee` and `hock`: from the upper part's
    * joint to the cannon's; `foreHoof` and `hindHoof`: from the cannon's to the hoof's; `ear`: from the neck's to the
    * left ear's root.
@@ -143,6 +151,8 @@ export type Beast = {
 export type Bird = { body: Model; wing: [inner: Model, outer: Model]; joints: { wing: Joint; bend: Joint } };
 export type Beasts = {
   hart: Beast;
+  /** A lantern tree's pod as one carries it in the hand, 0.16 m: it hangs from the top of its stalk, which is the origin, and glows. */
+  pod: Model;
   /**
    * Sits in the grass and bounds away: its body, its head and the left ear (the right is its mirror), and its legs in
    * pairs, the forelegs, the thighs and the long feet under them. The joints from the ground under its middle, but
@@ -297,6 +307,8 @@ export type Heard = {
   stacks?: number; stacksPan?: number;
   /** The nearest hart: metres, which way, and how fast it goes, 0 grazing to 1 in flight. */
   hart: number; hartPan: number; hartRuns: number;
+  /** On a hart (1, else 0), and how near to a full gallop, 0 to 1. */
+  rides?: number; gallops?: number;
   /** The jetty and the boat that lies at it: metres, 0 on it, and which way. On it the `floor` is 'boards' with `home` 0. */
   jetty: number; jettyPan: number;
   /** On the boat (0 to 1, else all of these are 0): how fast it goes in metres a second, how much of its sail is up, how full the wind has it (0: it flaps), and whether it is rowed. */
@@ -317,6 +329,12 @@ export type Sound = {
   sniff(s: { metres: number; pan: number; kind: number; long: boolean }): void;
   snort(s: { metres: number; pan: number; kind: number }): void;
   thump(s: { metres: number; pan: number }): void;
+  /** Only I hear the pod leave the twig and the blanket give under me. */
+  pluck(): void;
+  munch(s: { metres: number; pan: number; kind: number }): void;
+  whistle(s: { metres: number; pan: number }): void;
+  bonds(s: { metres: number; pan: number; kind: number }): void;
+  mounts(s: { up: boolean }): void;
   /** Somebody falls into the water, me or a friend: `hard` from 0, where it is shallow, to 1, off the end of the jetty at a run or from higher up. */
   splash(s: { metres: number; pan: number; hard: number }): void;
   /** A fish falling back, a duck calling or beating its wings. Above .8 the voice is a duckling's. */

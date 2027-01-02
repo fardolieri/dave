@@ -2,13 +2,15 @@ import { expect, needHooks, test, type Friend } from './fixtures';
 
 // GLOAM (client/gloam.ts): friends walk one island, and see each other on it. What it looks like is looked at, not tested.
 
-type Hooks = { me: () => { x: number; z: number }; others: () => string[]; persons: () => number[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
+type Hooks = { me: () => { x: number; z: number }; others: () => string[]; persons: () => number[]; turned: () => { sky: string | null }; put: (x: number, z: number, yaw: number, pitch: number) => void; fells: () => { tree: number; hits: number }[]; bond: () => { can: string | null; rides: boolean; riders: string[] }; ship: () => { x: number; z: number; mine: boolean; seat: number; taken: number[] } };
 const ask = <T>(f: Friend, get: (g: Hooks) => T): Promise<T | null> => f.page.evaluate((src) => { const g = (window as unknown as { __gloam?: unknown }).__gloam; return g ? (new Function('g', `return (${src})(g)`)(g) as never) : null; }, get.toString());
 
 test('GLOAM: two friends are on the same island, one walks, and a sky turned by one is turned for both', async ({ crowd }) => {
   test.setTimeout(300_000);
   const alice = await crowd.open('Alice'), bob = await crowd.open('Bob');
   await needHooks(alice);
+  // One of the harts is Alice's friend from another day.
+  await alice.page.evaluate(() => localStorage.setItem('dave.gloamHart', '1'));
   for (const f of [alice, bob]) {
     f.expectWarning(/Failed to create WebGL context/);
     f.expectWarning(/GPU stall due to ReadPixels/);
@@ -33,6 +35,14 @@ test('GLOAM: two friends are on the same island, one walks, and a sky turned by 
   await alice.page.locator('.game .bonk').focus();
   await alice.page.keyboard.press('5');
   await expect.poll(() => ask(bob, (g) => g.persons().length), { timeout: 60_000, message: 'Bob hears who Alice is' }).toBe(1);
+
+  // Her hart is with her: it comes when she whistles, and carries her, and Bob sees her on it.
+  await alice.page.locator('.game .bonk').focus();
+  await expect.poll(async () => { const can = await ask(alice, (g) => g.bond().can); if (can === 'call') await alice.page.keyboard.press('e'); return can; }, { timeout: 60_000, message: 'the hart comes' }).toBe('ride');
+  await alice.page.keyboard.press('e');
+  await expect.poll(() => ask(bob, (g) => g.bond().riders.length), { timeout: 60_000, message: 'Bob sees Alice ride' }).toBe(1);
+  await alice.page.keyboard.press('e');
+  await expect.poll(() => ask(alice, (g) => g.bond().rides), { timeout: 60_000, message: 'Alice gets off' }).toBe(false);
 
   // Alice takes her axe to the tree by the fire; Bob's stands struck too.
   await ask(alice, (g) => g.put(-6.5, -1.1, Math.PI / 2, 0));

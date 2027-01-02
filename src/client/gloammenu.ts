@@ -40,17 +40,20 @@ const FULL = svg(24, 24, '<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19
 const LISTS: Record<Device, { picture: string; name: string; rows: readonly (readonly [what: string, how: string])[] }> = {
   keys: { picture: svg(24, 24, '<rect x="2.5" y="6.5" width="19" height="11" rx="2.5"/><path d="M6.5 10.5h.01M10.2 10.5h.01M13.8 10.5h.01M17.5 10.5h.01M8 14h8"/>'), name: 'Keyboard and mouse', rows: [
     ['Walk', key('W', 'A', 'S', 'D')], ['Run', key('Shift')], ['Look', mouse('move')], ['Jump', key('Space')], ['Sneak', key('C')], ['Axe', mouse('left') + key('X')],
-    ['Boat', key('E')], ['Sail', key('W', 'S')], ['Lamp', key('F')], ['Zoom', mouse('wheel')], ['Menu', key('Esc')],
+    ['Boat', key('E')], ['Sail', key('W', 'S')], ['Pod, hart', key('E')], ['Lamp', key('F')], ['Zoom', mouse('wheel')], ['Menu', key('Esc')],
+    ['', '🍐🍐🍐 + 🐾 → 🦌'],
     ['', `${key('1')}👋 ${key('2')}🙌 ${key('3')}💃 ${key('4')}🪑 ${key('5')}🧔`],
   ] },
   pad: { picture: svg(24, 24, '<path d="M7.75 6.5h8.5a4.75 4.75 0 0 1 4.65 3.8l.95 4.75a2.6 2.6 0 0 1-4.5 2.25L15.5 15.25h-7L6.65 17.3a2.6 2.6 0 0 1-4.5-2.25l.95-4.75A4.75 4.75 0 0 1 7.75 6.5ZM8.5 9.4v3M7 10.9h3M14.25 11.9h.01M16.75 9.9h.01"/>'), name: 'Controller', rows: [
     ['Walk', stick('L')], ['Run', stick('far')], ['Look', stick('R')], ['Jump', face(0)], ['Sneak', face(1)], ['Axe', face(2) + shoulder('rt')],
-    ['Boat', face(3)], ['Sail', stick('sail')], ['Lamp', middle('back') + stick('press')], ['Zoom', shoulder('lb') + shoulder('rb')], ['Menu', middle('start')],
+    ['Boat', face(3)], ['Sail', stick('sail')], ['Pod, hart', face(3)], ['Lamp', middle('back') + stick('press')], ['Zoom', shoulder('lb') + shoulder('rb')], ['Menu', middle('start')],
+    ['', '🍐🍐🍐 + 🐾 → 🦌'],
     ['', `${cross('up')}👋 ${cross('right')}🙌 ${cross('left')}💃 ${cross('down')}🪑`],
   ] },
   touch: { picture: svg(24, 24, '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'), name: 'Touch', rows: [
     ['Walk', thumb('left')], ['Run', stick('far')], ['Look', thumb('right')], ['Jump', round('⤴')], ['Sneak', round('🐾')], ['Axe', round('🪓')],
-    ['Boat', round('⛵')], ['Sail', stick('sail')], ['Lamp', round('🏮')], ['Wave', round('👋')], ['Menu', round(BARS)],
+    ['Boat', round('⛵')], ['Sail', stick('sail')], ['Pod, hart', round('🍐') + round('🦌')], ['Lamp', round('🏮')], ['Wave', round('👋')], ['Menu', round(BARS)],
+    ['', '🍐🍐🍐 + 🐾 → 🦌'],
   ] },
 };
 

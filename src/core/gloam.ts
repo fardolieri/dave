@@ -620,6 +620,8 @@ export type Frame = { t: number; x: number; y: number; z: number; yaw: number; s
   does?: Does; rests?: boolean;
   /** They go ducked and softly. */
   sneaks?: boolean;
+  /** How many pods of the lantern trees they have in their hand, at most three. */
+  pods?: number;
   /** Which seat of the boat they are on, the first at its helm. */
   seat?: number;
   /** The boat, told by whoever keeps it. `at`: when its helm was taken, by the Room's clock; the newest holds. */
@@ -634,8 +636,9 @@ const SNEAKS = 7;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 export const frameText = (f: Frame): string =>
   JSON.stringify(['w', Math.round(f.t), r2(f.x), r2(f.y), r2(f.z), r2(f.yaw % (Math.PI * 2)), r2(f.speed), ((f.lamp ? 1 : 0) | (f.air ? 2 : 0) | (f.swims ? 4 : 0) | (f.looks ? (1 + 16 * (Math.round(((f.looks.yaw / (Math.PI * 2)) % 1) * 64 + 64) % 64) + clamp(Math.round(f.looks.pitch * 10 + 8), 0, 15)) << 3 : 0))
-      // Behind the point, where an app from before this never looks.
-      + ((f.sneaks ? SNEAKS : f.does ? DOES.indexOf(f.does) + 1 : 0) + (f.rests ? 8 : 0)) / 16,
+      // Behind the point, where an app from before this never looks; the pods so far behind it that one from before them
+      // rounds them away.
+      + ((f.sneaks ? SNEAKS : f.does ? DOES.indexOf(f.does) + 1 : 0) + (f.rests ? 8 : 0)) / 16 + (f.pods ?? 0) / 128,
     ...(f.ship ? [f.seat ?? -1, Math.round(f.ship.at), r2(f.ship.x), r2(f.ship.z), Math.round(f.ship.yaw * 1000) / 1000, r2(f.ship.v), f.ship.gear, r2(f.ship.rudder)] : f.seat === undefined ? [] : [f.seat])]);
 /** A frame as a friend's app sent it, or null for anything off. */
 export function parseFrame(text: unknown): Frame | null {
@@ -647,10 +650,10 @@ export function parseFrame(text: unknown): Frame | null {
   if (Math.abs(x) > 2 * LAND || Math.abs(z) > 2 * LAND || Math.abs(y) > 500 || Math.abs(yaw) > 100) return null;
   const more = v.slice(8, 16) as number[], fine = more.every((n) => typeof n === 'number' && Number.isFinite(n)), [seat, at, sx, sz, turn, pace, gear, rudder] = more as [number, number, number, number, number, number, number, number];
   const sits = fine && Number.isInteger(seat) && seat >= 0 && seat < 4, told = fine && more.length === 8 && Math.abs(sx) < 2 * LAND && Math.abs(sz) < 2 * LAND;
-  const eyes = (bits >> 3) - 1, acts = Math.round((bits - Math.floor(bits)) * 16), does = DOES[(acts & 7) - 1];
+  const eyes = (bits >> 3) - 1, fine16 = (bits - Math.floor(bits)) * 16, acts = Math.round(fine16), pods = clamp(Math.round((fine16 - acts) * 8), 0, 3), does = DOES[(acts & 7) - 1];
   return { t, x, y, z, yaw, speed: clamp(speed, 0, 20), lamp: (bits & 1) !== 0, air: (bits & 2) !== 0, swims: (bits & 4) !== 0,
     ...(eyes >= 0 && eyes < 1024 ? { looks: { yaw: ((eyes >> 4) / 64) * Math.PI * 2, pitch: ((eyes & 15) - 8) / 10 } } : {}),
-    ...(does ? { does } : {}), ...(acts & 8 ? { rests: true } : {}), ...((acts & 7) === SNEAKS ? { sneaks: true } : {}), ...(sits ? { seat } : {}), ...(told ? { ship: { at, x: sx, z: sz, yaw: turn % (Math.PI * 2), v: clamp(pace, -10, 20), gear: clamp(Math.round(gear), -1, 3), rudder: clamp(rudder, -1, 1) } } : {}) };
+    ...(does ? { does } : {}), ...(acts & 8 ? { rests: true } : {}), ...(pods ? { pods } : {}), ...((acts & 7) === SNEAKS ? { sneaks: true } : {}), ...(sits ? { seat } : {}), ...(told ? { ship: { at, x: sx, z: sz, yaw: turn % (Math.PI * 2), v: clamp(pace, -10, 20), gear: clamp(Math.round(gear), -1, 3), rudder: clamp(rudder, -1, 1) } } : {}) };
 }
 
 /** A number of their own for each friend, the same in every app: 0 to 996. */
