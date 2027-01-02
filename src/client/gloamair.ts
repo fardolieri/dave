@@ -75,13 +75,15 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
       // With the sun high it is white only close around the sun; farther off the light it throws is the sky's cyan.
       // At noon on a fair day it is neither, but a pale veil with some warmth in it (client/gloamsky.ts).
       float noon = smoothstep(0.5, 0.78, uSun.y) * (1.0 - uCloud * uCloud) * (1.0 - smoothstep(0.007, 0.012, uHaze.x));
-      vec3 sun = uKey * (0.016 + 0.105 * ahead) * mix(vec3(1.0), mix(mix(vec3(0.3, 0.86, 1.32), vec3(0.8, 0.95, 1.06), 0.7 * noon), vec3(0.94, 1.0, 1.0), max(smoothstep(0.35, 0.97, s), smoothstep(0.009, 0.017, uHaze.x))), smoothstep(0.1, 0.45, uSun.y));
+      // Morning and evening on a fair day it is the sun's own colour all round, and the air away from the sun a lilac grey.
+      float edge = (1.0 - smoothstep(0.3, 0.62, uSun.y)) * smoothstep(-0.1, 0.02, uSun.y) * (1.0 - uCloud * uCloud) * (1.0 - smoothstep(0.012, 0.017, uHaze.x));
+      vec3 sun = uKey * (0.016 + 0.105 * ahead) * mix(vec3(1.0), mix(mix(vec3(0.3, 0.86, 1.32), vec3(0.8, 0.95, 1.06), 0.7 * noon), vec3(0.94, 1.0, 1.0), max(smoothstep(0.35, 0.97, s), smoothstep(0.009, 0.017, uHaze.x))), smoothstep(0.1, 0.45, uSun.y) * (1.0 - edge));
       // The thick air of a low sun (client/gloamsky.ts) veils what is far; it does not glare the more for it.
       sun /= 1.0 + 0.8 * (1.0 - smoothstep(0.1, 0.55, uSun.y)) * smoothstep(-0.1, 0.02, uSun.y) * (1.0 - uCloud * uCloud);
       vec3 flat2 = normalize(vec3(d.x, max(d.y, 0.0) * 0.7, d.z));
       vec3 around = mix(rimIn(flat2), uUp, 1.0 - exp(-flat2.y * 4.2)) * 0.66 + uShade * 0.3;
       // By day the air away from the sun is blue to cyan: what is far stands in front of it as in water.
-      around *= mix(vec3(1.0), mix(mix(vec3(0.62, 1.12, 1.4), vec3(1.0, 1.1, 1.14), 0.7 * noon), vec3(1.14, 1.04, 0.9), smoothstep(-0.4, 0.8, s)), 1.0 - uNight);
+      around *= mix(vec3(1.0), mix(mix(mix(vec3(0.62, 1.12, 1.4), vec3(1.0, 1.1, 1.14), 0.7 * noon), vec3(1.08, 1.0, 1.12), 0.85 * edge), vec3(1.14, 1.04, 0.9), smoothstep(-0.4, 0.8, s)), 1.0 - uNight);
       vec3 sum = vec3(0.0);
       float oldLight = dot(uKey * (0.1 + 0.035 * ahead) + (uUp + uRim) * 0.13, vec3(0.3, 0.6, 0.1));
       float left = 1.0, was = 0.0, turn = ign(gl_FragCoord.xy), toSun = smoothstep(0.0, 0.8, s);

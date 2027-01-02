@@ -64,6 +64,12 @@ function pale(c: THREE.Color, by: number, left: number): void {
   c.lerp(grey.setRGB(v * 0.97, v * 1.02, v * 1.05), by * 0.85).multiplyScalar(mix(1, left, by));
 }
 
+/** Takes a colour toward a lilac grey as bright as it is, `by` 0 to 1. */
+function dusky(c: THREE.Color, by: number): void {
+  const v = c.r * 0.3 + c.g * 0.5 + c.b * 0.2;
+  c.lerp(grey.setRGB(v * 1.03, v * 0.98, v * 1.09), by);
+}
+
 /** The light at `hour` in `weather`, written into `out`. */
 export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight {
   let i = 0;
@@ -109,6 +115,13 @@ export function lightAt(hour: number, weather: Weather, out: Daylight): Daylight
   out.haze += 0.0021 * noon;
   out.rich *= mix(1, 0.92, noon);
   pale(out.shade, 0.16 * noon, 1.1);
+  // A low sun on a fair day shines through a great deal of air, and that air is not the sky's blue: the sky away from
+  // the sun is pale, and the shade a cool grey with some lilac in it, not blue-green. (Client/gloamair.ts tints the
+  // air.) Gone by the time noon's air comes, and with the sun.
+  const edge = (1 - smooth(0.3, 0.62, s.y)) * smooth(-0.1, 0.02, s.y) * (1 - c) * (1 - fog) * (1 - weather.rain);
+  dusky(out.shade, 0.5 * edge);
+  dusky(out.up, 0.32 * edge);
+  dusky(out.rim, 0.3 * edge);
   // It gathers at night and burns off through the morning.
   const damp = 0.35 + 0.65 * Math.max(out.night, smooth(0.4, 0.25, hour) * smooth(0.15, 0.25, hour), 0.75 * smooth(0.69, 0.78, hour));
   out.mist = 0.004 + 0.034 * weather.mist * damp;
