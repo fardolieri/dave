@@ -162,7 +162,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { things: { x: number; y: number; z: number; r: number; off?: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
+  type Herd = { /** From near to far, as seen from `from`, where the eye was a while ago. */ things: { x: number; y: number; z: number; r: number; /** How far off it was when they were put in order, squared. */ off: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number; from: { x: number; z: number } };
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
   const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
@@ -178,7 +178,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const tree = 'near' in what ? what : null, model = tree ? tree.near : what as Model, throws = g.throws ?? 0;
       model.computeBoundingSphere();
       const ball = model.boundingSphere!, tall = ball.center.y + ball.radius;
-      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size)) }));
+      const things = list.map((t) => ({ x: t.x, y: t.y + ball.center.y * t.size, z: t.z, off: 0, r: Math.max(ball.radius + Math.hypot(ball.center.x, ball.center.z), tall * 0.5) * t.size, m: new THREE.Matrix4().compose(at.set(t.x, t.y - g.sink * t.size, t.z), turn.setFromAxisAngle(up, t.turn).multiply(tilt.setFromAxisAngle(along, t.lean ?? 0)), size.set(t.size * (1 + (g.some?.(t) ?? 0) / 500), t.size, t.size)) }));
       const make = (shape: Model, look: Look, still: boolean) => {
         const mesh = stays(new THREE.InstancedMesh(shape, look.seen, things.length));
         mesh.frustumCulled = false;
@@ -190,7 +190,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       };
       const still = throws ? make(tree ? tree.far : model, looks.far ?? looks.near, true) : null;
       if (tree) list.forEach((t, i) => { placed.set(t, { model, on: things[i]!, still, i }); });
-      herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, under: [0, 0], warm: false, to: g.to ?? Infinity, throws });
+      herds.push({ things, near: make(model, looks.near, false), far: tree && looks.far ? make(tree.far, looks.far, false) : null, under: [0, 0], warm: false, to: g.to ?? Infinity, throws, from: { x: Infinity, z: 0 } });
     });
   };
   const trees = { near: crown, far: crownFar };
@@ -241,16 +241,21 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     return false;
   };
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
-  let sortedX = Infinity, sortedZ = 0;
+  let turns = 0;
   const gather = (fire?: Fire) => {
     shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
     frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ex = camera.position.x, ez = camera.position.z;
-    if (Math.hypot(ex - sortedX, ez - sortedZ) > 3) {
-      sortedX = ex; sortedZ = ez;
-      for (const h of herds) { for (const t of h.things) t.off = (t.x - ex) ** 2 + (t.z - ez) ** 2; h.things.sort((a, b) => a.off! - b.off!); }
+    // What is drawn from near to far hides what is behind it before that is painted. One kind a picture is put in order
+    // again, in turn: a few steps late it is nearly as good.
+    const next = herds[turns++ % herds.length]!;
+    if (Math.hypot(ex - next.from.x, ez - next.from.z) > 3) {
+      next.from = { x: ex, z: ez };
+      for (const t of next.things) t.off = (t.x - ex) ** 2 + (t.z - ez) ** 2;
+      next.things.sort((a, b) => a.off - b.off);
     }
     for (const h of herds) {
+      const beyond = (h.to + Math.hypot(ex - h.from.x, ez - h.from.z)) ** 2; // from here on all are too far off
       const full = rowOf(h.near), slight = h.far && rowOf(h.far), to = h.to * h.to;
       let n = 0, f = 0;
       h.warm = false;
@@ -260,6 +265,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         if (slight && off > inFull - 7) puts(slight, f++, t.m);
       };
       for (const t of h.things) {
+        if (t.off > beyond) break;
         const dx = t.x - ex, dz = t.z - ez, square = dx * dx + dz * dz;
         if (square > to || t.gone) continue;
         const off = Math.sqrt(square);
