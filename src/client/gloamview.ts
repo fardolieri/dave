@@ -9,7 +9,7 @@ import { createAir, type AirOptions } from './gloamair';
 import type { Setting } from '../core/gloamcosts';
 import { createGauge, createMeasure, type Gauge, type Measure, type Part } from './gloamcost';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, snowMesh, streakMesh } from './gloamland';
-import { FEET, FIRES, LAID, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
+import { FEET, FIRES, LAID, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shared, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
 import { PLACE_SKINS, growPlaces } from './gloamplaces';
 import type { Finch } from '../core/gloamflock';
@@ -116,6 +116,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   if (hearth) { lit.uFireSees.value = hearth.target.depthTexture; lit.uFireAt.value = hearth.at; }
   // Made at once, not when first drawn into: a shader that is handed a map which is not there yet draws nothing at all.
   for (const map of [near, far, hearth]) if (map) renderer.initRenderTarget(map.target);
+  // What all shaders share, in a buffer of its own: at the place where a program looks for it unasked.
+  const pack = shared(lit), told = context.createBuffer();
+  const tell = () => { context.bindBufferBase(context.UNIFORM_BUFFER, 0, told); context.bufferData(context.UNIFORM_BUFFER, pack(), context.STREAM_DRAW); };
+  tell();
   const air = createAir(renderer, lit, spend, plain);
   const scene = new THREE.Scene();
   const FOV = 58, camera = new THREE.PerspectiveCamera(FOV, 1, 0.12, 2400);
@@ -610,7 +614,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     lit.uAblaze.value = lit.uFire.value.some((f) => f.y > -99 && frustum.intersectsSphere(ball.set(tag.set(f.x, f.y, f.z), f.w))) || frustum.intersectsSphere(ball.set(tag.set(HALL.x, HALL.ground + 3, HALL.z), HALL.half * 2)) ? 1 : 0;
     for (const g of grass) { g.visible = without !== 'grass'; if (g.visible) g.picks(camera, 1); }
     lit.uShadows.value = throws ? 1 : 0;
-    if (throws || hot) for (const c of casters) c.mesh.material = c.look.cast;
+    if (throws || hot) { tell(); for (const c of casters) c.mesh.material = c.look.cast; }
     burnt = !!hot;
     if (hot) { hearthAt.set(hot.x, hot.y, hot.z); throwHearth(); }
     if (throws) {
@@ -624,6 +628,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       }
     }
     if (throws || hot) for (const c of casters) c.mesh.material = c.look.seen;
+    tell();
     renderer.setRenderTarget(air.scene);
     renderer.clear(true, true, false);
     renderer.render(scene, camera);

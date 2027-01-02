@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { HALL } from '../core/gloam';
 import type { Part } from './gloamcost';
-import { COMMON, SHADOW, SKY, bare, type Lit } from './gloamlight';
+import { COMMON, SHADOW, SKY, bare, apart, type Lit } from './gloamlight';
 
 const FULL = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -128,7 +128,7 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
         left *= rest;
       }
       gl_FragColor = vec4(sum, left);
-    }`, { ...lit, ...seen });
+    }`, { ...apart(lit), ...seen });
 
   // How much of the sky's light the folds of things keep out: what stands close before a spot, a hand to an arm away.
   const folds = opts.folds ? new THREE.WebGLRenderTarget(4, 4, { ...hdr, type: THREE.UnsignedByteType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;

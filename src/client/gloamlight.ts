@@ -190,6 +190,38 @@ export function gustAt(texture: THREE.DataTexture, x: number, z: number, time: n
   return smooth(0.2, 0.95, crest) * smooth(0.4 - 0.2 * wind, 0.56 - 0.2 * wind, wide(0));
 }
 
+/** What all shaders are told that is no texture: its type and how many of it. A `vec3` with a number behind it takes as much room as one alone. */
+const SHARED = [
+  ['uNearAt', 'mat4', 1], ['uFarAt', 'mat4', 1], ['uFireAt', 'mat4', 6],
+  ['uFire', 'vec4', FIRES], ['uFireCol', 'vec3', FIRES], ['uFireIn', 'float', FIRES], ['uAshes', 'vec4', LAID], ['uFeet', 'vec4', FEET], ['uTrack', 'vec2', FEET], ['uHung', 'vec3', 8],
+  ['uHaze', 'vec4', 1], // haze per metre, mist per metre, the mist's top, how wide its edge
+  ['uBlown', 'vec4', 1],
+  ['uEye', 'vec3', 1], ['uTime', 'float', 1], ['uWho', 'vec3', 1], ['uNight', 'float', 1], ['uWind', 'vec3', 1], ['uCloud', 'float', 1], ['uDir', 'vec3', 1], ['uWet', 'float', 1],
+  ['uSun', 'vec3', 1], ['uFlash', 'float', 1], ['uMoon', 'vec3', 1], ['uLights', 'float', 1], ['uKey', 'vec3', 1], ['uShadows', 'float', 1], ['uUp', 'vec3', 1], ['uSpill', 'float', 1],
+  ['uRim', 'vec3', 1], ['uAshed', 'float', 1], ['uGlow', 'vec3', 1], ['uThrows', 'float', 1], ['uShade', 'vec3', 1], ['uAblaze', 'float', 1],
+] as const satisfies readonly (readonly [keyof Lit, string, number])[];
+/**
+ * All of that in one piece, as the block `Lit` of `COMMON` has it: to be put into a buffer that every program reads, once
+ * it has been set. Told one by one to each of some thirty programs, as three.js does it, it was a fourth of all calls.
+ */
+export function shared(lit: Lit): () => Float32Array {
+  // (Where each lies, in numbers, by the rules of std140: one of an array has room for four.)
+  const size = { float: 1, vec2: 2, vec3: 3, vec4: 4, mat4: 16 }, whole = (n: number, by: number) => Math.ceil(n / by) * by;
+  let end = 0;
+  const lies = SHARED.map(([name, type, many]) => {
+    const at = whole(end, many > 1 || size[type] > 2 ? 4 : size[type]), step = many > 1 ? whole(size[type], 4) : size[type];
+    end = at + many * step;
+    return { of: lit[name], at, step };
+  });
+  const all = new Float32Array(whole(end, 4)), put = (v: unknown, at: number) => { if (typeof v === 'number') all[at] = v; else (v as THREE.Vector3).toArray(all, at); };
+  return () => {
+    for (const { of, at, step } of lies) { const v: unknown = of.value; if (Array.isArray(v)) v.forEach((one, i) => { put(one, at + i * step); }); else put(v, at); }
+    return all;
+  };
+}
+/** The rest of it, which three.js tells each program: the textures, and what only one or two of them ask for. */
+export const apart = (lit: Lit): Record<string, THREE.IUniform> => Object.fromEntries(Object.entries(lit).filter(([name]) => !SHARED.some(([shares]) => shares === name)));
+
 /** What every shader below may use. */
 export const COMMON = /* glsl */`
 precision highp float;
@@ -198,23 +230,10 @@ precision highp sampler2DArray;
 ${SKINS.map((name, i) => `#define SKIN_${name} ${i}.0`).join('\n')}
 uniform sampler2DArray uSkins;
 uniform sampler2D uNoise, uLand, uShelter, uOld;
-uniform float uTime, uNight, uCloud, uWet, uFlash, uLights, uShadows;
-uniform vec4 uBlown;
-uniform vec3 uEye, uWho, uWind, uDir, uSun, uMoon, uKey, uUp, uRim, uGlow, uShade;
-uniform vec4 uHaze; // haze per metre, mist per metre, the mist's top, how wide its edge
+layout(std140) uniform Lit {
+${SHARED.map(([name, type, many]) => `  ${type} ${name}${many > 1 ? `[${many}]` : ''};`).join('\n')}
+};
 uniform sampler2DShadow uNear, uFar, uFireSees;
-uniform mat4 uFireAt[6];
-uniform int uThrows;
-uniform float uAblaze;
-uniform vec4 uFeet[${FEET}];
-uniform vec2 uTrack[${FEET}];
-uniform mat4 uNearAt, uFarAt;
-uniform vec4 uFire[${FIRES}];
-uniform vec3 uFireCol[${FIRES}];
-uniform float uFireIn[${FIRES}], uSpill;
-uniform vec4 uAshes[${LAID}];
-uniform float uAshed;
-uniform vec3 uHung[8];
 float sq(float v) { return v * v; }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float landAt(vec2 xz) {
@@ -578,7 +597,7 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
     float fall = sq(1.0 - sq(sq(far / uFire[i].w))) / (0.6 + far * far);
     float apart = abs(home - uFireIn[i]);
 #ifndef BARE
-    if (i == uThrows) {
+    if (i == int(uThrows)) {
       // The walls throw some of it back, so that in the hall no shadow of it is black.
       c += albedo * uFireCol[i] * home * uFireIn[i] * (0.005 - 0.002 * n.y);
       fall *= mix(0.06 * home, 1.0, fireOn(p, n, uFire[i].xyz, turn)) * mix(1.0, uSpill, apart); apart = 0.0;
@@ -656,7 +675,7 @@ type LookOptions = {
 };
 /** The material of models (client/gloamtypes.ts). What tells one from another are numbers, not code, but for the wind: a program costs a card half a second to make. */
 export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
-  const uniforms = { ...lit, uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uFree: opts.hangs ?? { value: new THREE.Matrix4() }, uLeft: opts.left ?? { value: new THREE.Matrix4() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
+  const uniforms = { ...apart(lit), uOwn: { value: opts.own ?? new THREE.Color(1, 1, 1) }, uGlows: opts.glow ?? { value: -1 }, uEven: { value: opts.even ? 1 : 0 }, uBend: opts.bends ?? { value: new THREE.Vector4(-99, 0, -99, 0) }, uFree: opts.hangs ?? { value: new THREE.Matrix4() }, uLeft: opts.left ?? { value: new THREE.Matrix4() }, uBelly: opts.bellies ?? { value: new THREE.Vector2() }, uDrench: opts.drench ?? { value: new THREE.Vector2(-99, 0) }, uWay: { value: opts.way ?? 0 }, uCrown: { value: opts.crown ? 1 : 0 }, uMoss: { value: opts.moss ?? new THREE.Color(0, 0, 0) }, uMossy: { value: opts.moss ? (opts.foot ? 2 : 1) : 0 }, uAged: { value: opts.aged ?? new THREE.Color(1, 1, 1) }, uGilt: { value: opts.gilt ?? new THREE.Color(1, 1, 1) }, uSpan: { value: new THREE.Vector2(opts.from ?? -1e6, opts.upTo ?? 1e6) } };
   const vertex = /* glsl */`
     ${COMMON}
     ${SWAY}

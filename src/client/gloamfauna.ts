@@ -7,7 +7,7 @@ import type { Finch } from '../core/gloamflock';
 import { SADDLE } from '../core/gloamfriend';
 import { createHoofs, createHops, type Frame, type Hoofs, type Hopper, type Hops } from '../core/gloamhoof';
 import type { Leaper, Swimmer } from '../core/gloammere';
-import { COMMON, SHADOW, SKINNED, SURFACE, type Lit, type Look } from './gloamlight';
+import { COMMON, SHADOW, SKINNED, SURFACE, apart, type Lit, type Look } from './gloamlight';
 import type { Beasts, Model } from './gloamtypes';
 
 /**
@@ -238,7 +238,7 @@ export function flutterMesh(homes: readonly { x: number; y: number; z: number }[
   g.setAttribute('home', new THREE.InstancedBufferAttribute(home, 4));
   g.instanceCount = homes.length ? count : 0;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, side: THREE.DoubleSide,
+    uniforms: apart(lit), side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       attribute vec4 home; varying vec3 vAt, vN, vC;
@@ -277,7 +277,7 @@ export function dartMesh(kind: Beasts['dart'], homes: readonly { x: number; z: n
   g.setAttribute('home', new THREE.InstancedBufferAttribute(home, 3));
   g.instanceCount = homes.length ? count : 0;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, side: THREE.DoubleSide,
+    uniforms: apart(lit), side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       attribute vec3 home, color, tile; attribute vec4 trait; attribute float beats;

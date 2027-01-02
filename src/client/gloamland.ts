@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CAMP, LAND, SNOW, hash, type Land } from '../core/gloam';
 import { OUT, POND, SHOAL, WAVES } from '../core/gloamboat';
-import { COMMON, FIRES, FEET, LAID, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, type Lit } from './gloamlight';
+import { COMMON, FIRES, FEET, LAID, LOWEST, RISE, RING_S, RINGS, SHADOW, SKINNED, SKY, SURFACE, SWAY, apart, type Lit } from './gloamlight';
 import { HULL_GLSL } from './gloamharbour';
 import { SKIN, type Model } from './gloamtypes';
 
@@ -74,7 +74,7 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
   const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), dents = new THREE.BufferAttribute(dent, 1), side = 32;
   const vertexShader = 'attribute float dent; varying vec3 vAt, vUp; varying float vDent; void main() { vAt = position; vUp = normal; vDent = dent; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   const seen = new THREE.ShaderMaterial({
-    uniforms: { ...lit, ...groundUniforms(palette) }, vertexShader,
+    uniforms: { ...apart(lit), ...groundUniforms(palette) }, vertexShader,
     fragmentShader: /* glsl */`
       ${COMMON} ${SHADOW} ${SURFACE} ${SKINNED} ${GROUND}
       varying vec3 vAt, vUp; varying float vDent;
@@ -319,7 +319,7 @@ export function seaMesh(lit: Lit, /** For a machine without a graphics card. */ 
   // long drawn as the rings are close enough for it; how it is lit goes on beyond.
   const n = (v: number) => v.toFixed(5), swell = (part: (w: typeof WAVES[number]) => string) => WAVES.map((w) => `{ float a = ${n(w.calm)} + ${n(w.storm)} * rough, p = xz.x * ${n(w.x)} + xz.y * ${n(w.z)} - uTime * ${n(w.runs)}, e = exp(sin(p) - 1.0); ${part(w)} }`).join('\n        ');
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, transparent: true, side: THREE.DoubleSide,
+    uniforms: apart(lit), transparent: true, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       varying vec3 vAt; varying float vOut;
@@ -571,7 +571,7 @@ export function grassMesh(tuft: Model, count: number, near: number, far: number,
   g.setAttribute('goes', new THREE.InstancedBufferAttribute(goes, 1));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, ...groundUniforms(palette), uSeeds: { value: dry ? 1 : 0 }, uWood: { value: new THREE.Vector4(wood.skin, wood.whole ? 1 : 0, wood.wide, wood.high) }, uPatch: { value: wood.patch }, uPlain: { value: new THREE.Vector3(...plain) } }, side: THREE.DoubleSide, alphaToCoverage: soft,
+    uniforms: { ...apart(lit), ...groundUniforms(palette), uSeeds: { value: dry ? 1 : 0 }, uWood: { value: new THREE.Vector4(wood.skin, wood.whole ? 1 : 0, wood.wide, wood.high) }, uPatch: { value: wood.patch }, uPlain: { value: new THREE.Vector3(...plain) } }, side: THREE.DoubleSide, alphaToCoverage: soft,
     vertexShader: /* glsl */`
       ${COMMON} ${SWAY} ${GROUND}
       uniform float uSeeds, uPatch;
@@ -734,7 +734,7 @@ export function rainMesh(count: number, lit: Lit): THREE.Mesh {
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uRain: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { ...apart(lit), uRain: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       uniform float uRain; attribute vec4 seat; varying float vA;
@@ -762,7 +762,7 @@ export function snowMesh(count: number, lit: Lit): THREE.Points {
   g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
   g.setAttribute('more', new THREE.BufferAttribute(more, 2));
   const points = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uTall: { value: 600 }, uSnow: { value: 0.4 } }, transparent: true, depthWrite: false,
+    uniforms: { ...apart(lit), uTall: { value: 600 }, uSnow: { value: 0.4 } }, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
       uniform float uTall, uSnow; attribute vec2 more; varying vec4 vC; varying float vSoft;
@@ -798,7 +798,7 @@ export function moteMesh(count: number, lit: Lit): THREE.Points {
   g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
   g.setAttribute('more', new THREE.BufferAttribute(more, 1));
   const points = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uTall: { value: 600 }, uRain: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...apart(lit), uTall: { value: 600 }, uRain: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
       uniform float uTall, uRain; attribute float more; varying vec4 vC; varying float vSoft;
@@ -838,7 +838,7 @@ export function streakMesh(count: number, lit: Lit): THREE.Mesh {
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => i), 1));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: apart(lit), transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       attribute float seat; varying float vA;
@@ -873,7 +873,7 @@ export function fallMesh(count: number, lit: Lit): THREE.Mesh {
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, side: THREE.DoubleSide,
+    uniforms: apart(lit), side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON}
       attribute vec4 seat; varying vec3 vAt, vN, vC;
@@ -902,7 +902,7 @@ export function fallMesh(count: number, lit: Lit): THREE.Mesh {
 /** The light of a fire that is seen from far off, by night most of all: a glow around it, the size of a thumb from anywhere. */
 export function haloMesh(lit: Lit, at: THREE.Vector3): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { ...lit, uSpot: { value: at } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...apart(lit), uSpot: { value: at } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       ${COMMON}
       uniform vec3 uSpot; varying vec2 vUv2; varying float vMuch;
@@ -936,7 +936,7 @@ export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit:
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 2));
   g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uFoot: { value: foot }, uHigh: { value: high }, uMuch: much }, transparent: true, depthWrite: false,
+    uniforms: { ...apart(lit), uFoot: { value: foot }, uHigh: { value: high }, uMuch: much }, transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
       uniform vec3 uFoot; uniform float uHigh, uMuch; attribute vec2 seat; varying vec2 vUv2, vOwn; varying vec4 vC;
@@ -972,7 +972,7 @@ export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit:
 export function skyMesh(lit: Lit): THREE.Mesh {
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    uniforms: apart(lit), depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: /* glsl */`
       varying vec3 vTo;
       void main() {
@@ -990,7 +990,7 @@ export function skyMesh(lit: Lit): THREE.Mesh {
 /** A fire's flames: a few crossed sheets that always face the eye, and the sparks that rise from it. */
 /** `still`: how much of the wind gets to it. */
 export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { value: number } } {
-  const burn = { value: 1 }, group = new THREE.Group(), own = { ...lit, uBurn: burn, uStill: { value: still } };
+  const burn = { value: 1 }, group = new THREE.Group(), own = { ...apart(lit), uBurn: burn, uStill: { value: still } };
   // The heart of it, low over the logs; and tongues that lick up out of that, draw together, tear off and are gone.
   const quad = new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), tongues = 20, licks = new THREE.InstancedBufferGeometry(), lick = new Float32Array(tongues * 2);
   for (let i = 0; i < tongues; i++) { lick[i * 2] = i ? hash(i, 1, 67) : -1; lick[i * 2 + 1] = hash(i, 2, 67); }
@@ -1038,7 +1038,7 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
   for (let i = 0; i < n * 3; i++) seat[i] = hash(i, 5, 63);
   g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
   const sparks = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { ...lit, uBurn: burn, uStill: { value: still } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...apart(lit), uBurn: burn, uStill: { value: still } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       ${COMMON}
       uniform float uBurn, uStill; varying float vA;
@@ -1076,7 +1076,7 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 3));
   g.instanceCount = most;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, transparent: true, depthWrite: false,
+    uniforms: apart(lit), transparent: true, depthWrite: false,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
       attribute vec4 born; attribute vec2 kind; attribute vec3 seat; varying vec2 vUv2; varying vec4 vC; varying float vTorn;
@@ -1146,7 +1146,7 @@ export function printMesh(lit: Lit): { mesh: THREE.Mesh; print(x: number, z: num
   g.setAttribute('born', borns); g.setAttribute('kind', ways);
   g.instanceCount = most;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    uniforms: apart(lit), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     // It darkens what is there: the light on it is already right.
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */`

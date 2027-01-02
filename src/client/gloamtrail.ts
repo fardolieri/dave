@@ -2,7 +2,7 @@
 // A swing takes six or seven pictures; the sheet is a smooth line through where the axe was in them.
 import * as THREE from 'three';
 import { smooth } from '../core/gloam';
-import { COMMON, SHADOW, type Lit } from './gloamlight';
+import { COMMON, SHADOW, apart, type Lit } from './gloamlight';
 
 /** How many are drawn at once, in how many rows each, and for how long one is seen, in seconds. */
 const MOST = 6, ROWS = 16, LASTS = 0.11;
@@ -14,7 +14,7 @@ export function createTrails(lit: Lit) {
   at.setUsage(THREE.DynamicDrawUsage); much.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('position', at); g.setAttribute('much', much); g.setIndex(index);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: lit, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: apart(lit), transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       ${COMMON} ${SHADOW}
       attribute vec3 much; varying vec3 vMuch, vC;
