@@ -549,8 +549,10 @@ export type Grass = THREE.Mesh & {
   /**
    * Before a picture: sends the card only those tufts that may be in it. It finds out by itself, but for every corner of
    * every tuft, and most are behind the eye or beside what it sees: a phone's card has better things to do.
+   * `slack`: takes a few more along, in metres, and lets them be until the eye has moved as far or turned by a few
+   * degrees. Gone through for every picture, many thousand tufts cost the page more than they would a strong card.
    */
-  picks(eye: THREE.Camera): void;
+  picks(eye: THREE.Camera, slack?: number): void;
 };
 export function grassMesh(tuft: Model, count: number, near: number, far: number, seed: number, dry: boolean, wood: { skin: number; whole: boolean; wide: number; high: number; patch: number }, /** On the plains: how much wider and higher it is, and how many of them stand, 0 to 1. */ plain: readonly [number, number, number], soft: boolean, lit: Lit, palette: Palette): Grass {
   const g = new THREE.InstancedBufferGeometry();
@@ -679,17 +681,29 @@ export function grassMesh(tuft: Model, count: number, near: number, far: number,
   for (let i = 0; i < count; i++) { atX[i] = (from[i * 4]! * 2 + 1) * reach[i]!; atZ[i] = (from[i * 4 + 1]! * 2 + 1) * reach[i]!; }
   // (How far a tuft stands out from its foot at most, in metres, laid over by a gust.)
   const WIDE = 5;
+  /** Where the eye was when they were picked, and between which two ways it may look with the same ones; null for any way. */
+  let held: { x: number; z: number; ways: readonly [number, number] | null } | null = null;
+  /** How far one way is to the left of another: negative to its right. */
+  const past = (a: number, b: number) => { const by = a - b; return by - Math.round(by / (Math.PI * 2)) * Math.PI * 2; };
   return Object.assign(mesh, {
-    picks(eye: THREE.Camera): void {
-      const sees = seesBetween(eye), x = eye.position.x, z = eye.position.z;
-      const lx = sees ? Math.cos(sees[0]) : 0, lz = sees ? Math.sin(sees[0]) : 0, rx = sees ? Math.cos(sees[1]) : 0, rz = sees ? Math.sin(sees[1]) : 0;
+    picks(eye: THREE.Camera, slack = 0): void {
+      const now = seesBetween(eye), x = eye.position.x, z = eye.position.z;
+      if (slack && held && Math.hypot(x - held.x, z - held.z) < slack && (held.ways ? now && past(now[0], held.ways[0]) >= 0 && past(held.ways[1], now[1]) >= 0 : !now)) return;
+      // (Two ways half a turn apart or more have no between, as it is told apart here.)
+      const turn = slack ? 0.12 : 0, sees = now && now[1] - now[0] + 2 * turn < 3.1 ? [now[0] - turn, now[1] + turn] as const : null;
+      held = slack ? { x, z, ways: now && sees } : null;
+      const lx = sees ? Math.cos(sees[0]) : 0, lz = sees ? Math.sin(sees[0]) : 0, rx = sees ? Math.cos(sees[1]) : 0, rz = sees ? Math.sin(sees[1]) : 0, room = WIDE + slack;
+      const may = (dx: number, dz: number, far: number) => {
+        if (lx * dz - lz * dx < -room || dx * rz - dz * rx < -room) return false;
+        const xx = dx * dx, zz = dz * dz, ff = (far + slack) * (far + slack);
+        return xx * xx + zz * zz <= ff * ff * 1.01;
+      };
       let n = 0;
       for (let i = 0; i < count; i++) {
         // Where it stands, as the shader has it.
         const far = reach[i]!, wide = far * 2, a = atX[i]! - x, b = atZ[i]! - z, dx = a - Math.floor(a / wide) * wide - far, dz = b - Math.floor(b / wide) * wide - far;
-        if (lx * dz - lz * dx < -WIDE || dx * rz - dz * rx < -WIDE) continue;
-        const xx = dx * dx, zz = dz * dz, ff = far * far;
-        if (xx * xx + zz * zz > ff * ff * 1.01) continue;
+        // At its square's edge it may change to the other side before they are picked again.
+        if (!may(dx, dz, far) && !(slack && ((Math.abs(dx) > far - slack && may(dx - Math.sign(dx) * wide, dz, far)) || (Math.abs(dz) > far - slack && may(dx, dz - Math.sign(dz) * wide, far))))) continue;
         const k = n * 4, j = i * 4;
         seat[k] = from[j]!; seat[k + 1] = from[j + 1]!; seat[k + 2] = from[j + 2]!; seat[k + 3] = from[j + 3]!;
         goes[n++] = far;

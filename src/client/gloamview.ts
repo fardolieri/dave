@@ -616,8 +616,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         near.aim(nearSpot, light.dir);
       }
       gather(thrown ? fire : undefined);
-      // (So many as stand on High a strong card throws out quicker than the page does.)
-      if (quality !== 'high') for (const g of grass) g.picks(camera);
+      // (A phone's card has less to spare than its page: to it go those in sight and no more.)
+      for (const g of grass) g.picks(camera, soft ? 1 : 0);
       lit.uShadows.value = throws ? 1 : 0;
       if (throws || thrown) for (const c of casters) c.mesh.material = c.look.cast;
       burnt = thrown && !!fire;
