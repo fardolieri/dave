@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import type { Locator, Route } from '@playwright/test';
-import { expect, needHooks, test, type Friend, openMenu } from './fixtures';
+import { expect, needHooks, test, type Crowd, type Friend, openMenu } from './fixtures';
 import { monthSoFar } from '../src/core/relayusage';
 import { KEPT_PIECE_BYTES } from '../src/core/kept';
 
@@ -1263,6 +1263,57 @@ test('regression: pictures whose socket drops as they come from the server wait 
   const said = await bob.page.evaluate(() => [...(window as unknown as { tilesSaid: Set<string> }).tilesSaid]);
   expect(said.length, 'the tiles were watched').toBeGreaterThan(0);
   expect(said.filter((t) => !/^\d+% of /.test(t)), 'every tile only ever said how far it was').toEqual([]);
+});
+
+/** Five pictures of one piece each that the server keeps, their sender gone: a page opened after pulls each from it. Their tags, oldest first. */
+async function fivePicturesKept(crowd: Crowd): Promise<string[]> {
+  const alice = await crowd.open('Alice');
+  const kept = () => alice.wire.frames<{ tag: string; ok: boolean }>('down', 'kept').filter((k) => k.ok);
+  const tags: string[] = [];
+  for (const n of [0, 1, 2, 3, 4]) {
+    await alice.attach({ name: `${n}.png`, mimeType: 'image/png', buffer: heavy(png(640, 480), 300 * 1024 + n) });
+    await expect.poll(() => kept().length).toBe(n + 1);
+    tags.push(kept().at(-1)!.tag);
+  }
+  await alice.close();
+  return tags;
+}
+/** The pictures a friend asked the server for, in that order, 0 the oldest. Once each: a drop of the network's own asks again. */
+const askedFor = (friend: Friend, tags: string[]): number[] => [...new Set(friend.wire.frames<{ tag: string }>('up', 'fetch').map((f) => tags.indexOf(f.tag)))];
+
+// A friend on Android Chrome, 2026-12-31: opening the app found many GIFs in the chat loading slowly, the newest, on
+// screen at the bottom, last. What a page opens with was queued oldest first, two pulled at a time.
+test('regression: pictures a page opens with are pulled newest first, the ones on screen at the bottom before older ones', async ({ crowd }) => {
+  const tags = await fivePicturesKept(crowd);
+  const bob = await crowd.open('Bob');
+  await expect(bob.page.locator('.chat-log .att-media img:not(.att-preview)')).toHaveCount(tags.length, { timeout: 30_000 });
+  const asked = askedFor(bob, tags);
+  expect(asked.length, 'every picture asked of the server').toBe(tags.length);
+  // Two go at a time: the first two asked are the two newest, 4 and 3, not the two oldest.
+  expect(asked.slice(0, 2).sort(), `pictures in the order asked, 0 the oldest: ${JSON.stringify(asked)}`).toEqual([3, 4]);
+});
+
+test('regression: newer pictures that a later frame of the history brings are pulled before older ones still in the queue', async ({ crowd }) => {
+  const tags = await fivePicturesKept(crowd);
+  const bob = await crowd.open('Bob', { connect: false });
+  // A long history comes in several frames, its oldest first: here the three oldest, then, with two of them under way, the rest.
+  // On the next socket, should the network drop this one with the two under way, all at once.
+  const pieces: Array<() => void> = [];
+  let rest = (): void => {};
+  bob.wire.down = (frame, pass) => {
+    const m = JSON.parse(frame) as { t: string; entries?: unknown[] };
+    if (m.t === 'piece') { if (pieces.push(() => pass(frame)) === 2) rest(); return null; }
+    if (m.t !== 'history' || m.entries?.length !== tags.length || pieces.length >= 2) return frame;
+    rest = () => pass(JSON.stringify({ ...m, entries: m.entries!.slice(3) }));
+    return JSON.stringify({ t: 'history', entries: m.entries.slice(0, 3) });
+  };
+  await bob.open();
+  await expect(bob.page.locator('.chat-log .att-media')).toHaveCount(tags.length);
+  bob.wire.down = null;
+  for (const pass of pieces) pass();
+  await expect(bob.page.locator('.chat-log .att-media img:not(.att-preview)')).toHaveCount(tags.length, { timeout: 30_000 });
+  const asked = askedFor(bob, tags);
+  expect([asked.slice(0, 2).sort(), asked.slice(2, 4).sort(), asked.slice(4)], `pictures in the order asked, 0 the oldest: ${JSON.stringify(asked)}`).toEqual([[1, 2], [3, 4], [0]]);
 });
 
 test('ADR 0009: pictures wanted before the Room said who is here come from their sender, who is, not from the server', async ({ crowd }) => {
