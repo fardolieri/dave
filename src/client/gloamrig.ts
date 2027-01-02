@@ -31,29 +31,39 @@ const WIDE = RIG.wide * 4;
 /** How thick a sheet is: its lining lies so far inside. */
 const THICK = 0.014;
 
+const SIZES = { position: 3, normal: 3, color: 3, tile: 3, trait: 4 } as const;
+/** Models in one, each where `at` puts it: what stands together and never moves is one call to the card. */
+export const together = (all: readonly { model: Model; at?: THREE.Matrix4 }[]): Model => {
+  const whole = new THREE.BufferGeometry(), corners = (m: Model) => m.getAttribute('position').count, many = all.reduce((n, p) => n + corners(p.model), 0), index: number[] = [];
+  for (const [name, size] of Object.entries(SIZES)) whole.setAttribute(name, new THREE.BufferAttribute(new Float32Array(many * size), size));
+  let from = 0;
+  for (const { model, at } of all) {
+    const placed = at ? model.clone().applyMatrix4(at) : model, order = model.getIndex(), count = corners(model);
+    for (const [name, size] of Object.entries(SIZES)) { const a = placed.getAttribute(name), into = whole.getAttribute(name); for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) into.setComponent(from + i, c, a.getComponent(i, c)); }
+    for (let i = 0, n = order?.count ?? count; i < n; i++) index.push(from + (order ? order.getX(i) : i));
+    from += count;
+  }
+  whole.setIndex(index);
+  return whole;
+};
 /** All parts in one model. What a corner is of is told in `part`: where in the table its place is, its free end's or its sheet's point, what else it is (`RIG`), and its bend. */
-const joined = (parts: readonly Part[], at: { swing(i: number): number; bend(i: number): number; point(i: number): number }): Model => {
-  const sizes = { position: 3, normal: 3, color: 3, tile: 3, trait: 4 } as const, many = parts.reduce((n, p) => n + p.model.getAttribute('position').count, 0);
-  const all = Object.entries(sizes).map(([name, size]) => [name, size, new Float32Array(many * size)] as const), part = new Float32Array(many * 4), index: number[] = [], wool = SKINS.indexOf('wool');
+const joined = (parts: readonly Part[], at: { swing(i: number): number; bend(i: number): number; point(i: number): number }) => {
+  const whole = together(parts), model = new THREE.InstancedBufferGeometry(), place = whole.getAttribute('position'), part = new Float32Array(place.count * 4), wool = SKINS.indexOf('wool');
   let from = 0;
   parts.forEach((p, k) => {
     const count = p.model.getAttribute('position').count, trait = p.model.getAttribute('trait'), tile = p.model.getAttribute('tile');
-    for (const [name, size, into] of all) { const a = p.model.getAttribute(name); for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) into[(from + i) * size + c] = a.getComponent(i, c); }
     for (let i = 0; i < count; i++) {
       const sways = trait.getX(i), free = sways === 0 ? null : p.swings?.[sways < 0 ? 1 : 0] ?? null, dyed = p.dyed === 'all' || (p.dyed === 'wool' && Math.round(tile.getZ(i)) === wool);
       const what = (dyed ? RIG.dyed : 0) + (p.hair ? RIG.hair : 0) + (p.bare ? 0 : RIG.snowy) + (p.dry ? RIG.dry : 0);
       part.set([1 + RIG.part * k, p.sheet ? -2 - at.point(p.sheet.first + p.sheet.of[i]!) : free === null ? -1 : at.swing(free), what, p.bends === undefined ? -1 : at.bend(p.bends)], (from + i) * 4);
       // A corner of a sheet has no place of its own: only which side it is on, and how far inside.
-      if (p.sheet) all[0]![2].set([p.sheet.side[i]!, p.sheet.side[i]! < 0 ? THICK : 0, 0], (from + i) * 3);
+      if (p.sheet) place.setXYZ(from + i, p.sheet.side[i]!, p.sheet.side[i]! < 0 ? THICK : 0, 0);
     }
-    const order = p.model.getIndex();
-    for (let i = 0, n = order?.count ?? count; i < n; i++) index.push(from + (order ? order.getX(i) : i));
     from += count;
   });
-  const model = new THREE.InstancedBufferGeometry();
-  for (const [name, size, into] of all) model.setAttribute(name, new THREE.BufferAttribute(into, size));
+  for (const name of Object.keys(SIZES)) model.setAttribute(name, whole.getAttribute(name));
   model.setAttribute('part', new THREE.BufferAttribute(part, 4));
-  model.setIndex(index);
+  model.setIndex(whole.getIndex());
   return model;
 };
 
@@ -72,7 +82,7 @@ export function createRigs(lit: Lit, opts: { soft: boolean }, add: (mesh: THREE.
       room += most * long;
       const high = Math.ceil(room / RIG.wide);
       data = new Float32Array(WIDE * high); table.image = { data, width: RIG.wide, height: high };
-      const geometry = joined(parts, { swing: (i) => swings + 3 * i, bend: (i) => bends + i, point: (i) => points + 2 * i }) as THREE.InstancedBufferGeometry;
+      const geometry = joined(parts, { swing: (i) => swings + 3 * i, bend: (i) => bends + i, point: (i) => points + 2 * i });
       const from = { value: 0 }, look = modelLook(lit, { soft: opts.soft, way, rig: { table: { value: table }, from, long: { value: long } } }), mesh = new THREE.Mesh(geometry, look.seen);
       // What is known of each, in the order they came, and which of them may throw a shadow close by.
       const told = new Float32Array(long * 4 * most), close: boolean[] = [];

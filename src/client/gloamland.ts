@@ -71,7 +71,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
     const near = (h(i - 1, j) + h(i + 1, j) + h(i, j - 1) + h(i, j + 1)) / 4 - h(i, j), wide = (h(i - 3, j) + h(i + 3, j) + h(i, j - 3) + h(i, j + 3) + h(i - 2, j - 2) + h(i + 2, j - 2) + h(i - 2, j + 2) + h(i + 2, j + 2)) / 8 - h(i, j);
     dent[j * w + i] = Math.max(-1, Math.min(1, near / (0.7 * cell))) * 0.5 + Math.max(-1, Math.min(1, wide / (2.4 * cell))) * 0.5;
   }
-  const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), dents = new THREE.BufferAttribute(dent, 1), side = 32;
+  const places = new THREE.BufferAttribute(place, 3), normals = new THREE.BufferAttribute(normal, 3), dents = new THREE.BufferAttribute(dent, 1);
+  // (Few and large: a phone's card is done with the corners out of sight sooner than it is asked for one more square.)
+  const side = 64, strip = 16;
   const vertexShader = 'attribute float dent; varying vec3 vAt, vUp; varying float vDent; void main() { vAt = position; vUp = normal; vDent = dent; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   const seen = new THREE.ShaderMaterial({
     uniforms: { ...apart(lit), ...groundUniforms(palette) }, vertexShader,
@@ -266,7 +268,8 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
   for (let q = 0; q < land.n; q += side) for (let p = 0; p < land.n; p += side) {
     const index = new Uint32Array(side * side * 6);
     let k = 0, low = Infinity, high = -Infinity;
-    for (let j = q; j < q + side; j++) for (let i = p; i < p + side; i++) {
+    // In strips, so that the card still knows the corners of one row when the next one asks for them.
+    for (let s = p; s < p + side; s += strip) for (let j = q; j < q + side; j++) for (let i = s; i < s + strip; i++) {
       const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
       index[k++] = a; index[k++] = c; index[k++] = b; index[k++] = b; index[k++] = c; index[k++] = d;
     }
@@ -921,7 +924,7 @@ export function haloMesh(lit: Lit, at: THREE.Vector3): THREE.Mesh {
         gl_FragColor = vec4(vec3(3.2, 1.35, 0.42) * vMuch * flick * (exp(-r * r * 60.0) * 2.4 + 0.22 * sq(max(1.0 - r, 0.0))), 1.0);
       }`,
   }));
-  mesh.frustumCulled = false;
+  mesh.geometry.boundingSphere = new THREE.Sphere(at, 26);
   mesh.renderOrder = 6;
   return mesh;
 }
@@ -963,7 +966,7 @@ export function smokeMesh(count: number, foot: THREE.Vector3, high: number, lit:
         gl_FragColor = vec4(vC.rgb * (0.75 + 0.5 * n), vC.a * body);
       }`,
   }));
-  mesh.frustumCulled = false;
+  g.boundingSphere = new THREE.Sphere(foot, 1.6 * high + 3);
   mesh.renderOrder = 5;
   return mesh;
 }
@@ -1032,8 +1035,9 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
         gl_FragColor = vec4(c * f * uBurn * mix(0.66, 0.5, vLick.w) * (1.0 - 0.5 * t), 1.0);
       }`,
   }));
-  sheet.frustumCulled = false;
   sheet.renderOrder = 5;
+  // (Where its shader takes it, with room for a storm: what is out of sight is not drawn.)
+  licks.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 2.6);
   const n = 46, g = new THREE.BufferGeometry(), seat = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) seat[i] = hash(i, 5, 63);
   g.setAttribute('position', new THREE.BufferAttribute(seat, 3));
@@ -1052,8 +1056,9 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
       }`,
     fragmentShader: 'precision highp float; varying float vA; void main() { gl_FragColor = vec4(vec3(7.0, 2.3, 0.45) * vA * smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)), 1.0); }',
   }));
-  sparks.frustumCulled = false;
   sparks.renderOrder = 5;
+  // (Sparks rise as high from a small fire as from a large one.)
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3, 0), 11);
   group.add(sheet, sparks);
   return { mesh: group, burn };
 }
@@ -1065,7 +1070,7 @@ export function flameMesh(lit: Lit, still = 1): { mesh: THREE.Group; burn: { val
  */
 export type Puff = 'dust' | 'sand' | 'grass' | 'water' | 'snow' | 'splash' | 'jet' | 'chip' | 'needle' | 'leaf' | 'copper';
 const PUFFS: Record<Puff, number> = { dust: 0, sand: 1, grass: 2, water: 3, snow: 4, splash: 5, jet: 5.5, chip: 6, needle: 7, leaf: 8, copper: 9 };
-export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number, many?: number): void } {
+export function puffMesh(lit: Lit): { mesh: THREE.Mesh; /** Whether anything of it is in the air still. */ flies(time: number): boolean; puff(kind: Puff, x: number, y: number, z: number, hard: number, time: number, many?: number): void } {
   const each = 8, most = 90 * each, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-99), kind = new Float32Array(most * 2), seat = new Float32Array(most * 3);
   for (let i = 0; i < most * 3; i++) seat[i] = hash(i, 3, 66);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
@@ -1125,10 +1130,11 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
-  let next = 0;
+  let next = 0, last = -99;
   return {
-    mesh,
+    mesh, flies: (time) => time >= last && time - last < 5,
     puff(what, x, y, z, hard, time, many = each) {
+      last = time;
       for (let i = 0; i < many; i++, next = (next + 1) % most) { born.set([x, y, z, time % 3600], next * 4); kind.set([PUFFS[what], hard], next * 2); }
       borns.needsUpdate = true; kinds.needsUpdate = true;
     },
@@ -1136,7 +1142,7 @@ export function puffMesh(lit: Lit): { mesh: THREE.Mesh; puff(kind: Puff, x: numb
 }
 
 /** What feet leave behind in snow and sand, for a while. */
-export function printMesh(lit: Lit): { mesh: THREE.Mesh; print(x: number, z: number, yaw: number, left: boolean, snow: boolean, time: number): void } {
+export function printMesh(lit: Lit): { mesh: THREE.Mesh; /** Whether any is left. */ lasts(time: number): boolean; print(x: number, z: number, yaw: number, left: boolean, snow: boolean, time: number): void } {
   const most = 320, g = new THREE.InstancedBufferGeometry(), born = new Float32Array(most * 4).fill(-9999), way = new Float32Array(most * 2);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
   g.setIndex([0, 2, 1, 1, 2, 3]);
@@ -1171,10 +1177,11 @@ export function printMesh(lit: Lit): { mesh: THREE.Mesh; print(x: number, z: num
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 1.5;
-  let next = 0;
+  let next = 0, last = -999;
   return {
-    mesh,
+    mesh, lasts: (time) => time >= last && time - last < 150,
     print(x, z, yaw, left, snow, time) {
+      last = time;
       born.set([x, z, yaw, time % 3600], next * 4); way.set([left ? -1 : 1, snow ? 1 : 0], next * 2);
       next = (next + 1) % most; borns.needsUpdate = true; ways.needsUpdate = true;
     },

@@ -22,7 +22,7 @@ import { HARBOUR_LAMPS, HARBOUR_SKINS, growBoat, growHarbour } from './gloamharb
 import { SHORE_SKINS, growShore } from './gloamshore';
 import { FLORA_SKINS, growFlora } from './gloamflora';
 import { HALL_SKINS, HUNG_AT, growHall } from './gloamhall';
-import { createRigs } from './gloamrig';
+import { createRigs, together } from './gloamrig';
 import { createFolk, type Movement, type Rest, type Step, type Walker } from './gloamfolk';
 import { PEOPLE, growHead, growLids, paintFace } from './gloamheads';
 import { SUNK, THING_SKINS, growModels } from './gloammodels';
@@ -39,6 +39,8 @@ const SPEND: Record<Quality, AirOptions & { pixels: number; ratio: number; near:
   // Without a GPU, a test's machine mostly: everything is there, as little of it as will do.
   bare: { pixels: 110_000, ratio: 1, samples: 0, steps: 7, share: 0.25, bloom: 3, folds: 0, lens: false, near: 512, far: 512, grass: [600, 9, 18], trees: 12, low: 24, hearth: 0, rain: 150, motes: 40, farEvery: 40 },
 };
+/** How much the lamps glow that somebody lit, by day and by night. */
+const SHINE = 0.55;
 const NEAR_REACH = 32, FAR_REACH = 150;
 /** The fire whose shadows are thrown lights no farther than this. */
 const HEARTH_REACH = 27;
@@ -145,8 +147,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   const ground = landMesh(land, lit, PALETTE, spend.grass[1]);
   for (const s of ground.squares) casts(stays(s), ground, true);
-  const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), snow = snowMesh(Math.round(spend.motes * 5), lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit);
-  scene.add(...ground.squares, sea, rain, snow, motes, sky, streakMesh(quality === 'high' ? 9 : 6, lit), fallMesh(spend.motes >> 1, lit));
+  const sea = seaMesh(lit, plain), rain = rainMesh(spend.rain, lit), snow = snowMesh(Math.round(spend.motes * 5), lit), motes = moteMesh(spend.motes, lit), sky = skyMesh(lit), streaks = streakMesh(quality === 'high' ? 9 : 6, lit);
+  scene.add(...ground.squares, sea, rain, snow, motes, sky, streaks, fallMesh(spend.motes >> 1, lit));
   // Three kinds of tuft; the last is the dry one, with its seeds.
   // In the old wood each is another plant: the first and the last its low brush, which covers the ground, the second
   // ferns, in patches.
@@ -291,17 +293,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       if (slight) counts(slight, f);
     }
   };
-  const stand = (model: Model, x: number, z: number, yaw: number, sink = 0.05, scale = 1) => {
-    const mesh = new THREE.Mesh(model, solid.seen);
-    mesh.position.set(x, groundAt(land, x, z) - sink, z);
-    mesh.rotation.y = yaw;
-    mesh.scale.setScalar(scale);
+  /** What stands together there, in one. */
+  const stand = (all: readonly { model: Model; x: number; z: number; yaw: number; sink?: number; scale?: number }[]) => {
+    const mesh = new THREE.Mesh(together(all.map(({ model, x, z, yaw, sink = 0.05, scale = 1 }) => ({ model, at: new THREE.Matrix4().compose(at.set(x, groundAt(land, x, z) - sink, z), turn.setFromAxisAngle(up, yaw), size.setScalar(scale)) }))), solid.seen);
     scene.add(stays(mesh));
     casts(mesh, solid, true);
-    return mesh;
   };
-  for (const s of ringStones()) stand(models.stones[s.kind % models.stones.length]!, s.x, s.z, s.turn, 0.1, s.size);
-  for (const p of campPlaces()) stand(models[p.what], p.x, p.z, p.turn);
+  stand(ringStones().map((s) => ({ model: models.stones[s.kind % models.stones.length]!, x: s.x, z: s.z, yaw: s.turn, sink: 0.1, scale: s.size })));
+  stand(campPlaces().map((p) => ({ model: models[p.what], x: p.x, z: p.z, yaw: p.turn })));
   const flames = flameMesh(lit);
   flames.mesh.position.set(CAMP.x, groundAt(land, CAMP.x, CAMP.z) + 0.12, CAMP.z);
   // And the fires somebody lights, as many as are drawn at once, out of sight until then.
@@ -333,7 +332,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   };
   // The hall, a fire of its own in it, whose smoke leaves by the hole in the roof.
   const indoors = flameMesh(lit, 0.12), boards = HALL.ground + HALL.floor;
-  const shell = modelLook(lit, { soft }), glowing = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: 0.55 } });
+  const shell = modelLook(lit, { soft }), glowing = modelLook(lit, { soft }), shine = modelLook(lit, { soft, glow: { value: SHINE } });
   for (const [model, look] of [[hall.shell, shell], [hall.things, solid], [hall.lamps, shine]] as const) {
     const mesh = new THREE.Mesh(model, look.seen);
     mesh.position.set(HALL.x, boards, HALL.z);
@@ -362,11 +361,14 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     scene.add(stays(mesh));
     casts(mesh, look, look === shell);
   }
-  // The boat: hull, mast and what hangs on them, around their joints.
+  // The boat: hull, mast and what hangs on them, around their joints. All but the sail in one.
   const ship = new THREE.Group(), B = boat.joints, belly = new THREE.Vector2(), cloth = modelLook(lit, { soft, bellies: { value: belly } });
-  const hang = (model: Model, look: Look, at: readonly [number, number, number]) => { const m = new THREE.Mesh(model, look.seen); m.position.set(...at); ship.add(m); casts(m, look); return m; };
-  hang(boat.hull, solid, [0, 0, 0]); hang(boat.mast, solid, B.mast);
-  const set = hang(boat.sail, cloth, B.sail), furled = hang(boat.furled, solid, B.sail), rudder = hang(boat.rudder, solid, B.rudder), helmLamp = hang(boat.lamp, shine, B.lamp);
+  const hang = <T extends THREE.Object3D>(o: T, at: readonly [number, number, number]): T => { o.position.set(...at); ship.add(o); return o; };
+  const set = hang(new THREE.Mesh(boat.sail, cloth.seen), B.sail), mast = hang(new THREE.Object3D(), B.mast), furled = hang(new THREE.Object3D(), B.sail), rudder = hang(new THREE.Object3D(), B.rudder), helmLamp = hang(new THREE.Object3D(), B.lamp);
+  casts(set, cloth);
+  const rigs = createRigs(lit, { soft }, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
+  spare.push(rigs);
+  const vessel = rigs.rig([boat.hull, boat.mast, boat.furled, boat.rudder, boat.lamp].map((model) => ({ model })), 1, 0.9);
   ship.rotation.order = 'YXZ';
   scene.add(ship);
   let sprayed = 0, bends = 0;
@@ -379,7 +381,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     ship.position.set(b.x, (bow + stern + left + right) / 4 + 0.03 * Math.sin(t * 1.3), b.z);
     ship.rotation.set((bow - stern) / 6 * 0.9 + 0.012 * Math.sin(t * 0.9) + 0.012 * Math.max(0, b.v), b.yaw, (right - left) / 2.4 * 0.7 + 0.02 * Math.sin(t * 1.1 + 1) + b.set * (0.05 + 0.22 * wind) * Math.sin(over));
     // Halfway between the bow and the wind; it bellies as far as the wind fills it.
-    set.visible = b.set > 0.02; furled.visible = !set.visible;
+    set.visible = b.set > 0.02;
     set.scale.y = 0.12 + 0.88 * b.set;
     set.rotation.y = Math.max(-1.1, Math.min(1.1, over / 2));
     const full = Math.max(0, Math.cos(over - set.rotation.y));
@@ -387,6 +389,9 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     rudder.rotation.y = b.rudder * 0.6;
     helmLamp.rotation.set(-ship.rotation.x + 0.06 * Math.sin(t * 1.7), 0, -ship.rotation.z + 0.08 * Math.sin(t * 1.4));
     ship.updateMatrixWorld();
+    const seen = sees(b.x, ship.position.y + 2, b.z, 8);
+    vessel.clear();
+    if (seen) { vessel.adds(seen > 1); [ship, mast, furled, rudder, helmLamp].forEach((o, i) => { if (o !== furled || !set.visible) vessel.put(i, o.matrixWorld, undefined, o === helmLamp ? SHINE : -1); }); }
     const way = Math.hypot(b.x - sailed.x, b.z - sailed.z), turned = b.yaw - sailed.yaw, round = turned - Math.round(turned / (2 * Math.PI)) * 2 * Math.PI;
     // By the way it came, not by the clock: the wake of a boat that stops stays as it is.
     if (way > 3) bends = 0; else if (way > 1e-4) bends += (Math.max(-0.12, Math.min(0.12, round / way)) - bends) * (1 - Math.exp(-way / 4));
@@ -420,10 +425,11 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   });
   spare.push(felling);
   scene.add(feet.mesh, prints.mesh);
-  const rigs = createRigs(lit, { soft }, (mesh, look) => { scene.add(mesh); casts(mesh, look); });
   const fauna = faunaMesh(beasts, land, rigs, (x, z, time) => afloat(x, z, time));
-  scene.add(flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit), dartMesh(beasts.dart, wood.reeds.filter((r) => Math.hypot(r.x - TARN.x, r.z - TARN.z) < TARN.r), quality === 'bare' ? 0 : 26, lit));
-  spare.push(rigs);
+  const reeds = wood.reeds.filter((r) => Math.hypot(r.x - TARN.x, r.z - TARN.z) < TARN.r);
+  const flutters = flutterMesh(wood.blooms, quality === 'bare' ? 0 : spend.motes >> 1, lit), darts = dartMesh(beasts.dart, reeds, quality === 'bare' ? 0 : 26, lit);
+  scene.add(flutters, darts);
+  const nears = (all: readonly { x: number; z: number }[], far: number) => all.some((t) => Math.abs(t.x - camera.position.x) < far && Math.abs(t.z - camera.position.z) < far);
   if (plain) { scene.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.Points) bare(o.material); }); for (const c of casters) bare(c.look.cast); }
 
   /** How high the sea carries what swims or drifts in it at a spot. */
@@ -685,10 +691,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     draw(s: Scene): readonly Movement[] {
       renderer.info.reset();
       lightAt(s.hour, s.weather, light);
+      looks(sunny());
       lays(s);
       float(s);
       // The harts before whoever rides them.
-      looks(sunny());
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night, sees);
       const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, sees, s.fells ? felling.coming() : [], s.harts, camera.getWorldDirection(ahead));
       rigs.sends();
@@ -734,6 +740,10 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       wading.forEach((w, i) => { const bed = lain(w, gone), track = trackOf(w, gone); if (i < FEET) { lit.uFeet.value[i]!.set(w.x, w.y, w.z, w.air ? 0.2 : 1 + bed); lit.uTrack.value[i]!.copy(track); } });
       for (let i = wading.length; i < FEET; i++) lit.uFeet.value[i]!.set(0, -999, 0, 0);
       forgets(s.walkers);
+      // What its shader would make nothing of is not drawn: each of these says there when it is seen, and how far.
+      const wetness = lit.uWet.value;
+      flutters.visible = light.night < 0.4 && wetness < 0.15 && nears(wood.blooms, 48); darts.visible = light.night < 0.3 && wetness < 0.1 && nears(reeds, 38);
+      streaks.visible = s.weather.wind > 0.1; feet.mesh.visible = feet.flies(s.time); prints.mesh.visible = prints.lasts(s.time);
       rain.visible = s.weather.rain > 0.02;
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       snow.visible = camera.position.y > SNOW - 26;
