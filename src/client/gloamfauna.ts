@@ -45,20 +45,24 @@ export function faunaMesh(kinds: Beasts, land: Land, rigs: Rigs, /** How high th
   const limb = (at: Joint, bend: Joint, pastern: Joint, folds: number): Frame['fore'] => ({ at, upper: [bend[1], bend[2]], lower: [pastern[1], pastern[2]], high: at[1] + bend[1] + pastern[1], toe: 0.085, folds });
   const frame: Frame = { fore: limb(J.fore, J.knee, J.foreHoof, -1), hind: limb(J.hind, J.hock, J.hindHoof, 1) };
   // One count of steps for each of them, kept from picture to picture.
-  const gaits: Hoofs[] = [], backs = new Map<string, THREE.Object3D>();
+  const gaits: { hoofs: Hoofs; /** Where it was in the last picture, and when; for how long nobody has seen it. */ x: number; z: number; t: number; idle: number }[] = [], backs = new Map<string, THREE.Object3D>();
   const upper = new THREE.Matrix4(), lower = new THREE.Matrix4(), head = new THREE.Matrix4(), where: [number, number, number] = [0, 0, 0];
   const hart = (b: Hart, i: number, time: number, sees: Sees, off: number) => {
     const seen = sees(b.x, b.y + 1.1 * b.size, b.z, 2.2 * b.size);
-    // Far off, one that nobody sees need not count its steps: it finds its feet before it is looked at.
-    if (!seen && b.rider === undefined && off > 45) return;
-    const p = (gaits[i] ??= createHoofs(frame, ground, i)).go(b, time);
+    // Far off, one that nobody sees does not count its steps. Seen again, it has gone the last of them the way it goes now.
+    const own = gaits[i] ??= { hoofs: createHoofs(frame, ground, i), x: b.x, z: b.z, t: time, idle: 0 }, dx = b.x - own.x, dz = b.z - own.z, dt = time - own.t;
+    own.x = b.x; own.z = b.z; own.t = time;
+    if (!seen && b.rider === undefined && off > 45) { own.idle += dt; return; }
+    if (own.idle > 0.3 && dt > 0 && dt < 0.4) for (let back = 1; back > dt; back -= 0.2) own.hoofs.go({ ...b, x: b.x - (dx / dt) * back, z: b.z - (dz / dt) * back }, time - back);
+    own.idle = 0;
+    const p = own.hoofs.go(b, time);
     root.compose(at.set(p.x, p.y, p.z), turn.setFromEuler(how.set(p.pitch, p.yaw, p.roll, 'YXZ')), size.setScalar(b.size));
     if (b.rider !== undefined) {
       // Who rides it sits on its back, and that goes with every step.
       let o = backs.get(b.rider);
       if (!o) { o = new THREE.Object3D(); o.matrixAutoUpdate = false; backs.set(b.rider, o); }
       o.matrix.multiplyMatrices(root, step.makeTranslation(0, SADDLE.high, SADDLE.back)).decompose(o.position, o.quaternion, o.scale);
-      o.userData.round = gaits[i]!.round();
+      o.userData.round = own.hoofs.round();
       o.scale.setScalar(1); o.matrix.compose(o.position, o.quaternion, o.scale); o.matrixWorld.copy(o.matrix);
     }
     if (!seen || !harts.adds(seen > 1)) return;
