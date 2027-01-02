@@ -277,7 +277,9 @@ export function landMesh(land: Land, lit: Lit, palette: Palette, /** Within so m
     g.setAttribute('dent', dents);
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(p * cell - LAND / 2 + wide, (low + high) / 2, q * cell - LAND / 2 + wide), Math.hypot(wide, wide, (high - low) / 2));
-    squares.push(new THREE.Mesh(g, seen));
+    const mesh = new THREE.Mesh(g, seen);
+    mesh.renderOrder = 0.5;
+    squares.push(mesh);
   }
   return { squares, seen, cast };
 }
@@ -675,10 +677,12 @@ export function grassMesh(tuft: Model, count: number, near: number, far: number,
       }`,
   }));
   mesh.frustumCulled = false;
+  mesh.renderOrder = 0.25;
   const from = seat.slice(), reach = goes.slice(), seats = g.getAttribute('seat') as THREE.InstancedBufferAttribute, reaches = g.getAttribute('goes') as THREE.InstancedBufferAttribute;
   seats.setUsage(THREE.DynamicDrawUsage); reaches.setUsage(THREE.DynamicDrawUsage);
   const atX = new Float64Array(count), atZ = new Float64Array(count);
   for (let i = 0; i < count; i++) { atX[i] = (from[i * 4]! * 2 + 1) * reach[i]!; atZ[i] = (from[i * 4 + 1]! * 2 + 1) * reach[i]!; }
+  const RINGS = 32, picked = new Uint16Array(count), rings = new Uint8Array(count), first = new Uint32Array(RINGS + 2), reaches2 = far * Math.SQRT2;
   // (How far a tuft stands out from its foot at most, in metres, laid over by a gust.)
   const WIDE = 5;
   /** Where the eye was when they were picked, and between which two ways it may look with the same ones; null for any way. */
@@ -704,10 +708,17 @@ export function grassMesh(tuft: Model, count: number, near: number, far: number,
         const far = reach[i]!, wide = far * 2, a = atX[i]! - x, b = atZ[i]! - z, dx = a - Math.floor(a / wide) * wide - far, dz = b - Math.floor(b / wide) * wide - far;
         // At its square's edge it may change to the other side before they are picked again.
         if (!may(dx, dz, far) && !(slack && ((Math.abs(dx) > far - slack && may(dx - Math.sign(dx) * wide, dz, far)) || (Math.abs(dz) > far - slack && may(dx, dz - Math.sign(dz) * wide, far))))) continue;
-        const k = n * 4, j = i * 4;
-        seat[k] = from[j]!; seat[k + 1] = from[j + 1]!; seat[k + 2] = from[j + 2]!; seat[k + 3] = from[j + 3]!;
-        goes[n++] = far;
+        // Near ones first: they hide what is behind them, and the card need not paint that.
+        const ring = Math.min(RINGS - 1, Math.floor(Math.sqrt(Math.hypot(dx, dz) / reaches2) * RINGS));
+        first[ring + 1]!++; picked[n] = i; rings[n++] = ring;
       }
+      for (let r = 1; r <= RINGS; r++) first[r]! += first[r - 1]!;
+      for (let p = 0; p < n; p++) {
+        const i = picked[p]!, at = first[rings[p]!]!++, k = at * 4, j = i * 4;
+        seat[k] = from[j]!; seat[k + 1] = from[j + 1]!; seat[k + 2] = from[j + 2]!; seat[k + 3] = from[j + 3]!;
+        goes[at] = reach[i]!;
+      }
+      first.fill(0);
       g.instanceCount = n;
       for (const all of [seats, reaches]) { all.clearUpdateRanges(); all.addUpdateRange(0, n * all.itemSize); all.needsUpdate = n > 0; }
     },

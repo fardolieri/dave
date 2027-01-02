@@ -158,7 +158,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   const marks = modelLook(lit, { ...leaf, way: 0.9 });
   const one = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, 1), at = new THREE.Vector3(), size = new THREE.Vector3();
   /** All of one kind: every picture takes those it shows, so many hundred trees are a few calls to the graphics card. */
-  type Herd = { things: { x: number; y: number; z: number; r: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
+  type Herd = { things: { x: number; y: number; z: number; r: number; off?: number; /** Another one once it stands another way. */ m: THREE.Matrix4; /** Felled: it does not stand there now. */ gone?: boolean }[]; near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; /** How many of each, the first of them, throw a shadow onto the near map. */ under: [near: number, far: number]; /** Whether any of what is drawn of it stands within the fire's reach. */ warm: boolean; to: number; throws: number };
   const herds: Herd[] = [];
   /** Where each tree of the wood is kept, for whoever takes an axe to it. */
   const placed = new Map<Thing, { model: Model; on: Herd['things'][number]; still: THREE.InstancedMesh | null; i: number }>();
@@ -179,6 +179,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         const mesh = stays(new THREE.InstancedMesh(shape, look.seen, things.length));
         mesh.frustumCulled = false;
         if (still) { things.forEach((t, i) => { mesh.setMatrixAt(i, t.m); }); casts(mesh, look); mesh.layers.set(2); } else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0; if (throws) casts(mesh, look); }
+        if (look === looks.far) mesh.renderOrder = 0.4;
         scene.add(mesh);
         spare.push(mesh);
         return mesh;
@@ -236,10 +237,15 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     return false;
   };
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
+  let sortedX = Infinity, sortedZ = 0;
   const gather = (fire?: Fire) => {
     shade.setFromProjectionMatrix(one.multiplyMatrices(near.camera.projectionMatrix, near.camera.matrixWorldInverse));
     frustum.setFromProjectionMatrix(one.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const ex = camera.position.x, ez = camera.position.z;
+    if (Math.hypot(ex - sortedX, ez - sortedZ) > 3) {
+      sortedX = ex; sortedZ = ez;
+      for (const h of herds) { for (const t of h.things) t.off = (t.x - ex) ** 2 + (t.z - ez) ** 2; h.things.sort((a, b) => a.off! - b.off!); }
+    }
     for (const h of herds) {
       const full = rowOf(h.near), slight = h.far && rowOf(h.far), to = h.to * h.to;
       let n = 0, f = 0;
