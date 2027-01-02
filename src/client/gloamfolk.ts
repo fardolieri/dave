@@ -231,7 +231,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   /** The tree that falls just now. */
   let coming: readonly Coming[] = [], sights: readonly Sight[] = [];
   const a = V(), b = V(), n = V(), dressed = V(), neck = V(), evens = new THREE.Quaternion(), falls = new THREE.Quaternion(), leans = new THREE.Euler();
-  const dress = (p: Puppet, d: Drape, rods: readonly Rod[], dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number | ((x: number, z: number) => number)) => {
+  const dress = (p: Puppet, d: Drape, rods: readonly Rod[], dt: number, time: number, wind: { x: number; y: number; z: number }, floor: number | ((x: number, z: number) => number), top: number) => {
     const { sheet, cloth } = d, { rows, cols, rest, of, side } = sheet, m = d.on.matrixWorld, held = cloth.held, now = cloth.now, at = d.at.array as Float32Array, facing = d.facing.array as Float32Array;
     // Only its collar turns with the shoulders. Below that it hangs by the way they go, or every stride would fling the hem from side to side.
     const cape = d.on === p.chest, hung = cols * 3;
@@ -249,7 +249,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       }
       held[i] = a.x; held[i + 1] = a.y; held[i + 2] = a.z;
     }
-    cloth.go(dt, time, wind, rods, floor);
+    cloth.go(dt, time, wind, rods, floor, top);
     // Kept near the wayfarer in numbers too, so that none are lost far out on the island.
     const o = p.root.position;
     d.mesh.position.copy(o);
@@ -431,7 +431,7 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
   let asks: Puppet | null = null;
   const turn = new THREE.Quaternion(), shoulder = new THREE.Matrix4(), inv = new THREE.Quaternion(), keel = V(), hand = V(), hang = V(), wind = { x: 0, y: 0, z: 0 }, more = { lift: 0, yaw: 0, lamp: 0, beat: 0 }, looking = { yaw: 0, pitch: 0 };
 
-  const move = (p: Puppet, w: Walker, time: number) => {
+  const move = (p: Puppet, w: Walker, time: number, unseen: boolean) => {
     const dt = p.at < 0 ? 0 : clamp(time - p.at, 0, 0.1), riding = w.rides === true, sat = riding || w.seat !== undefined, place = riding ? 9 : w.seat ?? -1, on2 = riding ? backOf(w.key) ?? nowhere(w) : ship;
     let pose: Pose;
     const hews = sat || w.swims ? undefined : w.swing;
@@ -807,14 +807,16 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     hang.set(0, 0, 1).transformDirection(p.chest.matrixWorld);
     for (const k of [3, 4, 7, 8, 10]) { p.rods[k]!.ox = hang.x; p.rods[k]!.oz = hang.z; }
     // Over the thighs the cloak lies on the skirt, not in it.
-    p.drapes.forEach((d, i) => { p.rods[1]!.r = p.rods[5]!.r = i ? 0.15 : 0.19; dress(p, d, i ? p.rods.filter((r) => r.ox === 0 && r.oz === 0) : p.rods, dt, time, wind, lies); });
+    // Of whom nobody sees now only goes along as it hangs: it is the dearest thing about them.
+    if (unseen) for (const d of p.drapes) { d.cloth.drop(); d.mesh.position.copy(p.root.position); }
+    else p.drapes.forEach((d, i) => { p.rods[1]!.r = p.rods[5]!.r = i ? 0.15 : 0.19; dress(p, d, i ? p.rods.filter((r) => r.ox === 0 && r.oz === 0) : p.rods, dt, time, wind, lies, riding ? on2.position.y : w.y + 1); });
     p.glow.value = w.lamp ? 1 + 0.08 * sin(time * 9 + w.x) : 0.02;
     p.at = time;
   };
 
   return {
     /** All of them as they are now. Tells which feet came down since the last picture. */
-    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3, comes: readonly Coming[] = [], about: readonly Sight[] = []): readonly Movement[] {
+    draw(walkers: readonly Walker[], time: number, follows: string, eye: THREE.Vector3, comes: readonly Coming[] = [], about: readonly Sight[] = [], /** Which way the eye looks. */ ahead2?: THREE.Vector3): readonly Movement[] {
       coming = comes; sights = about;
       steps.length = 0;
       const here = new Set(walkers.map((w) => w.key));
@@ -822,7 +824,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
       for (const w of walkers) {
         let p = puppets.get(w.key);
         if (!p) { p = make(w); puppets.set(w.key, p); }
-        move(p, w, time);
+        const x = w.x - eye.x, z = w.z - eye.z;
+        move(p, w, time, !!ahead2 && w.key !== follows && x * x + z * z > 64 && x * ahead2.x + z * ahead2.z < 0);
         // With the eye pushed right up to one's own head one looks out of it.
         const seen = w.key !== follows || hypot(w.x - eye.x, w.y + 1.5 - eye.y, w.z - eye.z) > 0.75;
         p.root.visible = p.lamp.visible = p.axe.visible = seen;

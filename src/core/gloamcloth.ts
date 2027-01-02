@@ -11,7 +11,7 @@ const STEP = 1 / 80;
 
 export function createCloth(cut: Cut) {
   const { rest, rows, cols, closed, firm, light } = cut, n = rows * cols;
-  const now = new Float32Array(n * 3), was = new Float32Array(n * 3), held = new Float32Array(n * 3), before = new Float32Array(n * 3);
+  const now = new Float32Array(n * 3), was = new Float32Array(n * 3), held = new Float32Array(n * 3), before = new Float32Array(n * 3), lows = new Float64Array(n);
   // What ties the points: which two, how long it is, how much of a stretch and of a fold it takes back at once. Down it does not stretch; across it may fold.
   const pairs: number[] = [], lengths: number[] = [];
   const far = (a: number, b: number) => sqrt((rest[a * 3]! - rest[b * 3]!) ** 2 + (rest[a * 3 + 1]! - rest[b * 3 + 1]!) ** 2 + (rest[a * 3 + 2]! - rest[b * 3 + 2]!) ** 2);
@@ -31,8 +31,8 @@ export function createCloth(cut: Cut) {
     drop(): void { known = false; },
     /** It is carried this much farther at once, as it hangs. */
     shift(x: number, y: number, z: number): void { for (const all of [now, was, before, gone]) for (let i = 0; i < all.length; i += 3) { all[i]! += x; all[i + 1]! += y; all[i + 2]! += z; } },
-    /** `wind`: metres a second. `rods`: the body. `floor`: what it lies on, one height or one for each spot. */
-    go(dt: number, time: number, wind: { x: number; y: number; z: number }, rods: readonly Rod[], floor: number | ((x: number, z: number) => number)): void {
+    /** `wind`: metres a second. `rods`: the body. `floor`: what it lies on, one height or one for each spot; and how high the highest of those is, over which none is asked for. */
+    go(dt: number, time: number, wind: { x: number; y: number; z: number }, rods: readonly Rod[], floor: number | ((x: number, z: number) => number), top = Infinity): void {
       const jumped = !known || (held[0]! - before[0]!) ** 2 + (held[1]! - before[1]!) ** 2 + (held[2]! - before[2]!) ** 2 > 4;
       if (jumped) { known = true; age = 0; now.set(held); was.set(held); before.set(held); return; }
       // The body goes from where it was to where it is with the steps, or a quick arm would jump through the cloth.
@@ -88,7 +88,9 @@ export function createCloth(cut: Cut) {
               }
               if (d < b.r * b.r && d > 1e-9) { const g = b.r / sqrt(d) - 1; now[a]! += dx * g; now[a + 1]! += dy * g; now[a + 2]! += dz * g; }
             }
-            const low = typeof floor === 'number' ? floor : floor(now[a]!, now[a + 2]!);
+            // (Within a step it goes nowhere: what lies under it is looked up once.)
+            if (!k) lows[i] = typeof floor === 'number' ? floor : now[a + 1]! < top ? floor(now[a]!, now[a + 2]!) : -Infinity;
+            const low = lows[i]!;
             if (now[a + 1]! < low) { now[a + 1] = low; was[a] = was[a]! + (now[a]! - was[a]!) * 0.5; was[a + 2] = was[a + 2]! + (now[a + 2]! - was[a + 2]!) * 0.5; }
           }
           if (closed) for (let i = 0; i < rows; i++) for (let c = 0; c < 3; c++) { const a = i * cols * 3 + c, b = a + (cols - 1) * 3, mid = (now[a]! + now[b]!) / 2; now[a] = now[b] = mid; }

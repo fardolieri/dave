@@ -676,7 +676,7 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       float(s);
       // The harts before whoever rides them.
       fauna.set(s, camera.position, s.time, s.weather.wind, light.night);
-      const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, s.fells ? felling.coming() : [], s.harts);
+      const steps = wayfarers.draw(s.walkers, s.time, s.follows ?? '', camera.position, s.fells ? felling.coming() : [], s.harts, camera.getWorldDirection(ahead));
       for (const f of steps) if (!('gear' in f)) lands(f, s.time);
       const splashes = stirs(s.walkers, s.mere?.stirs ?? [], s.time);
       fallen = s.fells ? felling.draw(s.fells, s.now ?? 0, s.time) : [];
