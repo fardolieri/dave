@@ -6,7 +6,8 @@ import { BEACON, CAMP, HALL, JETTY, ROOF, RUIN, SNOW, STACKS, TARN, TOR, WRECK, 
 import { perchesOf, type Perch } from '../core/gloamseats';
 import { WIND, swellAt, windOver, type Ship } from '../core/gloamboat';
 import { createAir, type AirOptions } from './gloamair';
-import { createGauge, type Gauge, type Part } from './gloamcost';
+import type { Setting } from '../core/gloamcosts';
+import { createGauge, createMeasure, type Gauge, type Measure, type Part } from './gloamcost';
 import { fallMesh, flameMesh, grassMesh, haloMesh, landMesh, moteMesh, printMesh, puffMesh, rainMesh, seaMesh, skyMesh, smokeMesh, snowMesh, streakMesh } from './gloamland';
 import { FEET, FIRES, LAID, RING_S, RINGS, bare, fireMap, landTexture, litUniforms, modelLook, noiseTexture, shadowMap, shelterMap, type Look } from './gloamlight';
 import { BEAST_SKINS, growBeasts } from './gloambeasts';
@@ -201,6 +202,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
   scatter(wood.rocks, models.rocks, { near: stone }, { sink: 0.06, throws: 6 });
   scatter(wood.crags, models.crags, { near: stone }, { sink: SUNK, throws: 16 });
   scatter(wood.logs, models.logs, { near: mossed }, { sink: 0.05, throws: 6 });
+  /** Trees are drawn in full this far. */
+  let inFull = spend.trees;
   const frustum = new THREE.Frustum(), shade = new THREE.Frustum(), ball = new THREE.Sphere(), others: Herd['things'] = [];
   /** Takes from every herd what the eye sees, and what is close enough to throw a shadow into it: first those that do so onto the near map, which is thrown without the others. `fire`: the one that throws shadows. */
   const gather = (fire?: Fire) => {
@@ -212,8 +215,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       h.warm = false;
       others.length = 0;
       const takes = (t: Herd['things'][number], off: number) => {
-        if (!h.far || off < spend.trees) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
-        if (h.far && off > spend.trees - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
+        if (!h.far || off < inFull) t.m.toArray(h.near.instanceMatrix.array, 16 * n++);
+        if (h.far && off > inFull - 7) t.m.toArray(h.far.instanceMatrix.array, 16 * f++);
       };
       for (const t of h.things) {
         const off = Math.hypot(t.x - ex, t.z - ez);
@@ -513,21 +516,80 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
 
   /** Pixels drawn for one of the page's, at most, along a side. */
   const most = (w: number, h: number) => Math.min(devicePixelRatio || 1, spend.ratio, Math.sqrt(spend.pixels / Math.max(1, w * h)));
+  const sized = { w: 1, h: 1, share: 1 };
+  const fits = (w: number, h: number, share: number) => {
+    const ratio = most(w, h) * Math.sqrt(share);
+    wide = Math.max(2, Math.round(w * ratio)); tall = Math.max(2, Math.round(h * ratio));
+    renderer.setPixelRatio(1);
+    renderer.setSize(wide, tall, false);
+    air.size(wide, tall);
+    camera.aspect = wide / tall;
+    // Upright on a phone one would look through a slit: there it takes in more above and below, for some more at the sides.
+    camera.fov = Math.min(74, Math.max(FOV, 2 * Math.atan(Math.tan(23 * Math.PI / 180) / camera.aspect) * 180 / Math.PI));
+    camera.updateProjectionMatrix();
+  };
+
+  /** The setting the picture goes without just now, to see what it costs. */
+  let without: Setting | null = null;
+  const goWithout = (what: Setting | null) => {
+    if (what === without) return;
+    if (what === 'pixels' || without === 'pixels') fits(sized.w, sized.h, sized.share * (what === 'pixels' ? 0.5 : 1));
+    if (what === 'smooth' || without === 'smooth') air.samples(what === 'smooth' ? 0 : spend.samples);
+    if (what === 'trees' || without === 'trees') {
+      inFull = what === 'trees' ? 0 : spend.trees;
+      for (const m of [crown.seen, crown.cast]) (m.uniforms['uSpan']!.value as THREE.Vector2).y = inFull;
+      for (const m of [crownFar.seen, crownFar.cast]) (m.uniforms['uSpan']!.value as THREE.Vector2).x = inFull;
+    }
+    without = what;
+  };
+
+  /** The fire that throws shadows in this picture, and which of the fires it is; how wide the eye is open. */
+  let fire: Fire | undefined, which = -1, open = 1;
+  /** Draws what was set, all of it or `without` a setting; `afar`: whether the shadows far off are thrown anew, as they are now and then. */
+  const paint = (afar: 'always' | 'due' | 'kept') => {
+    const hot = without === 'fire' ? undefined : fire;
+    lit.uThrows.value = hot ? which : -1;
+    (motes.material as THREE.ShaderMaterial).uniforms['uTall']!.value = (snow.material as THREE.ShaderMaterial).uniforms['uTall']!.value = Math.min(wide, tall);
+    camera.getWorldDirection(ahead);
+    ahead.y = 0;
+    ahead.normalize();
+    const throws = light.key.r + light.key.g > 0.004 && without !== 'sun';
+    if (throws && !plain) {
+      nearSpot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
+      nearSpot.y = Math.max(0, groundAt(land, nearSpot.x, nearSpot.z));
+      near.aim(nearSpot, light.dir);
+    }
+    gather(hot);
+    // (A phone's card has less to spare than its page: to it go those in sight and no more.)
+    for (const g of grass) { g.visible = without !== 'grass'; if (g.visible) g.picks(camera, soft ? 1 : 0); }
+    lit.uShadows.value = throws ? 1 : 0;
+    if (throws || hot) for (const c of casters) c.mesh.material = c.look.cast;
+    burnt = !!hot;
+    if (hot) { hearthAt.set(hot.x, hot.y, hot.z); throwHearth(); }
+    if (throws) {
+      if (!plain) { throwShadows(near, nearSpot); lit.uNearAt.value.copy(near.at); }
+      spot.copy(camera.position).addScaledVector(ahead, FAR_REACH * 0.55);
+      spot.y = 8;
+      if (afar === 'always' || (afar === 'due' && (drawn % spend.farEvery === 0 || spot.distanceTo(farSpot) > 25 || farDir.dot(light.dir) < 0.9998))) {
+        throwShadows(far, spot);
+        farSpot.copy(spot); farDir.copy(light.dir);
+        lit.uFarAt.value.copy(far.at);
+      }
+    }
+    if (throws || hot) for (const c of casters) c.mesh.material = c.look.seen;
+    renderer.setRenderTarget(air.scene);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+    air.finish(camera, { open, rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 }, without ?? '');
+  };
   return {
     renderer, camera, light, lit,
     /** The share of its pixels to begin with: on Low no more than the page has, of which a phone's screen has several for one. */
     begins: (w: number, h: number): number => (quality === 'low' ? Math.min(1, 1 / most(w, h) ** 2) : 1),
     /** For a canvas so wide and tall, with a share of the pixels it could have (core/gloampace.ts). */
     size(w: number, h: number, share = 1): void {
-      const ratio = most(w, h) * Math.sqrt(share);
-      wide = Math.max(2, Math.round(w * ratio)); tall = Math.max(2, Math.round(h * ratio));
-      renderer.setPixelRatio(1);
-      renderer.setSize(wide, tall, false);
-      air.size(wide, tall);
-      camera.aspect = wide / tall;
-      // Upright on a phone one would look through a slit: there it takes in more above and below, for some more at the sides.
-      camera.fov = Math.min(74, Math.max(FOV, 2 * Math.atan(Math.tan(23 * Math.PI / 180) / camera.aspect) * 180 / Math.PI));
-      camera.updateProjectionMatrix();
+      Object.assign(sized, { w, h, share });
+      fits(w, h, share);
     },
     /** Has the graphics card make its programs while the page goes on; done once the first picture will not stall it. */
     async warm(): Promise<void> {
@@ -588,11 +650,12 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
         if (f) { lit.uFire.value[i]!.set(f.x, f.y, f.z, f.reach); lit.uFireCol.value[i]!.copy(f.colour).multiplyScalar(f.much); lit.uFireIn.value[i] = f.home; } else { lit.uFire.value[i]!.set(0, -999, 0, 1); lit.uFireCol.value[i]!.setRGB(0, 0, 0); }
       }
       // Its shadows are cast anew every picture, as it flickers, as long as one is near enough to see them.
-      const burns = burning.findIndex((f) => f.throws), fire = burning[burns], thrown = !!hearth && !!fire && burns < FIRES && Math.hypot(fire.x - camera.position.x, fire.z - camera.position.z) < 60;
-      lit.uThrows.value = thrown ? burns : -1;
-      threw = fire?.throws ?? '';
+      which = burning.findIndex((f) => f.throws);
+      const one = burning[which], thrown = !!hearth && !!one && which < FIRES && Math.hypot(one.x - camera.position.x, one.z - camera.position.z) < 60;
+      fire = thrown ? one : undefined;
+      threw = one?.throws ?? '';
       const gone = drawn ? Math.min(1, Math.max(0, s.time - was)) : 60, home = housed(camera.position.x, camera.position.y, camera.position.z) ? 1 : 0;
-      if (fire && fire.home !== spilled) { spilled = fire.home; lit.uSpill.value = 0; }
+      if (one && one.home !== spilled) { spilled = one.home; lit.uSpill.value = 0; }
       lit.uSpill.value = mix(1, lit.uSpill.value, Math.exp(-gone * 1.4));
       const wading = [...s.walkers].sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
       // All of them leave a track, also while others are nearer to the eye.
@@ -603,46 +666,17 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       ((rain.material as THREE.ShaderMaterial).uniforms['uRain']!).value = s.weather.rain;
       snow.visible = camera.position.y > SNOW - 26;
       const m = (motes.material as THREE.ShaderMaterial).uniforms, f = (snow.material as THREE.ShaderMaterial).uniforms;
-      f['uSnow']!.value = 0.5 + 0.56 * Math.min(1, s.weather.rain * 1.4); f['uTall']!.value = Math.min(wide, tall);
-      m['uRain']!.value = s.weather.rain; m['uTall']!.value = Math.min(wide, tall);
+      f['uSnow']!.value = 0.5 + 0.56 * Math.min(1, s.weather.rain * 1.4);
+      m['uRain']!.value = s.weather.rain;
 
-      camera.getWorldDirection(ahead);
-      ahead.y = 0;
-      ahead.normalize();
-      const throws = light.key.r + light.key.g > 0.004;
-      if (throws && !plain) {
-        nearSpot.copy(camera.position).addScaledVector(ahead, NEAR_REACH * 0.62);
-        nearSpot.y = Math.max(0, groundAt(land, nearSpot.x, nearSpot.z));
-        near.aim(nearSpot, light.dir);
-      }
-      gather(thrown ? fire : undefined);
-      // (A phone's card has less to spare than its page: to it go those in sight and no more.)
-      for (const g of grass) g.picks(camera, soft ? 1 : 0);
-      lit.uShadows.value = throws ? 1 : 0;
-      if (throws || thrown) for (const c of casters) c.mesh.material = c.look.cast;
-      burnt = thrown && !!fire;
-      if (burnt) { hearthAt.set(fire!.x, fire!.y, fire!.z); throwHearth(); }
-      if (throws) {
-        if (!plain) { throwShadows(near, nearSpot); lit.uNearAt.value.copy(near.at); }
-        spot.copy(camera.position).addScaledVector(ahead, FAR_REACH * 0.55);
-        spot.y = 8;
-        if (drawn % spend.farEvery === 0 || spot.distanceTo(farSpot) > 25 || farDir.dot(light.dir) < 0.9998) {
-          throwShadows(far, spot);
-          farSpot.copy(spot); farDir.copy(light.dir);
-          lit.uFarAt.value.copy(far.at);
-        }
-      }
-      if (throws || thrown) for (const c of casters) c.mesh.material = c.look.seen;
-      renderer.setRenderTarget(air.scene);
-      renderer.clear(true, true, false);
-      renderer.render(scene, camera);
       // The eye opens under the crowns, a little at a time, and the light beyond them is blinding for a moment.
       const dim = shelter.crowns(camera.position.x, camera.position.z);
       eased = mix(dim, eased, Math.exp(-gone * 1.1));
       within = mix(home, within, Math.exp(-gone * 1.3));
       was = s.time;
       // In the hall it is as dark by day as by night, but for the fire.
-      air.finish(camera, { open: mix(light.open * (1 + 0.45 * eased), 1.25, within), rich: light.rich, dip: camera.position.y < -0.05 ? 1 : 0 });
+      open = mix(light.open * (1 + 0.45 * eased), 1.25, within);
+      paint('due');
       drawn++;
       return splashes.length ? [...steps, ...splashes] : steps;
     },
@@ -670,6 +704,11 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
       const cut = (go: () => void) => () => { const t = air.scene; t.scissorTest = true; t.scissor.set(0, 0, 1, 1); go(); t.scissorTest = false; t.scissor.set(0, 0, wide, tall); };
       return createGauge(renderer, [['nothing', () => {}], ...shadows, ['scene', into], ...weighed, ...weighed.filter(([name]) => name !== 'sky').map(([name, go]): Part => [`${name}_shape`, cut(go)]), ...air.steps]);
     },
+    /** Finds out what each of its settings costs, as far as it has them where the eye is now. */
+    measure: (): Measure => createMeasure(renderer, [
+      'pixels', 'grass', 'trees', ...(burnt ? ['fire'] as const : []), ...(lit.uShadows.value > 0 ? ['sun'] as const : []), 'haze', ...(spend.samples ? ['smooth'] as const : []),
+      ...(spend.bloom ? ['bloom'] as const : []), ...(spend.folds ? ['folds'] as const : []), ...(spend.lens ? ['soft'] as const : []),
+    ], (what, afar) => { goWithout(what); paint(afar ? 'always' : 'kept'); }, spend.farEvery),
     triangles: () => renderer.info.render.triangles,
     calls: () => renderer.info.render.calls,
     dispose(): void {

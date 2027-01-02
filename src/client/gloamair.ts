@@ -310,14 +310,16 @@ export function createAir(renderer: THREE.WebGLRenderer, lit: Lit, opts: AirOpti
     },
     /** Has every pass's program made, by `make`. */
     warm(make: (what: THREE.Object3D, eye: THREE.Camera) => void): void { for (const m of made) if ((folds || m !== fold) && (soft || m !== gather)) { sheet.material = m; make(stage, eye); } },
-    /** From the scene as drawn to the screen. */
-    finish(camera: THREE.PerspectiveCamera, look: { open: number; rich: number; dip: number }): void {
+    /** How many samples a pixel of the scene has. */
+    samples(n: number): void { if (n !== scene.samples) { scene.samples = n; scene.dispose(); } },
+    /** From the scene as drawn to the screen; `without` one of the steps, whose last picture stays. */
+    finish(camera: THREE.PerspectiveCamera, look: { open: number; rich: number; dip: number }, without = ''): void {
       seen.uInvProj.value.copy(camera.projectionMatrixInverse);
       seen.uCamera.value.copy(camera.matrixWorld);
       fold.uniforms['uTallest']!.value = haze.height * 0.5 * camera.projectionMatrix.elements[5]!;
       { const e = camera.projectionMatrix.elements; last.uClose.value = 0.5 + 0.5 * (e[14]! / 7 - e[10]!); }
       last.uOpen.value = look.open; last.uRich.value = look.rich; last.uDip.value = look.dip;
-      for (const [, go] of steps) go();
+      for (const [name, go] of steps) if (name !== without) go();
     },
     dispose(): void {
       for (const t of [scene, haze, air, ...(folds ? [folds] : []), ...(soft ? [soft] : []), ...blooms.flatMap((b) => [b.down, b.up])]) t.dispose();

@@ -2,6 +2,7 @@
 // Esc, by the button in the corner and by a controller's Start; worked with a mouse, a thumb, the arrow keys or a
 // controller. It also keeps Esc for the game where a browser lets a page have it, and the pointer where it was caught.
 import { GRAPHICS, type Graphics } from '../core/haulgraphics';
+import { SETTINGS, type Costs, type Setting } from '../core/gloamcosts';
 import type { Played } from '../core/gloampad';
 import { canFullscreen, exitFullscreenSafely, fullscreenElement, requestFullscreenSafely } from './fullscreen';
 import { isTyping } from './gamekit';
@@ -67,6 +68,10 @@ export type Menu = {
   plays(device: Device): void;
   /** What the world is like, as the menu shows it. */
   shows(now: { sky: string; graphics: Graphics }): void;
+  /** How far the measuring is, 0 to 1; null when there is none. */
+  measures(share: number | null): void;
+  /** What came out of it, shown where the controls are listed. */
+  costs(found: Costs & { graphics: Graphics; width: number; height: number }): void;
   dispose(): void;
 };
 
@@ -75,6 +80,8 @@ export function createMenu(o: {
   root: HTMLElement; host: HTMLElement; corner: HTMLElement;
   plays: Device; sound: number; graphics: Graphics;
   setSound(level: number): void; setGraphics(to: Graphics): void;
+  /** Finds out what each setting costs here, or stops that. */
+  measure(): void;
   another(): void; later(): void; sky(): void; leave(): void;
   /** It opened: whatever was held is let go. */
   opened(): void;
@@ -113,6 +120,9 @@ export function createMenu(o: {
   let graphics = o.graphics;
   const grade = [...GRAPHICS].reverse().map((g) => { const b = button(g[0]!.toUpperCase() + g.slice(1), g[0]!.toUpperCase() + g.slice(1), grades, () => { if (g !== graphics) o.setGraphics(g); }); b.setAttribute('aria-pressed', String(g === graphics)); return [g, b] as const; });
   rows.push(grade.map(([, b]) => b));
+  const measure = button('Measure', 'Measure', set, o.measure);
+  measure.className = 'gloam-measure';
+  rows.push([measure]);
 
   const world = el('div', 'gloam-sky', act);
   button('🧔', 'Somebody else', world, o.another);
@@ -266,6 +276,19 @@ export function createMenu(o: {
     shows(now) {
       if (sky.textContent !== now.sky) sky.textContent = now.sky;
       if (now.graphics !== graphics) { graphics = now.graphics; for (const [g, b] of grade) b.setAttribute('aria-pressed', String(g === graphics)); }
+    },
+    measures(share) {
+      const text = share === null ? 'Measure' : 'Measuring';
+      if (measure.textContent !== text) { measure.textContent = text; measure.title = text; measure.setAttribute('aria-label', text); }
+      measure.style.setProperty('--at', `${Math.round((share ?? 0) * 100)}%`);
+    },
+    costs(found) {
+      // The dearest first. What is less than such a clock can tell is none.
+      const all = (Object.entries(found.each) as [Setting, number][]).sort((a, b) => b[1] - a[1]), most = Math.max(0.1, all[0]?.[1] ?? 0), ms = (v: number) => (v < 0.05 ? '0' : `−${v.toFixed(v < 100 ? 1 : 0)}`);
+      list.innerHTML = `<div class="wide">${found.graphics[0]!.toUpperCase() + found.graphics.slice(1)} · ${found.width} × ${found.height} · ${found.picture.toFixed(1)} ms</div>${all.map(([what, v]) => `<div class="cost"><i>${SETTINGS[what]}</i><s style="--at:${Math.round(Math.max(0, v / most) * 100)}%"></s><b>${ms(v)}</b></div>`).join('')}`;
+      listed = null; chose = true;
+      for (const [, b] of tab) b.setAttribute('aria-pressed', 'false');
+      list.scrollIntoView({ block: 'nearest' });
     },
     dispose() {
       document.removeEventListener('pointerlockchange', onLock);

@@ -35,7 +35,7 @@ import { createSound } from './gloamsound';
 import { MOST_HARES, type Hare, type Hart } from './gloamfauna';
 import type { Heard } from './gloamtypes';
 import type { Movement, Walker } from './gloamfolk';
-import type { Gauge } from './gloamcost';
+import type { Gauge, Measure } from './gloamcost';
 import { campPlaces, createView, growIsle, ringStones, type Isle, type Quality, type View } from './gloamview';
 import { pacer } from './haulpace';
 import { exposeHooks } from './hooks';
@@ -129,6 +129,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
   let view: View | null = null, ready = false, soft = false, pace: ReturnType<typeof pacer> | null = null, lost = 0, again: ReturnType<typeof setTimeout> | undefined;
   const tear = () => {
     clearTimeout(again);
+    if (measuring) stopMeasuring();
     const v = view;
     view = null; ready = false; pace = null;
     v?.dispose();
@@ -152,6 +153,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     posthog.capture('gloam_ran', { quality, chosen: picked || !!saved, touch: coarse, card, width: world?.width, height: world?.height, share: Math.round(share.share * 100) / 100, ms: at(0.5), ms_95: at(0.95), page: works(), hitches: gaps.filter((g) => g > 100).length, ...stutters(), sound_level: loud, plays: device });
     gaps = [];
   };
+  /** Somebody asked what each setting costs here: that is found out as long as the menu is open. */
+  let measuring: Measure | null = null;
+  /** The last picture was drawn many times for it: how long it took says nothing of how it runs here. */
+  let often = false;
+  const stopMeasuring = () => { measuring?.dispose(); measuring = null; menu.measures(null); };
+  const startMeasuring = () => { measuring?.dispose(); measuring = view && ready ? view.measure() : null; menu.measures(measuring && 0); };
   // And what each part of a picture costs there: timed once for each picture built, a part at a time, while its player stands about and looks nowhere else.
   let gauge: Gauge | null = null, gauged = false, stood = 0, weighing = false, turns = 0, faced = 0;
   const weigh = (now: number, still: boolean) => {
@@ -201,7 +208,8 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     root.classList.add('loading');
     void made.warm().then(() => { if (view === made) { ready = true; root.classList.remove('loading'); } });
   };
-  const resize = new ResizeObserver(fit);
+  // (What was measured so far is for another size.)
+  const resize = new ResizeObserver(() => { fit(); if (measuring) startMeasuring(); });
 
   // The hour and the weather follow the Room's clock, until someone turns the sky: then it is turned for everyone.
   let turned: Turn = { at: 0, shift: 0, sky: null };
@@ -281,6 +289,7 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     root, host, corner: top, plays: device, sound: loud, graphics: grade(),
     setSound: (v) => { loud = v; local.set('gloamSound', String(v)); sound.volume(gainOf(v)); },
     setGraphics: (to) => { quality = to; picked = true; lost = 0; local.set('gloamGraphics', to); build(); },
+    measure: () => { if (measuring) stopMeasuring(); else startMeasuring(); },
     another, later: heardFirst(nextStop), sky: heardFirst(nextSky), leave: () => opts.game.leave(),
     opened: () => { letGo(); acts.classList.remove('open'); fingers.clear(); push = { x: 0, y: 0 }; stick.classList.remove('on'); },
   });
@@ -815,10 +824,12 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     menu.shows({ sky: turned.sky ? SKY_ICONS[turned.sky] : '🌦️', graphics: grade() });
     if (now - lastTurn > 3000) { lastTurn = now; tellPerson(); if (turned.at) links.broadcast(turnText(turned)); axe.tells(12); const fresh = [...blazes.values()].filter((b) => roomNow() - b.fed < 12_000); if (fresh.length) links.broadcast(blazeText(fresh)); }
     if (!view || !ready || (pace && !pace.ready(now))) return;
-    if (!pace) measure(gap);
-    const wants = pace || weighing ? null : share.took(gap);
+    if (measuring && !menu.open) stopMeasuring();
+    if (!pace && !measuring && !often) measure(gap);
+    const wants = pace || weighing || measuring || often ? null : share.took(gap);
     if (wants) fit();
     if (wants === 'lighter' && !saved && !picked && quality !== 'low') { quality = 'low'; build(); return; }
+    often = false;
     aim(dt);
     const walkers: Walker[] = [{ key: me, ...(person === null ? {} : { look: person }), x: body.x, y: body.y, z: body.z, yaw: body.yaw, speed, lamp, air: !body.ground && !body.swims, swims: body.swims, looks: gaze(), ...doing(), ...(bonds.rides ? { rides: true } : {}), ...(bonds.pods ? { pods: bonds.pods } : {}), ...(swing ? { swing } : {}), colour: threeColourOf(me), ...(seated >= 0 ? { seat: seated } : {}) }, ...friends];
     roam(roomNow(), walkers, Math.min(1, (now - roamed) / 1000));
@@ -837,7 +848,18 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
       if (f.what === 'chop') { sound.chop({ ...at, needles: old(f.x, f.z) > 0.5, big: f.big, kind: f.kind ?? 0 }); if (at.metres < 2.5) shakes = Math.max(shakes, 0.35); } else if (f.what === 'creak') sound.creak({ ...at, lands: f.lands, since: f.since, big: f.big }); else { sound.crash({ ...at, big: f.big }); shakes = Math.max(shakes, 1.6 * f.big * smooth(45, 4, at.metres)); starts.push({ x: f.x, z: f.z }); }
     }
     label(walkers);
-    if (!pace) weigh(now, speed < 0.01 && seated < 0 && !does);
+    if (measuring) tells(measuring);
+    else if (!pace) weigh(now, speed < 0.01 && seated < 0 && !does);
+  };
+  const tells = (by: Measure) => {
+    const costs = by.next();
+    often = true;
+    if (!costs) { menu.measures(by.share); return; }
+    const world = view!.renderer.domElement, short = (v: number) => Math.round(v * 100) / 100;
+    measuring = null;
+    menu.measures(null);
+    menu.costs({ ...costs, graphics: grade(), width: world.width, height: world.height });
+    posthog.capture('gloam_measured', { quality, touch: coarse, card, width: world.width, height: world.height, page: works(), picture: short(costs.picture), nothing: short(costs.nothing), ...Object.fromEntries(Object.entries(costs.each).map(([what, ms]) => [what, short(ms)])) });
   };
   const label = (walkers: readonly Walker[]) => {
     const seen = new Set<string>();

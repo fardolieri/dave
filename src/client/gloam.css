@@ -79,6 +79,8 @@
 .gloam .gloam-menu :is(.gloam-grades, .gloam-tabs) button { min-width: 0; min-height: 34px; padding: 0 4px; border-radius: 8px; }
 .gloam .gloam-menu :is(.gloam-grades, .gloam-tabs) button:not([aria-pressed="true"], :hover) { background: none; }
 .gloam-grades { margin-top: 6px; }
+.gloam .gloam-menu .gloam-measure { min-height: 34px; background: linear-gradient(90deg, #f6ead252 var(--at, 0%), #f6ead221 var(--at, 0%)); }
+@media (hover: hover) { .gloam .gloam-menu .gloam-measure:hover { background: linear-gradient(90deg, #f6ead26b var(--at, 0%), #f6ead23d var(--at, 0%)); } }
 .gloam-tabs { width: 156px; }
 .gloam-tabs svg { width: 20px; height: 20px; }
 .gloam-sky, .gloam-out { display: flex; gap: 8px; }
@@ -96,6 +98,11 @@
 .gloam-list b svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .gloam-list svg .q { opacity: .5; stroke-width: 1.2; }
 .gloam-list svg text { fill: currentColor; stroke: none; font: 700 10px system-ui, sans-serif; text-anchor: middle; }
+/* What each setting costs, in place of the controls. */
+.gloam-list .cost { column-span: all; gap: 8px; }
+.gloam-list .cost i { width: 96px; }
+.gloam-list .cost s { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #f6ead2 var(--at), #f6ead221 var(--at)); }
+.gloam-list .cost b { display: block; width: 34px; height: auto; background: none; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
 /* On a big screen all of it is bigger. */
 @container (min-width: 1400px) and (min-height: 860px) { .gloam-menu-in { zoom: 1.3; } }
 @container (min-width: 1900px) and (min-height: 1200px) { .gloam-menu-in { zoom: 1.6; } }
