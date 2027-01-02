@@ -876,7 +876,7 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
 }
 
 /** One of the sun's two shadow maps: a square `reach` metres to each side of a spot, looked at from the sun. */
-export function shadowMap(size: number, reach: number, layer: number) {
+export function shadowMap(size: number, reach: number, /** What throws shadows onto it. */ layers: readonly number[]) {
   // (Only its depths are wanted. But it has to have a picture too: as small a one as can be.)
   const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat });
   const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
@@ -885,7 +885,8 @@ export function shadowMap(size: number, reach: number, layer: number) {
   target.depthTexture = depth;
   const deep = 220;
   const camera = new THREE.OrthographicCamera(-reach, reach, reach, -reach, 1, deep * 2);
-  camera.layers.set(layer); // only what throws a shadow
+  camera.layers.disableAll();
+  for (const l of layers) camera.layers.enable(l);
   const at = new THREE.Matrix4(), half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const flat = new THREE.Vector3(), eye = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   return {
