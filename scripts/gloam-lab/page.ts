@@ -119,9 +119,9 @@ const beganBeast = async (job: Job) => {
     for (; t < till - 1e-6; t += dt) {
       c.step(b, t, dt);
       const y = 60 + slope * b.z; fauna.set({ harts: [{ ...b, y, size, crown: c.crown ?? true, ...(rides ? { rider: 'one' } : {}), ...(wears ? { wears } : {}) }], hares: [] }, v.set(b.x, y + 2, b.z), 20 + t, 0, 1);
-      // (Before they get on and once they are off they stand on its left.)
-      const on = c.on?.(t) ?? true, side = on ? 0 : -1.05;
-      folk?.draw([{ key: 'one', look: job.person, x: b.x + Math.cos(b.yaw) * side, y: y + (b.up ?? 0), z: b.z - Math.sin(b.yaw) * side, yaw: b.yaw, speed: b.speed, lamp: false, air: false, swims: false, ...(on ? { rides: true } : {}), colour: wears! }], 20 + t, 'nobody', v, [], []);
+      // (Before they get on and once they are off they stand on its left, or where the case has them.)
+      const on = c.on?.(t) ?? true, [side, back, faces] = on ? [0, 0, 0] : c.stands ?? [-1.05, 0, 0];
+      folk?.draw([{ key: 'one', look: job.person, x: b.x + Math.cos(b.yaw) * side + Math.sin(b.yaw) * back, y: y + (b.up ?? 0), z: b.z - Math.sin(b.yaw) * side + Math.cos(b.yaw) * back, yaw: b.yaw + faces, speed: b.speed, lamp: false, air: false, swims: false, ...(on ? { rides: true } : {}), colour: wears! }], 20 + t, 'nobody', v, [], []);
       const k = 1 - Math.exp(-3 * dt); turned += (b.yaw - turned) * k; cx = b.x; cz = b.z;
     }
   };

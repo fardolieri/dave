@@ -406,9 +406,10 @@ export function mountGloam(host: HTMLElement, opts: { game: GameHandle; me: stri
     const what = does2();
     if (what === 'board') { board(); return; }
     if (!what) return;
+    const low = sits || sneaks || !!view?.rests(me);
     if (what === 'ride') { sneak(false); sits = false; does = null; if (!coarse) hints('🦌 Shift · Space · E'); }
     if (what === 'pick' && !bonds.pods) hints(coarse ? '🍐 + 🐾 → 🦌' : '🍐 + C → 🦌');
-    bonds.use(what, body, performance.now());
+    bonds.use(what, body, performance.now(), low);
   };
   const USES: Record<'board' | Use, readonly [picture: string, label: string]> = { board: ['⛵', 'Boat'], pick: ['🍐', 'Pick'], ride: ['🦌', 'Ride'], off: ['🦌', 'Get off'], call: ['🦌', 'Call'] };
   const boardButton = button('⛵', 'Boat', root, use);

@@ -100,7 +100,7 @@ type Puppet = {
   /** How long they have stood about, which of the `HABITS` they have taken up (-1: none), since when, and the last chance they had at one. */
   stands: number; habit: number; took: number; had: number; /** When something cut it short, else Infinity. */ cut: number; /** Whether it was taken up by lamplight. */ by: boolean;
   /** How they are drawn now. Out of one way of being into another (standing, sitting, on the boat) they go from how they were `was`, in `long` seconds since `since`; `aboard`, that is told from what they get `on`, the boat or a hart, which goes on meanwhile. */
-  shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean; on: THREE.Object3D | null; /** How much higher their hips come to be, as it was when they began. */ climbs?: number } | null;
+  shown: Pose; was: { root: THREE.Vector3; turn: THREE.Quaternion; pose: Pose; feet: [THREE.Vector3, THREE.Vector3]; since: number; long: number; hop: number; aboard: boolean; on: THREE.Object3D | null; /** Onto a hart: from which side of it, and how long the steps up to it take. */ up?: { side: number; walks: number }; /** How much higher their hips come to be, as it was when they began. */ climbs?: number } | null;
 };
 const CHEST = ['pitch', 'yaw', 'roll'] as const, FOOT = ['x', 'y', 'z', 'pitch', 'yaw'] as const, HIPS = ['x', 'high', 'z', 'pitch', 'yaw', 'roll'] as const, ARM = ['swing', 'out', 'turn', 'bend'] as const;
 const copied = (p: Pose): Pose => ({ y: p.y, hips: { ...p.hips }, chest: { ...p.chest }, head: { ...p.head }, feet: [{ ...p.feet[0] }, { ...p.feet[1] }], arms: [{ ...p.arms[0] }, { ...p.arms[1] }] });
@@ -357,10 +357,49 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     return pose;
   };
   const euler = new THREE.Euler(), heading = (q: THREE.Quaternion) => euler.setFromQuaternion(q, 'YXZ').y, spot = V(), left = V();
+  /**
+   * Onto a hart's back: a step or three to its flank, and there up over it with the chest, a push off the ground, and the
+   * far leg round behind them over its back.
+   */
+  const beside = V(), feet = [V(), V()] as const;
+  const mounting = (p: Puppet, pose: Pose, time: number): Pose => {
+    const was = p.was!, { side, walks } = was.up!, on = was.on!, t = time - was.since, a = walks > 0 ? clamp(t / walks, 0, 1) : 1, b = clamp((t - walks) / (was.long - walks), 0, 1), out = p.shown;
+    p.root.updateMatrixWorld(true);
+    pose.feet.forEach((f, k) => p.root.localToWorld(feet[k as 0 | 1].set(f.x, f.y, f.z)));
+    const from = heading(was.turn), till = heading(p.root.quaternion), ahead = from + turned(till - from) * smooth(0.2, 1, a), c = cos(till), n = sin(till);
+    on.localToWorld(beside.set(side * 0.66, 0, 0.04)); beside.y = floorAt(land, beside.x, beside.z);
+    left.copy(was.root).applyMatrix4(on.matrixWorld);
+    // The body first goes up beside it, and only then over it.
+    const e = mix(a, smooth(0, 1, a), 0.5), up = smooth(0, 0.72, b), over = smooth(0.28, 0.9, b), dips = sin(PI * smooth(0, 0.32, b)), leans = sin(PI * smooth(0.05, 0.95, b)), { x, y, z } = p.root.position;
+    p.root.position.set(mix(mix(left.x, beside.x, e), x, over), mix(mix(left.y, beside.y, e), y + 0.1 * leans, up), mix(mix(left.z, beside.z, e), z, over));
+    turn.copy(p.root.quaternion); p.root.quaternion.setFromAxisAngle(UP, ahead).slerp(turn, smooth(0, 1, b));
+    p.root.updateMatrixWorld(true);
+    const now = heading(p.root.quaternion), sits = smooth(0.1, 0.9, b), strides = (1 - b) * sin(PI * a) * min(1, 3 * walks);
+    // Whoever sat or went ducked gets up on the way there.
+    const stands = smooth(0, 0.85, a) * min(1, 3 * walks);
+    for (const k of HIPS) out.hips[k] = mix(mix(was.pose.hips[k], k === 'high' ? LEG.high : 0, stands), pose.hips[k], sits);
+    for (const part of ['chest', 'head'] as const) for (const k of CHEST) out[part][k] = mix(was.pose[part][k] * (1 - stands), pose[part][k], sits);
+    for (const i of [0, 1] as const) for (const k of ARM) out.arms[i][k] = mix(was.pose.arms[i][k], pose.arms[i][k], smooth(0, 0.5, b));
+    out.hips.high -= 0.13 * dips + 0.03 * strides; out.chest.pitch -= 0.42 * leans + 0.16 * strides; out.head.pitch += 0.26 * leans + 0.1 * strides;
+    for (const i of [0, 1] as const) {
+      // One foot takes two of the steps and the other the one in the middle.
+      const q = i ? 0.55 * smooth(0, 0.38, a) + 0.45 * smooth(0.62, 1, a) : smooth(0.24, 0.76, a), lifts = i ? sin(PI * smooth(0, 0.38, a)) + sin(PI * smooth(0.62, 1, a)) : sin(PI * smooth(0.24, 0.76, a)), s = i ? -1 : 1, f = out.feet[i], a2 = was.pose.feet[i], b2 = pose.feet[i];
+      left.copy(was.feet[i]).applyMatrix4(on.matrixWorld);
+      spot.set(beside.x + s * 0.1 * c, 0, beside.z - s * 0.1 * n); spot.y = floorAt(land, spot.x, spot.z) + LEG.ankle;
+      left.lerp(spot, q).y += 0.13 * lifts * min(1, 3 * walks);
+      // The near one pushes off and comes up to its flank; the far one goes round behind, over the back.
+      const near = s === side, r = near ? smooth(0.3, 0.8, b) : smooth(0.12, 0.92, b);
+      if (near) left.lerp(feet[i], r); else { on.localToWorld(spot.set(side * 0.1, 1.15, 1.15)); left.multiplyScalar((1 - r) ** 2).addScaledVector(spot, 2 * r * (1 - r)).addScaledVector(feet[i], r * r); }
+      p.root.worldToLocal(left); f.x = left.x; f.y = left.y; f.z = left.z;
+      f.pitch = mix(a2.pitch, b2.pitch, r) - 0.35 * lifts * min(1, 3 * walks); const y0 = ahead + 0.1 * -s, y1 = b2.yaw + till; f.yaw = turned(y0 + turned(y1 - y0) * r - now);
+    }
+    return out;
+  };
   /** On the way from how they were to `pose` and where the root is by now, one foot after the other. */
   const between = (p: Puppet, pose: Pose, time: number): Pose => {
     const was = p.was!, u = clamp((time - was.since) / was.long, 0, 1), e = smooth(0, 1, u), out = p.shown;
     if (u >= 1) { p.was = null; return pose; }
+    if (was.up) return mounting(p, pose, time);
     p.root.updateMatrixWorld(true);
     const at = pose.feet.map((f) => p.root.localToWorld(V().set(f.x, f.y, f.z))), from = heading(was.turn), till = heading(p.root.quaternion);
     left.copy(was.root); if (was.on) left.applyMatrix4(was.on.matrixWorld);
@@ -419,6 +458,10 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
         root: told(p.root.position.clone()), turn: p.root.quaternion.clone(), pose: copied(p.shown), since: time - dt, long: boards ? 0.45 + 0.06 * far : p.rest ? 1.1 : before ? 0.86 : 0.45, hop: boards ? min(0.5, 0.15 + 0.08 * far) : 0, aboard: sat, on: sat ? on2 : null,
         feet: [told(p.root.localToWorld(V().set(p.shown.feet[0].x, p.shown.feet[0].y, p.shown.feet[0].z))), told(p.root.localToWorld(V().set(p.shown.feet[1].x, p.shown.feet[1].y, p.shown.feet[1].z)))],
       };
+      if (p.was && riding && boards) {
+        const at = p.was.root, side = at.x < 0 ? -1 : 1, walks = max(0.42 * smooth(0.06, 0.25, LEG.high - p.shown.hips.high), clamp((hypot(at.x - side * 0.66, at.z) - 0.15) / 5, 0, 0.5));
+        Object.assign(p.was, { up: { side, walks }, long: walks + 0.62, hop: 0 });
+      }
       if (boards && !p.was) for (const d of p.drapes) d.cloth.drop();
     }
     p.seat = place;
@@ -791,6 +834,8 @@ export function createFolk({ scene, lit, folk, land, soft, casts, forget, ship, 
     },
     /** Where somebody's head is, its middle. */
     headOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.set(0, 0.12, 0).applyMatrix4(p.head.matrixWorld); return !!p; },
+    /** Whether somebody sits. */
+    rests: (key: string): boolean => !!puppets.get(key)?.rest,
     /** Where somebody's lamp glows. */
     lampOf(key: string, out: THREE.Vector3): boolean { const p = puppets.get(key); if (p) out.copy(p.bob); return !!p; },
     dispose(): void { for (const [key, p] of [...puppets]) drop(key, p); for (const m of [...folk.heads, ...folk.lids, folk.arm, folk.loose]) m.dispose(); scene.remove(trails.mesh); trails.dispose(); podded.seen.dispose(); podded.cast.dispose(); },

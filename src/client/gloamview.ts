@@ -599,6 +599,8 @@ export function createView(canvas: HTMLCanvasElement, isle: Isle, quality: Quali
     },
     /** The same for the spot over a wayfarer's head, where it is now: sat down it is lower, and beside where they stand. */
     above(w: Walker): { x: number; y: number; far: number } | null { return wayfarers.headOf(w.key, lampAt) ? this.project(lampAt.x, lampAt.y + 0.42, lampAt.z) : this.project(w.x, w.y + 2, w.z); },
+    /** Whether somebody's figure sits, told to or by itself, as it does by a fire after a while. */
+    rests: (key: string): boolean => wayfarers.rests(key),
     /** What was struck, began to tip or came down in the last picture. */
     felled: (): readonly Felled[] => fallen,
     /** Times the parts of a picture on this card, one at a time: what the last picture had, and each right after another one. (The far shadows are not thrown anew for every picture, as the rest is.) */

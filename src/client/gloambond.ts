@@ -28,7 +28,7 @@ export function createBonds(o: {
   own: number | null; keeps: (who: number) => void;
 }) {
   const { me, land, say, sound, from } = o;
-  let pods = 0, mate: Mate | null = null, rides = false, leaves = false, came = false, fed = -1e9, told = 0;
+  let pods = 0, mate: Mate | null = null, rides = false, leaves = false, came = false, fed = -1e9, told = 0, /** How long until I sit, seconds: it waits for that. */ climbs = 0, hears: ReturnType<typeof setTimeout> | undefined;
   /** Where it goes with me: where I was last that it can be, too. */
   const goal = { x: 0, z: 0, yaw: 0, speed: 0 };
   /** The others' harts: what their apps told last, oldest first, and how one is at the moment they are drawn in. */
@@ -82,6 +82,7 @@ export function createBonds(o: {
     body.vx = body.vz = 0;
     // The others hear of it with the next step, not when its turn to tell comes, standing.
     told = -1e9;
+    clearTimeout(hears);
     sound.mounts({ up: false });
   };
 
@@ -103,14 +104,18 @@ export function createBonds(o: {
       if (mate && hypot(mate.x - body.x, mate.z - body.z) < MOUNTS && off(mate.x, mate.z) < least) best = 'ride';
       return best ?? (mate && mate.called <= 0 ? 'call' : null);
     },
-    use(what: Use, body: Body, now: number): void {
+    /** `low`: I sit or go ducked. */
+    use(what: Use, body: Body, now: number, low: boolean): void {
       if (what === 'pick') { pods++; sound.pluck(); return; }
       if (what === 'off') { leaves = true; return; }
       if (!mate) return;
       if (what === 'call') { mate.called = 14; sound.whistle({ metres: 0, pan: 0 }); return; }
-      rides = true; leaves = false;
+      // The steps up to it first, as client/gloamfolk.ts has them.
+      const walks = min(0.5, max(low ? 0.42 : 0, (hypot(mate.x - body.x, mate.z - body.z) - 0.8) / 5));
+      rides = true; leaves = false; climbs = walks + 0.45;
       Object.assign(body, { x: mate.x, z: mate.z, y: groundAt(land, mate.x, mate.z), yaw: mate.yaw, vx: 0, vy: 0, vz: 0, ground: true, swims: false });
-      sound.mounts({ up: true });
+      clearTimeout(hears);
+      hears = setTimeout(() => sound.mounts({ up: true }), 1000 * walks);
       tell(now, body);
     },
     /** What harts that are somebody's stand in my way with. */
@@ -121,8 +126,9 @@ export function createBonds(o: {
     },
     /** A step of `dt` seconds on its back. */
     steps(body: Body, wish: Wish, dt: number): void {
-      // It comes to a stand before I get off.
-      if (leaves) { wish.x = wish.z = 0; wish.run = wish.jump = false; }
+      // It stands until I am up, and comes to a stand before I get off.
+      if (leaves || climbs > 0) { wish.x = wish.z = 0; wish.run = wish.jump = false; }
+      climbs = max(0, climbs - dt);
       ride(land, body, wish, o.postsBy(body.x, body.z), dt);
       const v = hypot(body.vx, body.vz);
       if (mate) { mate.x = body.x; mate.z = body.z; mate.yaw = body.yaw; mate.speed = v; if (body.ground) mate.way += v * dt; }

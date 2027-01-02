@@ -3,7 +3,7 @@ import { calm, minding, shies, type Comer, type Grazer } from '@gloam/core/gloam
 
 /** One of them now. */
 export type Now = { x: number; z: number; yaw: number; speed: number; way: number; graze: number; looks?: number; sniffs?: boolean; up?: number };
-export type Beast = { lasts: number; size?: number; crown?: boolean; /** Goes on by a step of `dt`, at `t`. */ step: (b: Now, t: number, dt: number) => void; /** One who comes to see them. */ comer?: (t: number) => Comer; slope?: number; /** Whether its rider is up, at `t`; always, if not said. */ on?: (t: number) => boolean };
+export type Beast = { lasts: number; size?: number; crown?: boolean; /** Goes on by a step of `dt`, at `t`. */ step: (b: Now, t: number, dt: number) => void; /** One who comes to see them. */ comer?: (t: number) => Comer; slope?: number; /** Whether its rider is up, at `t`; always, if not said. */ on?: (t: number) => boolean; /** Where they stand while they are not: to its right, behind it, and how far turned from its way. */ stands?: [number, number, number] };
 const ease = (v: number, to: number, by: number) => v + Math.max(-by, Math.min(by, to - v));
 /** At the speed `of` gives for a moment, along a curve if `bends` gives one. */
 const goes = (of: (t: number) => number, lasts: number, more: Partial<Beast> & { bends?: (t: number) => number; most?: number } = {}): Beast => ({
@@ -23,6 +23,9 @@ export const BEASTS: Record<string, Beast> = {
   /** At a gallop over something, and on. */
   // Somebody gets on, and off again: `strip rider:mounts`.
   mounts: { ...goes(() => 0, 4), on: (t) => t > 0.3 && t < 2.3 },
+  /** From as far off as one can: `strip rider:steps --at 0.3,1.5 --from back`. */
+  steps: { ...goes(() => 0, 4), on: (t) => t > 0.3, stands: [-2.3, 0.9, -1.1] },
+  stepsright: { ...goes(() => 0, 4), on: (t) => t > 0.3, stands: [1.9, -1.2, 2] },
   leap: { ...goes(() => 9.5, 5, { most: 9 }), step(b, t, dt) { goes(() => 9.5, 5, { most: 9 }).step(b, t, dt); const q = t - 2; b.up = q > 0 ? Math.max(0, 6.3 * q - 8.5 * q * q) : 0; } },
   faster: goes((t) => Math.min(8, 0.9 * t), 10),
   /** Somebody runs up to it while it grazes. */
