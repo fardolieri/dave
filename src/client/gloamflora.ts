@@ -220,7 +220,7 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
   // A cloud of leaves on its twigs, for a crown.
   leaves: sprays(3, { leaves: [9, 13], long: 4.7, wide: 3.1, hang: 0.15, pots: { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, twig: ink(0x2c241c) }),
   // The pale tree's: narrow leaves in pairs, on twigs that hang.
-  leavesLight: sprays(4, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2c5a34), ink(0x3a6e30)], mid: [ink(0x5b8f33), ink(0x7aa838)], light: [ink(0xa3c648), ink(0xcbd960)] }, twig: ink(0x4a3f2c) }, true),
+  leavesLight: sprays(4, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2a5534), ink(0x376832)], mid: [ink(0x4f8236), ink(0x69963a)], light: [ink(0x8aae44), ink(0xa9c056)] }, twig: ink(0x4a3f2c) }, true),
   // Ridges that run up the trunk and break, deep furrows between them, moss in patches.
   broadBark(px) {
     const pots = [ink(0x221d19), ink(0x383029), ink(0x4f453a), ink(0x675b4c), ink(0x80725d)], moss = [ink(0x3f4d28), ink(0x566732)];
@@ -234,7 +234,7 @@ export const FLORA_SKINS: Partial<Record<Skin, Painter>> = {
   },
   // A whole clump of each, for the broad trees' crowns.
   clump: mass(10, { leaves: [9, 13], long: 4.7, wide: 3.1, hang: 0.15, pots: { deep: [ink(0x12302a), ink(0x1a3f28)], mid: [ink(0x2a5a25), ink(0x3d7226)], light: [ink(0x63962c), ink(0x94b93c)] }, twig: ink(0x2c241c) }),
-  clumpLight: mass(11, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2c5a34), ink(0x3a6e30)], mid: [ink(0x5b8f33), ink(0x7aa838)], light: [ink(0xa3c648), ink(0xcbd960)] }, twig: ink(0x4a3f2c) }, true),
+  clumpLight: mass(11, { leaves: [10, 14], long: 5, wide: 2.5, hang: 0.5, pots: { deep: [ink(0x2a5534), ink(0x376832)], mid: [ink(0x4f8236), ink(0x69963a)], light: [ink(0x8aae44), ink(0xa9c056)] }, twig: ink(0x4a3f2c) }, true),
   // The lantern trees' leaves: long ones that hang. Their twigs are dark: pale ones stand in a crown like needles.
   clumpCopper: mass(12, { leaves: [9, 13], long: 5, wide: 2.7, hang: 0.4, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
   copper: sprays(6, { leaves: [8, 12], long: 5.3, wide: 2.5, hang: 0.7, pots: { deep: [ink(0x3d1716), ink(0x5c2418)], mid: [ink(0x8c3f1f), ink(0xad5a27)], light: [ink(0xd0883a), ink(0xeab65a)] }, twig: ink(0x4a2a1e) }),
@@ -680,6 +680,8 @@ export const EDGE = 0.5 / N;
 const WHOLE = [EDGE, EDGE, 1 - EDGE, 1 - EDGE] as const, TURNED = [1 - EDGE, EDGE, EDGE, 1 - EDGE] as const;
 // The middle of a skin that is one whole clump (`mass`): leaves every way. What holes it has, a heart does not show.
 const HEART = [36 / N, 34 / N, 92 / N, 90 / N] as const;
+// The same of one whose sprays hang: the cap of tufts they hang from.
+const HUNG = [42 / N, 88 / N, 86 / N, 118 / N] as const;
 /** A flat card: `foot` the middle of its v0 edge, `up` from there to the middle of its v1 edge, `side` half its width. */
 export const flat = (foot: V3, up: V3, side: V3): V3[][] => [[less(foot, side), plus(foot, side)], [less(plus(foot, up), side), plus(plus(foot, up), side)]];
 
@@ -906,11 +908,13 @@ function clump(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boole
   };
   const yaw = roll() * PI, whole = () => roll() > 0.5 ? TURNED : WHOLE;
   // Its heart: a closed lump inside the cards, wearing the dark middle of the clump's skin, its holes closed. Through
-  // a crown of these no sky shows, and what lies behind one is not drawn.
+  // a crown of these no sky shows, and what lies behind one is not drawn. Where the sprays hang it is small and sits
+  // up under their cap: between thin strands a heart as big as the clump showed, a dark scale behind every one.
   if (crown.closed && part !== 'leaves') {
-    const dark = shade(0.7, 0.2), corner = (p: V3, u: number, v: number): number => { const s = dark(p, u, v); return m.corner(p, s.n, s.c, mix(HEART[0], HEART[2], u), mix(HEART[1], HEART[3], v), crown.skin, s.t, true); };
-    const foot = corner([at[0], at[1] - 0.62 * high, at[2]], 0.5, 0), top = corner([at[0], at[1] + 0.8 * high, at[2]], 0.5, 1);
-    const rim = [0, 1, 2, 3].map((i) => corner([at[0] + cos(yaw + i * PI / 2) * r * 0.62, at[1] - 0.05 * high, at[2] + sin(yaw + i * PI / 2) * r * 0.62], i % 2, 0.45));
+    const of = down ? HUNG : HEART, [low, mid, tall, wide] = down ? [0.12, 0.34, 0.66, 0.46] : [-0.62, -0.05, 0.8, 0.62];
+    const dark = shade(down ? 0.86 : 0.7, 0.2), corner = (p: V3, u: number, v: number): number => { const s = dark(p, u, v); return m.corner(p, s.n, s.c, mix(of[0], of[2], u), mix(of[1], of[3], v), crown.skin, s.t, true); };
+    const foot = corner([at[0], at[1] + low * high, at[2]], 0.5, 0), top = corner([at[0], at[1] + tall * high, at[2]], 0.5, 1);
+    const rim = [0, 1, 2, 3].map((i) => corner([at[0] + cos(yaw + i * PI / 2) * r * wide, at[1] + mid * high, at[2] + sin(yaw + i * PI / 2) * r * wide], i % 2, 0.45));
     // Afar only its upper half, a tent: nobody is under a tree that far off, and half of it is half to draw.
     for (let i = 0; i < 4; i++) { if (!far) m.face(foot, rim[i]!, rim[(i + 1) % 4]!); m.face(top, rim[(i + 1) % 4]!, rim[i]!); }
   }
@@ -957,7 +961,7 @@ function clump(m: Maker, roll: Roll, at: V3, r: number, crown: Crown, far: boole
 // The broad trees: one slender and pale, its leaves in hanging sprays; one stout, forked low, its crown wide; one that
 // the wind has bent, its crown streaming away from it.
 const BROADS: readonly (Habit & { leaf: Skin; /** A whole clump of it, and how far a clump reaches past its twigs' ends, in clumps' reaches. */ mass: Skin; round: number; out: V3; squat: number; thick: number })[] = [
-  { row: 40, tall: 16.6, leaf: 'leavesLight', mass: 'clumpLight', round: 1.2, out: [1.1, 1.08, 0.9], squat: 1, thick: 17, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.27, lean: unit([0.04, 1, -0.03]),
+  { row: 40, tall: 16.6, leaf: 'leavesLight', mass: 'clumpLight', round: 1.2, out: [0.88, 0.96, 0.86], squat: 1, thick: 17, bark: 'broadBark', tint: [2.5, 2.45, 2.3], sides: [6, 5, 4, 3], foot: 0.27, lean: unit([0.04, 1, -0.03]),
     far: [7.5, 5.4, 3, 1.5], parts: [3, 3, 2, 1], forks: [5, 3, 2], open: [0.5, 0.66, 0.8], lead: 0.14, thin: 0.48, up: [0, 0.7, 0.3, -0.2], kink: 0.13, wind: [0, 0, 0], r: 0.82 },
   { row: 41, tall: 16.7, leaf: 'leaves', mass: 'clump', round: 0.6, out: OUT, squat: 1.15, thick: 17, bark: 'broadBark', tint: [1, 1, 1], sides: [7, 5, 3, 3], foot: 0.55, lean: unit([0.05, 1, 0.02]),
     far: [5.4, 7, 3.9, 2.2], parts: [3, 3, 2, 1], forks: [5, 3, 3], open: [0.72, 0.85, 1], lead: 0.1, thin: 0.6, up: [0, 0.8, 0.35, 0.15], kink: 0.2, wind: [0, 0, 0], r: 1 },

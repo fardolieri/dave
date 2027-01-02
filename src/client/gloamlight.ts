@@ -505,7 +505,8 @@ vec3 shadeAll(vec3 p, vec3 n, vec3 albedo, float through, float shine, float tur
   // Under a crown one stands in green light: its shaded leaves glow toward the sun, and most where one looks at it
   // through them.
   float seep = seeps * through * clouds * (1.0 - sun), toSun = max(dot(-v, uDir), 0.0);
-  vec3 c = albedo * uKey * (sun * front + (sun + seep * 0.7) * back * vec3(1.35, 1.15, 0.6) + seep * 0.4 * (0.35 + 0.65 * max(-d, 0.0)) * (0.4 + 0.6 * toSun) * vec3(0.95, 1.12, 0.5));
+  // (A high sun through a leaf is green; it is the low one that comes through it golden.)
+  vec3 c = albedo * uKey * (sun * front + (sun + seep * 0.7) * back * mix(vec3(1.35, 1.15, 0.6), vec3(1.08, 1.1, 0.6), smoothstep(0.45, 0.8, uDir.y)) + seep * 0.4 * (0.35 + 0.65 * max(-d, 0.0)) * (0.4 + 0.6 * toSun) * vec3(0.95, 1.12, 0.5));
   // The sky from above, the ground's own light from below, and the horizon's from the side.
   float up = n.y * 0.5 + 0.5;
   vec3 sky = mix(uShade * vec3(0.52, 0.5, 0.42), uShade * 1.18 + uUp * 0.24, up) + uRim * 0.1 * (1.0 - abs(n.y));
