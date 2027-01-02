@@ -63,7 +63,7 @@ try {
       }));
       const from = opts.from ?? 'back', at = opts.at?.split(',').map(Number), slow = Number(opts.slow ?? 1);
       for (const name of names) {
-        const ext = what === 'film' ? 'mp4' : 'png', file = join(out, `${name.replace(':', '')}-${what === 'turn' ? 'turn' : from}.${ext}`);
+        const ext = what === 'film' ? 'mp4' : 'png', file = join(out, `${name.replaceAll(':', '')}-${what === 'turn' ? 'turn' : from}.${ext}`);
         const parts = await Promise.all(pages.map(async ([side, page], i) => {
           const part = join(temp, `${i}.${ext}`), job = { name, from, fps, label: pages.length > 1 ? `${name} · ${side}` : name, from2: at?.[0], to2: at?.[1], person: Number(opts.person ?? 0), bare: opts.cloak === 'off' };
           if (what === 'turn') {

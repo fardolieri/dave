@@ -12,10 +12,12 @@ node scripts/gloam-lab/lab.mjs strip hunt:36 --at 17.75,18.15 --cloak off --out 
 node scripts/gloam-lab/lab.mjs strip walk --take takes.json:easy          # the same figure with a recorded round in place of its own
 node scripts/gloam-lab/lab.mjs pick pick.json --out pick.html             # a page to choose a walk on, one file, for a phone too
 node scripts/gloam-lab/lab.mjs turn hart rocks:1 --out <dir>              # a model from all round
+node scripts/gloam-lab/lab.mjs turn hart:worn hart:doe:0.6 pod             # a friend's hart in what it wears, one without a crown in wool of another hue, the pod one carries
+node scripts/gloam-lab/lab.mjs strip hart:flee:worn --from back            # and that at a gallop: do the thighs come through the blanket?
 ```
 
 - `cases.ts`: what the players do. A complaint about a movement starts as a case here, as near to what they did as it gets.
-- `beasts.ts`: the same for a hart, as `hart:walk`, `hart:bolts` and so on, in `strip` and `film`.
+- `beasts.ts`: the same for a hart, as `hart:walk`, `hart:bolts` and so on, in `strip` and `film`; as `rider:walk`, `rider:leap` or `rider:mounts` with somebody on its back.
 - `measure.ts`: what the eye trips over, in numbers. `out`: how far a foot is sideways from under its own hip; `cross`:
   how far over the middle (below zero: on its own side); `skate`: how fast a foot slides that should stand.
 - `take.py` makes one round of steps out of a recording, and `bake.py` turns two of them into `src/core/gloamwalk.ts`, which the gait

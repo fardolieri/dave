@@ -2,7 +2,7 @@
 // movement out of it, so a case shows what a player sees.
 
 /** `keys`: [from second, right, ahead, run, jump], until the next one. `looks`: which way the camera looks, in radians, by the second. */
-export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number; /** In so many metres of water. */ sea?: number; /** How far the stick is tilted. */ tilt?: number; sneaks?: boolean };
+export type Case = { lasts: number; keys: [number, number, number, number?, number?][]; looks?: (t: number) => number; slope?: number; /** In so many metres of water. */ sea?: number; /** How far the stick is tilted. */ tilt?: number; sneaks?: boolean; /** Pods in their hand. */ pods?: number };
 
 const R = 1;
 /** Ahead all the time, the sideways key in turn: none, right, none, left, each for `each` seconds. */
@@ -38,6 +38,8 @@ export const CASES: Record<string, Case> = {
   stroll: { lasts: 6, keys: [[0, 0, 1]], tilt: 0.5 },
   strollweave: { lasts: 7, keys: weave(0.7, 0), tilt: 0.5 },
   creep: { lasts: 6, keys: weave(1, 0), tilt: 0.62, sneaks: true },
+  /** Up to a hart with three pods, and they hold them out. */
+  offers: { lasts: 5, keys: [[0, 0, 1], [2, 0, 0]], tilt: 0.62, sneaks: true, pods: 3 },
   wade: { lasts: 6, keys: weave(1, 0), sea: 0.5 },
   swim: { lasts: 6, keys: [[0, 0, 1]], sea: 5 },
   /** Out of treading the water into a stroke, round a bend, back the other way, and still again. */
