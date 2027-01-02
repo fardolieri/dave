@@ -63,3 +63,11 @@ whenever the chips' count changed, some ten times a second. A press whose button
 before it was let go sends no click. So friends lost presses in the shop too, the more the longer they pressed. The
 price and the dots now stay and only their words change. Test: `e2e/clink.spec.ts`, "a press in the shop buys, though
 the chips are counted anew before it ends", red before and green after, here in Chromium.
+
+2027-01-02, Bonk, a page frozen as the game opens (the gate of #393, run 53219692678, Chromium shard 5, a local build on a
+runner; green on its one re-run): `game.spec.ts:509`, "one who fell off blows a wind", `locator.click: Timeout 15000ms
+exceeded` on the third friend's click on the tile. From the trace: the click was done, and then nothing of Carol's page
+answered from 78.0 to 93.3 (trace s), the two server frames on their way to it included. Bob's click just before, the
+second page to open the game, took 5.2 s the same way, Alice's 2.1 s: each page that opens the game beside others already
+drawing it in software takes longer. #393 changes share settings only, and nobody shares in that test. Not fixed: the
+click waits as long as the page is frozen, and the other three-player tests open their games the same way.
