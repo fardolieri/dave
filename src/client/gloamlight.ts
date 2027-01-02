@@ -776,6 +776,8 @@ export function modelLook(lit: Lit, opts: LookOptions = {}): Look {
           float mossy = smoothstep(0.25, 0.55, old) * max(smoothstep(0.5, 0.78, (grows ? vOwn.w : vNormal2.y) + 0.4 * (fleck - 0.5) + 0.4 * (patch2 - 0.5)), grows ? 1.0 - smoothstep(0.15, 1.5, vOwn.y - 0.15 + 1.6 * (patch2 - 0.5) + 0.5 * (fleck - 0.5)) : 0.0);
           albedo = mix(albedo, uMoss * mix(vec3(0.8, 1.0, 0.8), vec3(1.9, 1.6, 0.6), smoothstep(0.3, 0.7, fleck * 0.5 + patch2 * 0.5)) * (0.2 + 0.68 * pads), step(0.5, mossy));
         }
+        // The green at a standing stone's foot ends where the snow begins.
+        if (skin == SKIN_stone) albedo.g = mix(albedo.g, min(albedo.g, 0.5 * (albedo.r + albedo.b) + 0.04 * albedo.g), smoothstep(${(SNOW - 14).toFixed(1)}, ${(SNOW - 4).toFixed(1)}, vAt.y));
         ${opts.own || opts.bends || opts.bellies ? '' : `if (vAt.y > ${(SNOW - 15).toFixed(1)}) albedo = mix(albedo, vec3(0.6, 0.67, 0.76) * (0.9 + 0.2 * paleness(paint.rgb)), snowOn(vAt, n.y) * ${opts.sways ? '0.85' : '1.0'});`}
         albedo *= 1.0 - 0.3 * uWet * min(vTrait.w, 1.0);
         // What came out of the sea is dark with it, in tongues where it dries.
