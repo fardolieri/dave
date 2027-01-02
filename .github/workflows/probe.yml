@@ -1,0 +1,23 @@
+name: probe-iphone-glide
+# Throwaway: does Safari draw something anew that hangs on a paused animation, each time its currentTime is set?
+# Writes no status and gates nothing; its pictures go to an artifact.
+on:
+  push:
+    branches: ['probe/**']
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash probe/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: out/

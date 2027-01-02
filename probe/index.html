@@ -1,0 +1,24 @@
+<!doctype html><meta name=viewport content="width=device-width"><style>body{margin:0;background:#fff;overflow:hidden;touch-action:none}canvas{position:absolute;inset:0;width:100%;height:100%}div.b{position:absolute;left:0;top:0;width:24px;height:24px}</style>
+<canvas id=c></canvas><div id=s class=b style="background:#f00"></div><div id=g class=b style="background:#00f"></div><div id=l class=b style="background:#0a0"></div><div id=o class=b style="background:#000;top:280px;left:40px;width:200px;height:60px"></div>
+<script type=module>
+const FAR = 9000;
+// As in src/client/glide.ts.
+function glides(e, across, down) {
+  const still = (frames, duration, at) => { const a = e.animate(frames, { duration, fill: 'both' }); a.pause(); a.currentTime = at; return a; };
+  const x = still(across, FAR * 2, FAR), y = still(down, FAR * 2, FAR);
+  let seen, was = 1;
+  return (left, top, shown = 1) => { x.currentTime = left + FAR; y.currentTime = top + FAR; if (shown === was) return; was = shown; (seen ??= still({ opacity: [0, 1] }, 1000, 1000)).currentTime = shown * 1000; };
+}
+const by = (id) => document.getElementById(id);
+const g = glides(by('g'), { translate: [`${-FAR}px 0px`, `${FAR}px 0px`] }, { transform: [`translateY(${-FAR}px)`, `translateY(${FAR}px)`] });
+const l = glides(by('l'), { left: [`${-FAR}px`, `${FAR}px`] }, { top: [`${-FAR}px`, `${FAR}px`] });
+const o = glides(by('o'), { translate: ['-9000px 0px', '9000px 0px'] }, { transform: ['translateY(-9000px)', 'translateY(9000px)'] });
+const gl = by('c').getContext('webgl2');
+const tick = (t) => {
+  const k = Math.floor(t / 500), x = (k * 37) % 300, y = 100 + (k % 5) * 6; // a jump twice a second, set every picture
+  by('s').style.left = x + 'px'; by('s').style.top = y + 'px'; g(x, y + 40, 1); l(x, y + 80); o(0, 0, 0.2 + 0.2 * (k % 4));
+  if (gl) { gl.clearColor(1, 1, 0.9 + 0.1 * Math.sin(t / 300), 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+  document.title = String(k); requestAnimationFrame(tick);
+};
+requestAnimationFrame(tick);
+</script>
