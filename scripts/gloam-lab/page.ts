@@ -8,6 +8,8 @@ import { PEOPLE, growHead, growLids, paintFace } from '@gloam/client/gloamheads'
 import { skinTexture } from '@gloam/client/gloamskins';
 import { createFolk, type Walker } from '@gloam/client/gloamfolk';
 import { BEAST_SKINS, growBeasts } from '@gloam/client/gloambeasts';
+import { faunaMesh } from '@gloam/client/gloamfauna';
+import { BEASTS, type Now } from './beasts';
 import { CASES, wishOf } from './cases';
 import { playerOf } from './chance';
 import { landOf } from './measure';
@@ -90,6 +92,41 @@ const began = async (job: Job) => {
   };
   return { lasts: c.lasts, to, draw, done: () => folk.dispose() };
 };
+/** A hart of `beasts.ts`, by `hart:walk`. Its parts are instances: each is set where the game's own code has it. */
+const beganBeast = async (job: Job) => {
+  skins.value ??= await skinTexture(async () => undefined, THING_SKINS, BEAST_SKINS, { face: paintFace });
+  const c = BEASTS[job.name.slice(5)]; if (!c) throw new Error(`no hart "${job.name}": ${Object.keys(BEASTS).map((k) => `hart:${k}`).join(' ')}`);
+  const slope = c.slope ?? 0, land = landOf(slope, 60), scene = new THREE.Scene(), none = new THREE.Texture(), lit = litUniforms(noiseTexture(), none, none, none, none);
+  scene.background = new THREE.Color(0.62, 0.72, 0.8);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), ground); floor.position.y = 60; floor.rotation.x = -Math.atan(slope); scene.add(floor);
+  const instanced = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, glslVersion: THREE.GLSL3, uniforms: { uSkins: skins, uSun: { value: SUN }, uEye: eye },
+    vertexShader: `in vec3 color, tile; out vec3 vC, vN, vT, vP; void main() { mat4 m = modelMatrix * instanceMatrix; vec4 p = m * vec4(position, 1.); vP = p.xyz; vN = mat3(m) * normal; vC = color; vT = tile; gl_Position = projectionMatrix * viewMatrix * p; }`,
+    fragmentShader: `precision highp float; precision highp sampler2DArray; uniform sampler2DArray uSkins; uniform vec3 uSun, uEye; in vec3 vC, vN, vT, vP; out vec4 o;
+      void main() { vec4 t = texture(uSkins, vec3(vT.xy, floor(vT.z + .5))); if (t.a < .5) discard; vec3 n = normalize(vN); if (dot(n, normalize(uEye - vP)) < 0.) n = -n;
+        vec3 a = t.rgb * vC, c = a * vec3(3.2, 2.8, 2.2) * max(dot(n, uSun), 0.) + a * mix(vec3(.45, .46, .44), vec3(.75, .85, 1.), n.y * .5 + .5); o = vec4(pow(c / (1. + c * .35), vec3(1. / 2.2)), 1.); }`,
+  });
+  const look = { seen: instanced, shade: instanced, lit } as never, fauna = faunaMesh(growBeasts(), land, look, (mesh) => { mesh.material = instanced; scene.add(mesh); }, () => 0);
+  const b: Now = { x: 0, z: 0, yaw: 0, speed: 0, way: 0, graze: 0 }, cam = new THREE.PerspectiveCamera(26, canvas.width / canvas.height, 0.1, 400), v = new THREE.Vector3(), dt = 1 / 60, size = c.size ?? 1;
+  let t = -1, turned = 0, cx = 0, cz = 0;
+  const to = (till: number) => {
+    for (; t < till - 1e-6; t += dt) {
+      c.step(b, t, dt);
+      const y = 60 + slope * b.z; fauna.set({ harts: [{ ...b, y, size, crown: c.crown ?? true }], hares: [] }, v.set(b.x, y + 2, b.z), 20 + t, 0, 1);
+      const k = 1 - Math.exp(-3 * dt); turned += (b.yaw - turned) * k; cx = b.x; cz = b.z;
+    }
+  };
+  const draw = () => {
+    // A hart is longer than a man: farther off.
+    const e = EYES[job.from] ?? EYES.back!, [x, y, z] = e.at.map((n) => n * 1.15) as [number, number, number], low = 60 + slope * cz;
+    cam.fov = e.fov; cam.updateProjectionMatrix();
+    cam.position.set(cx + Math.cos(turned) * x + Math.sin(turned) * z, low + y, cz - Math.sin(turned) * x + Math.cos(turned) * z); cam.lookAt(cx, low + 0.95 * size, cz);
+    cam.updateMatrixWorld(); eye.value.copy(cam.position); (ground.uniforms.uAt!.value as THREE.Vector2).set(cx, cz); ground.uniformsNeedUpdate = true;
+    r.render(scene, cam);
+  };
+  return { lasts: c.lasts, to, draw, done: () => fauna.dispose() };
+};
+const start = (job: Job) => (job.name.startsWith('hart:') ? beganBeast(job) : began(job));
 /** What stands on the turntable: by name from the game's models, or the hart put together as it stands. */
 const shown = (name: string): THREE.Object3D => {
   const [what, which = '0'] = name.split(':') as [string, string?], all = new THREE.Group(), own = { value: new THREE.Color(1, 1, 1) }, still = () => ({ seen: { uniforms: { uBend: { value: new THREE.Vector4(-9, 0, -9, 0) }, uFree: { value: new THREE.Matrix4() }, uLeft: { value: new THREE.Matrix4() }, uOwn: own } } }) as never;
@@ -107,7 +144,7 @@ const paper = document.createElement('canvas'), g = paper.getContext('2d')!;
 const write = (text: string, x: number, y: number) => { g.font = '13px sans-serif'; g.fillStyle = '#123'; g.fillText(text, x + 6, y + 15); };
 let film: { of: Awaited<ReturnType<typeof began>>; job: Job; i: number } | null = null;
 Object.assign(window, { lab: {
-  begin: async (job: Job) => { film?.of.done(); film = { of: await began(job), job, i: Math.round((job.from2 ?? 0) * job.fps) }; paper.width = canvas.width; paper.height = canvas.height; return Math.round((job.to2 ?? film.of.lasts) * job.fps) - film.i; },
+  begin: async (job: Job) => { film?.of.done(); film = { of: await start(job), job, i: Math.round((job.from2 ?? 0) * job.fps) }; paper.width = canvas.width; paper.height = canvas.height; return Math.round((job.to2 ?? film.of.lasts) * job.fps) - film.i; },
   next: (n: number) => Array.from({ length: n }, () => { const { of, job } = film!; of.to(film!.i++ / job.fps); of.draw(); g.drawImage(canvas, 0, 0); write(`${job.label}  ${((film!.i - 1) / job.fps).toFixed(2)}`, 0, 0); return paper.toDataURL('image/jpeg', 0.92); }),
   /** A model from all round, `n` times. */
   turn: async (job: { name: string; n: number; cols: number; up?: number }) => {
@@ -120,7 +157,7 @@ Object.assign(window, { lab: {
     return { picture: paper.toDataURL(), note: `${corners} triangles, ${size.toArray().map((v) => v.toFixed(2)).join(' × ')} m` };
   },
   strip: async (job: Job & { n: number; cols: number }) => {
-    const of = await began(job), a = job.from2 ?? 0, b = job.to2 ?? of.lasts, w = canvas.width, h = canvas.height;
+    const of = await start(job), a = job.from2 ?? 0, b = job.to2 ?? of.lasts, w = canvas.width, h = canvas.height;
     paper.width = job.cols * w; paper.height = Math.ceil(job.n / job.cols) * h;
     for (let i = 0; i < job.n; i++) { const t = a + ((b - a) * i) / job.n, x = (i % job.cols) * w, y = Math.floor(i / job.cols) * h; of.to(t); of.draw(); g.drawImage(canvas, x, y); write(`${job.label}  ${t.toFixed(2)}`, x, y); }
     of.done(); return paper.toDataURL();

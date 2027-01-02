@@ -3,7 +3,8 @@ import { perchesOf } from '../src/core/gloamseats';
 import { expect, it } from 'vitest';
 import { DOES, CAMP, CLIMB, DAY_MS, FINS, FLOATS, HALL, TARN, TOR, bodyAt, frameText, groundAt, growLand, growWood, hallOff, hallPosts, hourAt, housed, lightsAt, parseFrame, parseTurn, pathAt, plainAt, slipAt, turnText, walk, walled, type Post } from '../src/core/gloam';
 import { SEATS, atBerth, holds, sail, windOver } from '../src/core/gloamboat';
-import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, unkept, wordText } from '../src/core/gloamherd';
+import { calm, curious, heeds, HERD_SIZES, herdsAt, minding, minds, parseWord, shies, unkept, wordText } from '../src/core/gloamherd';
+import { createHoofs, type Frame } from '../src/core/gloamhoof';
 import { createFlocks } from '../src/core/gloamflock';
 import { createPace } from '../src/core/gloampace';
 import { LEG, createGait, kneeOf } from '../src/core/gloamgait';
@@ -268,6 +269,22 @@ it('GLOAM: what players send is read back, and anything off is not', () => {
   expect(parseFrame(turnText(t))).toBeNull();
   expect(parseTurn(frameText(f))).toBeNull();
   for (const bad of ['', '[]', '["w",1]', '["w",1,1e9,0,0,0,0,0]', '["w",1,0,0,0,1e308,0,1]', '["s",1,9000000000000000,null]', '["s",1,2,"hail"]', '["s",-1,2,null]', null, 5]) { expect(parseFrame(bad)).toBeNull(); expect(parseTurn(bad)).toBeNull(); }
+});
+
+it('GLOAM: a hart that takes fright steps round on its hoofs, its chest up', () => {
+  const frame: Frame = { fore: { at: [-0.235, 1.02, -0.42], upper: [-0.5, 0], lower: [-0.43, 0], high: 0.09, toe: 0.085, folds: -1 }, hind: { at: [-0.215, 1.08, 0.5], upper: [-0.5, 0.15], lower: [-0.49, -0.05], high: 0.09, toe: 0.085, folds: 1 } };
+  for (let i = 0; i < 12; i++) {
+    const a = i * 0.52, s = calm({ x: 0, z: 0, yaw: 0, speed: 0, way: 0, graze: 1, size: 1, crown: true }, (i * 0.37) % 1), me = { x: 0, z: 0, yaw: 0, speed: 0, way: 0, graze: 1, size: 1, crown: true }, hoofs = createHoofs(frame, () => 0, i);
+    let low = 9;
+    for (let t = 0; t < 6; t += 1 / 60) {
+      // Somebody runs up to it out of any side.
+      const far = Math.max(5, 22 - 6 * t); shies(me, s, [{ x: Math.sin(a) * far, z: Math.cos(a) * far, speed: far > 5 ? 6 : 0 }], () => true, 1 / 60);
+      const p = hoofs.go({ x: s.x, z: s.z, yaw: s.yaw, size: 1, ...minding(me, s) }, 20 + t);
+      low = Math.min(low, p.y + 1.02 * Math.cos(p.pitch) * Math.cos(p.roll) + 0.42 * Math.sin(p.pitch));
+    }
+    expect(s.x ** 2 + s.z ** 2).toBeGreaterThan(25);
+    expect(low, `from ${a}`).toBeGreaterThan(0.78);
+  }
 });
 
 it('GLOAM: every friend finds the herds in the same place, on dry ground, and they never jump', () => {

@@ -76,6 +76,10 @@ const WALK = [0.25, 0.75, 0, 0.5], TROT = [0.5, 1, 0, 0.5], FLIGHT = [0.45, 0.55
 export const TROTS = 2.35, FLEES = 4.95;
 /** How far a hoof that stands is left behind before it is lifted, at most, in the animal's own metres. */
 const STANDS = 0.76;
+/** How far its hoofs are from its middle: one that turns where it stands steps round with them that fast. */
+const ROUNDS = 0.55;
+/** And so long are its steps then at most, for both hoofs of a pair go the same way, to the side: with longer ones one would come down on the other. */
+const TURNS = 0.5;
 
 /** `own`: any number, so that no two carry themselves alike. */
 export function createHoofs(frame: Frame, ground: Floor, own = 0) {
@@ -89,12 +93,12 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   const pose: Stance = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, legs: [leg(), leg(), leg(), leg()], neck: { pitch: 0, yaw: 0, roll: 0 }, tail: { pitch: 0, yaw: 0 }, ears: [{ turn: 0, droop: 0 }, { turn: 0, droop: 0 }], over: 0 };
   // Each has its own pace and its own patience.
   const pace = 0.94 + 0.12 * me(1), tempo = 0.8 + 0.45 * me(2);
-  let known = false, last = 0, px = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, v = 0, spun = 0, push = 0, trots = 0, flees = 0, round = me(3), goes = false, stood = 9, ran = 0;
+  let known = false, last = 0, px = 0, pz = 0, pyaw = 0, vx = 0, vz = 0, v = 0, hoofs = 0, spun = 0, push = 0, trots = 0, flees = 0, round = me(3), goes = false, stood = 9, ran = 0;
   // Shoulders and croup: how high over their ground, and how fast they rise.
   const high = [0, 0], rises = [0, 0], air = [0, 0], lies = [0, 0], gives = [0, 0, 0, 0];
   let roll = 0, sway = 0, lead = 0, nods = 0, nodding = 0, looks = 0, grazes = 0, grazed = 0, wary = 0, rests = 0, resting = 2, lifts = 0, wags = 0, noses = 0, gathers = 0;
   const ears = [0, 0];
-  const spot = { x: 0, z: 0 };
+  const spot = { x: 0, z: 0 }, pass = { x: 0, z: 0 };
 
   /** Where a hoof stands when the animal does: under its joint, a little narrower; `far`: for a body that is there by then. */
   const rest = (k: number, x: number, z: number, yaw: number, size: number, time: number) => {
@@ -109,7 +113,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
   const stand = (w: Hoofed, time: number) => {
     feet.forEach((f, k) => { rest(k, w.x, w.z, w.yaw, w.size, time); f.x = spot.x; f.z = spot.z; f.yaw = w.yaw; f.heel = f.was = 0; plant(f, w.size); f.bears = 1; });
     high[0] = frame.fore.at[1] * w.size * 0.99; high[1] = frame.hind.at[1] * w.size * 0.99; rises[0] = rises[1] = 0;
-    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = noses = gathers = 0; ears[0] = ears[1] = 0;
+    px = w.x; pz = w.z; pyaw = w.yaw; vx = vz = v = hoofs = spun = push = trots = flees = roll = sway = lead = nods = nodding = looks = wary = rests = lifts = wags = noses = gathers = 0; ears[0] = ears[1] = 0;
     goes = false; stood = 9; ran = 0; grazes = grazed = w.graze; gives.fill(0);
   };
 
@@ -122,24 +126,30 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
     push += (clamp((v - was) / dt, -12, 12) - push) * soon(6);
     // Off from a stand they sink on their hocks and throw the forehand up.
     const drives = clamp(((v - was) / dt - 3) / 5, 0, 1) * (1 - smooth(4, 8, v)); gathers += (drives - gathers) * soon(drives > gathers ? 20 : 5);
-    // Bigger animals take longer strides for the same gait.
-    const u = v / sqrt(s);
+    // What its hoofs have to do is to go along, and round with it where it turns. Bigger animals take longer strides
+    // for the same gait.
+    hoofs = hypot(v, spun * ROUNDS * s);
+    const u = hoofs / sqrt(s), rounds = hoofs > 0.01 ? abs(spun) * ROUNDS * s / hoofs : 0;
     trots += (smooth(TROTS - 0.45, TROTS + 0.45, u) - trots) * soon(4); flees += (smooth(FLEES - 0.65, FLEES + 0.65, u) - flees) * soon(4);
     // A stride is as long as the speed asks, and a hoof stands only as long as its leg reaches: the faster, the
     // shorter its share of the round.
-    const go = smooth(0.12, 0.6, u), stride = s * (0.58 + 0.42 * u) * pace, down = min(mix(mix(mix(0.69, 0.62, smooth(0.5, 2, u)), 0.4, trots), 0.25, flees), (STANDS * s) / stride);
-    const c = cos(yaw), n = sin(yaw), dx = v > 0.08 ? vx / v : -n, dzz = v > 0.08 ? vz / v : -c;
+    const go = smooth(0.12, 0.6, u), full = s * (0.58 + 0.42 * u) * pace, stride = mix(full, min(full, TURNS * s), smooth(0.4, 0.9, rounds)), down = min(mix(mix(mix(0.69, 0.62, smooth(0.5, 2, u)), 0.4, trots), 0.25, flees), (STANDS * s) / stride);
+    const c = cos(yaw), n = sin(yaw);
+    /** How fast the place a hoof has under the body goes over the ground, into `pass`. */
+    const passes = (k: number, a: number) => { const lx = SIDE[k]! * abs(limbs[k]!.at[0]) * s, lz = stands[k]! * s; pass.x = vx + spun * (cos(a) * lz - sin(a) * lx); pass.z = vz - spun * (sin(a) * lz + cos(a) * lx); };
+    /** How far a hoof that stands is behind the place it has, and to the side of it. */
+    const behind = (k: number, f: Hoof) => { rest(k, x, z, yaw, s, time); return hypot(spot.x - f.ax, spot.z - f.az); };
     const lands = (k: number) => mix(mix(WALK[k]!, TROT[k]!, trots), FLIGHT[k]!, flees);
 
     if (!goes && u > 0.28) {
       // The hoof that is farthest behind goes first.
       goes = true;
       let first = 0, most = -1e9;
-      feet.forEach((f, k) => { rest(k, x, z, yaw, s, time); const behind = (spot.x - f.x) * dx + (spot.z - f.z) * dzz + (f.up ? 9 : 0); if (behind > most) { most = behind; first = k; } });
+      feet.forEach((f, k) => { passes(k, yaw); rest(k, x, z, yaw, s, time); const late = ((spot.x - f.x) * pass.x + (spot.z - f.z) * pass.z) / max(0.1, hypot(pass.x, pass.z)) + (f.up ? 9 : 0); if (late > most) { most = late; first = k; } });
       round = frac(lands(first) + down + 1e-3);
       feet.forEach((f) => { if (f.up) lift(f, 0); });
     } else if (goes && u < 0.1) { goes = false; feet.forEach((f) => { if (f.up) lift(f, 0); }); }
-    if (goes) { round = frac(round + (v * dt) / stride); stood = 0; ran = max(ran - dt, trots > 0.4 ? 3 : 0); } else stood += dt;
+    if (goes) { round = frac(round + (hoofs * dt) / stride); stood = 0; ran = max(ran - dt, trots > 0.4 ? 3 : 0); } else stood += dt;
 
     // One hind hoof is set on its toe when it has stood a while, and the weight goes over to the other.
     const lazy = !goes && stood > 4 && wary < 0.2 && sin(time * 0.11 * tempo + own * 2.3) > -0.2;
@@ -151,16 +161,15 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
       const q = frac(round - lands(k) + 2);
       f.q = q;
       if (goes) {
-        if (f.up) { if ((q < down && f.gone > 0.35) || f.gone >= 1) plant(f, s); }
+        // (Its turn to stand may have come while it was high up: then it comes down first.)
+        if (f.up) { if (f.gone >= 1 || (q < down && f.gone > 0.35 && f.y - ground(f.x, f.z) < 0.02 * s)) plant(f, s); }
         else if (q >= down && q < down + 0.5 * (1 - down)) lift(f, q);
         else {
           // One that missed its turn and is dragged along comes after, out of turn.
-          rest(k, x, z, yaw, s, time);
-          if ((spot.x - f.ax) * dx + (spot.z - f.az) * dzz > 0.56 * s) lift(f, q);
+          if (behind(k, f) > 0.56 * s) lift(f, q);
         }
       } else if (f.up) { if (f.gone >= 1) plant(f, s); else aloft = k; } else {
-        rest(k, x, z, yaw, s, time);
-        const far = hypot(f.ax - spot.x, f.az - spot.z) / s + abs(spin(yaw - f.yaw)) * 0.3;
+        const far = behind(k, f) / s + abs(spin(yaw - f.yaw)) * 0.3;
         if (far > off) { off = far; worst = k; }
       }
     });
@@ -174,10 +183,16 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
         // Never quicker than a leg can be, and never left hanging.
         const g = f.gone = min(1, max(min(max(f.gone, by), f.gone + dt / 0.13), f.gone + dt / (goes ? 0.75 : 0.34))), e = g * g * (3 - 2 * g);
         if (goes) {
-          const left = q >= f.since ? min(0.6, ((1 - q) * stride) / max(v, 0.3)) : 0, there = yaw + spun * left * 0.6, ahead = down * stride * (fore ? 0.45 + 0.03 * flees : 0.43 + 0.07 * flees);
+          const left = q >= f.since ? min(0.6, ((1 - q) * stride) / max(hoofs, 0.3)) : 0, there = yaw + spun * left * 0.6, ahead = ((down * stride) / max(hoofs, 0.3)) * (fore ? 0.45 + 0.03 * flees : 0.43 + 0.07 * flees);
           const lx = SIDE[k]! * abs(l.at[0]) * mix(0.9, 0.55, trots) * s, lz = (stands[k]! - (fore ? 0.04 : 0.14) * flees) * s;
-          spot.x = x + cos(there) * lx + sin(there) * lz + vx * left + dx * ahead; spot.z = z - sin(there) * lx + cos(there) * lz + vz * left + dzz * ahead;
-          f.lx = spot.x - vx * left; f.lz = spot.z - vz * left;
+          passes(k, there);
+          let ox = cos(there) * lx + sin(there) * lz + pass.x * ahead, oz = -sin(there) * lx + cos(there) * lz + pass.z * ahead;
+          const back = yaw - there, o = feet[k ^ 1]!;
+          // Never down on the other one of its pair, or beyond it.
+          const less = o.up || rounds < 0.7 ? 0 : 0.2 * s - SIDE[k]! * ((x + vx * left + ox - o.ax) * cos(there) - (z + vz * left + oz - o.az) * sin(there));
+          if (less > 0) { ox += SIDE[k]! * less * cos(there); oz -= SIDE[k]! * less * sin(there); }
+          spot.x = x + vx * left + ox; spot.z = z + vz * left + oz;
+          f.lx = x + cos(back) * ox + sin(back) * oz; f.lz = z - sin(back) * ox + cos(back) * oz;
         } else { rest(k, x, z, yaw, s, time); f.lx = spot.x; f.lz = spot.z; }
         f.ly = ground(spot.x, spot.z);
         f.x = mix(f.fx, spot.x, e); f.z = mix(f.fz, spot.z, e);
@@ -191,7 +206,7 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
       } else {
         const q = goes ? min(1, f.q / down) : 0, idle = !goes && k === resting ? rests : 0;
         f.bears = goes ? sin(PI * q) ** 0.8 : 1 - idle;
-        f.heel = max(goes ? (fore ? 0.3 : 0.45) * smooth(0.62, 1, q) : 0, idle * 0.95, f.heel - 9 * dt);
+        f.heel = clamp(goes ? (fore ? 0.3 : 0.45) * smooth(0.62, 1, q) : idle * 0.95, f.heel - 9 * dt, f.heel + (goes ? 14 : 3) * dt);
         f.x = f.ax; f.y = f.ay; f.z = f.az;
       }
       heel(f, l, s);
@@ -224,6 +239,8 @@ export function createHoofs(frame: Frame, ground: Floor, own = 0) {
         f.was = f.heel;
         // One that is in the air asks for nothing but room where it will come down, the more the nearer that is.
         if (f.up) soft = min(soft, ground(f.lx, f.lz) - gy + l.high * s + sqrt(max(0.05 * s * s, far * far - (f.lx - hx) ** 2 - (f.lz - hz) ** 2)) + (1 - smooth(0.3, 0.9, f.gone)) * 0.3 * s);
+        // And one that stands where the body would have to go down to it lets go instead.
+        else if (room(0.04) < 0.84 * l.at[1] * s) lift(f, f.q);
         else { soft = min(soft, m); most = min(most, room(0.04)); }
         lean += SIDE[j]! * f.bears;
       }

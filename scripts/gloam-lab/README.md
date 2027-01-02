@@ -15,6 +15,7 @@ node scripts/gloam-lab/lab.mjs turn hart rocks:1 --out <dir>              # a mo
 ```
 
 - `cases.ts`: what the players do. A complaint about a movement starts as a case here, as near to what they did as it gets.
+- `beasts.ts`: the same for a hart, as `hart:walk`, `hart:bolts` and so on, in `strip` and `film`.
 - `measure.ts`: what the eye trips over, in numbers. `out`: how far a foot is sideways from under its own hip; `cross`:
   how far over the middle (below zero: on its own side); `skate`: how fast a foot slides that should stand.
 - `take.py` makes one round of steps out of a recording, and `bake.py` turns two of them into `src/core/gloamwalk.ts`, which the gait
